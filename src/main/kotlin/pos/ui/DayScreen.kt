@@ -1,17 +1,27 @@
 package pos.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pos.data.*
+import pos.print.Receipt
 
 @Composable
 fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
@@ -24,6 +34,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
         .map { (name, lines) -> Triple(name, lines.sumOf { it.qty }, lines.sumOf { it.total }) }
         .sortedByDescending { it.second }
     val low = store.db.items.filter { it.low }
+    var receiptInv by remember { mutableStateOf<Invoice?>(null) }
 
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
@@ -39,6 +50,37 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
             StatCard("مرتجعات", "${returns.size}", if (returns.isEmpty()) "مفيش النهاردة" else "اترجعت للمخزون", Modifier.weight(1f))
             StatCard("أصناف قربت تخلص", "${low.size}", "راجعها قبل بكرة", Modifier.weight(1f), if (low.isEmpty()) Pal.ink else Pal.red)
         }
+        Spacer(Modifier.height(dp(14)))
+        val methodTotals = store.methodTotals()
+        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total }
+        val transferTotal = methodTotals.filterNot { Pay.isCash(it.method) }.sumOf { it.total }
+        CardBox(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("التحصيل حسب طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.weight(1f))
+                Text("الكاش اللي في الدرج ${money(cashTotal)} ج.م · التحويلات والماكينة ${money(transferTotal)} ج.م",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                methodTotals.forEach { mt ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(dp(12)))
+                            .background(if (Pay.isCash(mt.method)) Pal.tealSoft else Pal.sand)
+                            .padding(horizontal = dp(12), vertical = dp(10))
+                    ) {
+                        Text(
+                            Pay.label(mt.method) + " — " + Pay.kind(mt.method),
+                            color = if (Pay.isCash(mt.method)) Pal.tealDeep else Pal.ink2,
+                            fontSize = fs(14), fontFamily = Body
+                        )
+                        Spacer(Modifier.height(dp(4)))
+                        Text("${money(mt.total)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("${mt.count} فاتورة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(dp(18)))
         Row(Modifier.weight(1f)) {
             CardBox(Modifier.weight(1f).fillMaxHeight()) {
@@ -52,13 +94,14 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                 } else {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(sales.reversed(), key = { it.id }) { inv ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = dp(11)), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().clickable { receiptInv = inv }.padding(vertical = dp(11)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     Text(
                                         fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.name} ×${it.qty}" } +
                                             (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
-                                            (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else ""),
+                                            (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else "") +
+                                            " — ${Pay.short(inv.payMethod)}",
                                         color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                                 }
                                 Text("${money(inv.total)} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
@@ -109,4 +152,41 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
     }
+
+    receiptInv?.let { inv ->
+        ReceiptDialog(inv, store, onDismiss = { receiptInv = null }, toast = toast)
+    }
+}
+
+@Composable
+private fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, toast: (String) -> Unit) {
+    val img = remember(inv.id) { Receipt.render(inv, store.db.settings.shopName) }
+    val bytes = remember(inv.id) {
+        try { Receipt.savePng(img, java.io.File(pos.data.dataDir(), "last-receipt.png")) } catch (_: Throwable) {}
+        Receipt.toPngBytes(img)
+    }
+    val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.sand,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                Thread {
+                    val err = Receipt.print(img)
+                    if (err != null) toast(err)
+                }.start()
+            }) {
+                Text("طباعة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("الفاتورة المطبوعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Box(Modifier.width(dp(350)).heightIn(max = dp(560)).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.width(dp(320)))
+            }
+        }
+    )
 }

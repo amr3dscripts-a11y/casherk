@@ -120,6 +120,56 @@ class Store(val dir: File = dataDir()) {
 
     fun defaultUser(): User = db.users.firstOrNull { it.role == "manager" } ?: db.users.first()
 
+    // ---------- طرق الدفع ----------
+    fun enabledMethods(): List<String> {
+        val s = db.settings
+        val list = Pay.all.filter {
+            when (it) {
+                Pay.CASH -> s.payCash
+                Pay.VODAFONE -> s.payVodafone
+                Pay.INSTAPAY -> s.payInstapay
+                Pay.VISA -> s.payVisa
+                else -> false
+            }
+        }
+        return list.ifEmpty { listOf(Pay.CASH) }
+    }
+
+    fun isMethodOn(method: String): Boolean = enabledMethods().contains(method)
+
+    fun setPayMethod(method: String, on: Boolean) = mutate { d ->
+        val s = d.settings
+        d.copy(settings = when (method) {
+            Pay.CASH -> s.copy(payCash = on)
+            Pay.VODAFONE -> s.copy(payVodafone = on)
+            Pay.INSTAPAY -> s.copy(payInstapay = on)
+            Pay.VISA -> s.copy(payVisa = on)
+            else -> s
+        })
+    }
+
+    fun methodTotals(date: String = today()): List<MethodTotal> {
+        val sales = salesOf(date)
+        val on = enabledMethods()
+        return Pay.all.filter { m -> on.contains(m) || sales.any { it.payMethod == m } }.map { m ->
+            val invs = sales.filter { it.payMethod == m }
+            MethodTotal(m, invs.size, invs.sumOf { it.total })
+        }
+    }
+
+    fun methodTotal(method: String, date: String = today()): Double =
+        salesOf(date).filter { it.payMethod == method }.sumOf { it.total }
+
+    fun upsertUser(u: User) = mutate { d ->
+        val exists = d.users.any { it.id == u.id }
+        d.copy(users = if (exists) d.users.map { if (it.id == u.id) u else it } else d.users + u)
+    }
+
+    fun pinTaken(pin: String, exceptUserId: String = ""): Boolean =
+        db.users.any { it.pin == pin && it.id != exceptUserId }
+
+    fun managersCount(): Int = db.users.count { it.role == "manager" }
+
     fun checkPin(userId: String, pin: String): Boolean =
         db.users.firstOrNull { it.id == userId }?.pin == pin
 
@@ -127,26 +177,79 @@ class Store(val dir: File = dataDir()) {
         it.active && (it.startDate.isBlank() || it.startDate <= date) && (it.endDate.isBlank() || it.endDate >= date)
     }
 
-    fun discountFor(offer: Offer?, total: Double): Double {
-        if (offer == null || total <= 0) return 0.0
-        val d = if (offer.kind == "percent") total * offer.value / 100.0 else offer.value
-        return Math.round(d.coerceIn(0.0, total) * 100.0) / 100.0
+    /** الأسطر اللي العرض بيسري عليها */
+    fun offerLines(offer: Offer, lines: List<SaleLine>): List<SaleLine> {
+        if (offer.scope == "all") return lines
+        val byId = db.items.associateBy { it.id }
+        return lines.filter { l ->
+            when (offer.scope) {
+                "items" -> offer.itemIds.contains(l.itemId)
+                "groups" -> byId[l.itemId]?.let { offer.groups.contains(it.group) } ?: false
+                else -> true
+            }
+        }
     }
 
-    /** هل العرض هيخلي فاتورة بالأسطر دي تحت تكلفة الشراء */
+    fun eligibleTotal(offer: Offer, lines: List<SaleLine>): Double = offerLines(offer, lines).sumOf { it.total }
+
+    /** الخصم بيتحسب على الأسطر اللي في نطاق العرض بس */
+    fun discountFor(offer: Offer?, lines: List<SaleLine>): Double {
+        if (offer == null || lines.isEmpty()) return 0.0
+        val base = eligibleTotal(offer, lines)
+        if (base <= 0) return 0.0
+        val d = if (offer.kind == "percent") base * offer.value / 100.0 else offer.value
+        return Math.round(d.coerceIn(0.0, base) * 100.0) / 100.0
+    }
+
+    /** هل العرض هيخلي الفاتورة دي تحت تكلفة الشراء */
     fun offerBelowCost(offer: Offer?, lines: List<SaleLine>): Boolean {
         if (offer == null) return false
         val byId = db.items.associateBy { it.id }
-        val cost = lines.sumOf { l -> (byId[l.itemId]?.buyPrice ?: 0.0) * l.qty }
+        val elig = offerLines(offer, lines)
+        if (elig.isEmpty()) return false
+        val cost = elig.sumOf { l -> (byId[l.itemId]?.buyPrice ?: 0.0) * l.qty }
         if (cost <= 0) return false
-        val total = lines.sumOf { it.total }
-        return total - discountFor(offer, total) < cost
+        val total = elig.sumOf { it.total }
+        return total - discountFor(offer, lines) < cost
+    }
+
+    /** أصناف العرض (حسب النطاق) */
+    fun scopeItems(offer: Offer): List<Item> = when (offer.scope) {
+        "items" -> db.items.filter { offer.itemIds.contains(it.id) }
+        "groups" -> db.items.filter { offer.groups.contains(it.group) }
+        else -> db.items
     }
 
     /** أصناف هتتباع تحت التكلفة لو نسبة العرض اتطبقت على سعر البيع */
     fun offerBelowCostItems(offer: Offer): List<Item> {
         if (offer.kind != "percent") return emptyList()
-        return db.items.filter { it.buyPrice > 0 && it.salePrice * (1 - offer.value / 100.0) < it.buyPrice }
+        return scopeItems(offer).filter { it.buyPrice > 0 && it.salePrice * (1 - offer.value / 100.0) < it.buyPrice }
+    }
+
+    /**
+     * أصناف راكدة: عليها مخزون وماباعتش خلال آخر (days) يوم.
+     * الاقتراح بيختار أكبر نسبة (من مضاعفات 5، بحد أقصى 25%) تسيب هامش 5% فوق تكلفة الشراء على الأقل.
+     */
+    fun slowMovers(days: Int = 30): List<SlowItem> {
+        val cutoff = LocalDate.now().minusDays(days.toLong()).toString()
+        val sold = mutableMapOf<String, Int>()
+        db.invoices.filter { it.status == "sale" && it.ts.take(10) >= cutoff }
+            .flatMap { it.lines }
+            .forEach { l -> sold[l.itemId] = (sold[l.itemId] ?: 0) + l.qty }
+        return db.items
+            .filter { it.qty > 0 && (sold[it.id] ?: 0) <= 0 }
+            .map { item ->
+                var p = 0.0
+                if (item.buyPrice > 0 && item.salePrice > 0) {
+                    var cand = 25.0
+                    while (cand >= 5.0) {
+                        if (item.salePrice * (1 - cand / 100.0) >= item.buyPrice * 1.05) { p = cand; break }
+                        cand -= 5.0
+                    }
+                }
+                SlowItem(item, sold[item.id] ?: 0, days, p)
+            }
+            .sortedWith(compareByDescending<SlowItem> { it.item.qty }.thenBy { it.suggestedPercent })
     }
 
     fun upsertOffer(offer: Offer) = mutate { d ->
@@ -182,14 +285,14 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0): Long {
         if (lines.isEmpty()) return 0
         var invoiceId = 0L
         mutate { d ->
             val id = d.nextInvoice
             invoiceId = id
             val gross = lines.sumOf { it.total }
-            val discount = discountFor(offer, gross)
+            val discount = discountFor(offer, lines)
             val items = d.items.map { item ->
                 val line = lines.firstOrNull { it.itemId == item.id }
                 if (line == null) item else item.copy(qty = item.qty - line.qty, soldCount = item.soldCount + line.qty)
@@ -199,7 +302,8 @@ class Store(val dir: File = dataDir()) {
                 items = items,
                 invoices = d.invoices + Invoice(
                     id = id, ts = nowStamp(), lines = lines, total = gross - discount,
-                    sellerName = seller?.name ?: "", offerName = offer?.name ?: "", discount = discount
+                    sellerName = seller?.name ?: "", offerName = offer?.name ?: "", discount = discount,
+                    payMethod = method, paid = paid
                 )
             )
         }
@@ -287,6 +391,16 @@ class Store(val dir: File = dataDir()) {
         sb.appendLine("مرتجعات: ${returns.size}")
         val disc = sales.sumOf { it.discount }
         if (disc > 0) sb.appendLine("إجمالي الخصومات: ${money(disc)} ج.م")
+        sb.appendLine()
+        sb.appendLine("التحصيل حسب طريقة الدفع:")
+        var cashInDrawer = 0.0
+        var transfers = 0.0
+        methodTotals().forEach { mt ->
+            sb.appendLine(" - ${Pay.label(mt.method)} (${Pay.kind(mt.method)}): ${money(mt.total)} ج.م — ${mt.count} فاتورة")
+            if (Pay.isCash(mt.method)) cashInDrawer += mt.total else transfers += mt.total
+        }
+        sb.appendLine("الكاش اللي في الدرج: ${money(cashInDrawer)} ج.م")
+        sb.appendLine("التحويلات والفيزا: ${money(transfers)} ج.م")
         sb.appendLine()
         sb.appendLine("الأصناف المباعة:")
         val sold = sales.flatMap { it.lines }.groupBy { it.name }

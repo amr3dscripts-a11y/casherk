@@ -114,7 +114,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text("ج.م", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(14)))
-                PrimaryBtn("دفع كاش", { if (cart.isNotEmpty()) showPay = true }, Modifier.fillMaxWidth(), height = 70, enabled = cart.isNotEmpty())
+                PrimaryBtn("دفع", { if (cart.isNotEmpty()) showPay = true }, Modifier.fillMaxWidth(), height = 70, enabled = cart.isNotEmpty())
                 Spacer(Modifier.height(dp(10)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     GhostBtn("تعليق", {
@@ -169,14 +169,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showPay) {
-        PayDialog(store, total, cart.toList(), onDismiss = { showPay = false }, onConfirm = { received, offer ->
-            val discount = store.discountFor(offer, total)
+        PayDialog(store, total, cart.toList(), onDismiss = { showPay = false }, onConfirm = { received, offer, method ->
+            val linesNow = cart.toList()
+            val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount
-            val id = store.sell(cart.toList(), seller = user, offer = offer)
+            val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received)
             cart.clear()
             showPay = false
             val change = received - finalTotal
-            toast(if (change > 0) "تمت الفاتورة #$id — الباقي ${money(change)} ج.م" else "تمت الفاتورة #$id")
+            toast(
+                if (Pay.isCash(method) && change > 0) "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
+                else "تمت الفاتورة #$id — ${Pay.label(method)}"
+            )
         })
     }
 
@@ -211,6 +215,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
         )
     }
+}
+
+private fun scopeBadge(o: Offer): String = when (o.scope) {
+    "items" -> "${o.itemIds.size} صنف"
+    "groups" -> "مجموعات"
+    else -> ""
 }
 
 @Composable
@@ -265,18 +275,23 @@ private fun ResultRow(item: Item, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDismiss: () -> Unit, onConfirm: (Double, Offer?) -> Unit) {
+private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDismiss: () -> Unit,
+                      onConfirm: (Double, Offer?, String) -> Unit) {
     var receivedRaw by remember { mutableStateOf<String?>(null) }
     var offerId by remember { mutableStateOf<String?>(null) }
+    val methods = store.enabledMethods()
+    var method by remember { mutableStateOf(methods.first()) }
     val offers = store.activeOffers()
     val offer = offers.firstOrNull { it.id == offerId }
-    val discount = store.discountFor(offer, total)
+    val discount = store.discountFor(offer, lines)
     val finalTotal = total - discount
     val belowCost = store.offerBelowCost(offer, lines)
+    val eligible = if (offer != null) store.eligibleTotal(offer, lines) else 0.0
+    val cash = Pay.isCash(method)
     val defaultReceived = if (finalTotal % 1.0 == 0.0) finalTotal.toInt().toString() else finalTotal.toString()
     val received = receivedRaw ?: defaultReceived
     LaunchedEffect(offerId) { receivedRaw = null }
-    val r = received.toDoubleOrNull() ?: 0.0
+    val r = if (cash) (received.toDoubleOrNull() ?: 0.0) else finalTotal
     val change = r - finalTotal
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -284,33 +299,45 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = { onConfirm(r, offer) }) {
+            TextButton(onClick = { onConfirm(r, offer, method) }) {
                 Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("دفع كاش", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text("دفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(420))) {
+            Column(Modifier.width(dp(460))) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("الإجمالي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
                     Text("${money(total)} ج.م", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
-                Spacer(Modifier.height(dp(12)))
+                Spacer(Modifier.height(dp(14)))
+                Text("طريقة الدفع", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                methods.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        row.forEach { m ->
+                            Chip(Pay.label(m), method == m, { method = m }, Modifier.weight(1f))
+                        }
+                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(dp(8)))
+                }
+                Spacer(Modifier.height(dp(4)))
                 Text("عرض على الفاتورة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     Chip("بدون عرض", offerId == null, { offerId = null }, Modifier.weight(1f))
                     offers.take(2).forEach { o ->
-                        Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f))
+                        Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f), badge = scopeBadge(o))
                     }
                 }
                 if (offers.size > 2) {
                     Spacer(Modifier.height(dp(8)))
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         offers.drop(2).take(3).forEach { o ->
-                            Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f))
+                            Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f), badge = scopeBadge(o))
                         }
                     }
                 }
@@ -320,6 +347,10 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
                         Text("خصم ${offer.name}", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
                         Spacer(Modifier.weight(1f))
                         Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
+                    }
+                    if (eligible <= 0) {
+                        Spacer(Modifier.height(dp(8)))
+                        Text("العرض ده على أصناف مش موجودة في الفاتورة دي", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                     if (belowCost) {
                         Spacer(Modifier.height(dp(8)))
@@ -332,16 +363,29 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
                     Spacer(Modifier.weight(1f))
                     Text("${money(finalTotal)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
-                Spacer(Modifier.height(dp(12)))
-                Text("المستلم من العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                BigField(received, { receivedRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
-                Spacer(Modifier.height(dp(14)))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text("الباقي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                    Spacer(Modifier.weight(1f))
-                    Text("${money(if (change > 0) change else 0.0)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold,
-                        fontFamily = Head, color = if (change > 0) Pal.tealDeep else Pal.ink)
+                if (cash) {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("المستلم من العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    BigField(received, { receivedRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+                    Spacer(Modifier.height(dp(14)))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Text("الباقي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        Spacer(Modifier.weight(1f))
+                        Text("${money(if (change > 0) change else 0.0)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold,
+                            fontFamily = Head, color = if (change > 0) Pal.tealDeep else Pal.ink)
+                    }
+                } else {
+                    Spacer(Modifier.height(dp(14)))
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.tealSoft)
+                            .padding(horizontal = dp(14), vertical = dp(12))
+                    ) {
+                        Text(
+                            "العميل هيحوّل ${money(finalTotal)} ج.م — الفاتورة بتتسجل ${Pay.label(method)}، ومفيش باقي.",
+                            color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
+                        )
+                    }
                 }
             }
         }

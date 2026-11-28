@@ -34,7 +34,7 @@ compose.desktop {
             packageName = "Casherk"
             packageVersion = appVersion
             description = "Casherk - mobile shop cashier"
-            modules("java.sql", "java.naming", "jdk.unsupported", "java.logging", "java.xml", "jdk.localedata")
+            modules("java.sql", "java.naming", "jdk.unsupported", "java.logging", "java.xml", "jdk.localedata", "java.desktop")
             windows {
                 menuGroup = "Casherk"
                 shortcut = true

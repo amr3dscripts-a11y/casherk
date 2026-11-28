@@ -39,7 +39,9 @@ data class Invoice(
     val status: String = "sale",   // sale | held | return
     val sellerName: String = "",
     val offerName: String = "",
-    val discount: Double = 0.0
+    val discount: Double = 0.0,
+    val payMethod: String = "cash",  // cash | vodafone | instapay | visa
+    val paid: Double = 0.0           // اللي اتدفع كاش (لحساب الباقي)
 )
 
 @Serializable
@@ -58,7 +60,25 @@ data class Offer(
     val value: Double = 0.0,
     val startDate: String = "",
     val endDate: String = "",
-    val active: Boolean = true
+    val active: Boolean = true,
+    val scope: String = "all",              // all | items | groups
+    val itemIds: List<String> = emptyList(),
+    val groups: List<String> = emptyList()
+) {
+    val scopeLabel: String
+        get() = when (scope) {
+            "items" -> "أصناف محددة"
+            "groups" -> "مجموعات محددة"
+            else -> "كل الفاتورة"
+        }
+}
+
+/** صنف راكد مع اقتراح خصم بيفضل فوق تكلفة الشراء */
+data class SlowItem(
+    val item: Item,
+    val soldInWindow: Int,
+    val days: Int,
+    val suggestedPercent: Double
 )
 
 @Serializable
@@ -66,7 +86,11 @@ data class Settings(
     val shopName: String = AppInfo.NAME,
     val uiScale: Float = 1f,
     val lastDayClose: String = "",
-    val roundTo5: Boolean = true
+    val roundTo5: Boolean = true,
+    val payCash: Boolean = true,
+    val payVodafone: Boolean = true,
+    val payInstapay: Boolean = true,
+    val payVisa: Boolean = true
 )
 
 @Serializable
@@ -80,3 +104,41 @@ data class Db(
     val users: List<User> = emptyList(),
     val offers: List<Offer> = emptyList()
 )
+
+/** طرق الدفع */
+object Pay {
+    const val CASH = "cash"
+    const val VODAFONE = "vodafone"
+    const val INSTAPAY = "instapay"
+    const val VISA = "visa"
+
+    val all = listOf(CASH, VODAFONE, INSTAPAY, VISA)
+
+    fun label(m: String): String = when (m) {
+        CASH -> "كاش"
+        VODAFONE -> "فودافون كاش"
+        INSTAPAY -> "إنستاباي"
+        VISA -> "فيزا"
+        else -> m
+    }
+
+    fun short(m: String): String = when (m) {
+        CASH -> "كاش"
+        VODAFONE -> "فودافون كاش"
+        INSTAPAY -> "إنستاباي"
+        VISA -> "فيزا"
+        else -> m
+    }
+
+    /** الكاش بيدخل الدرج، والباقي تحويل أو ماكينة */
+    fun isCash(m: String): Boolean = m == CASH
+
+    /** وصف مختصر لمكان الفلوس */
+    fun kind(m: String): String = when (m) {
+        CASH -> "في الدرج"
+        VISA -> "ماكينة"
+        else -> "تحويل"
+    }
+}
+
+data class MethodTotal(val method: String, val count: Int, val total: Double)

@@ -1,0 +1,203 @@
+package pos.print
+
+import pos.AppInfo
+import pos.data.Invoice
+import pos.data.Pay
+import pos.data.fmtDate
+import pos.data.fmtTime
+import pos.data.money
+import java.awt.Color
+import java.awt.Font
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.awt.print.PageFormat
+import java.awt.print.Paper
+import java.awt.print.Printable
+import java.awt.print.PrinterJob
+import java.io.ByteArrayOutputStream
+import java.io.File
+import javax.imageio.ImageIO
+
+/**
+ * فاتورة حرارية 80 مم.
+ * الرسم بيتم مرة واحدة على صورة، والصورة دي هي اللي بتتعرض في المعاينة وبتتبعت للطابعة،
+ * فاللي العميل بيشوفه هو نفسه اللي بيتطبع.
+ */
+object Receipt {
+    const val WIDTH_PX = 576          // 72 مم عند 203 نقطة/بوصة (عرض الطباعة في طابعة 80 مم)
+    const val DPI = 203.0
+    private const val MARGIN = 22
+    private const val MAX_H = 2400
+
+    private val boldFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Bold.ttf") }
+    private val bodyFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Regular.ttf") }
+
+    private fun loadFont(path: String): Font = try {
+        Receipt::class.java.getResourceAsStream(path)?.use { Font.createFont(Font.TRUETYPE_FONT, it) }
+            ?: Font("SansSerif", Font.PLAIN, 12)
+    } catch (t: Throwable) {
+        Font("SansSerif", Font.PLAIN, 12)
+    }
+
+    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB): BufferedImage {
+        val img = BufferedImage(WIDTH_PX, MAX_H, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        g.color = Color.WHITE
+        g.fillRect(0, 0, WIDTH_PX, MAX_H)
+        g.color = Color.BLACK
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+
+        val right = WIDTH_PX - MARGIN
+        val left = MARGIN
+        var y = 46
+
+        fun f(size: Float, bold: Boolean) = (if (bold) boldFont else bodyFont).deriveFont(size)
+
+        fun textAt(s: String, x: Int, yy: Int, font: Font, align: Int, maxW: Int = 0) {
+            g.font = font
+            var t = s
+            if (maxW > 0) {
+                val fm = g.fontMetrics
+                if (fm.stringWidth(t) > maxW) {
+                    while (t.length > 1 && fm.stringWidth(t + "…") > maxW) t = t.dropLast(1)
+                    t += "…"
+                }
+            }
+            val w = g.fontMetrics.stringWidth(t)
+            val dx = when (align) {
+                1 -> x - w / 2      // center
+                2 -> x - w          // right
+                else -> x           // left
+            }
+            g.drawString(t, dx, yy)
+        }
+
+        fun rightText(s: String, yy: Int, font: Font, x: Int = right, maxW: Int = 0) = textAt(s, x, yy, font, 2, maxW)
+        fun leftText(s: String, yy: Int, font: Font, x: Int = left) = textAt(s, x, yy, font, 0)
+        fun centerText(s: String, yy: Int, font: Font) = textAt(s, WIDTH_PX / 2, yy, font, 1)
+
+        fun dashed(yy: Int) {
+            g.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER,
+                10f, floatArrayOf(7f, 5f), 0f)
+            g.drawLine(left, yy, right, yy)
+            g.stroke = java.awt.BasicStroke(1f)
+        }
+
+        // ---------- الترويسة ----------
+        centerText(shopName, y, f(40f, true)); y += 40
+        centerText(sub, y, f(22f, false)); y += 26
+        y += 6
+        dashed(y); y += 30
+
+        // ---------- بيانات الفاتورة ----------
+        rightText("فاتورة رقم ${inv.id}", y, f(27f, true))
+        leftText(fmtTime(inv.ts), y, f(26f, false))
+        y += 30
+        rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false)); y += 28
+        if (inv.sellerName.isNotBlank()) { rightText("البائع: ${inv.sellerName}", y, f(23f, false)); y += 28 }
+        rightText("طريقة الدفع: ${Pay.label(inv.payMethod)}", y, f(23f, false)); y += 28
+        y += 4
+        dashed(y); y += 30
+
+        // ---------- الأصناف ----------
+        val qtyX = WIDTH_PX - MARGIN - 150
+        rightText("الصنف", y, f(23f, true), maxW = 330)
+        textAt("كمية", qtyX, y, f(23f, true), 1)
+        leftText("الإجمالي", y, f(23f, true))
+        y += 26
+        g.drawLine(left, y, right, y)
+        y += 26
+
+        inv.lines.forEach { line ->
+            rightText(line.name, y, f(26f, true), maxW = 330)
+            textAt("${line.qty}", qtyX, y, f(26f, false), 1)
+            leftText(money(line.total), y, f(26f, true))
+            y += 26
+            rightText("سعر القطعة ${money(line.price)} ج.م", y, f(20f, false), maxW = 330)
+            y += 26
+        }
+
+        dashed(y); y += 32
+
+        // ---------- الإجماليات ----------
+        val gross = inv.total + inv.discount
+        if (inv.discount > 0) {
+            rightText("الإجمالي", y, f(24f, false)); leftText(money(gross), y, f(24f, false)); y += 30
+            val label = if (inv.offerName.isNotBlank()) inv.offerName else "خصم"
+            rightText(label, y, f(24f, false), maxW = 360); leftText("-${money(inv.discount)}", y, f(24f, false)); y += 30
+            rightText("المطلوب", y, f(31f, true)); leftText(money(inv.total), y, f(31f, true)); y += 40
+        } else {
+            rightText("الإجمالي", y, f(31f, true)); leftText(money(inv.total), y, f(31f, true)); y += 40
+        }
+        if (Pay.isCash(inv.payMethod) && inv.paid > 0) {
+            rightText("المدفوع", y, f(23f, false)); leftText(money(inv.paid), y, f(23f, false)); y += 28
+            val change = inv.paid - inv.total
+            rightText("الباقي", y, f(23f, false)); leftText(money(if (change > 0) change else 0.0), y, f(23f, false)); y += 28
+        }
+        y += 4
+        dashed(y); y += 34
+
+        // ---------- التذييل ----------
+        centerText("شكرًا لزيارتكم", y, f(28f, true)); y += 34
+        centerText("الاستبدال أو الإرجاع خلال 14 يوم بفاتورة الشراء", y, f(19f, false)); y += 28
+        y += 26
+
+        g.dispose()
+        val h = y.coerceAtMost(MAX_H)
+        val out = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
+        val og = out.createGraphics()
+        og.drawImage(img, 0, 0, null)
+        og.dispose()
+        return out
+    }
+
+    fun toPngBytes(img: BufferedImage): ByteArray {
+        val bos = ByteArrayOutputStream()
+        ImageIO.write(img, "png", bos)
+        return bos.toByteArray()
+    }
+
+    fun savePng(img: BufferedImage, file: File): File {
+        file.parentFile?.mkdirs()
+        ImageIO.write(img, "png", file)
+        return file
+    }
+
+    /**
+     * الطباعة عن طريق درايفر الطابعة على ويندوز:
+     * بنبعت الصورة على مقاس ورق 80 مم، فأي طابعة حرارية متسطة عندها درايفر تطبعها زي أي مستند.
+     * بترجع رسالة خطأ بالعربي، أو null لو الطباعة اتبعتت.
+     */
+    fun print(img: BufferedImage): String? {
+        return try {
+            val job = PrinterJob.getPrinterJob()
+            val wIn = 80.0 / 25.4
+            val sideIn = 4.0 / 25.4
+            val hIn = img.height / DPI
+            val paper = Paper().apply {
+                setSize(wIn * 72.0, hIn * 72.0)
+                setImageableArea(sideIn * 72.0, 0.0, (wIn - 2 * sideIn) * 72.0, hIn * 72.0)
+            }
+            val pf = job.defaultPage().apply {
+                this.paper = paper
+                orientation = PageFormat.PORTRAIT
+            }
+            job.setPrintable(object : Printable {
+                override fun print(g: java.awt.Graphics, format: PageFormat, page: Int): Int {
+                    if (page > 0) return Printable.NO_SUCH_PAGE
+                    val g2 = g as Graphics2D
+                    g2.drawImage(img, format.imageableX.toInt(), format.imageableY.toInt(),
+                        format.imageableWidth.toInt(), format.imageableHeight.toInt(), null)
+                    return Printable.PAGE_EXISTS
+                }
+            }, pf)
+            if (!job.printDialog()) return "اتلغت الطباعة"
+            job.print()
+            null
+        } catch (t: Throwable) {
+            "مش قادر يطبع: ${t.message ?: t.javaClass.simpleName}"
+        }
+    }
+}

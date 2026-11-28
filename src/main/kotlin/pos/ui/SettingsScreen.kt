@@ -1,0 +1,193 @@
+package pos.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import pos.data.Pay
+import pos.data.Store
+import pos.data.User
+import java.util.UUID
+
+@Composable
+fun SettingsScreen(store: Store, toast: (String) -> Unit) {
+    val s = store.db.settings
+    val users = store.db.users
+    var edit by remember { mutableStateOf<User?>(null) }
+    var creating by remember { mutableStateOf(false) }
+
+    fun toggle(method: String, on: Boolean) {
+        if (!on && store.enabledMethods().size <= 1 && store.enabledMethods().contains(method)) {
+            toast("لازم تفضل طريقة دفع واحدة على الأقل شغالة")
+            return
+        }
+        store.setPayMethod(method, on)
+        toast(if (on) "${Pay.label(method)} اتفتحت" else "${Pay.label(method)} اتقفلت ومش هتظهر للكاشير")
+    }
+
+    Column(Modifier.fillMaxSize().padding(dp(26))) {
+        ScreenHeader("الإعدادات", "ظبط المحل مرة واحدة — طرق الدفع والحسابات")
+        Spacer(Modifier.height(dp(18)))
+        Row(Modifier.fillMaxWidth()) {
+            CardBox(Modifier.weight(1f)) {
+                Text("طرق الدفع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text(
+                    "الطرق اللي شغالة بتظهر في شاشة الدفع. كل فاتورة بتتسجل بطريقتها، وآخر اليوم بيجمع كل طريقة لوحدها: الكاش اللي في الدرج مقابل التحويلات.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+                )
+                Spacer(Modifier.height(dp(14)))
+                MethodRow("كاش", "العميل بيدفع كاش، والبرنامج بيحسب الباقي", s.payCash) { toggle(Pay.CASH, !s.payCash) }
+                HLine()
+                MethodRow("فودافون كاش", "تحويل على محفظة المحل — من غير باقي", s.payVodafone) { toggle(Pay.VODAFONE, !s.payVodafone) }
+                HLine()
+                MethodRow("إنستاباي", "تحويل بنكي فوري على حساب المحل", s.payInstapay) { toggle(Pay.INSTAPAY, !s.payInstapay) }
+                HLine()
+                MethodRow("فيزا", "ماكينة الكارت — للمحلات اللي عندها ماكينة", s.payVisa) { toggle(Pay.VISA, !s.payVisa) }
+            }
+            Spacer(Modifier.width(dp(16)))
+            CardBox(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("الحسابات والكودات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.weight(1f))
+                    GhostBtn("إضافة موظف +", { creating = true }, Modifier.width(dp(170)), height = 50)
+                }
+                Spacer(Modifier.height(dp(6)))
+                Text(
+                    "كل واحد بيدخل بكوده (4 أرقام). غيّر الكود لو حد عرفه، وغيّر الاسم لو حبيت.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+                )
+                Spacer(Modifier.height(dp(10)))
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    users.forEach { u ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(9)), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(u.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text(
+                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع") + " · الكود ${u.pin}",
+                                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body
+                                )
+                            }
+                            GhostBtn("تعديل", { edit = u }, Modifier.width(dp(100)), height = 46)
+                        }
+                        HLine()
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text(
+                "ملاحظة: الإعدادات دي للمحل كله، وأي حد بيدخل بحساب مدير يقدر يغيرها. الفواتير القديمة محتفظة بطريقتها زي ما كانت.",
+                color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+            )
+        }
+    }
+
+    if (edit != null || creating) {
+        UserDialog(
+            store = store,
+            user = edit,
+            onDismiss = { edit = null; creating = false },
+            onSaved = { name ->
+                edit = null; creating = false
+                toast("الحساب «$name» اتحفظ")
+            }
+        )
+    }
+}
+
+@Composable
+private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
+    var name by remember { mutableStateOf(user?.name ?: "") }
+    var pin by remember { mutableStateOf(user?.pin ?: "") }
+    var role by remember { mutableStateOf(user?.role ?: "employee") }
+    var error by remember { mutableStateOf("") }
+
+    fun save() {
+        val n = name.trim()
+        if (n.isBlank()) { error = "اكتب الاسم"; return }
+        if (pin.length != 4 || pin.any { !it.isDigit() }) { error = "الكود لازم 4 أرقام"; return }
+        if (store.pinTaken(pin, user?.id ?: "")) { error = "الكود ده مستخدم مع حساب تاني"; return }
+        if (user != null && user.role == "manager" && role != "manager" && store.managersCount() <= 1) {
+            error = "لازم يفضل مدير واحد على الأقل"; return
+        }
+        val id = user?.id ?: "u-" + UUID.randomUUID().toString().substring(0, 6)
+        store.upsertUser(User(id = id, name = n, role = role, pin = pin))
+        onSaved(n)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.white,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = { save() }) {
+                Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text(if (user == null) "حساب جديد" else "تعديل الحساب", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(420))) {
+                Text("الاسم", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                BigField(name, { name = it; error = "" }, "مثال: محمود", Modifier.fillMaxWidth(), height = 60)
+                Spacer(Modifier.height(dp(12)))
+                Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(12)))
+                Text("الصلاحية", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("مدير", role == "manager", { role = "manager"; error = "" }, Modifier.weight(1f))
+                    Chip("موظف", role == "employee", { role = "employee"; error = "" }, Modifier.weight(1f))
+                }
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(dp(10)))
+                    Text(error, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = dp(12)).clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text(hint, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+        }
+        Box(
+            Modifier.clip(RoundedCornerShape(dp(10)))
+                .background(if (on) Pal.tealSoft else Pal.redSoft)
+                .border(BorderStroke(dp(1.2f), if (on) Pal.teal else Pal.red), RoundedCornerShape(dp(10)))
+                .padding(horizontal = dp(18), vertical = dp(9))
+        ) {
+            Text(
+                if (on) "شغال" else "مقفول",
+                color = if (on) Pal.tealDeep else Pal.red,
+                fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
+            )
+        }
+    }
+}

@@ -42,9 +42,12 @@ fun App(store: Store) {
     val cart = remember { mutableStateListOf<SaleLine>() }
     var toast by remember { mutableStateOf("") }
 
+    // لو الاسم أو الصلاحية اتغيروا من الإعدادات، نحدّث الحساب الحالي
+    store.db.users.firstOrNull { it.id == user.id }?.let { fresh -> if (fresh != user) user = fresh }
+
     val isManager = user.role == "manager"
     val tabs = if (isManager)
-        listOf("sale" to "البيع", "stock" to "المخزون", "offers" to "العروض", "raise" to "رفع الأسعار", "day" to "آخر اليوم")
+        listOf("sale" to "البيع", "stock" to "المخزون", "offers" to "العروض", "raise" to "رفع الأسعار", "day" to "آخر اليوم", "settings" to "الإعدادات")
     else
         listOf("sale" to "البيع", "day" to "آخر اليوم")
     if (tabs.none { it.first == tab }) tab = "sale"
@@ -69,6 +72,7 @@ fun App(store: Store) {
                         "stock" -> if (isManager) StockScreen(store) { toast = it }
                         "offers" -> if (isManager) OffersScreen(store) { toast = it }
                         "raise" -> if (isManager) PriceRaiseScreen(store) { toast = it }
+                        "settings" -> if (isManager) SettingsScreen(store) { toast = it }
                         else -> DayScreen(store, user) { toast = it }
                     }
                     if (toast.isNotEmpty()) {

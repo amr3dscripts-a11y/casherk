@@ -1,0 +1,62 @@
+package pos.data
+
+private val TASHKEEL = Regex("[\\u064B-\\u0652\\u0670\\u0640]")
+private val NON_TEXT = Regex("[^\\p{L}\\p{N} ]+")
+private val SPACES = Regex("\\s+")
+
+/** توحيد الحروف: أ/إ/آ → ا، ة → ه، ى → ي، أرقام عربية → إنجليزية، وشيل التشكيل. */
+fun norm(s: String): String {
+    var t = s.lowercase()
+    t = TASHKEEL.replace(t, "")
+    t = t.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+        .replace('ة', 'ه').replace('ى', 'ي').replace('ؤ', 'و').replace('ئ', 'ي')
+    val sb = StringBuilder()
+    for (c in t) {
+        sb.append(
+            when (c) {
+                in '\u0660'..'\u0669' -> ('0' + (c - '\u0660'))
+                in '\u06F0'..'\u06F9' -> ('0' + (c - '\u06F0'))
+                else -> c
+            }
+        )
+    }
+    t = NON_TEXT.replace(sb.toString(), " ")
+    return SPACES.replace(t, " ").trim()
+}
+
+/** بحث متسامح: يبدأ بالكلمة الأول، بعدين جزء من الاسم، بعدين كل الكلمات موجودة، بعدين تشابه حروف. */
+fun searchItems(items: List<Item>, query: String, limit: Int = 12): List<Item> {
+    val q = norm(query)
+    if (q.isEmpty()) return emptyList()
+    val qTokens = q.split(" ").filter { it.isNotBlank() }
+    val scored = items.mapNotNull { item ->
+        val n = norm(item.name)
+        val g = norm(item.group)
+        val code = norm(item.code)
+        val score = when {
+            code == q -> 0
+            n.startsWith(q) -> 1
+            n.split(" ").any { it.startsWith(qTokens.first()) } -> 2
+            n.contains(q) -> 3
+            qTokens.all { n.contains(it) } -> 4
+            g.contains(q) -> 5
+            fuzzy(n, q) -> 6
+            else -> -1
+        }
+        if (score < 0) null else item to score
+    }
+    return scored.sortedWith(compareBy({ it.second }, { it.first.name })).take(limit).map { it.first }
+}
+
+/** كل حروف البحث موجودة بالترتيب في الاسم (تسامح مع الحروف الزايدة أو الناقصة). */
+private fun fuzzy(name: String, q: String): Boolean {
+    if (q.length < 3) return false
+    var i = 0
+    for (c in name) {
+        if (c == q[i]) {
+            i++
+            if (i == q.length) return true
+        }
+    }
+    return false
+}

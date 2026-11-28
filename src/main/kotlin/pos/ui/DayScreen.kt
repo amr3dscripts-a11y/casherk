@@ -35,9 +35,12 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
         .sortedByDescending { it.second }
     val low = store.db.items.filter { it.low }
     var receiptInv by remember { mutableStateOf<Invoice?>(null) }
+    var showLog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
+            GhostBtn("سجل العمليات (${store.txnsOf().size})", { showLog = true }, Modifier.width(dp(210)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             GhostBtn("حفظ تقرير اليوم", {
                 val f = store.closeDay()
                 toast(if (f != null) "التقرير اتحفظ: ${f.name}" else "حصلت مشكلة في حفظ التقرير")
@@ -54,11 +57,13 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
         val methodTotals = store.methodTotals()
         val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total }
         val transferTotal = methodTotals.filterNot { Pay.isCash(it.method) }.sumOf { it.total }
+        val commTotal = store.commissionOf()
         CardBox(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("التحصيل حسب طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.weight(1f))
-                Text("الكاش اللي في الدرج ${money(cashTotal)} ج.م · التحويلات والماكينة ${money(transferTotal)} ج.م",
+                Text("الكاش اللي في الدرج ${money(cashTotal)} ج.م · التحويلات والماكينة ${money(transferTotal)} ج.م" +
+                        (if (commTotal > 0) " · عمولات ${money(commTotal)} ج.م" else ""),
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
             Spacer(Modifier.height(dp(10)))
@@ -77,6 +82,9 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Spacer(Modifier.height(dp(4)))
                         Text("${money(mt.total)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                         Text("${mt.count} فاتورة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        if (mt.commission > 0) {
+                            Text("+ عمولة ${money(mt.commission)} ج.م", color = Pal.tealDeep, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
                     }
                 }
             }
@@ -101,6 +109,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                                         fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.name} ×${it.qty}" } +
                                             (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
                                             (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else "") +
+                                            (if (inv.commission > 0) " — عمولة ${money(inv.commission)}" else "") +
                                             " — ${Pay.short(inv.payMethod)}",
                                         color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                                 }
@@ -156,6 +165,70 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
     receiptInv?.let { inv ->
         ReceiptDialog(inv, store, onDismiss = { receiptInv = null }, toast = toast)
     }
+
+    if (showLog) TxnDialog(store, onDismiss = { showLog = false })
+}
+
+@Composable
+private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
+    val txns = store.txnsOf().reversed()
+    val payments = txns.count { it.kind == "payment" }
+    val comm = store.commissionOf()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.white,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("سجل عمليات الدفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(580))) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.sand)
+                        .padding(horizontal = dp(14), vertical = dp(10))
+                ) {
+                    Column {
+                        Text("عمليات النهاردة $payments · عمولات النهاردة ${money(comm)} ج.م",
+                            color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("سطور الشهر: ${store.monthLines()} · كل عملية بتتسجل سطر واحد",
+                            color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                }
+                Spacer(Modifier.height(dp(10)))
+                if (txns.isEmpty()) {
+                    Text("مفيش عمليات النهاردة لسه", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                } else {
+                    Column(Modifier.heightIn(max = dp(430)).verticalScroll(rememberScrollState())) {
+                        txns.forEach { t ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        (if (t.kind == "return") "مرتجع فاتورة #${t.invoiceId}" else "فاتورة #${t.invoiceId}") +
+                                            " — ${Pay.label(t.method)}",
+                                        color = if (t.kind == "return") Pal.red else Pal.ink,
+                                        fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body
+                                    )
+                                    Text(
+                                        fmtTime(t.ts) + (if (t.seller.isNotBlank()) " · البائع: ${t.seller}" else ""),
+                                        color = Pal.ink2, fontSize = fs(14), fontFamily = Body
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("${money(t.amount)} ج.م", color = Pal.ink, fontSize = fs(18),
+                                        fontWeight = FontWeight.Bold, fontFamily = Head, textAlign = TextAlign.End)
+                                    if (t.commission != 0.0) {
+                                        Text("+ عمولة ${money(t.commission)}", color = Pal.tealDeep, fontSize = fs(14),
+                                            fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.End)
+                                    }
+                                }
+                            }
+                            HLine()
+                        }
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable

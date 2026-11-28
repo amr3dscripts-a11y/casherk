@@ -41,7 +41,30 @@ data class Invoice(
     val offerName: String = "",
     val discount: Double = 0.0,
     val payMethod: String = "cash",  // cash | vodafone | instapay | visa
-    val paid: Double = 0.0           // اللي اتدفع كاش (لحساب الباقي)
+    val paid: Double = 0.0,          // اللي اتدفع كاش (لحساب الباقي)
+    val commission: Double = 0.0     // عمولة التحويل — منفصلة عن سعر البيع
+) {
+    /** اللي العميل بيدفعه فعليًا: الفاتورة + عمولة التحويل */
+    val chargeTotal: Double get() = total + commission
+}
+
+/**
+ * سطر في سجل العمليات.
+ * كل عملية دفع بتتسجل هنا كسطر واحد، والسطر ده هو اللي بيتحسب
+ * ضمن حد السطور الشهري لما كاشيرك يتدمج مع فودا شوب.
+ */
+@Serializable
+data class Txn(
+    val id: Long,
+    val ts: String,
+    val invoiceId: Long = 0,
+    val kind: String = "payment",   // payment | return
+    val method: String = Pay.CASH,
+    val amount: Double = 0.0,       // قيمة الفاتورة
+    val commission: Double = 0.0,   // عمولة التحويل
+    val total: Double = 0.0,        // amount + commission
+    val seller: String = "",
+    val lines: Int = 1              // عدد السطور اللي بتتخصم من حد الشهر
 )
 
 @Serializable
@@ -90,7 +113,8 @@ data class Settings(
     val payCash: Boolean = true,
     val payVodafone: Boolean = true,
     val payInstapay: Boolean = true,
-    val payVisa: Boolean = true
+    val payVisa: Boolean = true,
+    val commDefault: Map<String, Double> = emptyMap()   // آخر عمولة مستخدمة لكل طريقة دفع
 )
 
 @Serializable
@@ -102,7 +126,9 @@ data class Db(
     val invoices: List<Invoice> = emptyList(),
     val settings: Settings = Settings(),
     val users: List<User> = emptyList(),
-    val offers: List<Offer> = emptyList()
+    val offers: List<Offer> = emptyList(),
+    val txns: List<Txn> = emptyList(),
+    val nextTxn: Long = 1
 )
 
 /** طرق الدفع */
@@ -141,4 +167,14 @@ object Pay {
     }
 }
 
-data class MethodTotal(val method: String, val count: Int, val total: Double)
+data class MethodTotal(val method: String, val count: Int, val total: Double, val commission: Double = 0.0)
+
+/** حساب موظف واحد في اليوم */
+data class SellerTotal(
+    val name: String,
+    val count: Int,
+    val total: Double,
+    val cash: Double,
+    val transfers: Double,
+    val commission: Double
+)

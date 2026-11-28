@@ -131,6 +131,10 @@ object Receipt {
         } else {
             rightText("الإجمالي", y, f(31f, true)); leftText(money(inv.total), y, f(31f, true)); y += 40
         }
+        if (inv.commission > 0) {
+            rightText("عمولة التحويل", y, f(23f, false)); leftText(money(inv.commission), y, f(23f, false)); y += 28
+            rightText("المبلغ المحوّل", y, f(27f, true)); leftText(money(inv.chargeTotal), y, f(27f, true)); y += 36
+        }
         if (Pay.isCash(inv.payMethod) && inv.paid > 0) {
             rightText("المدفوع", y, f(23f, false)); leftText(money(inv.paid), y, f(23f, false)); y += 28
             val change = inv.paid - inv.total

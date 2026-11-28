@@ -169,17 +169,21 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showPay) {
-        PayDialog(store, total, cart.toList(), onDismiss = { showPay = false }, onConfirm = { received, offer, method ->
+        PayDialog(store, total, cart.toList(), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission ->
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount
-            val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received)
+            val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission)
+            if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             cart.clear()
             showPay = false
             val change = received - finalTotal
             toast(
-                if (Pay.isCash(method) && change > 0) "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
-                else "تمت الفاتورة #$id — ${Pay.label(method)}"
+                when {
+                    Pay.isCash(method) && change > 0 -> "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
+                    commission > 0 -> "تمت الفاتورة #$id — ${Pay.label(method)} + عمولة ${money(commission)} ج.م"
+                    else -> "تمت الفاتورة #$id — ${Pay.label(method)}"
+                }
             )
         })
     }
@@ -276,8 +280,9 @@ private fun ResultRow(item: Item, onClick: () -> Unit) {
 
 @Composable
 private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDismiss: () -> Unit,
-                      onConfirm: (Double, Offer?, String) -> Unit) {
+                      onConfirm: (Double, Offer?, String, Double) -> Unit) {
     var receivedRaw by remember { mutableStateOf<String?>(null) }
+    var commRaw by remember { mutableStateOf<String?>(null) }
     var offerId by remember { mutableStateOf<String?>(null) }
     val methods = store.enabledMethods()
     var method by remember { mutableStateOf(methods.first()) }
@@ -290,7 +295,12 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
     val cash = Pay.isCash(method)
     val defaultReceived = if (finalTotal % 1.0 == 0.0) finalTotal.toInt().toString() else finalTotal.toString()
     val received = receivedRaw ?: defaultReceived
+    val lastComm = store.commDefault(method)
+    val commDefault = if (lastComm > 0) (if (lastComm % 1.0 == 0.0) lastComm.toInt().toString() else lastComm.toString()) else ""
+    val commText = commRaw ?: commDefault
+    val commission = if (cash) 0.0 else Math.round((commText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
     LaunchedEffect(offerId) { receivedRaw = null }
+    LaunchedEffect(method) { commRaw = null }
     val r = if (cash) (received.toDoubleOrNull() ?: 0.0) else finalTotal
     val change = r - finalTotal
     AlertDialog(
@@ -299,7 +309,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = { onConfirm(r, offer, method) }) {
+            TextButton(onClick = { onConfirm(r, offer, method, commission) }) {
                 Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
@@ -376,13 +386,30 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
                             fontFamily = Head, color = if (change > 0) Pal.tealDeep else Pal.ink)
                     }
                 } else {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("عمولة التحويل (لو العميل دفعها)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    BigField(commText, { commRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0 (من غير عمولة)",
+                        Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+                    if (commission > 0) {
+                        Spacer(Modifier.height(dp(10)))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            Text("العميل هيدفع", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                            Spacer(Modifier.weight(1f))
+                            Text("${money(finalTotal + commission)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        }
+                        Spacer(Modifier.height(dp(4)))
+                        Text("الفاتورة ${money(finalTotal)} ج.م + عمولة ${money(commission)} ج.م",
+                            color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    }
                     Spacer(Modifier.height(dp(14)))
                     Box(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.tealSoft)
                             .padding(horizontal = dp(14), vertical = dp(12))
                     ) {
                         Text(
-                            "العميل هيحوّل ${money(finalTotal)} ج.م — الفاتورة بتتسجل ${Pay.label(method)}، ومفيش باقي.",
+                            "العمولة بتتسجل لوحدها في سجل العمليات، ومش بتتحسب في المبيعات." +
+                                " الفاتورة بتتسجل ${Pay.label(method)} ومفيش باقي.",
                             color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
                         )
                     }

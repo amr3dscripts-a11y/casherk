@@ -153,9 +153,35 @@ class Store(val dir: File = dataDir()) {
         val on = enabledMethods()
         return Pay.all.filter { m -> on.contains(m) || sales.any { it.payMethod == m } }.map { m ->
             val invs = sales.filter { it.payMethod == m }
-            MethodTotal(m, invs.size, invs.sumOf { it.total })
+            MethodTotal(m, invs.size, invs.sumOf { it.total }, invs.sumOf { it.commission })
         }
     }
+
+    /** إجمالي العمولات المحصلة النهاردة (منفصلة عن المبيعات) */
+    fun commissionOf(date: String = today()): Double = salesOf(date).sumOf { it.commission }
+
+    /** المبلغ اللي المفروض يبان في المحفظة/البنك = التحويلات + العمولات */
+    fun transfersTotal(date: String = today()): Double =
+        salesOf(date).filterNot { Pay.isCash(it.payMethod) }.sumOf { it.chargeTotal }
+
+    fun setCommDefault(method: String, value: Double) = mutate { d ->
+        d.copy(settings = d.settings.copy(commDefault = d.settings.commDefault + (method to value)))
+    }
+
+    fun commDefault(method: String): Double = db.settings.commDefault[method] ?: 0.0
+
+    /** حساب كل موظف: فواتير، مبيعات، كاش، تحويلات، عمولات */
+    fun sellerTotals(date: String = today()): List<SellerTotal> =
+        salesOf(date).groupBy { it.sellerName.ifBlank { "غير معروف" } }.map { (name, invs) ->
+            SellerTotal(
+                name = name,
+                count = invs.size,
+                total = invs.sumOf { it.total },
+                cash = invs.filter { Pay.isCash(it.payMethod) }.sumOf { it.total },
+                transfers = invs.filterNot { Pay.isCash(it.payMethod) }.sumOf { it.total },
+                commission = invs.sumOf { it.commission }
+            )
+        }.sortedByDescending { it.total }
 
     fun methodTotal(method: String, date: String = today()): Double =
         salesOf(date).filter { it.payMethod == method }.sumOf { it.total }
@@ -285,7 +311,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0): Long {
         if (lines.isEmpty()) return 0
         var invoiceId = 0L
         mutate { d ->
@@ -293,17 +319,25 @@ class Store(val dir: File = dataDir()) {
             invoiceId = id
             val gross = lines.sumOf { it.total }
             val discount = discountFor(offer, lines)
+            val total = gross - discount
+            val comm = if (Pay.isCash(method)) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
             val items = d.items.map { item ->
                 val line = lines.firstOrNull { it.itemId == item.id }
                 if (line == null) item else item.copy(qty = item.qty - line.qty, soldCount = item.soldCount + line.qty)
             }
             d.copy(
                 nextInvoice = id + 1,
+                nextTxn = d.nextTxn + 1,
                 items = items,
                 invoices = d.invoices + Invoice(
-                    id = id, ts = nowStamp(), lines = lines, total = gross - discount,
+                    id = id, ts = nowStamp(), lines = lines, total = total,
                     sellerName = seller?.name ?: "", offerName = offer?.name ?: "", discount = discount,
-                    payMethod = method, paid = paid
+                    payMethod = method, paid = paid, commission = comm
+                ),
+                txns = d.txns + Txn(
+                    id = d.nextTxn, ts = nowStamp(), invoiceId = id, kind = "payment", method = method,
+                    amount = total, commission = comm, total = total + comm,
+                    seller = seller?.name ?: "", lines = 1
                 )
             )
         }
@@ -330,9 +364,25 @@ class Store(val dir: File = dataDir()) {
         }
         d.copy(
             items = items,
-            invoices = d.invoices.map { if (it.id == id) it.copy(status = "return") else it }
+            nextTxn = d.nextTxn + 1,
+            invoices = d.invoices.map { if (it.id == id) it.copy(status = "return") else it },
+            txns = d.txns + Txn(
+                id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = inv.payMethod,
+                amount = -inv.total, commission = -inv.commission, total = -inv.chargeTotal,
+                seller = inv.sellerName, lines = 1
+            )
         )
     }
+
+    // ---------- سجل العمليات ----------
+    fun txnsOf(date: String = today()): List<Txn> = db.txns.filter { it.ts.startsWith(date) }
+
+    /** سطور الشهر الحالي — دي اللي بتتحسب على حد السطور */
+    fun monthLines(date: String = today()): Int =
+        db.txns.filter { it.ts.startsWith(date.take(7)) }.sumOf { it.lines }
+
+    fun monthCommission(date: String = today()): Double =
+        db.txns.filter { it.ts.startsWith(date.take(7)) }.sumOf { it.commission }
 
     // ---------- أسعار ----------
     fun applyRaise(groups: Set<String>, percent: Double, round5: Boolean = db.settings.roundTo5): Int {
@@ -392,16 +442,50 @@ class Store(val dir: File = dataDir()) {
         val disc = sales.sumOf { it.discount }
         if (disc > 0) sb.appendLine("إجمالي الخصومات: ${money(disc)} ج.م")
         sb.appendLine()
-        sb.appendLine("التحصيل حسب طريقة الدفع:")
+        sb.appendLine("عمليات الكاش:")
         var cashInDrawer = 0.0
         var transfers = 0.0
+        var cashCount = 0
+        var transferCount = 0
         methodTotals().forEach { mt ->
-            sb.appendLine(" - ${Pay.label(mt.method)} (${Pay.kind(mt.method)}): ${money(mt.total)} ج.م — ${mt.count} فاتورة")
-            if (Pay.isCash(mt.method)) cashInDrawer += mt.total else transfers += mt.total
+            if (Pay.isCash(mt.method)) { cashInDrawer += mt.total; cashCount += mt.count }
+            else { transfers += mt.total; transferCount += mt.count }
         }
-        sb.appendLine("الكاش اللي في الدرج: ${money(cashInDrawer)} ج.م")
-        sb.appendLine("التحويلات والفيزا: ${money(transfers)} ج.م")
+        sb.appendLine(" - عدد الفواتير: $cashCount")
+        sb.appendLine(" - الإجمالي: ${money(cashInDrawer)} ج.م")
+        sb.appendLine(" - الكاش اللي في الدرج: ${money(cashInDrawer)} ج.م")
         sb.appendLine()
+        sb.appendLine("عمليات التحويل:")
+        if (transferCount == 0) sb.appendLine(" - مفيش تحويلات النهاردة")
+        methodTotals().filterNot { Pay.isCash(it.method) }.forEach { mt ->
+            sb.appendLine(" - ${Pay.label(mt.method)} (${mt.count} فاتورة): ${money(mt.total)} ج.م")
+        }
+        sb.appendLine(" - إجمالي التحويلات: ${money(transfers)} ج.م")
+        val comm = commissionOf()
+        sb.appendLine()
+        sb.appendLine("العمولات (منفصلة عن المبيعات):")
+        if (comm <= 0) {
+            sb.appendLine(" - مفيش عمولات النهاردة")
+        } else {
+            methodTotals().filter { !Pay.isCash(it.method) && it.commission > 0 }.forEach { mt ->
+                sb.appendLine(" - ${Pay.label(mt.method)}: ${money(mt.commission)} ج.م")
+            }
+            sb.appendLine(" - إجمالي العمولات: ${money(comm)} ج.م")
+            sb.appendLine(" - المفروض في المحفظة/البنك: ${money(transfers + comm)} ج.م")
+        }
+        sb.appendLine()
+        val txns = txnsOf()
+        if (txns.isNotEmpty()) {
+            sb.appendLine("سجل عمليات الدفع (${txns.size} عملية — سطور الشهر: ${monthLines()})")
+            txns.forEach { t ->
+                sb.appendLine(" - ${fmtTime(t.ts)} · فاتورة #${t.invoiceId} · ${Pay.label(t.method)}" +
+                    " · ${money(t.amount)} ج.م" +
+                    (if (t.commission != 0.0) " + عمولة ${money(t.commission)} = ${money(t.total)} ج.م" else "") +
+                    (if (t.kind == "return") " (مرتجع)" else "") +
+                    (if (t.seller.isNotBlank()) " · ${t.seller}" else ""))
+            }
+            sb.appendLine()
+        }
         sb.appendLine("الأصناف المباعة:")
         val sold = sales.flatMap { it.lines }.groupBy { it.name }
         sold.forEach { (name, lines) ->

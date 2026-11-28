@@ -36,7 +36,29 @@ data class Invoice(
     val ts: String,
     val lines: List<SaleLine>,
     val total: Double,
-    val status: String = "sale"   // sale | held | return
+    val status: String = "sale",   // sale | held | return
+    val sellerName: String = "",
+    val offerName: String = "",
+    val discount: Double = 0.0
+)
+
+@Serializable
+data class User(
+    val id: String,
+    val name: String,
+    val role: String = "employee",  // manager | employee
+    val pin: String = ""
+)
+
+@Serializable
+data class Offer(
+    val id: String,
+    val name: String,
+    val kind: String = "percent",   // percent | amount
+    val value: Double = 0.0,
+    val startDate: String = "",
+    val endDate: String = "",
+    val active: Boolean = true
 )
 
 @Serializable
@@ -54,5 +76,7 @@ data class Db(
     val nextInvoice: Long = 1,
     val items: List<Item> = emptyList(),
     val invoices: List<Invoice> = emptyList(),
-    val settings: Settings = Settings()
+    val settings: Settings = Settings(),
+    val users: List<User> = emptyList(),
+    val offers: List<Offer> = emptyList()
 )

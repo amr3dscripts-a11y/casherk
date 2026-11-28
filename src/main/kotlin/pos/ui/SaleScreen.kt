@@ -23,7 +23,7 @@ import pos.data.*
 import java.time.LocalDate
 
 @Composable
-fun SaleScreen(store: Store, cart: MutableList<SaleLine>, toast: (String) -> Unit) {
+fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
     var showReturn by remember { mutableStateOf(false) }
@@ -169,11 +169,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, toast: (String) -> Uni
     }
 
     if (showPay) {
-        PayDialog(total, onDismiss = { showPay = false }, onConfirm = { received ->
-            val id = store.sell(cart.toList())
+        PayDialog(store, total, cart.toList(), onDismiss = { showPay = false }, onConfirm = { received, offer ->
+            val discount = store.discountFor(offer, total)
+            val finalTotal = total - discount
+            val id = store.sell(cart.toList(), seller = user, offer = offer)
             cart.clear()
             showPay = false
-            val change = received - total
+            val change = received - finalTotal
             toast(if (change > 0) "تمت الفاتورة #$id — الباقي ${money(change)} ج.م" else "تمت الفاتورة #$id")
         })
     }
@@ -263,33 +265,77 @@ private fun ResultRow(item: Item, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PayDialog(total: Double, onDismiss: () -> Unit, onConfirm: (Double) -> Unit) {
-    var received by remember { mutableStateOf(if (total % 1.0 == 0.0) total.toInt().toString() else total.toString()) }
+private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDismiss: () -> Unit, onConfirm: (Double, Offer?) -> Unit) {
+    var receivedRaw by remember { mutableStateOf<String?>(null) }
+    var offerId by remember { mutableStateOf<String?>(null) }
+    val offers = store.activeOffers()
+    val offer = offers.firstOrNull { it.id == offerId }
+    val discount = store.discountFor(offer, total)
+    val finalTotal = total - discount
+    val belowCost = store.offerBelowCost(offer, lines)
+    val defaultReceived = if (finalTotal % 1.0 == 0.0) finalTotal.toInt().toString() else finalTotal.toString()
+    val received = receivedRaw ?: defaultReceived
+    LaunchedEffect(offerId) { receivedRaw = null }
     val r = received.toDoubleOrNull() ?: 0.0
-    val change = r - total
+    val change = r - finalTotal
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = { onConfirm(r) }) {
+            TextButton(onClick = { onConfirm(r, offer) }) {
                 Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("دفع كاش", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(380))) {
+            Column(Modifier.width(dp(420))) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text("الإجمالي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.weight(1f))
+                    Text("${money(total)} ج.م", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                Spacer(Modifier.height(dp(12)))
+                Text("عرض على الفاتورة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("بدون عرض", offerId == null, { offerId = null }, Modifier.weight(1f))
+                    offers.take(2).forEach { o ->
+                        Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f))
+                    }
+                }
+                if (offers.size > 2) {
+                    Spacer(Modifier.height(dp(8)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        offers.drop(2).take(3).forEach { o ->
+                            Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (offer != null) {
+                    Spacer(Modifier.height(dp(10)))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Text("خصم ${offer.name}", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
+                        Spacer(Modifier.weight(1f))
+                        Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
+                    }
+                    if (belowCost) {
+                        Spacer(Modifier.height(dp(8)))
+                        Text("تحذير: العرض ده هيخلي الفاتورة تحت تكلفة الشراء", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
+                Spacer(Modifier.height(dp(12)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
-                    Text("${money(total)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text("${money(finalTotal)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
-                Spacer(Modifier.height(dp(16)))
+                Spacer(Modifier.height(dp(12)))
                 Text("المستلم من العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(received, { received = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+                BigField(received, { receivedRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
                 Spacer(Modifier.height(dp(14)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("الباقي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)

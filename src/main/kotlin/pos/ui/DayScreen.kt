@@ -14,8 +14,9 @@ import androidx.compose.ui.unit.dp
 import pos.data.*
 
 @Composable
-fun DayScreen(store: Store, toast: (String) -> Unit) {
-    val sales = store.salesOf()
+fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
+    val isManager = user.role == "manager"
+    val sales = if (isManager) store.salesOf() else store.salesOf().filter { it.sellerName == user.name }
     val returns = store.returnsOf()
     val revenue = store.revenueOf()
     val profit = store.profitOf()
@@ -25,7 +26,7 @@ fun DayScreen(store: Store, toast: (String) -> Unit) {
     val low = store.db.items.filter { it.low }
 
     Column(Modifier.fillMaxSize().padding(dp(26))) {
-        ScreenHeader("آخر اليوم", dateAr()) {
+        ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
             GhostBtn("حفظ تقرير اليوم", {
                 val f = store.closeDay()
                 toast(if (f != null) "التقرير اتحفظ: ${f.name}" else "حصلت مشكلة في حفظ التقرير")
@@ -33,15 +34,15 @@ fun DayScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(18)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("مبيعات اليوم", "${money(revenue)} ج.م", "${sales.size} فاتورة", Modifier.weight(1f))
-            StatCard("الربح التقديري", "${money(profit)} ج.م", "على أسعار الشراء المسجلة", Modifier.weight(1f), Pal.tealDeep)
+            StatCard(if (isManager) "مبيعات اليوم" else "مبيعاتي", "${money(sales.sumOf { it.total })} ج.م", "${sales.size} فاتورة", Modifier.weight(1f))
+            if (isManager) StatCard("الربح التقديري", "${money(profit)} ج.م", "على أسعار الشراء المسجلة", Modifier.weight(1f), Pal.tealDeep)
             StatCard("مرتجعات", "${returns.size}", if (returns.isEmpty()) "مفيش النهاردة" else "اترجعت للمخزون", Modifier.weight(1f))
             StatCard("أصناف قربت تخلص", "${low.size}", "راجعها قبل بكرة", Modifier.weight(1f), if (low.isEmpty()) Pal.ink else Pal.red)
         }
         Spacer(Modifier.height(dp(18)))
         Row(Modifier.weight(1f)) {
             CardBox(Modifier.weight(1f).fillMaxHeight()) {
-                Text("فواتير اليوم", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text(if (isManager) "فواتير اليوم" else "فواتيري النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(10)))
                 HLine()
                 if (sales.isEmpty()) {
@@ -54,7 +55,10 @@ fun DayScreen(store: Store, toast: (String) -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = dp(11)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                    Text(fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.name} ×${it.qty}" },
+                                    Text(
+                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.name} ×${it.qty}" } +
+                                            (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
+                                            (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else ""),
                                         color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                                 }
                                 Text("${money(inv.total)} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,

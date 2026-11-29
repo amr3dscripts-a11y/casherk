@@ -203,6 +203,13 @@ class Store(val dir: File = dataDir()) {
         it.active && (it.startDate.isBlank() || it.startDate <= date) && (it.endDate.isBlank() || it.endDate >= date)
     }
 
+    /** العروض اللي بتديك خصم على الفاتورة دي، الأكبر خصم الأول (الأحدث عند التعادل) */
+    fun matchingOffers(lines: List<SaleLine>): List<Offer> =
+        activeOffers().withIndex().map { (i, o) -> Triple(o, discountFor(o, lines), i) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Triple<Offer, Double, Int>> { it.second }.thenByDescending { it.third })
+            .map { it.first }
+
     /** الأسطر اللي العرض بيسري عليها */
     fun offerLines(offer: Offer, lines: List<SaleLine>): List<SaleLine> {
         if (offer.scope == "all") return lines

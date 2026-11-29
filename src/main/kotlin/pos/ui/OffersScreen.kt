@@ -205,6 +205,13 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
         itemIds = pickedItems.toList(), groups = pickedGroups.toList()
     )
     val below = store.offerBelowCostItems(preview)
+    val clash: List<Pair<Item, Offer>> = if (scope == "all") emptyList() else {
+        val mine = store.scopeItems(preview).map { it.id }.toSet()
+        store.db.offers.filter { it.active && it.scope != "all" && (it.endDate.isBlank() || it.endDate >= start) && (end.isBlank() || it.startDate.isBlank() || it.startDate <= end) }
+            .flatMap { o -> store.scopeItems(o).filter { it.id in mine }.map { it to o } }
+    }
+    var armed by remember(scope, pickedItems, pickedGroups, v, start, end) { mutableStateOf(false) }
+    val hasWarn = clash.isNotEmpty() || below.isNotEmpty()
     val scopeOk = scope == "all" || (scope == "items" && pickedItems.isNotEmpty()) || (scope == "groups" && pickedGroups.isNotEmpty())
     val valid = name.isNotBlank() && v > 0 && (kind == "amount" || v <= 90) && scopeOk
 
@@ -216,6 +223,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
         confirmButton = {
             TextButton(onClick = {
                 if (!valid) return@TextButton
+                if (hasWarn && !armed) { armed = true; return@TextButton }
                 store.upsertOffer(Offer(
                     id = UUID.randomUUID().toString().substring(0, 8),
                     name = name.trim(), kind = kind, value = v,
@@ -223,7 +231,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                     scope = scope, itemIds = pickedItems.toList(), groups = pickedGroups.toList()
                 ))
                 onDone(name.trim())
-            }) { Text("احفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (valid) Pal.tealDeep else Pal.ink2) }
+            }) { Text(if (hasWarn && armed) "احفظ برضو" else "احفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (valid) Pal.tealDeep else Pal.ink2) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("عرض جديد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -302,6 +310,11 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                         Spacer(Modifier.height(dp(4)))
                         BigField(end, { end = it }, "2026-12-05", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
                     }
+                }
+                if (clash.isNotEmpty()) {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("تنبيه: ${clash.map { it.first.name }.distinct().take(3).joinToString("، ")} عليه عرض شغال بالفعل (${clash.map { it.second.name }.distinct().take(2).joinToString("، ")}). لو العرضين اتنين اتطابقوا، بيتطبق الأكبر خصم للعميل.",
+                        color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 if (below.isNotEmpty()) {
                     Spacer(Modifier.height(dp(12)))

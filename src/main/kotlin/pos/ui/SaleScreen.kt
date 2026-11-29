@@ -169,7 +169,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showPay) {
-        PayDialog(store, total, cart.toList(), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission ->
+        PayDialog(store, total, cart.toList(), user.role == "manager", onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission ->
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount
@@ -279,15 +279,16 @@ private fun ResultRow(item: Item, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDismiss: () -> Unit,
+private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, onDismiss: () -> Unit,
                       onConfirm: (Double, Offer?, String, Double) -> Unit) {
     var receivedRaw by remember { mutableStateOf<String?>(null) }
     var commRaw by remember { mutableStateOf<String?>(null) }
-    var offerId by remember { mutableStateOf<String?>(null) }
     val methods = store.enabledMethods()
     var method by remember { mutableStateOf(methods.first()) }
-    val offers = store.activeOffers()
-    val offer = offers.firstOrNull { it.id == offerId }
+    // العروض بتتطبق تلقائي: أحسن خصم للعميل من العروض المنطبقة على اللي في الفاتورة
+    val matched = store.matchingOffers(lines)
+    var removed by remember { mutableStateOf(false) }
+    val offer = if (removed) null else matched.firstOrNull()
     val discount = store.discountFor(offer, lines)
     val finalTotal = total - discount
     val belowCost = store.offerBelowCost(offer, lines)
@@ -299,7 +300,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
     val commDefault = if (lastComm > 0) (if (lastComm % 1.0 == 0.0) lastComm.toInt().toString() else lastComm.toString()) else ""
     val commText = commRaw ?: commDefault
     val commission = if (cash) 0.0 else Math.round((commText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
-    LaunchedEffect(offerId) { receivedRaw = null }
+    LaunchedEffect(offer?.id) { receivedRaw = null }
     LaunchedEffect(method) { commRaw = null }
     val r = if (cash) (received.toDoubleOrNull() ?: 0.0) else finalTotal
     val change = r - finalTotal
@@ -335,36 +336,33 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, onDism
                     Spacer(Modifier.height(dp(8)))
                 }
                 Spacer(Modifier.height(dp(4)))
-                Text("عرض على الفاتورة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("بدون عرض", offerId == null, { offerId = null }, Modifier.weight(1f))
-                    offers.take(2).forEach { o ->
-                        Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f), badge = scopeBadge(o))
-                    }
-                }
-                if (offers.size > 2) {
-                    Spacer(Modifier.height(dp(8)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        offers.drop(2).take(3).forEach { o ->
-                            Chip(o.name, offerId == o.id, { offerId = o.id }, Modifier.weight(1f), badge = scopeBadge(o))
+                if (matched.isNotEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
+                            .background(if (removed) Pal.sand else Pal.tealSoft)
+                            .padding(horizontal = dp(14), vertical = dp(12))
+                    ) {
+                        Column {
+                            if (offer != null) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text((if (isManager) "عرض متطبّق: ${offer.name}" else "خصم من المدير: ${offer.name}"), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                                    Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
+                                }
+                                if (matched.size > 1) {
+                                    Text("فيه عروض تانية منطبقة، اتطبق الأكبر خصم للعميل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                }
+                                if (belowCost) {
+                                    Text("تحذير: الخصم ده هيخلي الفاتورة تحت تكلفة الشراء", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
+                            } else {
+                                Text("الخصم اتشال من الفاتورة دي (المدير)", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
+                            if (isManager) {
+                                Spacer(Modifier.height(dp(6)))
+                                Text(if (removed) "رجّع الخصم" else "شيل الخصم", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                    modifier = Modifier.clickable { removed = !removed })
+                            }
                         }
-                    }
-                }
-                if (offer != null) {
-                    Spacer(Modifier.height(dp(10)))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Text("خصم ${offer.name}", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
-                        Spacer(Modifier.weight(1f))
-                        Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
-                    }
-                    if (eligible <= 0) {
-                        Spacer(Modifier.height(dp(8)))
-                        Text("العرض ده على أصناف مش موجودة في الفاتورة دي", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    }
-                    if (belowCost) {
-                        Spacer(Modifier.height(dp(8)))
-                        Text("تحذير: العرض ده هيخلي الفاتورة تحت تكلفة الشراء", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
                 Spacer(Modifier.height(dp(12)))

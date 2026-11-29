@@ -1,0 +1,269 @@
+package pos.data
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.serialization.json.*
+import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.time.Duration
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * نسخة احتياطية على Google Drive (مجلد التطبيق المخفي appDataFolder).
+ * الملف المحلي هو الأساس وبيشتغل أوفلاين؛ النسخة بتترفع لما النت يكون موجود.
+ * مفيش مكتبات خارجية: OAuth (loopback + PKCE) وطلبات Drive REST بـ java.net.http.
+ */
+class Backup(private val store: Store, private val dir: File = store.dir) {
+    private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build()
+    private val cfgFile = File(dir, "google.json")
+
+    // ---------- الإعدادات المحفوظة محليًا ----------
+    data class Cfg(val clientId: String = "", val clientSecret: String = "", val refreshToken: String = "", val email: String = "",
+                   val lastOk: String = "", val lastError: String = "")
+
+    @Volatile var cfg: Cfg = loadCfg()
+        private set
+    @Volatile var busy = false
+        private set
+    @Volatile var dirty = false
+
+    /** Client ID/Secret جاهزين مع البرنامج (من وقت البناء) أو متسجلين يدويًا */
+    private val builtIn: Pair<String, String>? by lazy {
+        try {
+            Backup::class.java.getResourceAsStream("/google-client.properties")?.use {
+                val p = java.util.Properties().also { pr -> pr.load(it.reader(Charsets.UTF_8)) }
+                val id = p.getProperty("clientId", "").trim(); val sec = p.getProperty("clientSecret", "").trim()
+                if (id.isNotEmpty() && sec.isNotEmpty()) id to sec else null
+            }
+        } catch (_: Throwable) { null }
+    }
+    val clientId: String get() = builtIn?.first ?: cfg.clientId
+    private val clientSecret: String get() = builtIn?.second ?: cfg.clientSecret
+    val hasClient: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+    val builtInClient: Boolean get() = builtIn != null
+    val signedIn: Boolean get() = cfg.refreshToken.isNotBlank()
+
+    private fun key(): SecretKeySpec {
+        val seed = "casherk|" + System.getProperty("user.name", "") + "|" + (System.getenv("COMPUTERNAME") ?: "")
+        return SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(seed.toByteArray()), "AES")
+    }
+    private fun enc(s: String): String {
+        if (s.isEmpty()) return ""
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding").also { it.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
+        return Base64.getEncoder().encodeToString(iv + c.doFinal(s.toByteArray()))
+    }
+    private fun dec(s: String): String = try {
+        if (s.isEmpty()) "" else {
+            val b = Base64.getDecoder().decode(s)
+            val c = Cipher.getInstance("AES/GCM/NoPadding").also { it.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b.copyOfRange(0, 12))) }
+            String(c.doFinal(b, 12, b.size - 12))
+        }
+    } catch (_: Throwable) { "" }
+
+    private fun loadCfg(): Cfg = try {
+        if (!cfgFile.exists()) Cfg() else {
+            val o = Json.parseToJsonElement(cfgFile.readText()).jsonObject
+            fun g(k: String) = o[k]?.jsonPrimitive?.contentOrNull ?: ""
+            Cfg(g("clientId"), dec(g("clientSecret")), dec(g("refreshToken")), g("email"), g("lastOk"), g("lastError"))
+        }
+    } catch (_: Throwable) { Cfg() }
+
+    private fun saveCfg(c: Cfg) {
+        cfg = c
+        try {
+            val o = buildJsonObject {
+                put("clientId", c.clientId); put("clientSecret", enc(c.clientSecret)); put("refreshToken", enc(c.refreshToken))
+                put("email", c.email); put("lastOk", c.lastOk); put("lastError", c.lastError)
+            }
+            cfgFile.writeText(o.toString())
+        } catch (_: Throwable) {}
+    }
+
+    fun setClient(id: String, secret: String) = saveCfg(cfg.copy(clientId = id.trim(), clientSecret = secret.trim()))
+    fun signOut() = saveCfg(cfg.copy(refreshToken = "", email = ""))
+
+    // ---------- تسجيل الدخول (loopback + PKCE) ----------
+    private fun b64url(b: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+    private fun enc(v: String, url: Boolean) = URLEncoder.encode(v, StandardCharsets.UTF_8)
+
+    private fun postForm(url: String, form: Map<String, String>): JsonObject {
+        val body = form.entries.joinToString("&") { "${enc(it.key, true)}=${enc(it.value, true)}" }
+        val r = http.send(
+            HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(30))
+                .header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+            HttpResponse.BodyHandlers.ofString()
+        )
+        val o = try { Json.parseToJsonElement(r.body()).jsonObject } catch (_: Throwable) { JsonObject(emptyMap()) }
+        if (r.statusCode() !in 200..299) throw RuntimeException(o["error_description"]?.jsonPrimitive?.contentOrNull ?: o["error"]?.jsonPrimitive?.contentOrNull ?: "HTTP ${r.statusCode()}")
+        return o
+    }
+
+    /** بيفتح المتصفح ويستنى موافقة المستخدم. بيرجع null لو نجح أو رسالة خطأ بالعربي. بيتنادى من thread خلفي. */
+    fun signIn(openBrowser: (String) -> Unit): String? {
+        if (!hasClient) return "لازم تدخل Client ID و Secret الأول"
+        var server: HttpServer? = null
+        return try {
+            val verifier = b64url(ByteArray(48).also { SecureRandom().nextBytes(it) })
+            val challenge = b64url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+            val state = b64url(ByteArray(16).also { SecureRandom().nextBytes(it) })
+            server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+            val port = server.address.port
+            val redirect = "http://127.0.0.1:$port/"
+            val latch = CountDownLatch(1)
+            var code: String? = null
+            var err: String? = null
+            server.createContext("/") { ex ->
+                val q = (ex.requestURI.rawQuery ?: "").split("&").filter { it.contains("=") }
+                    .associate { it.substringBefore("=") to java.net.URLDecoder.decode(it.substringAfter("="), "UTF-8") }
+                if (q["state"] == state && q["code"] != null) code = q["code"] else err = q["error"] ?: "مفيش رد من جوجل"
+                val html = "<html><head><meta charset='utf-8'></head><body style='font-family:sans-serif;text-align:center;padding-top:80px;font-size:28px'>" +
+                    (if (code != null) "تمام. ارجع لبرنامج الكاشير." else "اتلغى. ارجع للبرنامج وجرب تاني.") + "</body></html>"
+                val bytes = html.toByteArray()
+                ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+                ex.sendResponseHeaders(200, bytes.size.toLong()); ex.responseBody.use { it.write(bytes) }
+                latch.countDown()
+            }
+            server.start()
+            val url = "https://accounts.google.com/o/oauth2/v2/auth?" + listOf(
+                "client_id" to clientId, "redirect_uri" to redirect, "response_type" to "code",
+                "scope" to "https://www.googleapis.com/auth/drive.appdata openid email",
+                "code_challenge" to challenge, "code_challenge_method" to "S256", "state" to state,
+                "access_type" to "offline", "prompt" to "consent"
+            ).joinToString("&") { "${it.first}=${enc(it.second, true)}" }
+            openBrowser(url)
+            if (!latch.await(5, TimeUnit.MINUTES)) return "الوقت خلص. جرب تاني."
+            if (code == null) return "جوجل رفض أو اتلغى الدخول ($err)"
+            val tok = postForm("https://oauth2.googleapis.com/token", mapOf(
+                "code" to code!!, "client_id" to clientId, "client_secret" to clientSecret,
+                "redirect_uri" to redirect, "grant_type" to "authorization_code", "code_verifier" to verifier))
+            val refresh = tok["refresh_token"]?.jsonPrimitive?.contentOrNull ?: return "جوجل ما رجّعش تصريح دائم. جرب تاني."
+            var email = ""
+            try {
+                val idt = tok["id_token"]?.jsonPrimitive?.contentOrNull
+                if (idt != null) {
+                    val payload = String(Base64.getUrlDecoder().decode(idt.split(".")[1]))
+                    email = Json.parseToJsonElement(payload).jsonObject["email"]?.jsonPrimitive?.contentOrNull ?: ""
+                }
+            } catch (_: Throwable) {}
+            saveCfg(cfg.copy(refreshToken = refresh, email = email, lastError = ""))
+            null
+        } catch (t: Throwable) {
+            friendly(t)
+        } finally {
+            try { server?.stop(0) } catch (_: Throwable) {}
+        }
+    }
+
+    private fun friendly(t: Throwable): String = when (t) {
+        is java.net.ConnectException, is java.net.UnknownHostException, is java.net.http.HttpConnectTimeoutException -> "مفيش إنترنت دلوقتي"
+        else -> t.message ?: t.javaClass.simpleName
+    }
+
+    // ---------- Drive ----------
+    private fun accessToken(): String {
+        val o = postForm("https://oauth2.googleapis.com/token", mapOf(
+            "client_id" to clientId, "client_secret" to clientSecret,
+            "refresh_token" to cfg.refreshToken, "grant_type" to "refresh_token"))
+        return o["access_token"]?.jsonPrimitive?.content ?: throw RuntimeException("مفيش تصريح")
+    }
+
+    private fun api(token: String, method: String, url: String, body: ByteArray? = null, contentType: String? = null): HttpResponse<ByteArray> {
+        val b = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(60)).header("Authorization", "Bearer $token")
+        if (contentType != null) b.header("Content-Type", contentType)
+        b.method(method, if (body != null) HttpRequest.BodyPublishers.ofByteArray(body) else HttpRequest.BodyPublishers.noBody())
+        val r = http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray())
+        if (r.statusCode() !in 200..299) throw RuntimeException("Drive ${r.statusCode()}: " + String(r.body()).take(160))
+        return r
+    }
+
+    data class Remote(val id: String, val name: String, val modified: String)
+
+    private fun list(token: String): List<Remote> {
+        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&fields=" +
+            URLEncoder.encode("files(id,name,modifiedTime)", "UTF-8")
+        val o = Json.parseToJsonElement(String(api(token, "GET", url).body())).jsonObject
+        return o["files"]?.jsonArray?.map {
+            val f = it.jsonObject
+            Remote(f["id"]!!.jsonPrimitive.content, f["name"]!!.jsonPrimitive.content, f["modifiedTime"]?.jsonPrimitive?.contentOrNull ?: "")
+        } ?: emptyList()
+    }
+
+    private fun upload(token: String, existing: Remote?, name: String, data: ByteArray) {
+        val boundary = "casherk" + System.nanoTime()
+        val meta = if (existing == null) """{"name":"$name","parents":["appDataFolder"]}""" else """{"name":"$name"}"""
+        val out = java.io.ByteArrayOutputStream()
+        out.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: application/gzip\r\n\r\n".toByteArray())
+        out.write(data); out.write("\r\n--$boundary--".toByteArray())
+        val base = "https://www.googleapis.com/upload/drive/v3/files"
+        if (existing == null) api(token, "POST", "$base?uploadType=multipart", out.toByteArray(), "multipart/related; boundary=$boundary")
+        else api(token, "PATCH", "$base/${existing.id}?uploadType=multipart", out.toByteArray(), "multipart/related; boundary=$boundary")
+    }
+
+    private fun gzip(b: ByteArray): ByteArray { val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(b) }; return o.toByteArray() }
+    private fun gunzip(b: ByteArray): ByteArray = java.util.zip.GZIPInputStream(b.inputStream()).use { it.readBytes() }
+
+    /** بيرفع آخر نسخة + نسخة اليوم، ويمسح اللي أقدم من 30 يوم. بيرجع null لو نجح أو رسالة. */
+    @Synchronized fun backupNow(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        busy = true
+        return try {
+            val data = gzip(store.rawJson().toByteArray())
+            val token = accessToken()
+            val files = list(token)
+            val latest = files.firstOrNull { it.name == "shop-latest.json.gz" }
+            upload(token, latest, "shop-latest.json.gz", data)
+            val dayName = "shop-${today()}.json.gz"
+            upload(token, files.firstOrNull { it.name == dayName }, dayName, data)
+            files.filter { it.name.startsWith("shop-2") }.sortedByDescending { it.name }.drop(30).forEach {
+                try { api(token, "DELETE", "https://www.googleapis.com/drive/v3/files/${it.id}") } catch (_: Throwable) {}
+            }
+            saveCfg(cfg.copy(lastOk = nowStamp(), lastError = ""))
+            dirty = false
+            null
+        } catch (t: Throwable) {
+            val m = friendly(t)
+            saveCfg(cfg.copy(lastError = m))
+            m
+        } finally { busy = false }
+    }
+
+    /** بيرجع (نص JSON) لآخر نسخة، أو رسالة خطأ. */
+    @Synchronized fun fetchLatest(): Pair<String?, String?> {
+        if (!signedIn || !hasClient) return null to "مش مربوط بجوجل"
+        return try {
+            val token = accessToken()
+            val f = list(token).firstOrNull { it.name == "shop-latest.json.gz" } ?: return null to "مفيش نسخة على الحساب ده"
+            val bytes = api(token, "GET", "https://www.googleapis.com/drive/v3/files/${f.id}?alt=media").body()
+            String(gunzip(bytes)) to null
+        } catch (t: Throwable) { null to friendly(t) }
+    }
+
+    // ---------- تلقائي ----------
+    private var started = false
+    /** thread خلفي: كل دقيقتين لو فيه تغيير ومربوط، بيرفع. وأوفلاين بيحاول تاني بعدين. */
+    fun startAuto() {
+        if (started) return
+        started = true
+        store.onSaved = { dirty = true }
+        Thread {
+            while (true) {
+                try { Thread.sleep(120_000) } catch (_: InterruptedException) { return@Thread }
+                if (dirty && signedIn && hasClient) backupNow()
+            }
+        }.also { it.isDaemon = true; it.name = "casherk-backup" }.start()
+    }
+}

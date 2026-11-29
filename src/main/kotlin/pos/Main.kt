@@ -9,7 +9,7 @@ import pos.data.Store
 import pos.ui.App
 
 fun main() = application {
-    val store = remember { Store() }
+    val store = remember { Store().also { it.backup.startAuto() } }
     Window(
         onCloseRequest = ::exitApplication,
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",

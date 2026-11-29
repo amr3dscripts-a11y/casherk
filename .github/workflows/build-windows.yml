@@ -20,6 +20,18 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Add Google client (optional, from repo secrets)
+        shell: pwsh
+        env:
+          GID: ${{ secrets.CASHERK }}
+          GSEC: ${{ secrets.CASHERK2 }}
+        run: |
+          if ($env:GID -and $env:GSEC) {
+            New-Item -ItemType Directory -Force -Path src/main/resources | Out-Null
+            "clientId=$($env:GID)`nclientSecret=$($env:GSEC)" | Set-Content -Path src/main/resources/google-client.properties -Encoding UTF8
+            Write-Host "Google client added"
+          } else { Write-Host "No Google secrets set, skipping" }
+
       - name: Build EXE installer
         run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}"
 

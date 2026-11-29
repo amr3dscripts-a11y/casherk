@@ -321,6 +321,8 @@ private fun SetupScreen(store: Store) {
                     .clickable { go() }.padding(vertical = dp(16)),
                 contentAlignment = Alignment.Center
             ) { Text("ابدأ", color = Pal.white, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            Spacer(Modifier.height(dp(14)))
+            RestoreFromGoogle(store)
             Spacer(Modifier.height(dp(10)))
             Text("بعدها تضيف الأصناف من شاشة المخزون، والموظفين من الإعدادات.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
         }

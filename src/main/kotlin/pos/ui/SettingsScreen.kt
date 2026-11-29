@@ -40,7 +40,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         toast(if (on) "${Pay.label(method)} اتفتحت" else "${Pay.label(method)} اتقفلت ومش هتظهر للكاشير")
     }
 
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(dp(26))) {
         ScreenHeader("الإعدادات", "ظبط المحل مرة واحدة — طرق الدفع والحسابات")
         Spacer(Modifier.height(dp(18)))
         Row(Modifier.fillMaxWidth()) {
@@ -73,7 +73,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body
                 )
                 Spacer(Modifier.height(dp(10)))
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = dp(230)).verticalScroll(rememberScrollState())) {
                     users.forEach { u ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(9)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -107,6 +107,8 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                 }
             }
         }
+        Spacer(Modifier.height(dp(14)))
+        BackupCard(store, toast)
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
             Text(

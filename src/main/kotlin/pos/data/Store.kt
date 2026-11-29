@@ -13,7 +13,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
 fun dataDir(): File {
     val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")
@@ -83,6 +83,21 @@ class Store(val dir: File = dataDir()) {
         )
     }
 
+    val backup: Backup by lazy { Backup(this) }
+
+    @Volatile var onSaved: (() -> Unit)? = null
+
+    fun rawJson(): String = json.encodeToString(Db.serializer(), db)
+
+    /** استرجاع من نسخة: بنتأكد إنها سليمة، وبنحفظ نسخة من الحالي الأول. بيرجع null لو تمام */
+    fun restoreFrom(text: String): String? {
+        val d = try { withUsernames(json.decodeFromString(Db.serializer(), text)) } catch (t: Throwable) { return "النسخة دي تالفة" }
+        try { if (file.exists()) file.copyTo(File(dir, "shop-before-restore-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
+        db = d
+        save(d)
+        return null
+    }
+
     private fun save(next: Db) {
         try {
             val tmp = File(dir, "shop.tmp")
@@ -98,6 +113,7 @@ class Store(val dir: File = dataDir()) {
         } catch (t: Throwable) {
             println("save failed: ${t.message}")
         }
+        try { onSaved?.invoke() } catch (_: Throwable) {}
     }
 
     private fun mutate(f: (Db) -> Db) {

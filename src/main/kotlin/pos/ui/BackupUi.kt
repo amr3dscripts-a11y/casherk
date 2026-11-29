@@ -1,0 +1,140 @@
+package pos.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import pos.data.Store
+
+private fun openUrl(url: String) {
+    try { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } catch (_: Throwable) {}
+}
+
+/** كارت النسخ الاحتياطي على جوجل في الإعدادات */
+@Composable
+fun BackupCard(store: Store, toast: (String) -> Unit) {
+    val b = store.backup
+    var tick by remember { mutableStateOf(0) }
+    var working by remember { mutableStateOf("") }
+    var id by remember { mutableStateOf(b.cfg.clientId) }
+    var secret by remember { mutableStateOf("") }
+    var confirmRestore by remember { mutableStateOf(false) }
+    var showClient by remember { mutableStateOf(false) }
+    LaunchedEffect(tick) { }
+    @Suppress("UNUSED_EXPRESSION") tick
+
+    fun run(label: String, f: () -> String?) {
+        if (working.isNotEmpty()) return
+        working = label
+        Thread {
+            val err = f()
+            working = ""
+            tick++
+            toast(err ?: "تمام")
+        }.start()
+    }
+
+    CardBox(Modifier.fillMaxWidth()) {
+        Text("نسخة احتياطية على جوجل درايف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Spacer(Modifier.height(dp(6)))
+        Text("الشغل بيفضل على الجهاز وبيشتغل من غير نت. النسخة بتترفع لوحدها كل شوية على حساب جوجل بتاع المحل، في مكان مخفي مش بيظهر في ملفات الدرايف.",
+            color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(10)))
+        if (!b.hasClient || showClient) {
+            Text("خطوة الإعداد (مرة واحدة): الصق Client ID و Client Secret من Google Cloud.", color = Pal.ink, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(6)))
+            BigField(id, { id = it.trim() }, "Client ID", Modifier.fillMaxWidth(), height = 54)
+            Spacer(Modifier.height(dp(6)))
+            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 54)
+            Spacer(Modifier.height(dp(8)))
+            GhostBtn("حفظ", {
+                if (id.isBlank() || secret.isBlank()) toast("اكتب الاتنين") else { b.setClient(id, secret); secret = ""; showClient = false; tick++; toast("اتحفظ") }
+            }, Modifier.width(dp(160)), height = 50)
+        } else if (!b.signedIn) {
+            GhostBtn(if (working == "signin") "استنى... كمّل في المتصفح" else "ربط حساب جوجل", {
+                run("signin") { b.signIn { openUrl(it) } }
+            }, Modifier.width(dp(260)), height = 54)
+            if (!b.builtInClient) {
+                Spacer(Modifier.height(dp(8)))
+                GhostBtn("تغيير Client ID", { showClient = true }, Modifier.width(dp(200)), height = 44)
+            }
+        } else {
+            Text("مربوط بحساب: ${b.cfg.email.ifBlank { "جوجل" }}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(4)))
+            val last = if (b.cfg.lastOk.isBlank()) "لسه ما اتعملتش نسخة" else "آخر نسخة: " + b.cfg.lastOk.replace("T", " ").take(16)
+            Text(last, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            if (b.cfg.lastError.isNotBlank()) Text("آخر محاولة فشلت: ${b.cfg.lastError} (هيحاول تاني لوحده)", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                GhostBtn(if (working == "backup") "بيرفع..." else "انسخ دلوقتي", { run("backup") { b.backupNow() } }, Modifier.width(dp(200)), height = 54)
+                GhostBtn("استرجاع آخر نسخة", { confirmRestore = true }, Modifier.width(dp(230)), height = 54)
+                GhostBtn("فصل الحساب", { b.signOut(); tick++ }, Modifier.width(dp(170)), height = 54)
+            }
+        }
+    }
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = false
+                    run("restore") {
+                        val (text, err) = b.fetchLatest()
+                        if (text == null) err else store.restoreFrom(text)
+                    }
+                }) { Text("استرجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("استرجاع النسخة؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = { Text("بيانات الجهاز دلوقتي هتتبدل بآخر نسخة على جوجل. بنحتفظ بنسخة من الحالي على الجهاز قبل الاستبدال.", fontSize = fs(18), fontFamily = Body) }
+        )
+    }
+}
+
+/** في شاشة أول تشغيل: استرجاع محل قديم من جوجل بدل ما تبدأ من الصفر */
+@Composable
+fun RestoreFromGoogle(store: Store) {
+    val b = store.backup
+    var working by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    var id by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") tick
+    GhostBtn("عندي نسخة على جوجل: استرجاع", { open = !open }, Modifier.fillMaxWidth(), height = 52)
+    if (open) {
+        Spacer(Modifier.height(dp(8)))
+        if (!b.hasClient) {
+            BigField(id, { id = it.trim() }, "Client ID", Modifier.fillMaxWidth(), height = 52)
+            Spacer(Modifier.height(dp(6)))
+            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 52)
+            Spacer(Modifier.height(dp(6)))
+            GhostBtn("حفظ", { if (id.isNotBlank() && secret.isNotBlank()) { b.setClient(id, secret); tick++ } else msg = "اكتب الاتنين" }, Modifier.fillMaxWidth(), height = 46)
+        } else {
+            GhostBtn(if (working) "استنى... كمّل في المتصفح" else "سجّل دخول جوجل واسترجع", {
+                if (!working) {
+                    working = true; msg = ""
+                    Thread {
+                        var err = b.signIn { openUrl(it) }
+                        if (err == null) {
+                            val (text, e) = b.fetchLatest()
+                            err = if (text == null) e else store.restoreFrom(text)
+                        }
+                        working = false
+                        msg = err ?: ""
+                    }.start()
+                }
+            }, Modifier.fillMaxWidth(), height = 52)
+        }
+        if (msg.isNotEmpty()) {
+            Spacer(Modifier.height(dp(6)))
+            Text(msg, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+    }
+}

@@ -630,6 +630,8 @@ class Store(val dir: File = dataDir()) {
         return sb.toString()
     }
 
+    fun setDark(on: Boolean) = mutate { d -> d.copy(settings = d.settings.copy(darkMode = on)) }
+
     fun setScale(s: Float) = mutate { d -> d.copy(settings = d.settings.copy(uiScale = s)) }
     fun setRound5(b: Boolean) = mutate { d -> d.copy(settings = d.settings.copy(roundTo5 = b)) }
 }

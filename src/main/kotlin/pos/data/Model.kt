@@ -111,6 +111,7 @@ data class SlowItem(
 data class Settings(
     val shopName: String = AppInfo.NAME,
     val uiScale: Float = 1f,
+    val darkMode: Boolean = false,
     val lastDayClose: String = "",
     val roundTo5: Boolean = true,
     val payCash: Boolean = true,

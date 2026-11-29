@@ -213,7 +213,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
             Column(Modifier.width(dp(560)).verticalScroll(rememberScrollState())) {
                 Text("الاسم", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(5)))
-                BigField(name, { name = it }, "مثال: كفر ريدمي نوت 13", Modifier.fillMaxWidth(), height = 58)
+                BigField(name, { name = it }, "اسم الصنف", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(14)))
                 Text("المجموعة (اكتب للبحث أو لإنشاء مجموعة جديدة)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))

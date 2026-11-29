@@ -2,6 +2,9 @@ package pos.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,24 +40,46 @@ fun dateAr(d: LocalDate = LocalDate.now()): String =
 fun App(store: Store) {
     var userId by remember { mutableStateOf<String?>(null) }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
+    remember { ThemeState.dark = store.db.settings.darkMode; 0 }
+    val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
+    val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
     val uid = userId
-    if (store.needsSetup) {
+    if (store.needsSetup || uid == null) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
-            AppTheme(scale) { SetupScreen(store) }
-        }
-    } else if (uid == null) {
-        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
-            AppTheme(scale) { LoginScreen(store) { userId = it.id } }
+            AppTheme(scale) {
+                Box(Modifier.fillMaxSize().background(Pal.sand)) {
+                    if (store.needsSetup) SetupScreen(store) else LoginScreen(store) { userId = it.id }
+                    Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
+                }
+            }
         }
     } else {
         key(uid) {
-            AppMain(store, uid, scale, onScale = { scale = it; store.setScale(it) }, onLogout = { userId = null })
+            AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { userId = null })
         }
     }
 }
 
+/** حجم الخط والوضع الداكن: ظاهرين دايمًا فوق، مهما كبّر الخط */
 @Composable
-private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onLogout: () -> Unit) {
+fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit) {
+    @Composable fun btn(t: String, on: () -> Unit) {
+        Box(
+            Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white)
+                .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
+                .clickable { on() }.padding(horizontal = dp(14), vertical = dp(8)),
+            contentAlignment = Alignment.Center
+        ) { Text(t, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+        btn("A−") { onScale((scale - 0.1f).coerceAtLeast(0.9f)) }
+        btn("A+") { onScale((scale + 0.1f).coerceAtMost(1.4f)) }
+        btn(if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن") { onDark(!ThemeState.dark) }
+    }
+}
+
+@Composable
+private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf("sale") }
     val user = store.db.users.firstOrNull { it.id == userId }
     if (user == null) { LaunchedEffect(Unit) { onLogout() }; return }
@@ -78,12 +103,11 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
             Row(Modifier.fillMaxSize().background(Pal.sand)) {
-                Sidebar(tab, tabs, user, scale,
+                Sidebar(tab, tabs, user,
                     onTab = { tab = it },
-                    onScale = onScale,
                     onLogout = onLogout)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    RoleBar(user)
+                    RoleBar(user, scale, onScale, onDark)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
@@ -99,10 +123,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         Box(
                             Modifier.align(Alignment.TopCenter).padding(top = dp(14))
                                 .clip(RoundedCornerShape(dp(12)))
-                                .background(Pal.tealDeep)
+                                .background(Pal.tealBtn)
                                 .padding(horizontal = dp(20), vertical = dp(12))
                         ) {
-                            Text(toast, color = Pal.white, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text(toast, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                         }
                     }
                 }
@@ -116,13 +140,13 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 private fun RoleBadge(user: User) {
     val mgr = user.role == "manager"
     Box(
-        Modifier.clip(RoundedCornerShape(dp(50))).background(if (mgr) Pal.tealDeep else Pal.amber)
+        Modifier.clip(RoundedCornerShape(dp(50))).background(if (mgr) Pal.tealBtn else Pal.amberBtn)
             .padding(horizontal = dp(14), vertical = dp(4))
-    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.white, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.onAccent, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
 }
 
 @Composable
-private fun RoleBar(user: User) {
+private fun RoleBar(user: User, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit) {
     val mgr = user.role == "manager"
     Row(
         Modifier.fillMaxWidth().background(if (mgr) Pal.tealSoft else Pal.amberSoft)
@@ -134,67 +158,55 @@ private fun RoleBar(user: User) {
         Text(user.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
         Spacer(Modifier.width(dp(10)))
         RoleBadge(user)
+        Spacer(Modifier.weight(1f))
+        DisplayControls(scale, onScale, onDark)
     }
 }
 
 @Composable
-private fun Sidebar(tab: String, tabs: List<Pair<String, String>>, user: User, scale: Float,
-                    onTab: (String) -> Unit, onScale: (Float) -> Unit, onLogout: () -> Unit) {
+private fun Sidebar(tab: String, tabs: List<Pair<String, String>>, user: User,
+                    onTab: (String) -> Unit, onLogout: () -> Unit) {
     Column(
         Modifier.width(dp(250)).fillMaxHeight().background(Pal.sidebar).padding(horizontal = dp(18), vertical = dp(24))
     ) {
-        Text(AppInfo.NAME, color = Pal.white, fontSize = fs(27), fontWeight = FontWeight.Bold, fontFamily = Head)
-        Spacer(Modifier.height(dp(4)))
-        Text(AppInfo.SUB, color = Pal.sidebarText, fontSize = fs(15), fontFamily = Body)
-        Spacer(Modifier.height(dp(24)))
-        tabs.forEach { (key, label) ->
-            val on = key == tab
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = dp(8))
-                    .clip(RoundedCornerShape(dp(12)))
-                    .background(if (on) Pal.sidebarSoft else Color.Transparent)
-                    .clickable { onTab(key) }
-                    .padding(horizontal = dp(14), vertical = dp(15)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(label, color = if (on) Pal.white else Pal.sidebarText, fontSize = fs(20),
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text(AppInfo.NAME, color = Pal.onAccent, fontSize = fs(27), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(4)))
+            Text(AppInfo.SUB, color = Pal.sidebarText, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(24)))
+            tabs.forEach { (key, label) ->
+                val on = key == tab
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = dp(8))
+                        .clip(RoundedCornerShape(dp(12)))
+                        .background(if (on) Pal.sidebarSoft else Color.Transparent)
+                        .clickable { onTab(key) }
+                        .padding(horizontal = dp(14), vertical = dp(11)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(label, color = if (on) Pal.onAccent else Pal.sidebarText, fontSize = fs(20),
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        // الحساب الحالي
+        Spacer(Modifier.height(dp(10)))
         Column(
-            Modifier.fillMaxWidth().padding(bottom = dp(14))
+            Modifier.fillMaxWidth().padding(bottom = dp(10))
                 .clip(RoundedCornerShape(dp(12)))
                 .background(Pal.sidebarSoft)
                 .padding(horizontal = dp(14), vertical = dp(12))
         ) {
-            Text(user.name, color = Pal.white, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text(user.name, color = Pal.onAccent, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.height(dp(6)))
             Row { RoleBadge(user) }
             Spacer(Modifier.height(dp(10)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Color.White)
                     .clickable { onLogout() }.padding(vertical = dp(10)),
                 contentAlignment = Alignment.Center
-            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("تسجيل خروج", color = Color(0xFFD41F2D), fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
-        Text("حجم الخط", color = Pal.sidebarText, fontSize = fs(14), fontFamily = Body)
-        Spacer(Modifier.height(dp(8)))
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-            Box(
-                Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.sidebarSoft)
-                    .clickable { onScale((scale - 0.1f).coerceAtLeast(0.9f)) }
-                    .padding(horizontal = dp(14), vertical = dp(8))
-            ) { Text("A−", color = Pal.white, fontSize = fs(17), fontWeight = FontWeight.Bold) }
-            Box(
-                Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.sidebarSoft)
-                    .clickable { onScale((scale + 0.1f).coerceAtMost(1.4f)) }
-                    .padding(horizontal = dp(14), vertical = dp(8))
-            ) { Text("A+", color = Pal.white, fontSize = fs(17), fontWeight = FontWeight.Bold) }
-        }
-        Spacer(Modifier.height(dp(18)))
-        Text("نسخة تجريبية ${AppInfo.VERSION}", color = Pal.sidebarText, fontSize = fs(13), fontFamily = Body)
+        Text("نسخة ${AppInfo.VERSION}", color = Pal.sidebarText, fontSize = fs(13), fontFamily = Body)
     }
 }
 
@@ -257,10 +269,10 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
             }
             Spacer(Modifier.height(dp(16)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(if (locked) Pal.ink2 else Pal.tealDeep)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(if (locked) Pal.ink2 else Pal.tealBtn)
                     .clickable { submit() }.padding(vertical = dp(16)),
                 contentAlignment = Alignment.Center
-            ) { Text("دخول", color = Pal.white, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("دخول", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
     }
 }
@@ -317,10 +329,10 @@ private fun SetupScreen(store: Store) {
             }
             Spacer(Modifier.height(dp(16)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealDeep)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn)
                     .clickable { go() }.padding(vertical = dp(16)),
                 contentAlignment = Alignment.Center
-            ) { Text("ابدأ", color = Pal.white, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("ابدأ", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
             Spacer(Modifier.height(dp(14)))
             RestoreFromGoogle(store)
             Spacer(Modifier.height(dp(10)))

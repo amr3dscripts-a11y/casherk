@@ -14,6 +14,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,22 +35,33 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** الوضع الداكن/الفاتح: القيمة بتتغير فكل الشاشات بتتحدّث لوحدها */
+object ThemeState {
+    var dark by mutableStateOf(false)
+}
+
 object Pal {
-    val ink = Color(0xFF251F21)
-    val ink2 = Color(0xFF6A6266)
-    val white = Color(0xFFFFFFFF)
-    val sand = Color(0xFFF4EFEC)
-    val hair = Color(0xFFEAE9EA)
-    val teal = Color(0xFF73A89A)
-    val tealDeep = Color(0xFF3E6B60)
-    val tealSoft = Color(0xFFE3EFEB)
-    val red = Color(0xFFED313E)
-    val redSoft = Color(0xFFFCE9EA)
-    val amber = Color(0xFFB0720F)
-    val amberSoft = Color(0xFFFBF0DC)
-    val sidebar = Color(0xFF251F21)
-    val sidebarSoft = Color(0xFF332C2F)
-    val sidebarText = Color(0xFFCFC7C9)
+    private fun c(light: Long, dark: Long) = Color(if (ThemeState.dark) dark else light)
+    val ink get() = c(0xFF251F21, 0xFFF4F0EE)
+    val ink2 get() = c(0xFF5E575B, 0xFFC4BBBF)
+    val white get() = c(0xFFFFFFFF, 0xFF2A2427)      // سطح الكروت والحقول
+    val sand get() = c(0xFFF4EFEC, 0xFF1A1618)       // خلفية الشاشة
+    val hair get() = c(0xFFEAE9EA, 0xFF4A4246)
+    val teal get() = c(0xFF73A89A, 0xFF73A89A)
+    val tealDeep get() = c(0xFF3E6B60, 0xFF84D4BF)   // للنص والحدود
+    val tealSoft get() = c(0xFFE3EFEB, 0xFF21403A)
+    val red get() = c(0xFFD41F2D, 0xFFFF7B84)
+    val redSoft get() = c(0xFFFCE9EA, 0xFF4D2427)
+    val amber get() = c(0xFF8F5A05, 0xFFF2B655)
+    val amberSoft get() = c(0xFFFBF0DC, 0xFF4A3A18)
+    val onInk get() = c(0xFFFFFFFF, 0xFF1A1618)      // نص فوق زر لونه ink
+    // ثابتة في الوضعين
+    val tealBtn = Color(0xFF3E6B60)
+    val amberBtn = Color(0xFF9A6208)
+    val onAccent = Color(0xFFFFFFFF)
+    val sidebar get() = c(0xFF251F21, 0xFF100D0E)
+    val sidebarSoft get() = c(0xFF332C2F, 0xFF2A2427)
+    val sidebarText = Color(0xFFD9D2D4)
 }
 
 private fun loadFont(path: String, weight: FontWeight) = try {
@@ -81,10 +95,10 @@ fun dp(base: Int): Dp = (base * LocalScale.current).dp
 @Composable
 fun dp(base: Float): Dp = (base * LocalScale.current).dp
 
-private val scheme = lightColorScheme(
+private fun scheme() = (if (ThemeState.dark) androidx.compose.material3.darkColorScheme(
     primary = Pal.ink,
-    onPrimary = Pal.white,
-    secondary = Pal.tealDeep,
+    onPrimary = Pal.onInk,
+    secondary = Pal.tealBtn,
     onSecondary = Pal.white,
     background = Pal.sand,
     onBackground = Pal.ink,
@@ -94,11 +108,15 @@ private val scheme = lightColorScheme(
     onSurfaceVariant = Pal.ink2,
     outline = Pal.hair,
     error = Pal.red
-)
+) else lightColorScheme(
+    primary = Pal.ink, onPrimary = Pal.white, secondary = Pal.tealBtn, onSecondary = Pal.white,
+    background = Pal.sand, onBackground = Pal.ink, surface = Pal.white, onSurface = Pal.ink,
+    surfaceVariant = Pal.sand, onSurfaceVariant = Pal.ink2, outline = Pal.hair, error = Pal.red
+))
 
 @Composable
 fun AppTheme(scale: Float, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = Typography()) {
+    MaterialTheme(colorScheme = scheme(), typography = Typography()) {
         content()
     }
 }
@@ -129,7 +147,7 @@ fun PrimaryBtn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     color: Color = Pal.ink,
-    textColor: Color = Pal.white,
+    textColor: Color = Pal.onInk,
     height: Int = 62,
     enabled: Boolean = true
 ) {

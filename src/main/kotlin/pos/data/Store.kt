@@ -330,7 +330,8 @@ class Store(val dir: File = dataDir()) {
     fun deleteOffer(id: String) = mutate { d -> d.copy(offers = d.offers.filterNot { it.id == id }) }
 
     // ---------- أصناف ----------
-    fun upsertItem(item: Item) = mutate { d ->
+    fun upsertItem(item: Item) = mutate { d0 ->
+        val d = if (item.group.isNotBlank() && allGroups.none { it == item.group }) d0.copy(settings = d0.settings.copy(groups = allGroups + item.group)) else d0
         val exists = d.items.any { it.id == item.id }
         val items = if (exists) d.items.map { if (it.id == item.id) item else it } else d.items + item
         d.copy(items = items)
@@ -346,13 +347,75 @@ class Store(val dir: File = dataDir()) {
         else d.copy(items = d.items.filterNot { it.id == id })
     }
 
+    // ---------- مجموعات الأصناف ----------
+    /** المجموعات المعرّفة + أي مجموعة عليها أصناف (للنسخ القديمة) */
+    val allGroups: List<String> get() = (db.settings.groups + liveItems.map { it.group }).filter { it.isNotBlank() }.distinct()
+
+    fun groupCount(g: String) = liveItems.count { it.group == g }
+
+    /** بيرجع رسالة خطأ أو null */
+    fun addGroup(name: String): String? {
+        val n = name.trim()
+        if (n.isEmpty()) return "اكتب اسم المجموعة"
+        if (allGroups.any { it == n }) return "المجموعة دي موجودة"
+        mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + n)) }
+        return null
+    }
+
+    fun renameGroup(old: String, name: String): String? {
+        val n = name.trim()
+        if (n.isEmpty()) return "اكتب اسم المجموعة"
+        if (n == old) return null
+        if (allGroups.any { it == n }) return "المجموعة دي موجودة"
+        mutate { d ->
+            d.copy(
+                settings = d.settings.copy(groups = allGroups.map { if (it == old) n else it }),
+                items = d.items.map { if (it.group == old) it.copy(group = n) else it },
+                offers = d.offers.map { o -> if (old in o.groups) o.copy(groups = o.groups.map { if (it == old) n else it }) else o }
+            )
+        }
+        return null
+    }
+
+    /** الأصناف اللي فيها بتتنقل لـ «أخرى» */
+    fun deleteGroup(g: String) {
+        if (g == "أخرى") return
+        mutate { d ->
+            val keep = (allGroups.filter { it != g } + "أخرى").distinct()
+            d.copy(
+                settings = d.settings.copy(groups = keep),
+                items = d.items.map { if (it.group == g) it.copy(group = "أخرى") else it },
+                offers = d.offers.map { o -> if (g in o.groups) o.copy(groups = (o.groups.filter { it != g } + "أخرى").distinct()) else o }
+            )
+        }
+    }
+
+    fun findByBarcode(code: String): Item? {
+        val c = code.trim()
+        return if (c.isEmpty()) null else liveItems.firstOrNull { it.barcode == c }
+    }
+
+    fun barcodeTaken(code: String, exceptId: String? = null) =
+        code.isNotBlank() && db.items.any { it.barcode == code.trim() && it.id != exceptId }
+
+    /** باركود EAN-13 داخلي (بادئة 200) مضمون إنه مش متكرر */
+    fun generateBarcode(): String {
+        while (true) {
+            val body = "200" + (100000000..999999999).random().toString()
+            val code = body + pos.print.Label.checkDigit(body)
+            if (!barcodeTaken(code)) return code
+        }
+    }
+
     fun newItemCode(d: Db = db): String = "MS-%04d".format(d.nextCode)
 
-    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int): Item {
+    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = ""): Item {
+        val grp = group.trim().ifBlank { "أخرى" }
+        if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
-            buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode()
+            buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim()
         )
         mutate { d -> d.copy(items = d.items + item, nextCode = d.nextCode + 1) }
         return item

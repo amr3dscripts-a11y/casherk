@@ -28,6 +28,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showPay by remember { mutableStateOf(false) }
     var showReturn by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { try { searchFocus.requestFocus() } catch (_: Throwable) {} }
 
     val items = store.liveItems
     val results = remember(query, items) { searchItems(items, query, 10) }
@@ -127,7 +129,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             Spacer(Modifier.width(dp(20)))
             // البحث والأصناف (شمال)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                BigField(query, { query = it }, "ابحث باسم الصنف (كفر، شاحن، سكرين)", Modifier.fillMaxWidth(), height = 72)
+                BigField(query, { query = it }, "ابحث بالاسم أو اقرا الباركود", Modifier.fillMaxWidth(), height = 72,
+                    onEnter = {
+                        val hit = store.findByBarcode(query)
+                        if (hit != null) { add(hit); query = ""; toast("اتضاف: ${hit.name}") }
+                        else if (query.isNotBlank() && query.trim().all { it.isDigit() } && query.trim().length >= 6) toast("الباركود ده مش مسجل على أي صنف")
+                    }, focusRequester = searchFocus)
                 Spacer(Modifier.height(dp(16)))
                 if (query.isBlank()) {
                     Text("الأكثر مبيعًا", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

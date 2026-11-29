@@ -15,6 +15,7 @@ data class Item(
     val lowAt: Int = 2,
     val code: String = "",
     val soldCount: Int = 0,
+    val barcode: String = "",
     val archived: Boolean = false   // اتمسح من المخزون بس ليه فواتير قديمة
 ) {
     val low: Boolean get() = qty <= lowAt
@@ -116,6 +117,7 @@ data class Settings(
     val payVodafone: Boolean = true,
     val payInstapay: Boolean = true,
     val payVisa: Boolean = true,
+    val groups: List<String> = listOf("كفرات", "شواحن", "شاشات", "سماعات", "إكسسوارات", "أخرى"),
     val commDefault: Map<String, Double> = emptyMap()   // آخر عمولة مستخدمة لكل طريقة دفع
 )
 

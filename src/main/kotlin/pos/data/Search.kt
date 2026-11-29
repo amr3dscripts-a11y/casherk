@@ -34,6 +34,7 @@ fun searchItems(items: List<Item>, query: String, limit: Int = 12): List<Item> {
         val g = norm(item.group)
         val code = norm(item.code)
         val score = when {
+            item.barcode.isNotEmpty() && item.barcode == query.trim() -> 0
             code == q -> 0
             n.startsWith(q) -> 1
             n.split(" ").any { it.startsWith(qTokens.first()) } -> 2

@@ -1,5 +1,8 @@
 package pos.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -151,16 +154,17 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
 @Composable
 fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit) {
     var name by remember { mutableStateOf(item?.name ?: "") }
-    var group by remember { mutableStateOf(item?.group ?: "كفرات") }
+    var group by remember { mutableStateOf(item?.group ?: "") }
     var sale by remember { mutableStateOf(item?.salePrice?.let { money(it) } ?: "") }
     var buy by remember { mutableStateOf(item?.buyPrice?.let { money(it) } ?: "") }
     var buyDate by remember { mutableStateOf(item?.buyDate?.takeIf { it.isNotBlank() } ?: today()) }
     var qty by remember { mutableStateOf(item?.qty?.toString() ?: "0") }
     var lowAt by remember { mutableStateOf(item?.lowAt?.toString() ?: "2") }
+    var barcode by remember { mutableStateOf(item?.barcode ?: "") }
+    var showLabel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    val groups = (listOf("كفرات", "شواحن", "شاشات", "سماعات", "إكسسوارات", "أخرى") + store.liveItems.map { it.group })
-        .distinct()
+    val groups = store.allGroups
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -175,9 +179,10 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     val b = buy.replace(",", "").toDoubleOrNull() ?: 0.0
                     if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
                     if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
-                    store.addItem(name, group, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2)
+                    if (store.barcodeTaken(barcode, item?.id)) { toast("الباركود ده متسجل على صنف تاني"); return@TextButton }
+                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, barcode)
                     toast("اتضاف: $name")
-                    name = ""; sale = ""; buy = ""; qty = "0"
+                    name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
               }
             TextButton(onClick = {
@@ -185,12 +190,13 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                 val b = buy.replace(",", "").toDoubleOrNull() ?: 0.0
                 if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
                 if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
+                if (store.barcodeTaken(barcode, item?.id)) { toast("الباركود ده متسجل على صنف تاني"); return@TextButton }
                 if (item == null) {
-                    store.addItem(name, group, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2)
+                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, barcode)
                     toast("اتضاف: $name")
                 } else {
-                    store.upsertItem(item.copy(name = name.trim(), group = group, salePrice = s, buyPrice = b,
-                        buyDate = buyDate, qty = qty.toIntOrNull() ?: item.qty, lowAt = lowAt.toIntOrNull() ?: item.lowAt))
+                    store.upsertItem(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = s, buyPrice = b,
+                        buyDate = buyDate, qty = qty.toIntOrNull() ?: item.qty, lowAt = lowAt.toIntOrNull() ?: item.lowAt, barcode = barcode.trim()))
                     toast("اتحفظ: $name")
                 }
                 onClose()
@@ -209,14 +215,21 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                 Spacer(Modifier.height(dp(5)))
                 BigField(name, { name = it }, "مثال: كفر ريدمي نوت 13", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(14)))
-                Text("المجموعة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text("المجموعة (اكتب للبحث أو لإنشاء مجموعة جديدة)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
+                BigField(group, { group = it }, "ابحث عن مجموعة أو اكتب اسم جديد", Modifier.fillMaxWidth(), height = 58)
+                Spacer(Modifier.height(dp(8)))
+                val q = pos.data.norm(group)
+                val exact = groups.any { it == group.trim() }
+                val shown = (if (exact || q.isEmpty()) groups else groups.filter { pos.data.norm(it).contains(q) }).take(8)
                 Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    groups.chunked(4).forEach { row ->
+                    shown.chunked(4).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            row.forEach { g -> Chip(g, g == group, { group = g }) }
+                            row.forEach { g -> Chip(g, g == group.trim(), { group = g }) }
                         }
                     }
+                    if (group.isNotBlank() && !exact)
+                        Chip("+ إنشاء مجموعة «${group.trim()}»", false, { group = group.trim() })
                 }
                 Spacer(Modifier.height(dp(14)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
@@ -249,6 +262,19 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         BigField(lowAt, { lowAt = it.filter { c -> c.isDigit() } }, "2", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                     }
                 }
+                Spacer(Modifier.height(dp(14)))
+                Text("الباركود (اقراه بالسكانر أو اكتبه)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(5)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(barcode, { barcode = it.filter { c -> !c.isWhitespace() } }, "اسكان الباركود هنا", Modifier.weight(1f), height = 58, keyboardNumbers = true, onEnter = {})
+                    GhostBtn(if (barcode.isBlank()) "إنشاء باركود" else "طباعة ملصق", {
+                        if (barcode.isBlank()) barcode = store.generateBarcode()
+                        if (name.isBlank() || (sale.replace(",", "").toDoubleOrNull() ?: 0.0) <= 0) toast("اكتب الاسم وسعر البيع الأول عشان الملصق")
+                        else showLabel = true
+                    }, Modifier.width(dp(190)), height = 58)
+                }
+                if (barcode.isNotBlank() && !pos.print.Label.isEan13(barcode))
+                    Text("الملصق بيتطبع بشكل أحسن مع باركود EAN-13 (13 رقم). تقدر تمسحه وتعمل «إنشاء باركود».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 Spacer(Modifier.height(dp(12)))
                 Text("سعر الشراء وتاريخه محفوظين مع الصنف، وبيستخدموا في تنبيه «تحت تكلفة الاستبدال».",
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
@@ -266,6 +292,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         }
     )
 
+    if (showLabel) LabelDialog(name.trim(), sale.replace(",", "").toDoubleOrNull() ?: 0.0, barcode, onClose = { showLabel = false }, toast = toast)
+
     if (confirmDelete && item != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -282,4 +310,35 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
             text = { Text("هيتشال من المخزون ومش هيظهر في البيع. الفواتير القديمة مش هتتأثر.", fontSize = fs(18), fontFamily = Body) }
         )
     }
+}
+
+
+@Composable
+fun LabelDialog(name: String, price: Double, code: String, onClose: () -> Unit, toast: (String) -> Unit) {
+    val img = remember(name, price, code) { pos.print.Label.render(name, price, code) }
+    val bytes = remember(img) { pos.print.Receipt.toPngBytes(img) }
+    val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Pal.sand,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = { Thread { pos.print.Label.print(img)?.let { toast(it) } }.start() }) {
+                Text("طباعة الملصق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("ملصق الباركود", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.border(BorderStroke(dp(1.5f), Pal.hair)).background(Color.White)) {
+                    Image(bitmap = bmp, contentDescription = null, modifier = Modifier.width(dp(400)))
+                }
+                Spacer(Modifier.height(dp(10)))
+                Text("المقاس ${pos.print.Label.widthMm.toInt()}×${pos.print.Label.heightMm.toInt()} مم. الباركود اتحفظ مع الصنف أول ما تدوس حفظ.",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
 }

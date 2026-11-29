@@ -17,6 +17,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -209,7 +213,9 @@ fun BigField(
     placeholder: String,
     modifier: Modifier = Modifier,
     height: Int = 66,
-    keyboardNumbers: Boolean = false
+    keyboardNumbers: Boolean = false,
+    onEnter: (() -> Unit)? = null,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null
 ) {
     Box(
         modifier
@@ -230,7 +236,14 @@ fun BigField(
                 fontFamily = if (keyboardNumbers) Head else Body,
                 fontWeight = FontWeight.Bold
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
+                    if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onEnter()
+                        true
+                    } else false
+                } else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
                     Text(placeholder, color = Pal.ink2, fontSize = fs(19), fontFamily = Body)

@@ -28,6 +28,8 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
     val users = store.db.users
     var edit by remember { mutableStateOf<User?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var groupEdit by remember { mutableStateOf<String?>(null) }
+    var groupNew by remember { mutableStateOf(false) }
 
     fun toggle(method: String, on: Boolean) {
         if (!on && store.enabledMethods().size <= 1 && store.enabledMethods().contains(method)) {
@@ -90,11 +92,32 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
+            Text("مجموعات الأصناف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("دوس على مجموعة عشان تغيّر اسمها أو تمسحها. لو مسحتها أصنافها بتروح «أخرى».", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                (store.allGroups.map { it as String? } + listOf<String?>(null)).chunked(5).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        row.forEach { g ->
+                            if (g == null) Chip("+ مجموعة جديدة", false, { groupNew = true })
+                            else Chip(g, false, { groupEdit = g }, badge = store.groupCount(g).toString())
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text(
                 "ملاحظة: الإعدادات دي للمحل كله، وأي حد بيدخل بحساب مدير يقدر يغيرها. الفواتير القديمة محتفظة بطريقتها زي ما كانت.",
                 color = Pal.ink2, fontSize = fs(15), fontFamily = Body
             )
         }
+    }
+
+    if (groupNew || groupEdit != null) {
+        GroupDialog(store, groupEdit, onDismiss = { groupNew = false; groupEdit = null }, toast = toast)
     }
 
     if (edit != null || creating) {
@@ -197,5 +220,63 @@ private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Un
                 fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
             )
         }
+    }
+}
+
+
+@Composable
+private fun GroupDialog(store: Store, group: String?, onDismiss: () -> Unit, toast: (String) -> Unit) {
+    var name by remember { mutableStateOf(group ?: "") }
+    var error by remember { mutableStateOf("") }
+    var confirmDel by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.white,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                val err = if (group == null) store.addGroup(name) else store.renameGroup(group, name)
+                if (err != null) error = err else { toast("اتحفظت: ${name.trim()}"); onDismiss() }
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = {
+            Row {
+                if (group != null && group != "أخرى") TextButton(onClick = { confirmDel = true }) {
+                    Text("مسح المجموعة", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
+                }
+                TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
+            }
+        },
+        title = { Text(if (group == null) "مجموعة جديدة" else "تعديل المجموعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(420))) {
+                BigField(name, { name = it; error = "" }, "اسم المجموعة", Modifier.fillMaxWidth(), height = 58)
+                if (group != null) {
+                    Spacer(Modifier.height(dp(8)))
+                    Text("فيها ${store.groupCount(group)} صنف", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(dp(8)))
+                    Text(error, color = Pal.red, fontSize = fs(16), fontFamily = Body)
+                }
+            }
+        }
+    )
+    if (confirmDel && group != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDel = false },
+            containerColor = Pal.white,
+            titleContentColor = Pal.ink,
+            textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(onClick = { store.deleteGroup(group); toast("اتمسحت: $group"); onDismiss() }) {
+                    Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDel = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("مسح مجموعة «$group»؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = { Text("أصنافها (${store.groupCount(group)}) هتنتقل لمجموعة «أخرى».", fontSize = fs(18), fontFamily = Body) }
+        )
     }
 }

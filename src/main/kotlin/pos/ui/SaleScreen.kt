@@ -37,12 +37,24 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     val held = store.dayInvoices().filter { it.status == "held" }
     val total = cart.sumOf { it.total }
 
+    fun stockOf(id: String): Int = store.db.items.firstOrNull { it.id == id }?.qty ?: 0
+
+    /** بيرجع true لو الكمية المطلوبة متاحة، وغير كده بيقول المتاح كام */
+    fun canTake(id: String, name: String, want: Int): Boolean {
+        val have = stockOf(id)
+        if (want <= have) return true
+        toast(if (have <= 0) "«$name» خلص من المخزون" else "المتاح من «$name» $have بس")
+        return false
+    }
+
     fun add(item: Item) {
         val i = cart.indexOfFirst { it.itemId == item.id }
         if (i >= 0) {
             val l = cart[i]
+            if (!canTake(item.id, item.name, l.qty + 1)) return
             cart[i] = l.copy(qty = l.qty + 1)
         } else {
+            if (!canTake(item.id, item.name, 1)) return
             cart.add(SaleLine(item.id, item.name, item.salePrice, 1))
         }
     }
@@ -89,7 +101,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     StepBtn("+") {
                                         val i = cart.indexOfFirst { it.itemId == line.itemId }
-                                        if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
+                                        if (i >= 0 && canTake(cart[i].itemId, cart[i].name, cart[i].qty + 1)) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
                                     }
                                     Text("${line.qty}", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     StepBtn("−") {
@@ -177,6 +189,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
     if (showPay) {
         PayDialog(store, total, cart.toList(), user.role == "manager", onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission ->
+            val over = cart.firstOrNull { stockOf(it.itemId) < it.qty }
+            if (over != null) {
+                showPay = false
+                toast("المتاح من «${over.name}» ${stockOf(over.itemId).coerceAtLeast(0)} بس، عدّل الكمية")
+                return@PayDialog
+            }
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount

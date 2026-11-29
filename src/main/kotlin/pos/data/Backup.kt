@@ -46,7 +46,9 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             Backup::class.java.getResourceAsStream("/google-client.properties")?.use {
                 val p = java.util.Properties().also { pr -> pr.load(it.reader(Charsets.UTF_8)) }
                 val id = p.getProperty("clientId", "").trim(); val sec = p.getProperty("clientSecret", "").trim()
-                if (id.isNotEmpty() && sec.isNotEmpty()) id to sec else null
+                if (id.isEmpty() || sec.isEmpty()) null
+                else if (id.startsWith("GOCSPX-") && sec.endsWith(".apps.googleusercontent.com")) sec to id  // اتبدلوا في الإعدادات
+                else id to sec
             }
         } catch (_: Throwable) { null }
     }

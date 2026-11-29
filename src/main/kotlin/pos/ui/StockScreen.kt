@@ -27,8 +27,9 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Item?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var quickAdd by remember { mutableStateOf<Item?>(null) }
 
-    val all = store.db.items
+    val all = store.liveItems
     val shown = if (query.isBlank()) all else searchItems(all, query, 200)
     val lowCount = all.count { it.low }
     val stockValue = all.sumOf { it.qty * it.buyPrice }
@@ -56,6 +57,13 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
             Spacer(Modifier.width(dp(150)))
         }
         Spacer(Modifier.height(dp(6)))
+        if (all.isEmpty()) {
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("المخزون فاضي", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("اضغط «+ صنف جديد» وابدأ سجّل أصنافك واحد واحد.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            }
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(shown, key = { it.id }) { item ->
                 Row(
@@ -81,7 +89,7 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
                     Row(Modifier.width(dp(150)), horizontalArrangement = Arrangement.End) {
-                        GhostBtn("+", { store.restock(item.id, 1); toast("${item.name}: الكمية زادت") },
+                        GhostBtn("+", { quickAdd = item },
                             Modifier.width(dp(56)), height = 40)
                         Spacer(Modifier.width(dp(8)))
                         GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
@@ -97,6 +105,47 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
     editing?.let { item ->
         ItemDialog(store, item, onClose = { editing = null }, toast = toast)
     }
+    quickAdd?.let { item ->
+        QuickStockDialog(store, item, onClose = { quickAdd = null }, toast = toast)
+    }
+}
+
+@Composable
+private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    var add by remember { mutableStateOf("1") }
+    var newBuy by remember { mutableStateOf("") }
+    val n = add.toIntOrNull() ?: 0
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Pal.white,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                if (n <= 0) { toast("اكتب الكمية"); return@TextButton }
+                store.restock(item.id, n)
+                val b = newBuy.replace(",", "").toDoubleOrNull()
+                if (b != null && b > 0) store.upsertItem(store.db.items.first { it.id == item.id }.copy(buyPrice = b, buyDate = today()))
+                toast("${item.name}: اتضاف $n (الكمية دلوقتي ${item.qty + n})")
+                onClose()
+            }) { Text("زوّد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("زيادة كمية: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(420))) {
+                Text("الكمية الموجودة دلوقتي: ${item.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(12)))
+                Text("كام قطعة وصلت؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                BigField(add, { add = it.filter { c -> c.isDigit() } }, "1", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(12)))
+                Text("سعر الشراء الجديد (لو اتغير، اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                BigField(newBuy, { newBuy = it }, money(item.buyPrice), Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+            }
+        }
+    )
 }
 
 @Composable
@@ -110,7 +159,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var lowAt by remember { mutableStateOf(item?.lowAt?.toString() ?: "2") }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    val groups = (listOf("كفرات", "شواحن", "شاشات", "سماعات", "إكسسوارات", "أخرى") + store.db.items.map { it.group })
+    val groups = (listOf("كفرات", "شواحن", "شاشات", "سماعات", "إكسسوارات", "أخرى") + store.liveItems.map { it.group })
         .distinct()
 
     AlertDialog(
@@ -119,6 +168,18 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
+            Row {
+              if (item == null) {
+                TextButton(onClick = {
+                    val s = sale.replace(",", "").toDoubleOrNull() ?: 0.0
+                    val b = buy.replace(",", "").toDoubleOrNull() ?: 0.0
+                    if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
+                    if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
+                    store.addItem(name, group, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2)
+                    toast("اتضاف: $name")
+                    name = ""; sale = ""; buy = ""; qty = "0"
+                }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
+              }
             TextButton(onClick = {
                 val s = sale.replace(",", "").toDoubleOrNull() ?: 0.0
                 val b = buy.replace(",", "").toDoubleOrNull() ?: 0.0
@@ -134,12 +195,10 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                 }
                 onClose()
             }) { Text(if (item == null) "إضافة" else "حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            }
         },
         dismissButton = {
             Row {
-                if (item != null) {
-                    TextButton(onClick = { confirmDelete = true }) { Text("مسح", fontSize = fs(18), fontFamily = Body, color = Pal.red) }
-                }
                 TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
             }
         },
@@ -193,6 +252,16 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                 Spacer(Modifier.height(dp(12)))
                 Text("سعر الشراء وتاريخه محفوظين مع الصنف، وبيستخدموا في تنبيه «تحت تكلفة الاستبدال».",
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                if (item != null) {
+                    Spacer(Modifier.height(dp(16)))
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
+                            .background(Pal.redSoft)
+                            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
+                            .clickable { confirmDelete = true }.padding(vertical = dp(13)),
+                        contentAlignment = Alignment.Center
+                    ) { Text("مسح الصنف من المخزون", color = Pal.red, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                }
             }
         }
     )
@@ -210,7 +279,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مسح الصنف؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
-            text = { Text("هيتشال من المخزون نهائي. الفواتير القديمة مش هتتأثر.", fontSize = fs(18), fontFamily = Body) }
+            text = { Text("هيتشال من المخزون ومش هيظهر في البيع. الفواتير القديمة مش هتتأثر.", fontSize = fs(18), fontFamily = Body) }
         )
     }
 }

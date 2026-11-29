@@ -198,7 +198,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
     var start by remember { mutableStateOf(today()) }
     var end by remember { mutableStateOf(LocalDate.now().plusDays(7).toString()) }
     val v = value.toDoubleOrNull() ?: 0.0
-    val groups = remember(store.db.items) { store.db.items.map { it.group }.distinct().sorted() }
+    val groups = remember(store.db.items) { store.liveItems.map { it.group }.distinct().sorted() }
     val preview = Offer(
         id = "preview", name = name, kind = kind, value = v,
         startDate = start, endDate = end, scope = scope,
@@ -263,7 +263,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                     Text("اختار الأصناف (${pickedItems.size})", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
                     Column(Modifier.heightIn(max = dp(190)).verticalScroll(rememberScrollState())) {
-                        store.db.items.forEach { item ->
+                        store.liveItems.forEach { item ->
                             val on = pickedItems.contains(item.id)
                             Row(
                                 Modifier.fillMaxWidth().padding(bottom = dp(6))

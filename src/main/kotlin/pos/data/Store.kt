@@ -53,7 +53,7 @@ class Store(val dir: File = dataDir()) {
     private fun load(): Db {
         return try {
             val d = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
-            if (d.users.isEmpty()) d.copy(users = defaultUsers(), offers = if (d.offers.isEmpty()) defaultOffers() else d.offers) else d
+            withUsernames(d)
         } catch (t: Throwable) {
             // ملف تالف: نحتفظ بنسخة منه ونبدأ ببيانات جديدة
             try { file.copyTo(File(dir, "shop-broken-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
@@ -61,7 +61,9 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
+    /** نسخة جديدة فاضية: مفيش أصناف ولا حسابات ولا عروض. التجربة بس لما CASHERK_DEMO=1 */
     private fun seed(): Db {
+        if (System.getenv("CASHERK_DEMO") != "1") return Db(settings = Settings(shopName = ""))
         fun it(name: String, group: String, sale: Double, buy: Double, qty: Int, code: Int) = Item(
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name, group = group, salePrice = sale, buyPrice = buy,
@@ -105,10 +107,45 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- مستخدمين وعروض ----------
+    /** حسابات النسخ القديمة ملهاش اسم دخول: نديها واحد مميّز */
+    private fun withUsernames(d: Db): Db {
+        if (d.users.none { it.username.isBlank() }) return d
+        val taken = d.users.map { it.username.trim().lowercase() }.filter { it.isNotBlank() }.toMutableSet()
+        var n = 0
+        val fixed = d.users.map { u ->
+            if (u.username.isNotBlank()) u else {
+                var cand = if (u.role == "manager") "manager" else "user"
+                var i = 1
+                var c = cand
+                while (c in taken) { i++; c = cand + i }
+                taken += c
+                u.copy(username = c)
+            }
+        }
+        return d.copy(users = fixed)
+    }
+
+    /** أول تشغيل: لسه مفيش حسابات */
+    val needsSetup: Boolean get() = db.users.isEmpty()
+
+    fun completeSetup(shopName: String, managerName: String, username: String, pin: String) = mutate { d ->
+        d.copy(
+            settings = d.settings.copy(shopName = shopName.trim()),
+            users = listOf(User(id = "u-" + UUID.randomUUID().toString().substring(0, 6), name = managerName.trim(), role = "manager", pin = pin, username = username.trim()))
+        )
+    }
+
+    fun usernameTaken(username: String, exceptUserId: String = ""): Boolean =
+        db.users.any { it.username.trim().lowercase() == username.trim().lowercase() && it.id != exceptUserId }
+
+    /** دخول بالاسم والكود. نفس النتيجة (null) لو الاسم أو الكود غلط */
+    fun login(username: String, pin: String): User? =
+        db.users.firstOrNull { it.username.trim().lowercase() == username.trim().lowercase() && it.pin == pin && username.isNotBlank() }
+
     private fun defaultUsers(): List<User> = listOf(
-        User(id = "u-mgr", name = "أحمد", role = "manager", pin = "1111"),
-        User(id = "u-mgr-emp", name = "أحمد (موظف)", role = "employee", pin = "2222"),
-        User(id = "u-emp", name = "محمود", role = "employee", pin = "3333")
+        User(id = "u-mgr", name = "أحمد", role = "manager", pin = "1111", username = "manager"),
+        User(id = "u-mgr-emp", name = "أحمد (موظف)", role = "employee", pin = "2222", username = "ahmed"),
+        User(id = "u-emp", name = "محمود", role = "employee", pin = "3333", username = "mahmoud")
     )
 
     private fun defaultOffers(): List<Offer> = listOf(
@@ -248,9 +285,9 @@ class Store(val dir: File = dataDir()) {
 
     /** أصناف العرض (حسب النطاق) */
     fun scopeItems(offer: Offer): List<Item> = when (offer.scope) {
-        "items" -> db.items.filter { offer.itemIds.contains(it.id) }
-        "groups" -> db.items.filter { offer.groups.contains(it.group) }
-        else -> db.items
+        "items" -> liveItems.filter { offer.itemIds.contains(it.id) }
+        "groups" -> liveItems.filter { offer.groups.contains(it.group) }
+        else -> liveItems
     }
 
     /** أصناف هتتباع تحت التكلفة لو نسبة العرض اتطبقت على سعر البيع */
@@ -269,7 +306,7 @@ class Store(val dir: File = dataDir()) {
         db.invoices.filter { it.status == "sale" && it.ts.take(10) >= cutoff }
             .flatMap { it.lines }
             .forEach { l -> sold[l.itemId] = (sold[l.itemId] ?: 0) + l.qty }
-        return db.items
+        return liveItems
             .filter { it.qty > 0 && (sold[it.id] ?: 0) <= 0 }
             .map { item ->
                 var p = 0.0
@@ -299,7 +336,15 @@ class Store(val dir: File = dataDir()) {
         d.copy(items = items)
     }
 
-    fun deleteItem(id: String) = mutate { d -> d.copy(items = d.items.filterNot { it.id == id }) }
+    /** الأصناف الشغالة (من غير المؤرشفة) */
+    val liveItems: List<Item> get() = db.items.filter { !it.archived }
+
+    /** لو الصنف ليه فواتير قديمة بنخفيه بس (عشان الربح والتكلفة القديمة تفضل صح)، غير كده بنمسحه */
+    fun deleteItem(id: String) = mutate { d ->
+        val used = d.invoices.any { inv -> inv.lines.any { it.itemId == id } }
+        if (used) d.copy(items = d.items.map { if (it.id == id) it.copy(archived = true) else it })
+        else d.copy(items = d.items.filterNot { it.id == id })
+    }
 
     fun newItemCode(d: Db = db): String = "MS-%04d".format(d.nextCode)
 
@@ -502,7 +547,7 @@ class Store(val dir: File = dataDir()) {
         }
         sb.appendLine()
         sb.appendLine("أصناف خلصت أو قربت تخلص:")
-        db.items.filter { it.low }.forEach { sb.appendLine(" - ${it.name} (باقي ${it.qty})") }
+        liveItems.filter { it.low }.forEach { sb.appendLine(" - ${it.name} (باقي ${it.qty})") }
         return sb.toString()
     }
 

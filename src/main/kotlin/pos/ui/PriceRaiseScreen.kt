@@ -21,7 +21,7 @@ import pos.data.*
 
 @Composable
 fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
-    val items = store.db.items
+    val items = store.liveItems
     val groups = remember(items) { items.groupBy { it.group }.mapValues { it.value.size } }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var percentText by remember { mutableStateOf("10") }

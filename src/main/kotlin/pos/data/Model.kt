@@ -14,7 +14,8 @@ data class Item(
     val qty: Int = 0,
     val lowAt: Int = 2,
     val code: String = "",
-    val soldCount: Int = 0
+    val soldCount: Int = 0,
+    val archived: Boolean = false   // اتمسح من المخزون بس ليه فواتير قديمة
 ) {
     val low: Boolean get() = qty <= lowAt
     val belowCost: Boolean get() = buyPrice > 0 && salePrice < buyPrice
@@ -72,7 +73,8 @@ data class User(
     val id: String,
     val name: String,
     val role: String = "employee",  // manager | employee
-    val pin: String = ""
+    val pin: String = "",
+    val username: String = ""   // اسم الدخول (مميّز لكل حساب)
 )
 
 @Serializable

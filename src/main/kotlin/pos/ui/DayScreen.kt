@@ -33,7 +33,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
     val soldLines = sales.flatMap { it.lines }.groupBy { it.name }
         .map { (name, lines) -> Triple(name, lines.sumOf { it.qty }, lines.sumOf { it.total }) }
         .sortedByDescending { it.second }
-    val low = store.db.items.filter { it.low }
+    val low = store.liveItems.filter { it.low }
     var receiptInv by remember { mutableStateOf<Invoice?>(null) }
     var showLog by remember { mutableStateOf(false) }
 

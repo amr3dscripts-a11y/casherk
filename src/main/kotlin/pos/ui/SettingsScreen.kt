@@ -77,7 +77,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(u.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text(
-                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع") + " · الكود ${u.pin}",
+                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع") + " · اسم الدخول ${u.username} · الكود ${u.pin}",
                                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body
                                 )
                             }
@@ -113,6 +113,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
 @Composable
 private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     var name by remember { mutableStateOf(user?.name ?: "") }
+    var username by remember { mutableStateOf(user?.username ?: "") }
     var pin by remember { mutableStateOf(user?.pin ?: "") }
     var role by remember { mutableStateOf(user?.role ?: "employee") }
     var error by remember { mutableStateOf("") }
@@ -120,13 +121,16 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
     fun save() {
         val n = name.trim()
         if (n.isBlank()) { error = "اكتب الاسم"; return }
+        val un = username.trim()
+        if (un.isBlank() || un.any { it.isWhitespace() }) { error = "اكتب اسم دخول من غير مسافات"; return }
+        if (store.usernameTaken(un, user?.id ?: "")) { error = "اسم الدخول ده مستخدم مع حساب تاني"; return }
         if (pin.length != 4 || pin.any { !it.isDigit() }) { error = "الكود لازم 4 أرقام"; return }
         if (store.pinTaken(pin, user?.id ?: "")) { error = "الكود ده مستخدم مع حساب تاني"; return }
         if (user != null && user.role == "manager" && role != "manager" && store.managersCount() <= 1) {
             error = "لازم يفضل مدير واحد على الأقل"; return
         }
         val id = user?.id ?: "u-" + UUID.randomUUID().toString().substring(0, 6)
-        store.upsertUser(User(id = id, name = n, role = role, pin = pin))
+        store.upsertUser(User(id = id, name = n, role = role, pin = pin, username = un))
         onSaved(n)
     }
 
@@ -147,6 +151,10 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
                 Text("الاسم", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 BigField(name, { name = it; error = "" }, "مثال: محمود", Modifier.fillMaxWidth(), height = 60)
+                Spacer(Modifier.height(dp(12)))
+                Text("اسم الدخول (بدون مسافات)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: mahmoud", Modifier.fillMaxWidth(), height = 60)
                 Spacer(Modifier.height(dp(12)))
                 Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))

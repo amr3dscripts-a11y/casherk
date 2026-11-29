@@ -35,21 +35,37 @@ fun dateAr(d: LocalDate = LocalDate.now()): String =
 
 @Composable
 fun App(store: Store) {
-    var tab by remember { mutableStateOf("sale") }
+    var userId by remember { mutableStateOf<String?>(null) }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
-    var user by remember { mutableStateOf(store.defaultUser()) }
-    var showSwitch by remember { mutableStateOf(false) }
+    val uid = userId
+    if (store.needsSetup) {
+        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(scale) { SetupScreen(store) }
+        }
+    } else if (uid == null) {
+        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(scale) { LoginScreen(store) { userId = it.id } }
+        }
+    } else {
+        key(uid) {
+            AppMain(store, uid, scale, onScale = { scale = it; store.setScale(it) }, onLogout = { userId = null })
+        }
+    }
+}
+
+@Composable
+private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onLogout: () -> Unit) {
+    var tab by remember { mutableStateOf("sale") }
+    val user = store.db.users.firstOrNull { it.id == userId }
+    if (user == null) { LaunchedEffect(Unit) { onLogout() }; return }
     val cart = remember { mutableStateListOf<SaleLine>() }
     var toast by remember { mutableStateOf("") }
-
-    // لو الاسم أو الصلاحية اتغيروا من الإعدادات، نحدّث الحساب الحالي
-    store.db.users.firstOrNull { it.id == user.id }?.let { fresh -> if (fresh != user) user = fresh }
 
     val isManager = user.role == "manager"
     val tabs = if (isManager)
         listOf("sale" to "البيع", "stock" to "المخزون", "offers" to "العروض", "raise" to "رفع الأسعار", "day" to "آخر اليوم", "summary" to "الملخص", "settings" to "الإعدادات")
     else
-        listOf("sale" to "البيع", "day" to "آخر اليوم")
+        listOf("sale" to "البيع")
     if (tabs.none { it.first == tab }) tab = "sale"
 
     LaunchedEffect(toast) {
@@ -64,17 +80,20 @@ fun App(store: Store) {
             Row(Modifier.fillMaxSize().background(Pal.sand)) {
                 Sidebar(tab, tabs, user, scale,
                     onTab = { tab = it },
-                    onScale = { scale = it; store.setScale(it) },
-                    onSwitch = { showSwitch = true })
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    onScale = onScale,
+                    onLogout = onLogout)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    RoleBar(user)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
                         "stock" -> if (isManager) StockScreen(store) { toast = it }
                         "offers" -> if (isManager) OffersScreen(store) { toast = it }
                         "raise" -> if (isManager) PriceRaiseScreen(store) { toast = it }
                         "settings" -> if (isManager) SettingsScreen(store) { toast = it }
-                        "summary" -> if (isManager) SummaryScreen(store, user) { toast = it } else DayScreen(store, user) { toast = it }
-                        else -> DayScreen(store, user) { toast = it }
+                        "summary" -> if (isManager) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "day" -> if (isManager) DayScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        else -> SaleScreen(store, cart, user) { toast = it }
                     }
                     if (toast.isNotEmpty()) {
                         Box(
@@ -87,73 +106,40 @@ fun App(store: Store) {
                         }
                     }
                 }
+                }
             }
         }
-    }
-
-    if (showSwitch) {
-        SwitchUserDialog(store, current = user, onDismiss = { showSwitch = false }, onPicked = { u ->
-            user = u
-            showSwitch = false
-            toast = "أهلًا ${u.name} — ${if (u.role == "manager") "حساب مدير" else "حساب موظف"}"
-        })
     }
 }
 
 @Composable
-private fun SwitchUserDialog(store: Store, current: User, onDismiss: () -> Unit, onPicked: (User) -> Unit) {
-    var picked by remember { mutableStateOf<User?>(null) }
-    var pin by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Pal.white,
-        titleContentColor = Pal.ink,
-        textContentColor = Pal.ink,
-        confirmButton = {
-            TextButton(onClick = {
-                val u = picked ?: return@TextButton
-                if (store.checkPin(u.id, pin)) onPicked(u) else { wrong = true; pin = "" }
-            }) { Text("دخول", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("تبديل الحساب", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
-        text = {
-            Column(Modifier.width(dp(420))) {
-                store.db.users.forEach { u ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = dp(8))
-                            .clip(RoundedCornerShape(dp(12)))
-                            .background(if (picked?.id == u.id) Pal.tealSoft else Pal.sand)
-                            .border(androidx.compose.foundation.BorderStroke(dp(1.2f), if (picked?.id == u.id) Pal.tealDeep else Pal.hair), RoundedCornerShape(dp(12)))
-                            .clickable { picked = u; wrong = false }
-                            .padding(horizontal = dp(16), vertical = dp(12)),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(u.name + if (u.id == current.id) " (الحالي)" else "", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            Text(if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                        }
-                    }
-                }
-                if (picked != null) {
-                    Spacer(Modifier.height(dp(8)))
-                    Text("كود الدخول (PIN)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(6)))
-                    BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "••••", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
-                    if (wrong) {
-                        Spacer(Modifier.height(dp(6)))
-                        Text("الكود غلط، جرب تاني", color = Pal.red, fontSize = fs(15), fontFamily = Body)
-                    }
-                }
-            }
-        }
-    )
+private fun RoleBadge(user: User) {
+    val mgr = user.role == "manager"
+    Box(
+        Modifier.clip(RoundedCornerShape(dp(50))).background(if (mgr) Pal.tealDeep else Pal.amber)
+            .padding(horizontal = dp(14), vertical = dp(4))
+    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.white, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+}
+
+@Composable
+private fun RoleBar(user: User) {
+    val mgr = user.role == "manager"
+    Row(
+        Modifier.fillMaxWidth().background(if (mgr) Pal.tealSoft else Pal.amberSoft)
+            .padding(horizontal = dp(24), vertical = dp(8)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("شغال بحساب:", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.width(dp(8)))
+        Text(user.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+        Spacer(Modifier.width(dp(10)))
+        RoleBadge(user)
+    }
 }
 
 @Composable
 private fun Sidebar(tab: String, tabs: List<Pair<String, String>>, user: User, scale: Float,
-                    onTab: (String) -> Unit, onScale: (Float) -> Unit, onSwitch: () -> Unit) {
+                    onTab: (String) -> Unit, onScale: (Float) -> Unit, onLogout: () -> Unit) {
     Column(
         Modifier.width(dp(250)).fillMaxHeight().background(Pal.sidebar).padding(horizontal = dp(18), vertical = dp(24))
     ) {
@@ -177,19 +163,21 @@ private fun Sidebar(tab: String, tabs: List<Pair<String, String>>, user: User, s
         }
         Spacer(Modifier.weight(1f))
         // الحساب الحالي
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(bottom = dp(14))
                 .clip(RoundedCornerShape(dp(12)))
                 .background(Pal.sidebarSoft)
-                .clickable { onSwitch() }
-                .padding(horizontal = dp(14), vertical = dp(12)),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = dp(14), vertical = dp(12))
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(user.name, color = Pal.white, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Text(if (user.role == "manager") "مدير" else "موظف", color = Pal.sidebarText, fontSize = fs(13), fontFamily = Body)
-            }
-            Text("تبديل", color = Pal.sidebarText, fontSize = fs(14), fontFamily = Body)
+            Text(user.name, color = Pal.white, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(6)))
+            Row { RoleBadge(user) }
+            Spacer(Modifier.height(dp(10)))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white)
+                    .clickable { onLogout() }.padding(vertical = dp(10)),
+                contentAlignment = Alignment.Center
+            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
         Text("حجم الخط", color = Pal.sidebarText, fontSize = fs(14), fontFamily = Body)
         Spacer(Modifier.height(dp(8)))
@@ -219,5 +207,122 @@ fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope
         }
         Spacer(Modifier.weight(1f))
         trailing()
+    }
+}
+
+@Composable
+private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
+    var username by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    var fails by remember { mutableStateOf(0) }
+    var lockedUntil by remember { mutableStateOf(0L) }
+    var locked by remember { mutableStateOf(false) }
+    LaunchedEffect(locked) {
+        if (locked) {
+            kotlinx.coroutines.delay((lockedUntil - System.currentTimeMillis()).coerceAtLeast(0))
+            locked = false; fails = 0
+        }
+    }
+    fun submit() {
+        if (locked) return
+        val u = store.login(username, pin)
+        if (u != null) { onLogin(u); return }
+        wrong = true; pin = ""; fails++
+        if (fails >= 5) { lockedUntil = System.currentTimeMillis() + 30_000; locked = true }
+    }
+    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(dp(480)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text(AppInfo.SUB, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(22)))
+            Text("تسجيل الدخول", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(16)))
+            Text("اسم الدخول", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(dp(6)))
+            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; wrong = false }, "اسم الدخول", Modifier.fillMaxWidth(), height = 62)
+            Spacer(Modifier.height(dp(12)))
+            Text("الكود", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(dp(6)))
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "••••", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+            if (locked) {
+                Spacer(Modifier.height(dp(8)))
+                Text("محاولات كتير غلط، استنى نص دقيقة وجرب تاني", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            } else if (wrong) {
+                Spacer(Modifier.height(dp(8)))
+                Text("البيانات غلط", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+            Spacer(Modifier.height(dp(16)))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(if (locked) Pal.ink2 else Pal.tealDeep)
+                    .clickable { submit() }.padding(vertical = dp(16)),
+                contentAlignment = Alignment.Center
+            ) { Text("دخول", color = Pal.white, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        }
+    }
+}
+
+@Composable
+private fun SetupScreen(store: Store) {
+    var shop by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var pin2 by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    fun go() {
+        error = when {
+            shop.isBlank() -> "اكتب اسم المحل"
+            name.isBlank() -> "اكتب اسمك"
+            username.isBlank() -> "اكتب اسم الدخول"
+            pin.length != 4 -> "الكود لازم 4 أرقام"
+            pin != pin2 -> "الكودين مش زي بعض"
+            else -> ""
+        }
+        if (error.isEmpty()) store.completeSetup(shop, name, username, pin)
+    }
+    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("أول مرة؟ جهّز المحل في دقيقة", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(16)))
+            @Composable fun lab(t: String) {
+                Text(t, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(dp(5)))
+            }
+            lab("اسم المحل (بيظهر على الفاتورة)")
+            BigField(shop, { shop = it; error = "" }, "مثال: محل النور للموبايلات", Modifier.fillMaxWidth(), height = 58)
+            Spacer(Modifier.height(dp(10)))
+            lab("اسمك (المدير)")
+            BigField(name, { name = it; error = "" }, "الاسم", Modifier.fillMaxWidth(), height = 58)
+            Spacer(Modifier.height(dp(10)))
+            lab("اسم الدخول (بدون مسافات)")
+            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: manager", Modifier.fillMaxWidth(), height = 58)
+            Spacer(Modifier.height(dp(10)))
+            lab("الكود (4 أرقام)")
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+            Spacer(Modifier.height(dp(10)))
+            lab("أعد كتابة الكود")
+            BigField(pin2, { pin2 = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+            if (error.isNotEmpty()) {
+                Spacer(Modifier.height(dp(8)))
+                Text(error, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+            Spacer(Modifier.height(dp(16)))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealDeep)
+                    .clickable { go() }.padding(vertical = dp(16)),
+                contentAlignment = Alignment.Center
+            ) { Text("ابدأ", color = Pal.white, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            Spacer(Modifier.height(dp(10)))
+            Text("بعدها تضيف الأصناف من شاشة المخزون، والموظفين من الإعدادات.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+        }
     }
 }

@@ -29,7 +29,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showReturn by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
 
-    val items = store.db.items
+    val items = store.liveItems
     val results = remember(query, items) { searchItems(items, query, 10) }
     val quick = remember(items) { items.sortedByDescending { it.soldCount }.take(8) }
     val held = store.dayInvoices().filter { it.status == "held" }
@@ -154,7 +154,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text("نتايج البحث", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.height(dp(10)))
                     if (results.isEmpty()) {
-                        Text("مفيش صنف بالاسم ده. تقدر تضيفه من شاشة المخزون.",
+                        Text(if (items.isEmpty()) "لسه مفيش أصناف. المدير يضيفها من شاشة المخزون." else "مفيش صنف بالاسم ده. تقدر تضيفه من شاشة المخزون.",
                             color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                     } else {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -348,10 +348,10 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                                     Text((if (isManager) "عرض متطبّق: ${offer.name}" else "خصم من المدير: ${offer.name}"), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                                     Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
                                 }
-                                if (matched.size > 1) {
+                                if (isManager && matched.size > 1) {
                                     Text("فيه عروض تانية منطبقة، اتطبق الأكبر خصم للعميل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                                 }
-                                if (belowCost) {
+                                if (isManager && belowCost) {
                                     Text("تحذير: الخصم ده هيخلي الفاتورة تحت تكلفة الشراء", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 }
                             } else {

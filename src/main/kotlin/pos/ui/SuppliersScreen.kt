@@ -146,7 +146,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit) {
 }
 
 @Composable
-private fun EmptyNote(title: String, sub: String) {
+fun EmptyNote(title: String, sub: String) {
     Column(Modifier.fillMaxWidth().padding(top = dp(50)), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
         Spacer(Modifier.height(dp(6)))

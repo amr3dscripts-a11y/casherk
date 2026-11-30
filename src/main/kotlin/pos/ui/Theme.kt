@@ -250,14 +250,6 @@ fun BigField(
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
     Box(
         modifier
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        if (e.type == PointerEventType.Press && Kb.enabled) Kb.active = target
-                    }
-                }
-            }
             .height(dp(height))
             .clip(RoundedCornerShape(dp(14)))
             .background(Pal.white)
@@ -265,6 +257,7 @@ fun BigField(
             .padding(horizontal = dp(16)),
         contentAlignment = Alignment.CenterStart
     ) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -276,8 +269,7 @@ fun BigField(
                 fontFamily = if (keyboardNumbers) Head else Body,
                 fontWeight = FontWeight.Bold
             ),
-            modifier = Modifier.fillMaxWidth()
-                .onFocusChanged { if (it.isFocused && Kb.enabled) Kb.active = target else if (!it.isFocused && Kb.active?.id == kbId) Kb.active = null }
+            modifier = Modifier.weight(1f)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {
@@ -292,6 +284,17 @@ fun BigField(
                 inner()
             }
         )
+        if (Kb.enabled) {
+            val on = Kb.active?.id == kbId
+            Box(
+                Modifier.padding(start = dp(8)).size(dp(40)).clip(RoundedCornerShape(dp(9)))
+                    .background(if (on) Pal.tealBtn else Pal.sand)
+                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(9)))
+                    .clickable { Kb.active = if (on) null else target },
+                contentAlignment = Alignment.Center
+            ) { Text("⌨", color = if (on) Pal.onAccent else Pal.ink, fontSize = fs(22)) }
+        }
+      }
     }
 }
 

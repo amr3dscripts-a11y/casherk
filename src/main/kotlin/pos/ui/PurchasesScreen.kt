@@ -137,8 +137,8 @@ fun ReceiveHubScreen(store: Store, user: User, toast: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
         ScreenHeader("استلام الموردين", "استلام بضاعة من المورد أو المندوب، أو مرتجع. للأصناف المسجلة بس.") {}
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.weight(1f), height = 72)
-            GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.weight(1f), height = 72)
+            if (user.canReceive) PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.weight(1f), height = 72)
+            if (user.canSupReturn) GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.weight(1f), height = 72)
         }
         Text("اللي سجلته النهارده", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {

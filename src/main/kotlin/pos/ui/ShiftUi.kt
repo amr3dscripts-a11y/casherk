@@ -1,0 +1,123 @@
+package pos.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import pos.data.*
+
+private fun signed(v: Double) = (if (v > 0) "+" else if (v < 0) "−" else "") + money(kotlin.math.abs(v))
+
+/** بداية شيفت: رصيد أول الدرج (الافتراضي آخر عدّ) */
+@Composable
+fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
+    var float by remember { mutableStateOf(store.lastCounted().let { if (it > 0) money(it).replace(",", "") else "" }) }
+    AlertDialog(
+        onDismissRequest = {}, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                val v = float.toDoubleOrNull()
+                if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).") else { store.startShift(user, v); toast("بدأ الشيفت. يوم موفق يا ${user.name}") }
+            }) { Text("ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        title = { Text("بداية الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("أهلًا ${user.name}. عُد الكاش اللي في الدرج واكتبه (الرقم اللي قدامك هو آخر مرة اتعدّ فيها).", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                BigField(float, { v -> float = v.filter { c -> c.isDigit() || c == '.' } }, "الكاش اللي في الدرج دلوقتي", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+            }
+        }
+    )
+}
+
+@Composable
+private fun Line(label: String, value: String, bold: Boolean = false, color: androidx.compose.ui.graphics.Color = Pal.ink) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(if (bold) 19 else 17), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+        Spacer(Modifier.weight(1f))
+        Text(value, color = color, fontSize = fs(if (bold) 21 else 18), fontWeight = FontWeight.Bold, fontFamily = Head)
+    }
+}
+
+/** إنهاء الشيفت: ملخص + عدّ الكاش، وبعدها ملخص الفرق وتسجيل خروج */
+@Composable
+fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
+    val sh = remember { store.openShiftOf(user) }
+    var counted by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<Shift?>(null) }
+    if (sh == null) { onCancel(); return }
+    val r = result
+    val f = r ?: store.shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
+    AlertDialog(
+        onDismissRequest = { if (r == null) onCancel() }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                if (r != null) onDone() else {
+                    val c = counted.toDoubleOrNull()
+                    if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.") else result = store.closeShift(user, c)
+                }
+            }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { if (r == null) TextButton(onClick = onCancel) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text(if (r != null) "اتقفل الشيفت" else "إنهاء الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(560)).heightIn(max = dp(470)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                val x = r ?: f
+                Text("${user.name} · من ${fmtTime(sh.startTs)} · ${x.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
+                HLine()
+                Line("أول الدرج", "${money(sh.openFloat)} ج.م")
+                Line("+ مبيعات كاش", "${money(x.cashSales)} ج.م")
+                if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
+                if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
+                if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
+                HLine()
+                Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
+                if (r == null) {
+                    BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                } else {
+                    Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
+                    val v = r.variance
+                    Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                    Text("اتسجل باسمك وبالوقت. الشيفت الجاي هيبدأ بالكاش ده.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                }
+            }
+        }
+    )
+}
+
+/** للمدير: كل الشيفتات والفروقات */
+@Composable
+fun ShiftsScreen(store: Store) {
+    val list = store.db.shifts.sortedByDescending { it.id }
+    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+        ScreenHeader("الورديات", "كل شيفت، مين قفله، والعجز أو الزيادة.")
+        val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("إجمالي الفروقات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Text(if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", color = if (tot < 0) Pal.red else Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            if (list.isEmpty()) EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
+            list.forEach { s ->
+                CardBox(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("${fmtDate(s.startTs)} · ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " إلى ${fmtTime(s.endTs)}" else " (شغال)") + " · أول الدرج ${money(s.openFloat)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            if (s.closed && !s.auto) Text("متوقع ${money(s.expected)} · اتعدّ ${money(s.counted)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                        if (s.auto) Pill("اتقفل من غير جرد", Pal.amber, Pal.amberSoft)
+                        else if (s.closed) Pill(if (s.variance == 0.0) "مظبوط" else if (s.variance < 0) "عجز ${money(-s.variance)}" else "زيادة ${money(s.variance)}", if (s.variance < 0) Pal.red else Pal.tealDeep, Pal.sand)
+                    }
+                }
+            }
+        }
+    }
+}

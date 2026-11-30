@@ -88,14 +88,15 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     var toast by remember { mutableStateOf("") }
 
     val isManager = user.role == "manager"
+    var ending by remember { mutableStateOf(false) }
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),
         "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "suppliers" to "الموردين", "stocktake" to "الجرد"),
-        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "summary" to "الملخص"),
+        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "shifts" to "الورديات", "summary" to "الملخص"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات")
-    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList())
+    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList())
     val tabs = groups.flatMap { it.second }
     if (tabs.none { it.first == tab }) tab = "sale"
 
@@ -109,12 +110,15 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
             Column(Modifier.fillMaxSize().background(Pal.sand)) {
-                TopNav(tab, groups, user, scale, onScale, onDark, onTab = { tab = it }, onLogout = onLogout)
+                TopNav(tab, groups, user, scale, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
+                if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
+                if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
-                        "receive" -> if (user.canReceive && !isManager) ReceiveHubScreen(store, user) { toast = it }
+                        "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
+                        "shifts" -> if (isManager) ShiftsScreen(store)
                         "stock" -> if (isManager) StockScreen(store, user) { toast = it }
                         "suppliers" -> if (isManager) SuppliersScreen(store, user) { toast = it }
                         "customers" -> if (isManager) CustomersScreen(store, user) { toast = it }
@@ -176,7 +180,7 @@ private fun RoleBar(user: User, scale: Float, onScale: (Float) -> Unit, onDark: 
 @Composable
 private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
                    scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
-                   onTab: (String) -> Unit, onLogout: () -> Unit) {
+                   onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit) {
     val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -210,6 +214,14 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
                 RoleBadge(user)
             }
             Spacer(Modifier.width(dp(12)))
+            if (user.role != "manager") {
+                Box(
+                    Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.amberBtn)
+                        .clickable { onEndShift() }.padding(horizontal = dp(14), vertical = dp(12)),
+                    contentAlignment = Alignment.Center
+                ) { Text("إنهاء الشيفت", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                Spacer(Modifier.width(dp(8)))
+            }
             Box(
                 Modifier.clip(RoundedCornerShape(dp(10))).background(Color.White)
                     .clickable { onLogout() }.padding(horizontal = dp(14), vertical = dp(12)),

@@ -493,7 +493,37 @@ class Store(val dir: File = dataDir()) {
     fun qtyAt(i: Item, place: String): Int = if (place == "wh") i.wqty else i.qty
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
+    // ---------- شيفت ----------
+    fun openShiftOf(u: User): Shift? = db.shifts.lastOrNull { !it.closed && it.userId == u.id }
+    fun lastCounted(): Double = db.shifts.lastOrNull { it.closed && !it.auto }?.counted ?: 0.0
+    fun startShift(u: User, openFloat: Double) = mutate { d ->
+        val now = nowStamp()
+        // أي شيفت مفتوح لحد تاني بيتقفل تلقائي (من غير جرد)
+        val fixed = d.shifts.map { if (!it.closed) it.copy(closed = true, auto = true, endTs = now) else it }
+        d.copy(shifts = fixed + Shift((d.shifts.maxOfOrNull { it.id } ?: 0L) + 1, u.id, u.name, now, openFloat))
+    }
+    /** أرقام شيفت من وقت البداية لوقت النهاية (الدرج واحد للمحل) */
+    fun shiftFigures(start: String, end: String = nowStamp(), openFloat: Double): Shift {
+        fun inW(ts: String) = ts.isNotBlank() && ts >= start && ts <= end
+        val sales = db.invoices.filter { it.status == "sale" && inW(it.ts) }
+        val byM = Pay.all.associateWith { m -> sales.filter { it.payMethod == m }.sumOf { it.total } }.filterValues { it != 0.0 }
+        val cashSales = sales.filter { Pay.isCash(it.payMethod) }.sumOf { it.total }
+        val refunds = db.returns.filter { inW(it.ts) && it.refundMethod == Pay.CASH }.sumOf { it.refund }
+        val coll = db.collections.filter { inW(it.ts) && it.method == Pay.CASH }.sumOf { it.amount }
+        val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH }.sumOf { it.amount }
+        val expected = openFloat + cashSales - refunds + coll - exp
+        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size)
+    }
+    fun closeShift(u: User, counted: Double): Shift? {
+        val sh = openShiftOf(u) ?: return null
+        val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
+        val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
+            cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount)
+        mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
+        return done
+    }
     fun canReceive(u: User?): Boolean = u == null || u.role == "manager" || u.canReceive
+    fun canSupReturn(u: User?): Boolean = u == null || u.role == "manager" || u.canSupReturn
     private fun isEmp(u: User?) = u != null && u.role != "manager"
     fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L): String? {
         if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة"
@@ -619,7 +649,7 @@ class Store(val dir: File = dataDir()) {
 
     /** مرتجع لمورد: المخزون بينقص فورًا. settle: cash (فلوس للدرج/تحويل) أو exchange (تبديل معلّق) أو credit (رصيد عند المورد) */
     fun returnToSupplier(sp: Supplier, lines: List<GoodsLine>, place: String, reason: String, settle: String, method: String, amount: Double, by: User?): String? {
-        if (!canReceive(by)) return "مفيش صلاحية لمرتجع الموردين"
+        if (!canSupReturn(by)) return "مفيش صلاحية لمرتجع الموردين"
         val real = lines.filter { it.units > 0 }
         if (real.isEmpty()) return "ضيف صنف وكمية"
         val need = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.units * it.unit } }

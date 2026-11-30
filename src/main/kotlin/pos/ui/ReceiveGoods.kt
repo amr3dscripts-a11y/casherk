@@ -28,6 +28,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var place by remember { mutableStateOf("shop") }
     var pay by remember { mutableStateOf("") }
     var supQ by remember { mutableStateOf("") }
+    var newSale by remember { mutableStateOf("") }
+    var newPer by remember { mutableStateOf("") }
     var useCredit by remember { mutableStateOf(false) }
     var exchId by remember { mutableStateOf(0L) }
     val found = if (q.isBlank()) emptyList() else searchItems(store.liveItems, q, 6).filter { f -> picked.none { it.id == f.id } }
@@ -50,7 +52,16 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     AlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(enabled = built.any { it.units > 0 } && !needPp && (!restricted || supQ.isBlank() || supObj != null) && (toPay <= 0 || pay.isNotBlank()), onClick = {
+            TextButton(onClick = {
+                val whyNot = when {
+                    picked.isEmpty() -> "مفيش صنف مختار. اكتب اسم الصنف فوق واختاره من القايمة" + (if (!restricted) "، أو أضفه جديد." else ".")
+                    built.none { it.units > 0 } -> "اكتب الكمية المستلمة."
+                    needPp -> "اكتب العلبة فيها كام قطعة."
+                    restricted && supQ.isNotBlank() && supObj == null -> "اختار المورد من الموجودين."
+                    toPay > 0 && pay.isBlank() -> "اختار اتدفع إزاي (من الدرج أو تحويل)."
+                    else -> null
+                }
+                if (whyNot != null) { toast(whyNot); return@TextButton }
                 val sup = supQ.trim()
                 if (!restricted && sup.isNotBlank() && store.db.suppliers.none { it.name == sup }) store.newSupplier(sup, "", "")
                 picked.forEach { it0 -> if (!it0.hasPack && packFlags[it0.id] == true) { val pp = ppIn[it0.id]?.toIntOrNull() ?: 1; if (pp > 1) store.upsertItem(it0.copy(perPack = pp)) } }
@@ -69,6 +80,22 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 BigField(q, { q = it }, "ابحث عن صنف وضيفه…", Modifier.fillMaxWidth(), height = 56)
                 if (found.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     found.forEach { f -> Chip(f.name, false, { picked.add(f); ns[f.id] = "1"; q = "" }) }
+                }
+                if (q.isNotBlank() && found.isEmpty()) {
+                    Text(if (restricted) "مفيش صنف بالاسم ده. الأصناف الجديدة بيضيفها المدير." else "مفيش صنف بالاسم ده. أضفه جديد من هنا:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (!restricted) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            BigField(newSale, { v -> newSale = v.filter { c -> c.isDigit() || c == '.' } }, "سعر بيع القطعة", Modifier.weight(1f), height = 52, keyboardNumbers = true)
+                            BigField(newPer, { v -> newPer = v.filter { c -> c.isDigit() } }, "القطع في العلبة (لو علب)", Modifier.weight(1f), height = 52, keyboardNumbers = true)
+                            Chip("+ ضيف «${q.trim()}»", false, {
+                                val sp = newSale.toDoubleOrNull() ?: 0.0
+                                if (sp <= 0) toast("اكتب سعر البيع الأول.") else {
+                                    val it2 = store.addItem(q.trim(), "أخرى", sp, 0.0, "", 0, 2, "", (newPer.toIntOrNull() ?: 1).coerceAtLeast(1), 0.0)
+                                    picked.add(it2); ns[it2.id] = "1"; q = ""; newSale = ""; newPer = ""
+                                }
+                            })
+                        }
+                    }
                 }
                 picked.toList().forEach { it0 ->
                     val pk = packFlags[it0.id] ?: it0.hasPack

@@ -101,6 +101,10 @@ data class User(
     val role: String = "employee",  // manager | employee
     val pin: String = "",
     val username: String = "",   // اسم الدخول (مميّز لكل حساب)
+    val canSupReturn: Boolean = false,   // مرتجع لمورد
+    val canCustReturn: Boolean = true,   // إرجاع صنف من عميل
+    val canExpense: Boolean = false,     // تسجيل مصروف (لسه مفيش شاشة مقيّدة)
+    val canStocktake: Boolean = false,   // جرد (لسه مفيش شاشة مقيّدة)
     val canReceive: Boolean = false   // موظف مسموحله يستلم بضاعة ويعمل مرتجع لمورد (للأصناف المسجلة بس، السعر تلقائي)
 )
 
@@ -210,6 +214,7 @@ data class Db(
     val purchases: List<Purchase> = emptyList(),
     val supplierReturns: List<SupplierReturn> = emptyList(),
     val supCredits: List<SupCredit> = emptyList(),
+    val shifts: List<Shift> = emptyList(),
     val nextCount: Long = 1
 )
 
@@ -325,4 +330,14 @@ data class SellerTotal(
     val cash: Double,
     val transfers: Double,
     val commission: Double
+)
+
+/** شيفت: من أول ما الموظف يبدأ لحد ما يقفل الدرج. الفرق = اللي اتعد - المتوقع (سالب = عجز) */
+@Serializable
+data class Shift(
+    val id: Long, val userId: String, val userName: String, val startTs: String, val openFloat: Double,
+    val endTs: String = "", val counted: Double = 0.0, val expected: Double = 0.0, val variance: Double = 0.0,
+    val closed: Boolean = false, val auto: Boolean = false,
+    val cashSales: Double = 0.0, val cashRefunds: Double = 0.0, val collected: Double = 0.0, val drawerExp: Double = 0.0,
+    val byMethod: Map<String, Double> = emptyMap(), val salesCount: Int = 0
 )

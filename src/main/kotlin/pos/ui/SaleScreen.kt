@@ -166,7 +166,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     GhostBtn("تعليق", {
                         if (cart.isNotEmpty()) { store.hold(cart.toList()); cart.clear(); toast("الفاتورة اتحفظت في المعلقة") }
                     }, Modifier.weight(1f), height = 54, enabled = cart.isNotEmpty())
-                    GhostBtn("إرجاع صنف", { showReturn = true }, Modifier.weight(1f), height = 54)
+                    if (user.role == "manager" || user.canCustReturn) GhostBtn("إرجاع صنف", { showReturn = true }, Modifier.weight(1f), height = 54)
                     GhostBtn("مسح", { cart.clear() }, Modifier.weight(1f), height = 54, enabled = cart.isNotEmpty())
                 }
             }

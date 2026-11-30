@@ -23,8 +23,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var paidTo by remember { mutableStateOf("") }
     var from by remember { mutableStateOf(Pay.CASH) }
     LaunchedEffect(store.db.expenses.size) { store.markExpensesSeen(user.id) }
-    val list = store.expensesOf()
-    val total = store.expensesTotal()
+    val list = store.expensesOnly()
+    val total = list.sumOf { it.amount }
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
@@ -55,6 +55,11 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Chip("الدرج (كاش)", from == Pay.CASH, { from = Pay.CASH })
                 store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), from == m, { from = m }) }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                Text("أجور العمال:", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                listOf("يومية", "أسبوعي", "شهري").forEach { t -> Chip(t, type.trim() == t, { type = t }) }
+            }
+            Spacer(Modifier.height(dp(8)))
             val typeHits = store.expenseTypes.filter { type.isBlank() || (it.contains(type.trim()) && it != type.trim()) }.take(6)
             if (typeHits.isNotEmpty()) {
                 Spacer(Modifier.height(dp(10)))

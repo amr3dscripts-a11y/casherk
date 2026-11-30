@@ -492,6 +492,28 @@ class Store(val dir: File = dataDir()) {
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
     fun qtyAt(i: Item, place: String): Int = if (place == "wh") i.wqty else i.qty
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
+    /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
+    fun receiveGoods(lines: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?): String? {
+        val real = lines.filter { it.units > 0 }
+        if (real.isEmpty()) return "ضيف صنف وكمية"
+        val total = real.sumOf { it.cost * it.units }
+        val names = real.joinToString("، ") { l -> db.items.firstOrNull { it.id == l.itemId }?.name ?: "" }
+        mutate { d ->
+            val add = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.units * it.unit } }
+            val newBuy = real.filter { it.cost > 0 }.associate { it.itemId to it.cost / it.unit }
+            d.copy(items = d.items.map { i ->
+                val n = add[i.id] ?: return@map i
+                val w = withQty(i, place, qtyAt(i, place) + n)
+                newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 100.0) / 100.0, buyDate = today()) } ?: w
+            })
+        }
+        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + l.units + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") }
+        val pid = db.purchases.size.toLong() + 1
+        mutate { d -> d.copy(purchases = d.purchases + Purchase(pid, nowStamp(), today(), place, supplier.trim(), desc, total, if (total > 0) payMethod else "", by?.name ?: "")) }
+        if (total > 0) mutate { d -> d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), "مشتريات بضاعة", total, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid), nextExpense = d.nextExpense + 1) }
+        return null
+    }
+
     /** نقل من المخزن للمحل */
     fun transfer(itemId: String, n: Int, by: User?, unit: Int = 1): Boolean {
         var ok = false
@@ -577,7 +599,21 @@ class Store(val dir: File = dataDir()) {
     /** مصروفات سجلها مدير تاني ومشفتهاش */
     fun unseenExpenses(userId: String): Int { val seen = db.expSeen[userId] ?: 0L; return db.expenses.count { it.id > seen && it.byId != userId } }
     fun markExpensesSeen(userId: String) { val last = db.expenses.maxOfOrNull { it.id } ?: 0L; if ((db.expSeen[userId] ?: 0L) < last) mutate { d -> d.copy(expSeen = d.expSeen + (userId to last)) } }
-    val expensePayees: List<String> get() = db.expenses.asReversed().map { it.paidTo }.filter { it.isNotBlank() }.distinct()
+    val expensePayees: List<String> get() = (db.expenses.asReversed().map { it.paidTo } + db.users.map { it.name }).filter { it.isNotBlank() }.distinct()
+    /** مصروفات من غير مشتريات البضاعة (دي ليها صفحة لوحدها) */
+    fun expensesOnly(date: String = today()): List<Expense> = expensesOf(date).filter { it.purchaseId == 0L }
+    fun purchasesList(): List<Purchase> = db.purchases.sortedByDescending { it.id }.take(100)
+
+    // ---------- ترتيب الموظفين (الشهر الحالي) ----------
+    /** مبيعات كل بائع من أول الشهر لآخره، ناقص المرتجعات اللي اترجعت في الشهر ده على فواتيره. بيرجع (اسم، إجمالي، عدد فواتير) */
+    fun monthRanking(month: String = today().take(7)): List<Triple<String, Double, Int>> {
+        val inv = db.invoices.filter { it.status == "sale" && it.ts.startsWith(month) }
+        val sellerOf = db.invoices.associate { it.id to it.sellerName.ifBlank { "غير معروف" } }
+        val rets = db.returns.filter { it.date.startsWith(month) }.groupBy { sellerOf[it.invoiceId] ?: "غير معروف" }.mapValues { (_, v) -> v.sumOf { it.amount } }
+        val names = (inv.map { it.sellerName.ifBlank { "غير معروف" } } + rets.keys).distinct()
+        return names.map { n -> Triple(n, inv.filter { it.sellerName.ifBlank { "غير معروف" } == n }.sumOf { it.total } - (rets[n] ?: 0.0), inv.count { it.sellerName.ifBlank { "غير معروف" } == n }) }
+            .sortedByDescending { it.second }
+    }
     val expenseTypes: List<String> get() = db.expenses.asReversed().map { it.type }.filter { it.isNotBlank() }.distinct()
 
     // ---------- موردين وطلبات شراء ----------

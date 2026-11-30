@@ -32,6 +32,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<Item?>(null) }
     var moving by remember { mutableStateOf<Item?>(null) }
+    var receiving by remember { mutableStateOf(false) }
 
     val all = store.liveItems
     val shown = if (query.isBlank()) all else searchItems(all, query, 200)
@@ -39,8 +40,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val stockValue = all.sumOf { it.qty * it.buyPrice }
     val belowCost = all.count { it.belowCost }
 
+    if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المخزون بسعر الشراء ${money(stockValue)} ج.م") {
+            GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 56)
         }
         Spacer(Modifier.height(dp(18)))

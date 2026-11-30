@@ -147,6 +147,14 @@ data class Settings(
     val commDefault: Map<String, Double> = emptyMap()   // آخر عمولة مستخدمة لكل طريقة دفع
 )
 
+/** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
+@Serializable
+data class Purchase(val id: Long, val ts: String, val date: String, val place: String, val supplier: String,
+                    val lines: List<String>, val total: Double, val payMethod: String, val byName: String)
+
+/** سطر استلام بضاعة مباشر: units = عدد (علب أو قطع)، unit = قطع في الوحدة، cost = سعر الوحدة */
+data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0)
+
 /** مرتجع (كلي أو جزئي) على فاتورة */
 @Serializable
 data class ReturnRec(
@@ -187,6 +195,7 @@ data class Db(
     val transfers: List<StockTransfer> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
+    val purchases: List<Purchase> = emptyList(),
     val nextCount: Long = 1
 )
 
@@ -223,7 +232,8 @@ data class Expense(
     val id: Long, val date: String, val type: String, val amount: Double, val note: String = "", val by: String = "",
     val paidFrom: String = "cash",   // cash = من الدرج، أو طريقة دفع (vodafone / instapay / visa)
     val paidTo: String = "",         // اتدفعت لمين (كلام حر)
-    val byId: String = "", val ts: String = ""   // بيانات الحدث: تصلح لإشعار موبايل بعدين
+    val byId: String = "", val ts: String = "",   // بيانات الحدث: تصلح لإشعار موبايل بعدين
+    val purchaseId: Long = 0                      // لو المصروف ده دفع مشتريات بضاعة، بيظهر في المشتريات مش المصروفات
 )
 
 /** مورد: اسم + تليفون + بيجيب إيه */

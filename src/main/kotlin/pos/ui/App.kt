@@ -92,7 +92,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),
-        "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "suppliers" to "الموردين", "stocktake" to "الجرد"),
+        "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "stocktake" to "الجرد"),
+        "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات")
@@ -121,7 +122,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
                         "shifts" -> if (isManager) ShiftsScreen(store)
                         "stock" -> if (isManager) StockScreen(store, user) { toast = it }
-                        "suppliers" -> if (isManager) SuppliersScreen(store, user) { toast = it }
+                        "suppliers" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "suppliers")
+                        "orders" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "orders")
                         "customers" -> if (isManager) CustomersScreen(store, user) { toast = it }
                         "stocktake" -> if (isManager) StocktakeScreen(store, user) { toast = it }
                         "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }

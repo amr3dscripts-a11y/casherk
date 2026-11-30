@@ -66,6 +66,10 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(4)))
             val last = if (b.cfg.lastOk.isBlank()) "لسه ما اتعملتش نسخة" else "آخر نسخة: " + b.cfg.lastOk.replace("T", " ").take(16)
             Text(last, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Text(if (b.lastSummary.isBlank()) "ملخص الموبايل: لسه ما اتبعتش (بيتبعت مع أول نسخة)" else "ملخص الموبايل: " + b.lastSummary.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            if (b.lastSummaryError.isNotBlank()) Text("ملخص الموبايل فشل: ${b.lastSummaryError}", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+            Text(if (b.lastPo.isBlank()) "طلبات التوريد: لسه ما اتزامنتش" else "طلبات التوريد: " + b.lastPo.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            if (b.lastPoError.isNotBlank()) Text("مزامنة الطلبات فشلت: ${b.lastPoError}", color = Pal.red, fontSize = fs(15), fontFamily = Body)
             if (b.cfg.lastError.isNotBlank()) Text("آخر محاولة فشلت: ${b.cfg.lastError} (هيحاول تاني لوحده)", color = Pal.red, fontSize = fs(15), fontFamily = Body)
             Spacer(Modifier.height(dp(10)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {

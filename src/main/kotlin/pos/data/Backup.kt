@@ -40,6 +40,15 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         private set
     @Volatile var dirty = false
 
+    // مزامنة طلبات التوريد (ملفات casherk-po-*.json في نفس المجلد)
+    @Volatile var lastPo: String = ""
+        private set
+    @Volatile var lastPoError: String = ""
+        private set
+    @Volatile var poDirty = false
+    @Volatile var poBusy = false
+        private set
+
     /** Client ID/Secret جاهزين مع البرنامج (من وقت البناء) أو متسجلين يدويًا */
     private val builtIn: Pair<String, String>? by lazy {
         try {
@@ -204,15 +213,39 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } ?: emptyList()
     }
 
-    private fun upload(token: String, existing: Remote?, name: String, data: ByteArray) {
+    private fun upload(token: String, existing: Remote?, name: String, data: ByteArray, mime: String = "application/gzip") {
         val boundary = "casherk" + System.nanoTime()
         val meta = if (existing == null) """{"name":"$name","parents":["appDataFolder"]}""" else """{"name":"$name"}"""
         val out = java.io.ByteArrayOutputStream()
-        out.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: application/gzip\r\n\r\n".toByteArray())
+        out.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: $mime\r\n\r\n".toByteArray())
         out.write(data); out.write("\r\n--$boundary--".toByteArray())
         val base = "https://www.googleapis.com/upload/drive/v3/files"
         if (existing == null) api(token, "POST", "$base?uploadType=multipart", out.toByteArray(), "multipart/related; boundary=$boundary")
         else api(token, "PATCH", "$base/${existing.id}?uploadType=multipart", out.toByteArray(), "multipart/related; boundary=$boundary")
+    }
+
+    /** ملف بالاسم جوه appDataFolder (من غير ما نعتمد على قايمة 100 ملف بس) */
+    private fun findByName(token: String, name: String): Remote? {
+        val q = "name='" + name.replace("'", "\\'") + "' and 'appDataFolder' in parents and trashed=false"
+        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=10&fields=" +
+            URLEncoder.encode("files(id,name,modifiedTime)", "UTF-8") + "&q=" + URLEncoder.encode(q, "UTF-8")
+        val o = Json.parseToJsonElement(String(api(token, "GET", url).body())).jsonObject
+        val f = o["files"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+        return Remote(f["id"]!!.jsonPrimitive.content, f["name"]!!.jsonPrimitive.content, f["modifiedTime"]?.jsonPrimitive?.contentOrNull ?: "")
+    }
+
+    @Volatile var lastSummary: String = ""
+        private set
+    @Volatile var lastSummaryError: String = ""
+        private set
+
+    /** ملخص المدير للموبايل (قراءة بس). بيتكتب فوق نفس الملف. */
+    private fun publishSummary(token: String) {
+        try {
+            val json = Summary.build(store, pos.AppInfo.VERSION).toByteArray(Charsets.UTF_8)
+            upload(token, findByName(token, Summary.FILE), Summary.FILE, json, "application/json")
+            lastSummary = nowStamp(); lastSummaryError = ""
+        } catch (t: Throwable) { lastSummaryError = friendly(t) }
     }
 
     private fun gzip(b: ByteArray): ByteArray { val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(b) }; return o.toByteArray() }
@@ -233,6 +266,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             files.filter { it.name.startsWith("shop-2") }.sortedByDescending { it.name }.drop(30).forEach {
                 try { api(token, "DELETE", "https://www.googleapis.com/drive/v3/files/${it.id}") } catch (_: Throwable) {}
             }
+            publishSummary(token)
             saveCfg(cfg.copy(lastOk = nowStamp(), lastError = ""))
             dirty = false
             null
@@ -254,17 +288,98 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } catch (t: Throwable) { null to friendly(t) }
     }
 
+    // ---------- طلبات التوريد ----------
+    /** كل ملفات الطلبات في appDataFolder (بكل الصفحات، مش أول 100 بس) */
+    private fun listPo(token: String): List<Remote> {
+        val out = ArrayList<Remote>()
+        val q = "name contains '" + PoMap.PREFIX + "' and 'appDataFolder' in parents and trashed=false"
+        var page: String? = null
+        do {
+            val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=" +
+                URLEncoder.encode("nextPageToken,files(id,name,modifiedTime)", "UTF-8") +
+                "&q=" + URLEncoder.encode(q, "UTF-8") +
+                (page?.takeIf { it.isNotBlank() }?.let { "&pageToken=" + URLEncoder.encode(it, "UTF-8") } ?: "")
+            val o = Json.parseToJsonElement(String(api(token, "GET", url).body())).jsonObject
+            o["files"]?.jsonArray?.forEach {
+                val f = it.jsonObject
+                out += Remote(f["id"]!!.jsonPrimitive.content, f["name"]!!.jsonPrimitive.content,
+                    f["modifiedTime"]?.jsonPrimitive?.contentOrNull ?: "")
+            }
+            page = o["nextPageToken"]?.jsonPrimitive?.contentOrNull
+        } while (!page.isNullOrBlank())
+        return out
+    }
+
+    private fun downloadText(token: String, id: String): String =
+        String(api(token, "GET", "https://www.googleapis.com/drive/v3/files/$id?alt=media").body(), Charsets.UTF_8)
+
+    private fun uploadJson(token: String, existing: Remote?, name: String, text: String) =
+        upload(token, existing, name, text.toByteArray(Charsets.UTF_8), "application/json")
+
+    /**
+     * مزامنة الطلبات: اللي أحدث (rev أكبر) بيكسب. اللي جاي من الموبايل بيتقرأ ويتطبق على المخزون
+     * وبنكتب له rev+1 و appliedQty اللي طبقناه؛ واللي عندنا أحدث بيترفع. مفيش حذف خالص.
+     */
+    @Synchronized fun syncOrders(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        poBusy = true
+        return try {
+            val token = accessToken()
+            val files = listPo(token)
+            val remote = HashMap<String, Remote>()
+            for (f in files) remote[PoMap.uuidOf(f.name)] = f
+            // 1) اللي جاي من الموبايل
+            for ((uuid, f) in remote) {
+                if (uuid.isBlank()) continue
+                val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
+                val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+                if (ver > 1) continue                     // نسخة أحدث من اللي فاهمها: منلمسهاش
+                val incoming = PoMap.fromJson(root, store.db.items, store.db.suppliers) ?: continue
+                val local = store.orderByUuid(uuid)
+                if (local == null) { store.importOrder(incoming); continue }
+                if (incoming.rev > local.rev) {
+                    store.importOrder(incoming)
+                    val now = store.orderByUuid(uuid) ?: continue
+                    uploadJson(token, f, f.name, PoMap.toJson(now.copy(rev = now.rev + 1), store.db.items, root).toString())
+                    store.setOrderRev(uuid, now.rev + 1)
+                } else if (local.rev > incoming.rev) {
+                    uploadJson(token, f, f.name, PoMap.toJson(local, store.db.items, root).toString())
+                }
+            }
+            // 2) طلبات عملناها هنا ولسه ملهاش ملف على درايف
+            for (o in store.db.orders.filter { it.uuid.isNotBlank() && !remote.containsKey(it.uuid) }) {
+                uploadJson(token, null, PoMap.fileName(o.uuid), PoMap.toJson(o, store.db.items, null).toString())
+            }
+            lastPo = nowStamp(); lastPoError = ""; poDirty = false
+            null
+        } catch (t: Throwable) {
+            val m = friendly(t)
+            lastPoError = m
+            m
+        } finally { poBusy = false }
+    }
+
     // ---------- تلقائي ----------
     private var started = false
-    /** thread خلفي: كل دقيقتين لو فيه تغيير ومربوط، بيرفع. وأوفلاين بيحاول تاني بعدين. */
+    /**
+     * thread خلفي: طلبات التوريد بتتزامن كل دقيقة (لو فيه تغيير أو كل دقيقتين كفحص)،
+     * والنسخة الاحتياطية كل دقيقتين لو فيه تغيير. أوفلاين بيحاول تاني لوحده.
+     */
     fun startAuto() {
         if (started) return
         started = true
-        store.onSaved = { dirty = true }
+        store.onSaved = { dirty = true; poDirty = true }
         Thread {
+            var tick = 0
             while (true) {
-                try { Thread.sleep(120_000) } catch (_: InterruptedException) { return@Thread }
-                if (dirty && signedIn && hasClient) backupNow()
+                try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@Thread }
+                tick++
+                try {
+                    if (signedIn && hasClient && (poDirty || tick % 2 == 0)) syncOrders()
+                } catch (_: Throwable) {}
+                try {
+                    if (dirty && signedIn && hasClient && tick % 2 == 0) backupNow()
+                } catch (_: Throwable) {}
             }
         }.also { it.isDaemon = true; it.name = "casherk-backup" }.start()
     }

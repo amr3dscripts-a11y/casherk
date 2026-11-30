@@ -304,13 +304,16 @@ data class Expense(
 data class Supplier(val id: String, val name: String, val phone: String = "", val notes: String = "")
 
 @Serializable
-data class OrderLine(val itemId: String, val name: String, val qty: Int, val receivedQty: Int = 0, val unit: Int = 1) {
+data class OrderLine(val itemId: String, val name: String, val qty: Int, val receivedQty: Int = 0, val unit: Int = 1,
+                     val price: Double = 0.0,      // سعر الوحدة المتوقع (العلبة لو علبة، القطعة لو قطعة)
+                     val lineId: String = "", val applied: Int = 0, val actualPrice: Double = 0.0) {
+    val total: Double get() = price * qty
     val isPack: Boolean get() = unit > 1
     val unitWord: String get() = if (isPack) "علبة" else ""
     fun qtyText(n: Int = qty): String = if (isPack) "$n علبة" else "$n"
 }
 
-/** طلب شراء من مورد. status: pending | received | canceled */
+/** طلب شراء من مورد. status: draft (مسودة) | pending (اتبعت للمورد) | partial | received | canceled */
 @Serializable
 data class PurchaseOrder(
     val id: Long,
@@ -321,8 +324,18 @@ data class PurchaseOrder(
     val lines: List<OrderLine>,
     val status: String = "pending",
     val receivedDate: String = "",
-    val place: String = "shop"
-)
+    val place: String = "shop",
+    val uuid: String = "",           // رقم ثابت للطلب (بيتزامن مع الموبايل)
+    val number: String = "",         // رقم العرض: PO-yyyymmdd-hhmm-xx
+    val note: String = "",
+    val createdBy: String = "windows",
+    val rev: Int = 0,
+    val updatedAt: String = "",
+    val sentAt: String = ""
+) {
+    val total: Double get() = lines.sumOf { it.total }
+    val open: Boolean get() = status == "draft" || status == "pending" || status == "partial"
+}
 
 /** طرق الدفع */
 object Pay {

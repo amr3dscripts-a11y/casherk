@@ -729,26 +729,88 @@ class Store(val dir: File = dataDir()) {
         upsertSupplier(sp); return sp
     }
     fun deleteSupplier(id: String) = mutate { d -> d.copy(suppliers = d.suppliers.filterNot { it.id == id }) }
-    fun pendingOrders(): List<PurchaseOrder> = db.orders.filter { it.status == "pending" }.sortedByDescending { it.id }
-    fun doneOrders(): List<PurchaseOrder> = db.orders.filter { it.status != "pending" }.sortedByDescending { it.id }.take(20)
-    fun pendingCount(supplierId: String) = db.orders.count { it.supplierId == supplierId && it.status == "pending" }
+    fun openOrders(): List<PurchaseOrder> = db.orders.filter { it.open }.sortedByDescending { it.id }
+    fun pendingOrders(): List<PurchaseOrder> = openOrders()
+    fun doneOrders(): List<PurchaseOrder> = db.orders.filter { !it.open }.sortedByDescending { it.id }.take(30)
+    fun pendingCount(supplierId: String) = db.orders.count { it.supplierId == supplierId && it.open }
+    fun orderByUuid(u: String): PurchaseOrder? = if (u.isBlank()) null else db.orders.firstOrNull { it.uuid == u }
 
-    fun createOrder(sp: Supplier, lines: List<OrderLine>): PurchaseOrder {
-        val o = PurchaseOrder(db.nextOrder, sp.id, sp.name, sp.phone, today(), lines.filter { it.qty > 0 })
+    private fun poNumber(): String {
+        val n = java.time.LocalDateTime.now()
+        return "PO-%04d%02d%02d-%02d%02d-%s".format(n.year, n.monthValue, n.dayOfMonth, n.hour, n.minute, java.util.UUID.randomUUID().toString().takeLast(2))
+    }
+
+    fun createOrder(sp: Supplier, lines: List<OrderLine>, draft: Boolean = false, note: String = ""): PurchaseOrder {
+        val now = nowStamp()
+        val real = lines.filter { it.qty > 0 }.map { if (it.lineId.isBlank()) it.copy(lineId = java.util.UUID.randomUUID().toString().take(8)) else it }
+        val o = PurchaseOrder(db.nextOrder, sp.id, sp.name, sp.phone, today(), real, if (draft) "draft" else "pending",
+            uuid = java.util.UUID.randomUUID().toString(), number = poNumber(), note = note.trim(), rev = 1, updatedAt = now, sentAt = if (draft) "" else now)
         mutate { d -> d.copy(orders = d.orders + o, nextOrder = d.nextOrder + 1) }
         return o
     }
-    fun cancelOrder(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.status == "pending") it.copy(status = "canceled") else it }) }
+    /** مسودة اتبعتت للمورد */
+    fun markOrderSent(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.status == "draft") it.copy(status = "pending", sentAt = nowStamp(), rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
+    fun cancelOrder(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.open) it.copy(status = "canceled", rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
 
-    /** استلام: المخزون بيزيد بالكمية اللي وصلت فعلًا (ممكن أقل من المطلوب) */
-    fun receiveOrder(id: Long, got: Map<String, Int>, place: String = "shop") = mutate { d ->
-        val o = d.orders.firstOrNull { it.id == id && it.status == "pending" } ?: return@mutate d
-        val lines = o.lines.map { it.copy(receivedQty = (got[it.itemId] ?: it.qty).coerceAtLeast(0)) }
-        val add = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.receivedQty * it.unit } }
-        d.copy(
-            items = d.items.map { i -> add[i.id]?.let { withQty(i, place, qtyAt(i, place) + it) } ?: i },
-            orders = d.orders.map { if (it.id == id) it.copy(status = "received", lines = lines, receivedDate = today(), place = place) else it }
-        )
+    /** استلام: got = الكمية اللي وصلت المرة دي (بوحدة السطر). الطلب بيبقى partial لحد ما كل سطر يكمل. المخزون بيزيد بالفرق بس (applied) */
+    fun receiveOrder(id: Long, got: Map<String, Int>, place: String = "shop", closeAnyway: Boolean = false, actual: Map<String, Double> = emptyMap()) = mutate { d ->
+        val o = d.orders.firstOrNull { it.id == id && (it.status == "pending" || it.status == "partial") } ?: return@mutate d
+        val lines = o.lines.map { l -> val g = got[l.itemId]; if (g == null) l else l.copy(receivedQty = (l.receivedQty + g.coerceAtLeast(0)), actualPrice = actual[l.itemId] ?: l.actualPrice) }
+        applyReceipt(d, o, lines, place, closeAnyway)
+    }
+
+    /** بتحسب الفرق بين اللي اتسجل وصل واللي اتضاف للمخزون، وتزوّده، وتحدّث حالة الطلب */
+    private fun applyReceipt(d: Db, o: PurchaseOrder, lines0: List<OrderLine>, place: String, closeAnyway: Boolean): Db {
+        val add = HashMap<String, Int>()
+        val newBuy = HashMap<String, Double>()
+        val lines = lines0.map { l ->
+            val diff = l.receivedQty - l.applied
+            if (diff > 0) {
+                add[l.itemId] = (add[l.itemId] ?: 0) + diff * l.unit.coerceAtLeast(1)
+                if (l.actualPrice > 0) newBuy[l.itemId] = l.actualPrice / l.unit.coerceAtLeast(1)
+                l.copy(applied = l.receivedQty)
+            } else l
+        }
+        val all = lines.all { it.receivedQty >= it.qty }
+        val st = if (all || closeAnyway) "received" else if (lines.any { it.receivedQty > 0 }) "partial" else o.status
+        val items = d.items.map { i ->
+            val n = add[i.id] ?: return@map i
+            val w = withQty(i, place, qtyAt(i, place) + n)
+            newBuy[i.id]?.let { b -> w.copy(buyPrice = Math.round(b * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
+        }
+        return d.copy(items = items, orders = d.orders.map {
+            if (it.id == o.id) it.copy(status = st, lines = lines, receivedDate = if (st == "received") today() else it.receivedDate, place = place, rev = it.rev + 1, updatedAt = nowStamp()) else it
+        })
+    }
+
+    /** بعد ما نكتب rev جديد على درايف: نثبته عندنا من غير ما نلمس أي حاجة تانية */
+    fun setOrderRev(uuid: String, rev: Int, at: String = nowStamp()) = mutate { d ->
+        d.copy(orders = d.orders.map { if (it.uuid == uuid) it.copy(rev = rev, updatedAt = at) else it })
+    }
+
+    /** تحديد/تغيير مورد طلب (مثلًا مسودة جاية من الموبايل من غير مورد) */
+    fun setOrderSupplier(id: Long, sp: Supplier) = mutate { d ->
+        d.copy(orders = d.orders.map {
+            if (it.id == id) it.copy(supplierId = sp.id, supplierName = sp.name, supplierPhone = sp.phone, rev = it.rev + 1, updatedAt = nowStamp()) else it
+        })
+    }
+
+    /** استبدال طلب من الموبايل (بعد ما نقرأه من درايف) وتطبيق اللي وصل على المخزون */
+    fun importOrder(remote: PurchaseOrder) = mutate { d ->
+        val ex = d.orders.firstOrNull { it.uuid == remote.uuid }
+        if (ex == null) {
+            val o = remote.copy(id = d.nextOrder, lines = remote.lines.map { it.copy(applied = 0) })
+            val d2 = d.copy(orders = d.orders + o, nextOrder = d.nextOrder + 1)
+            // المسودة مش طلب حقيقي: مفيش مخزون يتلمس
+            if (o.status != "draft" && o.lines.any { it.receivedQty > 0 }) applyReceipt(d2, o, o.lines, "shop", o.status == "received") else d2
+        } else {
+            // اللي اتطبق فعلًا عندنا بيفضل (applied محلي)، الباقي من الموبايل
+            val lines = remote.lines.map { rl -> rl.copy(applied = ex.lines.firstOrNull { it.lineId == rl.lineId }?.applied ?: 0) }
+            val o = ex.copy(lines = lines, status = remote.status, note = remote.note, sentAt = remote.sentAt, rev = remote.rev, updatedAt = remote.updatedAt, number = remote.number.ifBlank { ex.number },
+                receivedDate = remote.receivedDate)
+            val d2 = d.copy(orders = d.orders.map { if (it.id == ex.id) o else it })
+            if (o.status != "draft" && lines.any { it.receivedQty > it.applied }) applyReceipt(d2, o, lines, ex.place, o.status == "received") else d2
+        }
     }
 
     // ---------- بيع ----------

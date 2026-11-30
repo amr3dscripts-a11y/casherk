@@ -48,3 +48,4 @@ jobs:
         with:
           name: Casherk-1.0.${{ github.run_number }}
           path: build/compose/binaries/main/exe/*.exe
+          retention-days: 3

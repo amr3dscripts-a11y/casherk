@@ -1,0 +1,128 @@
+package pos.data
+
+import kotlinx.serialization.json.*
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/**
+ * ملخص للموبايل (للمدير بس، قراءة فقط): كاشيرك هو اللي بيحسب كل الأرقام.
+ * الملف: casherk-summary.json. المواصفات: schemaVersion 1، الفلوس جنيه (أرقام)، الكميات بالقطعة + perPack.
+ */
+object Summary {
+    const val FILE = "casherk-summary.json"
+    const val SCHEMA = 1
+
+    private fun r2(d: Double) = Math.round(d * 100.0) / 100.0
+
+    private fun off(): String = ZonedDateTime.now(ZoneId.systemDefault()).offset.id.let { if (it == "Z") "+00:00" else it }
+    private fun iso(ts: String): String = if (ts.isBlank()) "" else if (ts.length > 19 && (ts.contains('+') || ts.endsWith("Z"))) ts else ts.take(19) + off()
+
+    private fun dayFigures(store: Store, from: LocalDate, to: LocalDate): JsonObject {
+        var sales = 0.0; var returns = 0.0; var cash = 0.0; var card = 0.0; var credit = 0.0; var inv = 0; var profit = 0.0
+        var d = from
+        while (!d.isAfter(to)) {
+            val ds = d.toString()
+            val sl = store.salesOf(ds)
+            sales += sl.sumOf { it.total }
+            returns += store.returnRecs(ds).sumOf { it.amount }
+            sl.forEach { i -> when {
+                Pay.isCash(i.payMethod) -> cash += i.total
+                i.payMethod == Pay.CREDIT -> credit += i.total
+                else -> card += i.total
+            } }
+            inv += sl.size
+            profit += store.profitOf(ds)
+            d = d.plusDays(1)
+        }
+        return buildJsonObject {
+            put("sales", r2(sales)); put("returns", r2(returns)); put("cash", r2(cash)); put("card", r2(card))
+            put("credit", r2(credit)); put("invoices", inv); put("profit", r2(profit))
+        }
+    }
+
+    private fun qtyOf(i: Item, n: Int): Double = if (i.scale > 1) n / i.scale.toDouble() else n.toDouble()
+
+    fun build(store: Store, version: String): String {
+        val db = store.db
+        val now = ZonedDateTime.now(ZoneId.systemDefault())
+        val today = now.toLocalDate()
+        val root = buildJsonObject {
+            put("schemaVersion", SCHEMA)
+            put("generatedAt", now.withNano(0).toOffsetDateTime().toString())
+            put("shopName", db.settings.shopName)
+            put("appVersion", version)
+            put("today", dayFigures(store, today, today))
+            put("period", buildJsonObject {
+                val from = today.withDayOfMonth(1)
+                put("from", from.toString()); put("to", today.toString())
+                dayFigures(store, from, today).forEach { (k, v) -> put(k, v) }
+            })
+            put("daily", buildJsonArray {
+                for (k in 89 downTo 0) {
+                    val d = today.minusDays(k.toLong()); val ds = d.toString()
+                    val sl = store.salesOf(ds)
+                    if (k > 0 && sl.isEmpty()) continue
+                    add(buildJsonObject { put("date", ds); put("sales", r2(sl.sumOf { it.total } - store.returnRecs(ds).sumOf { it.amount })); put("profit", r2(store.profitOf(ds))); put("invoices", sl.size) })
+                }
+            })
+            put("stock", buildJsonArray {
+                store.liveItems.forEach { i ->
+                    add(buildJsonObject {
+                        put("id", i.id); put("name", i.name); put("barcode", i.barcode); put("packBarcode", i.packBarcode)
+                        put("qty", qtyOf(i, i.qty + i.wqty)); put("shopQty", qtyOf(i, i.qty)); put("warehouseQty", qtyOf(i, i.wqty))
+                        put("unit", if (i.loose) i.unitType else if (i.perPack > 1) "pack" else "piece")
+                        put("perPack", i.perPack.coerceAtLeast(1))
+                        put("minQty", qtyOf(i, i.lowAt)); put("lowStock", i.qty + i.wqty <= i.lowAt)
+                        put("sellPrice", r2(i.salePrice))
+                        put("packSellPrice", r2(if (i.perPack > 1) (if (i.packPrice > 0) i.packPrice else i.salePrice * i.perPack) else i.salePrice))
+                        put("packBuyPrice", r2(if (i.perPack > 1) i.buyPrice * i.perPack else 0.0))
+                    })
+                }
+            })
+            put("shifts", buildJsonArray {
+                db.shifts.sortedByDescending { it.startTs }.take(60).forEach { s ->
+                    add(buildJsonObject {
+                        put("id", s.id.toString()); put("employee", s.userName); put("start", iso(s.startTs))
+                        if (s.closed && s.endTs.isNotBlank()) put("end", iso(s.endTs)) else put("end", JsonNull)
+                        put("sales", r2(s.cashSales + s.byMethod.filterKeys { !Pay.isCash(it) }.values.sum()))
+                        put("cashExpected", r2(s.expected)); put("cashCounted", r2(if (s.closed && !s.auto) s.counted else 0.0)); put("diff", r2(if (s.closed && !s.auto) s.variance else 0.0))
+                    })
+                }
+            })
+            put("expenses", buildJsonArray {
+                val cut = today.minusDays(60).toString()
+                db.expenses.filter { it.purchaseId == 0L && it.date >= cut }.sortedByDescending { it.id }.forEach { e ->
+                    add(buildJsonObject { put("id", e.id.toString()); put("date", e.date); put("category", e.type); put("amount", r2(e.amount)); put("note", e.note) })
+                }
+            })
+            put("deliveries", buildJsonArray {
+                val cut = today.minusDays(30).toString()
+                db.invoices.filter { it.status == "sale" && it.delivery && it.ts.take(10) >= cut }.sortedByDescending { it.id }.forEach { i ->
+                    val failed = db.returns.firstOrNull { it.invoiceId == i.id && it.failedDelivery }
+                    add(buildJsonObject {
+                        put("invoiceNo", i.id.toString()); put("date", i.ts.take(10)); put("customer", i.deliveryName)
+                        put("phone", i.deliveryPhone); put("amount", r2(i.total)); put("fee", r2(i.deliveryFee))
+                        put("status", if (failed != null) "failed" else "delivered"); put("lossAmount", r2(failed?.deliveryLoss ?: 0.0))
+                    })
+                }
+            })
+            put("invoices", buildJsonArray {
+                db.invoices.filter { it.status == "sale" }.sortedByDescending { it.id }.take(200).forEach { i ->
+                    add(buildJsonObject {
+                        put("invoiceNo", i.id.toString()); put("date", iso(i.ts)); put("total", r2(i.total))
+                        put("payment", when { Pay.isCash(i.payMethod) -> "cash"; i.payMethod == Pay.CREDIT -> "credit"; else -> "card" })
+                        put("method", i.payMethod); put("employee", i.sellerName); put("delivery", i.delivery)
+                        put("lines", buildJsonArray { i.lines.forEach { l ->
+                            add(buildJsonObject { put("name", l.name); put("qty", if (l.scale > 1) l.qty / l.scale.toDouble() else l.qty.toDouble()); put("unit", if (l.unit > 1) "pack" else if (l.scale > 1) l.unitWord else "piece"); put("price", r2(l.price)) })
+                        } })
+                    })
+                }
+            })
+            put("suppliers", buildJsonArray {
+                db.suppliers.forEach { s -> add(buildJsonObject { put("id", s.id); put("name", s.name); put("phone", s.phone) }) }
+            })
+        }
+        return Json.encodeToString(JsonObject.serializer(), root)
+    }
+}

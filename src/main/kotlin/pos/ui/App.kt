@@ -197,7 +197,7 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                 groups.forEach { g ->
                     val on = g === cur
-                    Tip(g.first) {
+                    Tip(g.first, below = 92) {
                     Box(
                         Modifier.clip(RoundedCornerShape(dp(12)))
                             .background(if (on) Pal.sidebarSoft else Color.Transparent)

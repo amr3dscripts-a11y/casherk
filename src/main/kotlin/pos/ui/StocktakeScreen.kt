@@ -1,0 +1,288 @@
+package pos.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import pos.data.*
+
+@Composable
+fun StocktakeScreen(store: Store, user: User, toast: (String) -> Unit) {
+    val sc = store.db.stocktake
+    var spot by remember { mutableStateOf(false) }
+    var place by remember { mutableStateOf("shop") }
+    if (sc == null && spot) SpotCheck(store, user, place, toast) { spot = false }
+    else if (sc == null) StartCount(store, user, place, { place = it }, toast) { spot = true }
+    else RunCount(store, user, sc, toast)
+}
+
+@Composable
+private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onSpot: () -> Unit) {
+    val groups = store.allGroups
+    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+        ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {}
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("هتجرد فين؟", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Chip("في المحل", place == "shop", { setPlace("shop") })
+                Chip("في المخزن", place == "wh", { setPlace("wh") })
+            }
+        }
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("ابدأ جرد جديد", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("اختار تجرد كل الأصناف أو مجموعة واحدة. تقدر تحفظ وتكمّل بعدين، والبيع يفضل شغال عادي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(14)))
+            PrimaryBtn("جرد كل الأصناف (${store.liveItems.size})", { store.startCount(user, null, place) }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58, enabled = store.liveItems.isNotEmpty())
+            if (groups.size > 1) {
+                Spacer(Modifier.height(dp(12)))
+                Text("أو مجموعة واحدة:", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    groups.filter { store.groupCount(it) > 0 }.forEach { g -> Chip(g, false, { store.startCount(user, g, place) }, badge = store.groupCount(g).toString()) }
+                }
+            }
+        }
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("جرد عشوائي", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("التطبيق يختار صنف عشوائي، تروح تعدّه على الرف وتكتب العدد، وبعدين يظهرلك الفرق.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(12)))
+            PrimaryBtn("ابدأ جرد عشوائي", onSpot, Modifier.fillMaxWidth(), color = Pal.ink, height = 58, enabled = store.liveItems.isNotEmpty())
+        }
+        if (store.db.transfers.isNotEmpty()) {
+            Text("آخر نقل من المخزن للمحل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            store.db.transfers.takeLast(5).reversed().forEach { t ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))).padding(horizontal = dp(14), vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.itemName, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("المخزن ← المحل · ${fmtDate(t.ts.substringBefore('T'))} ${fmtTime(t.ts)} · ${t.byName}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    Text(if (t.unit > 1) "${t.units} علبة = ${t.qty}" else "${t.qty}", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
+        }
+        Text("آخر تعديلات الجرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+            if (store.db.adjustments.isEmpty()) Text("لسه مفيش تعديلات.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+            store.db.adjustments.takeLast(30).reversed().forEach { a ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white)
+                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))).padding(horizontal = dp(14), vertical = dp(10)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(a.itemName, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("${fmtDate(a.ts.substringBefore('T'))} ${fmtTime(a.ts)} · ${a.byName}" + (if (a.place == "wh") " · المخزن" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    Text("${a.oldQty} ← ${a.newQty}", color = if (a.newQty >= a.oldQty) Pal.tealDeep else Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var review by remember { mutableStateOf(false) }
+    var cancelAsk by remember { mutableStateOf(false) }
+    var jump by remember { mutableStateOf<String?>(null) }
+    val texts = remember(sc.id) { mutableStateMapOf<String, String>().also { m -> sc.entries.forEach { (k, v) -> m[k] = v.counted.toString() } } }
+    val focus = remember(sc.id) { mutableMapOf<String, FocusRequester>() }
+    val scope = store.countScope(sc)
+    val shown = if (q.isBlank()) scope else searchItems(scope, q, 100)
+    val done = scope.count { sc.entries.containsKey(it.id) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(jump) {
+        val id = jump ?: return@LaunchedEffect
+        val idx = shown.indexOfFirst { it.id == id }
+        if (idx >= 0) listState.scrollToItem(idx)
+        kotlinx.coroutines.delay(120)
+        try { focus[id]?.requestFocus() } catch (_: Throwable) {}
+        jump = null
+    }
+
+    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+        ScreenHeader("جرد شغّال", (if (sc.place == "wh") "المخزن · " else "المحل · ") + (if (sc.all) "كل الأصناف" else "مجموعة ${sc.group}") + " · بدأه ${sc.byName} ${fmtTime(sc.startedTs)}") {
+            GhostBtn("إلغاء الجرد", { cancelAsk = true }, Modifier.width(dp(150)), height = 54, tint = Pal.red)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+            StatCard("اتعد", "$done من ${scope.size}", "الباقي ${scope.size - done}", Modifier.weight(1f), Pal.tealDeep)
+            val diffs = sc.entries.filter { (id, e) -> scope.any { it.id == id } && store.countDiff(e) != 0 }.size
+            StatCard("فيه فرق", "$diffs", if (diffs == 0) "لحد دلوقتي مفيش" else "هتتراجع قبل التأكيد", Modifier.weight(1f), if (diffs > 0) Pal.red else Pal.ink)
+        }
+        BigField(q, { q = it }, "ابحث بالاسم، أو اقرا الباركود وهيروح للصنف…", Modifier.fillMaxWidth(), height = 60, onEnter = {
+            val hit = store.findByBarcode(q.trim())?.takeIf { b -> scope.any { it.id == b.id } }
+            if (hit != null) { q = ""; jump = hit.id } else if (shown.size == 1) jump = shown[0].id
+        })
+        Row(Modifier.fillMaxWidth().padding(horizontal = dp(14))) {
+            Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+            Text("في النظام", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)), textAlign = TextAlign.Center)
+            Text("العدّ الفعلي", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(190)), textAlign = TextAlign.Center)
+            Text("الفرق", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)), textAlign = TextAlign.Center)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(dp(7))) {
+            items(shown, key = { it.id }) { item ->
+                val e = sc.entries[item.id]
+                val fr = focus.getOrPut(item.id) { FocusRequester() }
+                val diff = e?.let { store.countDiff(it) }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
+                        .background(if (diff != null && diff != 0) Pal.amberSoft else Pal.white)
+                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(14), vertical = dp(8)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        if (item.barcode.isNotBlank()) Text(item.barcode, color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
+                    Text(item.stockText(store.qtyAt(item, sc.place)), color = Pal.ink, fontSize = fs(if (item.hasPack) 16 else 21), fontFamily = Head, modifier = Modifier.width(dp(110)), textAlign = TextAlign.Center)
+                    CountField(item, sc.entries[item.id]?.counted, { v ->
+                        texts[item.id] = v?.toString() ?: ""
+                        store.setCount(item.id, v)
+                    }, Modifier.width(dp(190)), height = 50, focusRequester = fr)
+                    Text(when { diff == null -> "—"; diff > 0 -> "+$diff"; else -> "$diff" },
+                        color = when { diff == null || diff == 0 -> Pal.ink2; diff > 0 -> Pal.tealDeep; else -> Pal.red },
+                        fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.width(dp(90)), textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+            PrimaryBtn("إنهاء ومراجعة الفروق", { review = true }, Modifier.weight(1f), color = Pal.tealBtn, enabled = done > 0)
+            GhostBtn("حفظ وكمّل بعدين", { store.db.stocktake?.let { toast("الجرد محفوظ، ارجع له من تبويب الجرد") } }, Modifier.width(dp(220)))
+        }
+    }
+
+    if (review) {
+        val rows = scope.mapNotNull { i -> sc.entries[i.id]?.let { e -> Triple(i, e, store.countDiff(e)) } }.filter { it.third != 0 }
+        val notCounted = scope.size - done
+        AlertDialog(
+            onDismissRequest = { review = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = store.confirmCount(user)
+                    review = false
+                    toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل التعديل")
+                }) { Text("تأكيد وتعديل المخزون", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(onClick = { review = false }) { Text("رجوع للعد", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("مراجعة الفروق", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(560)).heightIn(max = dp(420)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (rows.isEmpty()) Text("مفيش أي فرق في اللي اتعد.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                    rows.forEach { (i, e, d) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(i.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text((sc.startQty[i.id]?.let { st -> "عند البداية ${i.stockText(st)}" + (if (st > e.sysAtCount) " · اتباع أثناء الجرد ${i.stockText(st - e.sysAtCount)}" else if (st < e.sysAtCount) " · اتزاد أثناء الجرد ${i.stockText(e.sysAtCount - st)}" else "") + " · " } ?: "") + "المتوقع ${i.stockText(e.sysAtCount)} · الفعلي ${i.stockText(e.counted)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            }
+                            Text(if (d > 0) "+$d" else "$d", color = if (d > 0) Pal.tealDeep else Pal.red, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        }
+                    }
+                    if (notCounted > 0) Text("$notCounted صنف لسه ماتعدّوش، مش هيتغيروا.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("اللي اتباع بعد العدّ محسوب: الفرق بيتضاف على الكمية الحالية.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                }
+            }
+        )
+    }
+    if (cancelAsk) AlertDialog(
+        onDismissRequest = { cancelAsk = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = { store.cancelCount(); cancelAsk = false; toast("اتلغى الجرد") }) {
+            Text("إلغاء الجرد", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
+        dismissButton = { TextButton(onClick = { cancelAsk = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("إلغاء الجرد؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = { Text("العدّ اللي اتسجل هيتمسح والمخزون مش هيتغير.", fontSize = fs(18), fontFamily = Body) }
+    )
+}
+
+@Composable
+private fun SpotCheck(store: Store, user: User, place: String, toast: (String) -> Unit, onExit: () -> Unit) {
+    val skipped = remember { mutableStateListOf<String>() }
+    var itemId by remember { mutableStateOf(store.spotPick(emptySet(), place)?.id) }
+    var text by remember { mutableStateOf("") }
+    var revealed by remember { mutableStateOf<Int?>(null) }   // الكمية في النظام بعد ما كتب عدّه
+    var done by remember { mutableStateOf(0) }
+    val item = store.liveItems.firstOrNull { it.id == itemId }
+    fun next() {
+        text = ""; revealed = null
+        itemId = store.spotPick(skipped.toSet(), place)?.id
+        if (itemId == null) { toast("مفيش أصناف تانية"); onExit() }
+    }
+    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+        ScreenHeader("جرد عشوائي", (if (place == "wh") "في المخزن" else "في المحل") + " · اتجرد $done صنف في الجلسة دي") {
+            GhostBtn("خروج", onExit, Modifier.width(dp(130)), height = 54)
+        }
+        if (item == null) { Text("مفيش أصناف.", fontSize = fs(20), fontFamily = Body); return@Column }
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("روح عدّ الصنف ده على الرف", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+            Spacer(Modifier.height(dp(8)))
+            Text(item.name, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text(listOf(item.group, item.barcode).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(16)))
+            val r = revealed
+            if (r == null) {
+                CountField(item, text.toIntOrNull(), { text = it?.toString() ?: "" }, Modifier.fillMaxWidth(), height = 70, hint = "اكتب العدد اللي لقيته",
+                    onEnter = { text.toIntOrNull()?.let { revealed = store.qtyAt(item, place) } })
+                Spacer(Modifier.height(dp(8)))
+                Text("كمية النظام مخفية لحد ما تكتب عدّك.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(12)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    PrimaryBtn("اعرض الفرق", { revealed = store.qtyAt(item, place) }, Modifier.weight(1f), color = Pal.tealBtn, enabled = text.toIntOrNull() != null)
+                    GhostBtn("تخطي", { skipped.add(item.id); next() }, Modifier.width(dp(150)))
+                }
+            } else {
+                val counted = text.toInt(); val diff = counted - r
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                    StatCard("في النظام", item.stockText(r), "", Modifier.weight(1f), Pal.ink)
+                    StatCard("عدّك", item.stockText(counted), "", Modifier.weight(1f), Pal.ink)
+                    StatCard("الفرق", (if (diff > 0) "+$diff" else "$diff") + (if (item.hasPack) " قطعة" else ""), if (diff == 0) "مظبوط" else if (diff > 0) "زيادة" else "عجز", Modifier.weight(1f), if (diff == 0) Pal.tealDeep else Pal.red)
+                }
+                Spacer(Modifier.height(dp(14)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    if (diff == 0) PrimaryBtn("التالي", { store.spotFinish(item.id, counted, false, user, place); done++; next() }, Modifier.weight(1f), color = Pal.tealBtn)
+                    else {
+                        PrimaryBtn("عدّل المخزون لـ ${item.stockText(counted)}", { store.spotFinish(item.id, counted, true, user, place); done++; toast("اتعدّل المخزون واتسجل"); next() }, Modifier.weight(1f), color = Pal.tealBtn)
+                        GhostBtn("سيبه زي ما هو", { store.spotFinish(item.id, counted, false, user, place); done++; next() }, Modifier.width(dp(220)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** خانة العدّ: قطع بس، أو علب وقطع لو الصنف بيتباع علب. القيمة دايمًا بالقطع. */
+@Composable
+fun CountField(item: Item, pieces: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier, height: Int = 50,
+               focusRequester: FocusRequester? = null, hint: String = "اكتب", onEnter: () -> Unit = {}) {
+    if (!item.hasPack) {
+        var t by remember(item.id) { mutableStateOf(pieces?.toString() ?: "") }
+        BigField(t, { v -> t = v.filter { it.isDigit() }.take(6); onChange(t.toIntOrNull()) }, hint, modifier, height = height, keyboardNumbers = true, focusRequester = focusRequester, onEnter = onEnter)
+    } else {
+        var pk by remember(item.id) { mutableStateOf(pieces?.let { (it / item.perPack).toString() } ?: "") }
+        var pc by remember(item.id) { mutableStateOf(pieces?.let { (it % item.perPack).toString() } ?: "") }
+        fun push() { onChange(if (pk.isBlank() && pc.isBlank()) null else (pk.toIntOrNull() ?: 0) * item.perPack + (pc.toIntOrNull() ?: 0)) }
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            BigField(pk, { v -> pk = v.filter { it.isDigit() }.take(5); push() }, "علب", Modifier.weight(1f), height = height, keyboardNumbers = true, focusRequester = focusRequester, onEnter = onEnter)
+            BigField(pc, { v -> pc = v.filter { it.isDigit() }.take(5); push() }, "قطع", Modifier.weight(1f), height = height, keyboardNumbers = true, onEnter = onEnter)
+        }
+    }
+}

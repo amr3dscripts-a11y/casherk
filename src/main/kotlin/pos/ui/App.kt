@@ -88,7 +88,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     val isManager = user.role == "manager"
     val tabs = if (isManager)
-        listOf("sale" to "البيع", "stock" to "المخزون", "offers" to "العروض", "raise" to "رفع الأسعار", "day" to "آخر اليوم", "summary" to "الملخص", "settings" to "الإعدادات")
+        listOf("sale" to "البيع", "stock" to "المخزون", "suppliers" to "الموردين", "customers" to "العملاء", "stocktake" to "الجرد", "expenses" to (store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }), "offers" to "العروض", "raise" to "رفع الأسعار", "day" to "آخر اليوم", "summary" to "الملخص", "settings" to "الإعدادات")
     else
         listOf("sale" to "البيع")
     if (tabs.none { it.first == tab }) tab = "sale"
@@ -111,7 +111,11 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
-                        "stock" -> if (isManager) StockScreen(store) { toast = it }
+                        "stock" -> if (isManager) StockScreen(store, user) { toast = it }
+                        "suppliers" -> if (isManager) SuppliersScreen(store) { toast = it }
+                        "customers" -> if (isManager) CustomersScreen(store, user) { toast = it }
+                        "stocktake" -> if (isManager) StocktakeScreen(store, user) { toast = it }
+                        "expenses" -> if (isManager) ExpensesScreen(store, user) { toast = it }
                         "offers" -> if (isManager) OffersScreen(store) { toast = it }
                         "raise" -> if (isManager) PriceRaiseScreen(store) { toast = it }
                         "settings" -> if (isManager) SettingsScreen(store) { toast = it }

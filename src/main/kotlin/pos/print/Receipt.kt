@@ -111,11 +111,11 @@ object Receipt {
         y += 26
 
         inv.lines.forEach { line ->
-            rightText(line.name, y, f(26f, true), maxW = 330)
+            rightText(line.label, y, f(26f, true), maxW = 330)
             textAt("${line.qty}", qtyX, y, f(26f, false), 1)
             leftText(money(line.total), y, f(26f, true))
             y += 26
-            rightText("سعر القطعة ${money(line.price)} ج.م", y, f(20f, false), maxW = 330)
+            rightText("${if (line.isPack) "سعر العلبة" else "سعر القطعة"} ${money(line.price)} ج.م", y, f(20f, false), maxW = 330)
             y += 26
         }
 

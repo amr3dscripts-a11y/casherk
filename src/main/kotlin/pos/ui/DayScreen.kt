@@ -27,7 +27,7 @@ import pos.print.Receipt
 fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
     val isManager = user.role == "manager"
     val sales = if (isManager) store.salesOf() else store.salesOf().filter { it.sellerName == user.name }
-    val returns = store.returnsOf()
+    val returnsN = store.returnCount()
     val revenue = store.revenueOf()
     val profit = store.profitOf()
     val soldLines = sales.flatMap { it.lines }.groupBy { it.name }
@@ -50,19 +50,22 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             StatCard(if (isManager) "مبيعات اليوم" else "مبيعاتي", "${money(sales.sumOf { it.total })} ج.م", "${sales.size} فاتورة", Modifier.weight(1f))
             if (isManager) StatCard("الربح التقديري", "${money(profit)} ج.م", "على أسعار الشراء المسجلة", Modifier.weight(1f), Pal.tealDeep)
-            StatCard("مرتجعات", "${returns.size}", if (returns.isEmpty()) "مفيش النهاردة" else "اترجعت للمخزون", Modifier.weight(1f))
+            StatCard("مرتجعات", "$returnsN", if (returnsN == 0) "مفيش النهاردة" else "اترجعت للمخزون", Modifier.weight(1f))
             StatCard("أصناف قربت تخلص", "${low.size}", "راجعها قبل بكرة", Modifier.weight(1f), if (low.isEmpty()) Pal.ink else Pal.red)
         }
         Spacer(Modifier.height(dp(14)))
         val methodTotals = store.methodTotals()
-        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total }
-        val transferTotal = methodTotals.filterNot { Pay.isCash(it.method) }.sumOf { it.total }
+        // الدرج بيتحسب بالمقبوض كاش ناقص اللي اتردّ كاش فعلًا (حتى لو الفاتورة كانت تحويل)
+        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH)
+        val transferTotal = methodTotals.filterNot { Pay.isCash(it.method) }.sumOf { it.total } +
+            Pay.all.filterNot { Pay.isCash(it) }.sumOf { store.returnedOrig(it) - store.refundsVia(it) }
         val commTotal = store.commissionOf()
         CardBox(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("التحصيل حسب طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.weight(1f))
-                Text("الكاش اللي في الدرج ${money(cashTotal)} ج.م · التحويلات والماكينة ${money(transferTotal)} ج.م" +
+                val expToday = store.drawerExpenses()
+                Text("الكاش اللي في الدرج ${money(cashTotal - expToday)} ج.م" + (if (expToday > 0) " (بعد مصروفات الدرج ${money(expToday)})" else "") + " · التحويلات والماكينة ${money(transferTotal)} ج.م" +
                         (if (commTotal > 0) " · عمولات ${money(commTotal)} ج.م" else ""),
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
@@ -82,11 +85,26 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Spacer(Modifier.height(dp(4)))
                         Text("${money(mt.total)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                         Text("${mt.count} فاتورة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        val ev = if (Pay.isCash(mt.method)) store.drawerExpenses() else store.expensesVia(mt.method)
+                        val cv = store.collectedVia(mt.method)
+                        val rf = store.refundsVia(mt.method)
+                        if (rf > 0) Text("- مرتجع اتردّ ${if (Pay.isCash(mt.method)) "من الدرج " else ""}${money(rf)} ج.م", color = Pal.red, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        val ro = store.returnedOrig(mt.method)
+                        if (ro > 0) Text("منها مرتجع ${money(ro)} ج.م", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        if (cv > 0) Text("+ تحصيل ديون ${money(cv)} ج.م", color = Pal.tealDeep, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        if (ev > 0) Text("- مصروفات ${money(ev)} ج.م", color = Pal.red, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
                         if (mt.commission > 0) {
                             Text("+ عمولة ${money(mt.commission)} ج.م", color = Pal.tealDeep, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
                         }
                     }
                 }
+            }
+            val cs = store.creditSalesOf()
+            val owed = store.totalOwed()
+            if (cs.isNotEmpty() || store.collectionsOf().isNotEmpty() || owed > 0) {
+                Spacer(Modifier.height(dp(10)))
+                Text("آجل النهاردة ${money(cs.sumOf { it.total })} ج.م (${cs.size} فاتورة) · تحصيل ديون ${money(store.collectionsOf().sumOf { it.amount })} ج.م · إجمالي اللي على العملاء ${money(owed)} ج.م",
+                    color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }
         Spacer(Modifier.height(dp(18)))
@@ -106,7 +124,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     Text(
-                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.name} ×${it.qty}" } +
+                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qty}" } +
                                             (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
                                             (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else "") +
                                             (if (inv.commission > 0) " — عمولة ${money(inv.commission)}" else "") +
@@ -150,7 +168,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                     low.forEach { item ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
                             Text(item.name, color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
-                            Pill("باقي ${item.qty}", Pal.red, Pal.redSoft)
+                            Pill(if (item.moveHint) "حرّك بضاعة · المخزن ${item.stockText(item.wqty)}" else "باقي ${item.stockText(item.qty)}", if (item.moveHint) Pal.amber else Pal.red, if (item.moveHint) Pal.amberSoft else Pal.redSoft)
                         }
                     }
                 }

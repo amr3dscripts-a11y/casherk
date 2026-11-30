@@ -11,14 +11,32 @@ data class Item(
     val salePrice: Double = 0.0,
     val buyPrice: Double = 0.0,
     val buyDate: String = "",
-    val qty: Int = 0,
+    val qty: Int = 0,          // في المحل
+    val wqty: Int = 0,         // في المخزن
     val lowAt: Int = 2,
     val code: String = "",
     val soldCount: Int = 0,
     val barcode: String = "",
-    val archived: Boolean = false   // اتمسح من المخزون بس ليه فواتير قديمة
+    val archived: Boolean = false,   // اتمسح من المخزون بس ليه فواتير قديمة
+    val perPack: Int = 1,            // عدد القطع في العلبة (1 = مفيش علب)
+    val packPrice: Double = 0.0      // سعر العلبة (اختياري، لو صفر = سعر القطعة × العدد)
 ) {
+    val hasPack: Boolean get() = perPack > 1
+    val packSale: Double get() = if (packPrice > 0) packPrice else salePrice * perPack
+    /** المخزون مكتوب علب وقطع: «3 علب و4 قطع» */
+    fun stockText(q: Int): String {
+        if (!hasPack) return "$q"
+        if (q < 0) return "$q قطعة"
+        val p = q / perPack; val r = q % perPack
+        return when {
+            p == 0 -> "$r قطعة"
+            r == 0 -> if (p == 1) "علبة" else if (p == 2) "علبتين" else if (p <= 10) "$p علب" else "$p علبة"
+            else -> (if (p == 1) "علبة" else if (p == 2) "علبتين" else if (p <= 10) "$p علب" else "$p علبة") + " و$r قطعة"
+        }
+    }
     val low: Boolean get() = qty <= lowAt
+    /** المحل خلص أو قارب بس في المخزن بضاعة */
+    val moveHint: Boolean get() = low && wqty > 0
     val belowCost: Boolean get() = buyPrice > 0 && salePrice < buyPrice
 }
 
@@ -27,8 +45,12 @@ data class SaleLine(
     val itemId: String,
     val name: String,
     val price: Double,
-    val qty: Int
+    val qty: Int,
+    val unit: Int = 1          // 1 = قطعة، أكبر من 1 = علبة (عدد القطع فيها)
 ) {
+    val pieces: Int get() = qty * unit
+    val isPack: Boolean get() = unit > 1
+    val label: String get() = if (isPack) "$name (علبة)" else name
     val total: Double get() = price * qty
 }
 
@@ -44,7 +66,10 @@ data class Invoice(
     val discount: Double = 0.0,
     val payMethod: String = "cash",  // cash | vodafone | instapay | visa
     val paid: Double = 0.0,          // اللي اتدفع كاش (لحساب الباقي)
-    val commission: Double = 0.0     // عمولة التحويل — منفصلة عن سعر البيع
+    val commission: Double = 0.0,    // عمولة التحويل — منفصلة عن سعر البيع
+    val customerId: String = "",     // لو الدفع آجل
+    val customerName: String = "",
+    val overrideBy: String = ""      // مدير سمح بتعدّي حد الآجل بكوده
 ) {
     /** اللي العميل بيدفعه فعليًا: الفاتورة + عمولة التحويل */
     val chargeTotal: Double get() = total + commission
@@ -118,8 +143,22 @@ data class Settings(
     val payVodafone: Boolean = true,
     val payInstapay: Boolean = true,
     val payVisa: Boolean = true,
-    val groups: List<String> = listOf("كفرات", "شواحن", "شاشات", "سماعات", "إكسسوارات", "أخرى"),
+    val groups: List<String> = listOf("أخرى"),
     val commDefault: Map<String, Double> = emptyMap()   // آخر عمولة مستخدمة لكل طريقة دفع
+)
+
+/** مرتجع (كلي أو جزئي) على فاتورة */
+@Serializable
+data class ReturnRec(
+    val id: Long, val ts: String, val date: String, val invoiceId: Long,
+    val lines: List<SaleLine>,            // اللي اترجع (الكمية المرتجعة بس)
+    val amount: Double,                   // قيمة المرتجع بعد نصيبه من الخصم
+    val origMethod: String,               // طريقة دفع الفاتورة الأصلية
+    val creditReduced: Double = 0.0,      // اتخصم من دين العميل (فاتورة آجل)
+    val refund: Double = 0.0,             // اتردّ فعلًا للعميل
+    val refundMethod: String = Pay.CASH,  // cash = من الدرج، أو تحويل
+    val customerId: String = "",
+    val byName: String = ""
 )
 
 @Serializable
@@ -133,7 +172,83 @@ data class Db(
     val users: List<User> = emptyList(),
     val offers: List<Offer> = emptyList(),
     val txns: List<Txn> = emptyList(),
-    val nextTxn: Long = 1
+    val nextTxn: Long = 1,
+    val suppliers: List<Supplier> = emptyList(),
+    val orders: List<PurchaseOrder> = emptyList(),
+    val nextOrder: Long = 1,
+    val expenses: List<Expense> = emptyList(),
+    val nextExpense: Long = 1,
+    val expSeen: Map<String, Long> = emptyMap(),   // آخر مصروف شافه كل مدير (للإشعار جوه البرنامج)
+    val customers: List<Customer> = emptyList(),
+    val collections: List<DebtPayment> = emptyList(),
+    val nextCollection: Long = 1,
+    val stocktake: StockCount? = null,
+    val adjustments: List<StockAdjust> = emptyList(),
+    val transfers: List<StockTransfer> = emptyList(),
+    val spotChecked: Map<String, String> = emptyMap(),
+    val returns: List<ReturnRec> = emptyList(),
+    val nextCount: Long = 1
+)
+
+/** عميل آجل. limit = أقصى دين مسموح للموظف (0 = من غير حد) */
+@Serializable
+data class Customer(val id: String, val name: String, val phone: String = "", val limit: Double = 0.0)
+
+/** تحصيل من عميل: بيدخل الدرج (cash) أو طريقة تحويل */
+@Serializable
+data class DebtPayment(val id: Long, val customerId: String, val customerName: String, val ts: String, val date: String,
+                      val amount: Double, val method: String = "cash", val by: String = "")
+
+/** جرد شغال: لكل صنف اللي اتعد فعلًا واللي كان في النظام وقت العد */
+@Serializable
+data class CountEntry(val counted: Int, val sysAtCount: Int)
+
+@Serializable
+data class StockCount(val id: Long, val startedTs: String, val byName: String, val group: String = "", val all: Boolean = true, val place: String = "shop",
+                      val entries: Map<String, CountEntry> = emptyMap(), val startQty: Map<String, Int> = emptyMap())
+
+/** سجل تعديل المخزون بعد الجرد */
+@Serializable
+data class StockAdjust(val id: Long, val ts: String, val itemId: String, val itemName: String, val oldQty: Int, val newQty: Int,
+                       val byName: String, val countId: Long, val place: String = "shop")
+
+/** نقل بضاعة من المخزن للمحل */
+@Serializable
+data class StockTransfer(val id: Long, val ts: String, val itemId: String, val itemName: String, val qty: Int, val byName: String,
+                         val unit: Int = 1, val units: Int = 0, val from: String = "wh", val to: String = "shop")
+
+/** مصروف: بيتخصم من كاش الدرج. النوع كلام حر. */
+@Serializable
+data class Expense(
+    val id: Long, val date: String, val type: String, val amount: Double, val note: String = "", val by: String = "",
+    val paidFrom: String = "cash",   // cash = من الدرج، أو طريقة دفع (vodafone / instapay / visa)
+    val paidTo: String = "",         // اتدفعت لمين (كلام حر)
+    val byId: String = "", val ts: String = ""   // بيانات الحدث: تصلح لإشعار موبايل بعدين
+)
+
+/** مورد: اسم + تليفون + بيجيب إيه */
+@Serializable
+data class Supplier(val id: String, val name: String, val phone: String = "", val notes: String = "")
+
+@Serializable
+data class OrderLine(val itemId: String, val name: String, val qty: Int, val receivedQty: Int = 0, val unit: Int = 1) {
+    val isPack: Boolean get() = unit > 1
+    val unitWord: String get() = if (isPack) "علبة" else ""
+    fun qtyText(n: Int = qty): String = if (isPack) "$n علبة" else "$n"
+}
+
+/** طلب شراء من مورد. status: pending | received | canceled */
+@Serializable
+data class PurchaseOrder(
+    val id: Long,
+    val supplierId: String,
+    val supplierName: String,
+    val supplierPhone: String = "",
+    val date: String,
+    val lines: List<OrderLine>,
+    val status: String = "pending",
+    val receivedDate: String = "",
+    val place: String = "shop"
 )
 
 /** طرق الدفع */
@@ -142,6 +257,7 @@ object Pay {
     const val VODAFONE = "vodafone"
     const val INSTAPAY = "instapay"
     const val VISA = "visa"
+    const val CREDIT = "credit"   // آجل: مش جوه all عشان مش طريقة قبض
 
     val all = listOf(CASH, VODAFONE, INSTAPAY, VISA)
 
@@ -150,6 +266,7 @@ object Pay {
         VODAFONE -> "فودافون كاش"
         INSTAPAY -> "إنستاباي"
         VISA -> "فيزا"
+        CREDIT -> "آجل"
         else -> m
     }
 
@@ -158,6 +275,7 @@ object Pay {
         VODAFONE -> "فودافون كاش"
         INSTAPAY -> "إنستاباي"
         VISA -> "فيزا"
+        CREDIT -> "آجل"
         else -> m
     }
 
@@ -168,6 +286,7 @@ object Pay {
     fun kind(m: String): String = when (m) {
         CASH -> "في الدرج"
         VISA -> "ماكينة"
+        CREDIT -> "دين على العميل"
         else -> "تحويل"
     }
 }

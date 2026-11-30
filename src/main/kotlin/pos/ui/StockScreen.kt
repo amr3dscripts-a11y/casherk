@@ -26,11 +26,12 @@ import androidx.compose.ui.unit.dp
 import pos.data.*
 
 @Composable
-fun StockScreen(store: Store, toast: (String) -> Unit) {
+fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Item?>(null) }
     var creating by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<Item?>(null) }
+    var moving by remember { mutableStateOf<Item?>(null) }
 
     val all = store.liveItems
     val shown = if (query.isBlank()) all else searchItems(all, query, 200)
@@ -53,11 +54,12 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(12)))
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-            Text("الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
+            Text(if (store.hasWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
+            if (store.hasWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
             Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-            Spacer(Modifier.width(dp(150)))
+            Spacer(Modifier.width(dp(if (store.hasWarehouse) 220 else 150)))
         }
         Spacer(Modifier.height(dp(6)))
         if (all.isEmpty()) {
@@ -79,11 +81,14 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(item.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("${item.group} · ${item.code}" + if (item.belowCost) " · تحت التكلفة" else "",
+                        Text("${item.group} · ${item.code}" + (if (item.belowCost) " · تحت التكلفة" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
-                    Box(Modifier.width(dp(80)), contentAlignment = Alignment.Center) {
-                        Pill("${item.qty}", if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
+                    Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
+                        Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
+                    }
+                    if (store.hasWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
+                        if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
                     }
                     Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
                         fontFamily = Head, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
@@ -91,7 +96,11 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp(150)), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp(if (store.hasWarehouse) 220 else 150)), horizontalArrangement = Arrangement.End) {
+                        if (store.hasWarehouse) {
+                            if (item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
+                            Spacer(Modifier.width(dp(8)))
+                        }
                         GhostBtn("+", { quickAdd = item },
                             Modifier.width(dp(56)), height = 40)
                         Spacer(Modifier.width(dp(8)))
@@ -108,6 +117,7 @@ fun StockScreen(store: Store, toast: (String) -> Unit) {
     editing?.let { item ->
         ItemDialog(store, item, onClose = { editing = null }, toast = toast)
     }
+    moving?.let { item -> MoveDialog(store, user, item, onClose = { moving = null }, toast = toast) }
     quickAdd?.let { item ->
         QuickStockDialog(store, item, onClose = { quickAdd = null }, toast = toast)
     }
@@ -137,7 +147,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
         title = { Text("زيادة كمية: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(420))) {
-                Text("الكمية الموجودة دلوقتي: ${item.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text("الكمية الموجودة دلوقتي: ${item.stockText(item.qty)}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(12)))
                 Text("كام قطعة وصلت؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
@@ -161,6 +171,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var qty by remember { mutableStateOf(item?.qty?.toString() ?: "0") }
     var lowAt by remember { mutableStateOf(item?.lowAt?.toString() ?: "2") }
     var barcode by remember { mutableStateOf(item?.barcode ?: "") }
+    var perPack by remember { mutableStateOf(item?.perPack?.takeIf { it > 1 }?.toString() ?: "") }
+    var packPrice by remember { mutableStateOf(item?.packPrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var showLabel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -180,9 +192,9 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
                     if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
                     if (store.barcodeTaken(barcode, item?.id)) { toast("الباركود ده متسجل على صنف تاني"); return@TextButton }
-                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, barcode)
+                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, barcode, perPack.toIntOrNull() ?: 1, packPrice.replace(",", "").toDoubleOrNull() ?: 0.0)
                     toast("اتضاف: $name")
-                    name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""
+                    name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
               }
             TextButton(onClick = {
@@ -191,12 +203,19 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                 if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
                 if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
                 if (store.barcodeTaken(barcode, item?.id)) { toast("الباركود ده متسجل على صنف تاني"); return@TextButton }
+                val newPp = (perPack.toIntOrNull() ?: 1).coerceAtLeast(1)
+                if (item != null && item.perPack > 1 && newPp != item.perPack &&
+                    (item.qty != 0 || item.wqty != 0 || store.db.invoices.any { inv -> inv.lines.any { it.itemId == item.id && it.unit > 1 } })) {
+                    toast("مينفعش تغيّر عدد القطع في العلبة وفيه مخزون أو فواتير بالعلب. صفّر المخزون بجرد تسوية الأول")
+                    perPack = item.perPack.toString(); return@TextButton
+                }
                 if (item == null) {
-                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, barcode)
+                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, barcode, perPack.toIntOrNull() ?: 1, packPrice.replace(",", "").toDoubleOrNull() ?: 0.0)
                     toast("اتضاف: $name")
                 } else {
                     store.upsertItem(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = s, buyPrice = b,
-                        buyDate = buyDate, qty = qty.toIntOrNull() ?: item.qty, lowAt = lowAt.toIntOrNull() ?: item.lowAt, barcode = barcode.trim()))
+                        buyDate = buyDate, qty = qty.toIntOrNull() ?: item.qty, lowAt = lowAt.toIntOrNull() ?: item.lowAt, barcode = barcode.trim(),
+                        perPack = (perPack.toIntOrNull() ?: 1).coerceAtLeast(1), packPrice = packPrice.replace(",", "").toDoubleOrNull() ?: 0.0))
                     toast("اتحفظ: $name")
                 }
                 onClose()
@@ -262,6 +281,21 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         BigField(lowAt, { lowAt = it.filter { c -> c.isDigit() } }, "2", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                     }
                 }
+                Spacer(Modifier.height(dp(14)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                    Column(Modifier.weight(1f)) {
+                        Text("عدد القطع في العلبة (لو بتتباع علب)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        Spacer(Modifier.height(dp(5)))
+                        BigField(perPack, { perPack = it.filter { c -> c.isDigit() } }, "مثلًا 10", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("سعر العلبة (اختياري)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        Spacer(Modifier.height(dp(5)))
+                        BigField(packPrice, { packPrice = it }, "مثلًا 95", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    }
+                }
+                if (perPack.toIntOrNull()?.let { it > 1 } == true)
+                    Text("الكمية وسعر البيع وسعر الشراء فوق كلها بالقطعة. لو سعر العلبة فاضي بيتحسب سعر القطعة × العدد.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 Spacer(Modifier.height(dp(14)))
                 Text("الباركود (اقراه بالسكانر أو اكتبه)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(5)))
@@ -338,6 +372,40 @@ fun LabelDialog(name: String, price: Double, code: String, onClose: () -> Unit, 
                 Spacer(Modifier.height(dp(10)))
                 Text("المقاس ${pos.print.Label.widthMm.toInt()}×${pos.print.Label.heightMm.toInt()} مم. الباركود اتحفظ مع الصنف أول ما تدوس حفظ.",
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
+}
+
+@Composable
+private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    var n by remember { mutableStateOf("") }
+    var packs by remember { mutableStateOf(item.hasPack) }
+    val unit = if (packs && item.hasPack) item.perPack else 1
+    val k = (n.toIntOrNull() ?: 0) * unit
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                if (k <= 0 || k > item.wqty) { toast("اكتب كمية لحد ${item.stockText(item.wqty)}"); return@TextButton }
+                if (store.transfer(item.id, k, user, unit)) { toast("اتنقل ${if (unit > 1) "${k / unit} علبة = $k قطعة" else "$k"} من المخزن للمحل"); onClose() }
+            }) { Text("انقل للمحل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("نقل من المخزن للمحل: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(420))) {
+                Text("في المحل ${item.stockText(item.qty)} · في المخزن ${item.stockText(item.wqty)}", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                Spacer(Modifier.height(dp(12)))
+                if (item.hasPack) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("علب", packs, { packs = true }); Chip("قطع", !packs, { packs = false })
+                }
+                Spacer(Modifier.height(dp(8)))
+                Text(if (packs && item.hasPack) "كام علبة هتنقل؟" else "كام قطعة هتنقل؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                BigField(n, { n = it.filter { c -> c.isDigit() }.take(5) }, "0", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                if (unit > 1 && k > 0) Text("$k قطعة هتتشال من المخزن وتتضاف للمحل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (k > item.wqty) Text("المخزن فيه ${item.stockText(item.wqty)} بس.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
             }
         }
     )

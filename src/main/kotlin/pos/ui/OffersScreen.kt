@@ -119,7 +119,7 @@ private fun SuggestionsCard(slow: List<SlowItem>, onCreate: () -> Unit) {
                 ) {
                     Text(s.item.name, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
                     Spacer(Modifier.height(dp(4)))
-                    Text("باقي ${s.item.qty} · مباع ${s.soldInWindow}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    Text("باقي ${s.item.stockText(s.item.qty)} · مباع ${s.soldInWindow}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${money(s.item.salePrice)} ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
@@ -275,7 +275,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                             ) {
                                 Text(item.name, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold,
                                     fontFamily = Body, modifier = Modifier.weight(1f))
-                                Text("باقي ${item.qty} · ${money(item.salePrice)} ج.م", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                                Text("باقي ${item.stockText(item.qty)} · ${money(item.salePrice)} ج.م", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                                 Spacer(Modifier.width(dp(10)))
                                 Text(if (on) "✓" else "+", color = if (on) Pal.tealDeep else Pal.ink2,
                                     fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -233,7 +233,8 @@ fun BigField(
     height: Int = 66,
     keyboardNumbers: Boolean = false,
     onEnter: (() -> Unit)? = null,
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    password: Boolean = false
 ) {
     Box(
         modifier
@@ -248,6 +249,7 @@ fun BigField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             textStyle = TextStyle(
                 color = Pal.ink,
                 fontSize = fs(20),

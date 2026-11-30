@@ -24,6 +24,7 @@ import pos.data.*
 fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
     val sales = store.salesOf()
     val returns = store.returnsOf()
+    val returnsN = store.returnCount()
     val revenue = sales.sumOf { it.total }
     val methods = store.methodTotals()
     val cashMethods = methods.filter { Pay.isCash(it.method) }
@@ -144,7 +145,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                 MoneyCell("الكاش في الدرج", money(cash), "اللي بتعدّه بكرة الصبح", Modifier.weight(1f))
                 MoneyCell("المحفظة/البنك", money(transfers + commission), "تحويلات + عمولات", Modifier.weight(1f))
                 MoneyCell("الإجمالي اللي دخل", money(cash + transfers + commission), "درج + محفظة", Modifier.weight(1f))
-                MoneyCell("مرتجعات النهاردة", "${returns.size}", "اترجعت للمخزون", Modifier.weight(0.8f))
+                MoneyCell("مرتجعات النهاردة", "$returnsN", "اترجعت للمخزون", Modifier.weight(0.8f))
                 MoneyCell("عمولات الشهر", money(store.monthCommission()), "من أول الشهر", Modifier.weight(1f))
             }
         }

@@ -13,6 +13,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -236,8 +242,22 @@ fun BigField(
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     password: Boolean = false
 ) {
+    val kbId = remember { Any() }
+    val curValue by rememberUpdatedState(value)
+    val curChange by rememberUpdatedState(onValueChange)
+    val curEnter by rememberUpdatedState(onEnter)
+    val target = remember { KbTarget(kbId, placeholder, keyboardNumbers, password, { curValue }, { curChange(it) }, { curEnter?.invoke() }) }
+    if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
     Box(
         modifier
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.type == PointerEventType.Press && Kb.enabled) Kb.active = target
+                    }
+                }
+            }
             .height(dp(height))
             .clip(RoundedCornerShape(dp(14)))
             .background(Pal.white)
@@ -257,6 +277,7 @@ fun BigField(
                 fontWeight = FontWeight.Bold
             ),
             modifier = Modifier.fillMaxWidth()
+                .onFocusChanged { if (it.isFocused && Kb.enabled) Kb.active = target else if (!it.isFocused && Kb.active?.id == kbId) Kb.active = null }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {

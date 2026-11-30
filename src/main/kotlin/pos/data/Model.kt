@@ -100,7 +100,8 @@ data class User(
     val name: String,
     val role: String = "employee",  // manager | employee
     val pin: String = "",
-    val username: String = ""   // اسم الدخول (مميّز لكل حساب)
+    val username: String = "",   // اسم الدخول (مميّز لكل حساب)
+    val canReceive: Boolean = false   // موظف مسموحله يستلم بضاعة ويعمل مرتجع لمورد (للأصناف المسجلة بس، السعر تلقائي)
 )
 
 @Serializable
@@ -150,7 +151,18 @@ data class Settings(
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
 @Serializable
 data class Purchase(val id: Long, val ts: String, val date: String, val place: String, val supplier: String,
-                    val lines: List<String>, val total: Double, val payMethod: String, val byName: String)
+                    val lines: List<String>, val total: Double, val payMethod: String, val byName: String,
+                    val kind: String = "", val returnId: Long = 0)   // kind = "return" لو مرتجع لمورد (الإجمالي بالسالب)
+
+/** مرتجع لمورد. settle: cash / exchange / credit. status: open (تبديل لسه مستني البضاعة) أو done */
+@Serializable
+data class SupplierReturn(val id: Long, val ts: String, val date: String, val supplierId: String, val supplierName: String, val place: String,
+                          val lines: List<String>, val reason: String, val settle: String, val amount: Double,
+                          val method: String = "", val status: String = "done", val byName: String = "")
+
+/** حركة رصيد عند مورد: موجب = ليك عنده (مرتجع)، سالب = اتخصم من مشتريات */
+@Serializable
+data class SupCredit(val id: Long, val date: String, val supplierId: String, val amount: Double, val note: String = "")
 
 /** سطر استلام بضاعة مباشر: units = عدد (علب أو قطع)، unit = قطع في الوحدة، cost = سعر الوحدة */
 data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0)
@@ -196,6 +208,8 @@ data class Db(
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
     val purchases: List<Purchase> = emptyList(),
+    val supplierReturns: List<SupplierReturn> = emptyList(),
+    val supCredits: List<SupCredit> = emptyList(),
     val nextCount: Long = 1
 )
 

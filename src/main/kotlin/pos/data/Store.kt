@@ -493,24 +493,34 @@ class Store(val dir: File = dataDir()) {
     fun qtyAt(i: Item, place: String): Int = if (place == "wh") i.wqty else i.qty
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
-    fun receiveGoods(lines: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?): String? {
+    fun canReceive(u: User?): Boolean = u == null || u.role == "manager" || u.canReceive
+    private fun isEmp(u: User?) = u != null && u.role != "manager"
+    fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L): String? {
+        if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة"
+        val lines = if (isEmp(by)) lines0.map { l -> l.copy(cost = (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) } else lines0
+        val creditUse = if (isEmp(by)) 0.0 else creditUse0
         val real = lines.filter { it.units > 0 }
         if (real.isEmpty()) return "ضيف صنف وكمية"
         val total = real.sumOf { it.cost * it.units }
+        val cu = if (supplierId.isBlank()) 0.0 else minOf(creditUse, creditOf(supplierId), total).coerceAtLeast(0.0)
+        val payNow = total - cu
         val names = real.joinToString("، ") { l -> db.items.firstOrNull { it.id == l.itemId }?.name ?: "" }
         mutate { d ->
             val add = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.units * it.unit } }
-            val newBuy = real.filter { it.cost > 0 }.associate { it.itemId to it.cost / it.unit }
+            val newBuy = if (isEmp(by)) emptyMap() else real.filter { it.cost > 0 }.associate { it.itemId to it.cost / it.unit }
             d.copy(items = d.items.map { i ->
                 val n = add[i.id] ?: return@map i
                 val w = withQty(i, place, qtyAt(i, place) + n)
                 newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 100.0) / 100.0, buyDate = today()) } ?: w
             })
         }
-        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + l.units + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") }
+        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + l.units + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") } +
+            (if (cu > 0) listOf("خصم من رصيد المورد ${money(cu)}") else emptyList())
         val pid = db.purchases.size.toLong() + 1
-        mutate { d -> d.copy(purchases = d.purchases + Purchase(pid, nowStamp(), today(), place, supplier.trim(), desc, total, if (total > 0) payMethod else "", by?.name ?: "")) }
-        if (total > 0) mutate { d -> d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), "مشتريات بضاعة", total, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid), nextExpense = d.nextExpense + 1) }
+        mutate { d -> d.copy(purchases = d.purchases + Purchase(pid, nowStamp(), today(), place, supplier.trim(), desc, total, if (payNow > 0) payMethod else "", by?.name ?: "")) }
+        if (cu > 0) mutate { d -> d.copy(supCredits = d.supCredits + SupCredit(d.supCredits.size + 1L, today(), supplierId, -cu, "خصم من مشتريات #$pid")) }
+        if (exchangeId > 0) mutate { d -> d.copy(supplierReturns = d.supplierReturns.map { if (it.id == exchangeId && it.status == "open") it.copy(status = "done") else it }) }
+        if (payNow > 0) mutate { d -> d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), "مشتريات بضاعة", payNow, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid), nextExpense = d.nextExpense + 1) }
         return null
     }
 
@@ -602,6 +612,36 @@ class Store(val dir: File = dataDir()) {
     val expensePayees: List<String> get() = (db.expenses.asReversed().map { it.paidTo } + db.users.map { it.name }).filter { it.isNotBlank() }.distinct()
     /** مصروفات من غير مشتريات البضاعة (دي ليها صفحة لوحدها) */
     fun expensesOnly(date: String = today()): List<Expense> = expensesOf(date).filter { it.purchaseId == 0L }
+    fun creditOf(supplierId: String): Double = db.supCredits.filter { it.supplierId == supplierId }.sumOf { it.amount }
+    fun openExchanges(supplierId: String): List<SupplierReturn> = db.supplierReturns.filter { it.supplierId == supplierId && it.settle == "exchange" && it.status == "open" }
+    fun closeExchange(id: Long) = mutate { d -> d.copy(supplierReturns = d.supplierReturns.map { if (it.id == id && it.status == "open") it.copy(status = "done") else it }) }
+    fun returnOf(id: Long): SupplierReturn? = db.supplierReturns.firstOrNull { it.id == id }
+
+    /** مرتجع لمورد: المخزون بينقص فورًا. settle: cash (فلوس للدرج/تحويل) أو exchange (تبديل معلّق) أو credit (رصيد عند المورد) */
+    fun returnToSupplier(sp: Supplier, lines: List<GoodsLine>, place: String, reason: String, settle: String, method: String, amount: Double, by: User?): String? {
+        if (!canReceive(by)) return "مفيش صلاحية لمرتجع الموردين"
+        val real = lines.filter { it.units > 0 }
+        if (real.isEmpty()) return "ضيف صنف وكمية"
+        val need = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.units * it.unit } }
+        for ((id, n) in need) {
+            val i = db.items.firstOrNull { it.id == id } ?: return "الصنف مش موجود"
+            if (qtyAt(i, place) < n) return "${i.name}: الموجود ${i.stockText(qtyAt(i, place))} بس"
+        }
+        if (settle != "exchange" && amount <= 0) return "اكتب المبلغ"
+        if (settle == "cash" && method.isBlank()) return "اختار الفلوس راجعة فين"
+        val amt = if (settle == "exchange") 0.0 else amount
+        mutate { d -> d.copy(items = d.items.map { i -> val n = need[i.id] ?: return@map i; withQty(i, place, qtyAt(i, place) - n) }) }
+        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + l.units + (if (l.unit > 1) " علبة" else "") }
+        val rid = db.supplierReturns.size.toLong() + 1
+        val pid = db.purchases.size.toLong() + 1
+        val m = if (settle == "cash") method else ""
+        mutate { d -> d.copy(
+            supplierReturns = d.supplierReturns + SupplierReturn(rid, nowStamp(), today(), sp.id, sp.name, place, desc, reason, settle, amt, m, if (settle == "exchange") "open" else "done", by?.name ?: ""),
+            purchases = d.purchases + Purchase(pid, nowStamp(), today(), place, sp.name, listOf("مرتجع ($reason): " + desc.joinToString("، ")), -amt, m, by?.name ?: "", "return", rid)) }
+        if (settle == "cash") mutate { d -> d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), "مرتجع لمورد", -amt, sp.name, by?.name ?: "", method, sp.name, by?.id ?: "", nowStamp(), pid), nextExpense = d.nextExpense + 1) }
+        if (settle == "credit") mutate { d -> d.copy(supCredits = d.supCredits + SupCredit(d.supCredits.size + 1L, today(), sp.id, amt, "مرتجع #$rid")) }
+        return null
+    }
     fun purchasesList(): List<Purchase> = db.purchases.sortedByDescending { it.id }.take(100)
 
     // ---------- ترتيب الموظفين (الشهر الحالي) ----------

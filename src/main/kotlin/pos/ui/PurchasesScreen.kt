@@ -19,18 +19,21 @@ import pos.data.*
 
 /** المشتريات: بضاعة استلمها المدير بنفسه (الاستلام من طلبات الموردين له شاشته). المصروفات الباقية في شاشة المصروفات. */
 @Composable
-fun PurchasesScreen(store: Store, toast: (String) -> Unit) {
+fun PurchasesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var receiving by remember { mutableStateOf(false) }
-    val user = store.db.users.firstOrNull { it.role == "manager" }
+    var returning by remember { mutableStateOf(false) }
     val list = store.purchasesList()
     val monthTotal = store.db.purchases.filter { it.date.startsWith(today().take(7)) }.sumOf { it.total }
+    if (returning) SupplierReturnDialog(store, user, onClose = { returning = false }, toast = toast)
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
         ScreenHeader("المشتريات", "بضاعة استلمتها بنفسك، منفصلة عن المصروفات") {
+            GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.width(dp(200)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.width(dp(220)), height = 56)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("مشتريات الشهر", "${money(monthTotal)} ج.م", "${store.db.purchases.count { it.date.startsWith(today().take(7)) }} عملية", Modifier.weight(1f), Pal.ink)
+            StatCard("مشتريات الشهر", (if (monthTotal < 0) "−${money(-monthTotal)}" else money(monthTotal)) + " ج.م", "${store.db.purchases.count { it.date.startsWith(today().take(7)) }} عملية", Modifier.weight(1f), Pal.ink)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (list.isEmpty()) Text("لسه مفيش مشتريات.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
@@ -42,11 +45,21 @@ fun PurchasesScreen(store: Store, toast: (String) -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(p.lines.joinToString("، "), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        val sub = listOf(fmtDate(p.date), if (p.place == "wh") "للمخزن" else "للمحل", if (p.supplier.isNotBlank()) "من ${p.supplier}" else "من غير مورد",
-                            if (p.total > 0) (if (p.payMethod == Pay.CASH) "اتدفع من الدرج" else "اتدفع ${Pay.label(p.payMethod)}") else "من غير سعر", "سجّله ${p.byName}").joinToString(" · ")
+                        val isRet = p.kind == "return"
+                        val sr = if (isRet) store.returnOf(p.returnId) else null
+                        val payTxt = when {
+                            isRet && sr?.settle == "exchange" -> if (sr.status == "open") "تبديل معلّق" else "تبديل اتقفل"
+                            isRet && sr?.settle == "credit" -> "رصيد عند المورد"
+                            isRet -> if (p.payMethod == Pay.CASH) "رجعت للدرج" else "رجعت ${Pay.label(p.payMethod)}"
+                            p.total > 0 -> if (p.payMethod == Pay.CASH) "اتدفع من الدرج" else if (p.payMethod.isBlank()) "اتخصم من رصيد المورد" else "اتدفع ${Pay.label(p.payMethod)}"
+                            else -> "من غير سعر"
+                        }
+                        val sub = listOf(fmtDate(p.date), if (p.place == "wh") (if (isRet) "من المخزن" else "للمخزن") else (if (isRet) "من المحل" else "للمحل"), if (p.supplier.isNotBlank()) (if (isRet) "لـ ${p.supplier}" else "من ${p.supplier}") else "من غير مورد",
+                            payTxt, "سجّله ${p.byName}").joinToString(" · ")
                         Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
-                    if (p.total > 0) Text("${money(p.total)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    if (p.kind == "return" && store.returnOf(p.returnId)?.status == "open") Pill("تبديل معلّق", Pal.amber, Pal.amberSoft)
+                    if (p.total != 0.0) Text(if (p.total < 0) "−${money(-p.total)} ج.م" else "${money(p.total)} ج.م", color = if (p.total < 0) Pal.tealDeep else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
             }
         }
@@ -110,5 +123,32 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }
             }
         )
+    }
+}
+
+/** شاشة الموظف المسموحله: استلام بضاعة ومرتجع لمورد (أصناف مسجلة بس) + اللي هو سجّله النهارده من غير أي أسعار */
+@Composable
+fun ReceiveHubScreen(store: Store, user: User, toast: (String) -> Unit) {
+    var receiving by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf(false) }
+    if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
+    if (returning) SupplierReturnDialog(store, user, onClose = { returning = false }, toast = toast)
+    val mine = store.db.purchases.filter { it.date == today() && it.byName == user.name }.sortedByDescending { it.id }
+    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+        ScreenHeader("استلام الموردين", "استلام بضاعة من المورد أو المندوب، أو مرتجع. للأصناف المسجلة بس.") {}
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+            PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.weight(1f), height = 72)
+            GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.weight(1f), height = 72)
+        }
+        Text("اللي سجلته النهارده", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            if (mine.isEmpty()) Text("لسه مسجلتش حاجة.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            mine.forEach { p ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(14))) {
+                    Text(p.lines.filterNot { it.startsWith("خصم من رصيد") }.joinToString("، ").replace(Regex(" \\([0-9.,]+\\)"), ""), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(listOf(if (p.kind == "return") "مرتجع" else "استلام", if (p.supplier.isNotBlank()) p.supplier else "من غير مورد").joinToString(" · "), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                }
+            }
+        }
     }
 }

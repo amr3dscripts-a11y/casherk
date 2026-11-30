@@ -43,6 +43,14 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(dp(26))) {
         ScreenHeader("الإعدادات", "ظبط المحل مرة واحدة — طرق الدفع والحسابات")
         Spacer(Modifier.height(dp(18)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("كيبورد على الشاشة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("لوحة أرقام كبيرة وحروف عربي بتظهر لما تضغط على أي خانة، علشان تشتغل بالماوس أو اللمس بس. الإعداد ده على الجهاز ده بس.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            MethodRow("الكيبورد على الشاشة", if (Kb.enabled) "شغال" else "مقفول", Kb.enabled) { Kb.turn(!Kb.enabled) }
+        }
+        Spacer(Modifier.height(dp(14)))
         Row(Modifier.fillMaxWidth()) {
             CardBox(Modifier.weight(1f)) {
                 Text("طرق الدفع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -79,7 +87,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(u.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text(
-                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع") + " · اسم الدخول ${u.username} · الكود ${u.pin}",
+                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع" + (if (u.canReceive) " + استلام موردين" else "")) + " · اسم الدخول ${u.username} · الكود ${u.pin}",
                                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body
                                 )
                             }
@@ -141,6 +149,7 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
     var username by remember { mutableStateOf(user?.username ?: "") }
     var pin by remember { mutableStateOf(user?.pin ?: "") }
     var role by remember { mutableStateOf(user?.role ?: "employee") }
+    var canReceive by remember { mutableStateOf(user?.canReceive ?: false) }
     var error by remember { mutableStateOf("") }
 
     fun save() {
@@ -155,7 +164,7 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
             error = "لازم يفضل مدير واحد على الأقل"; return
         }
         val id = user?.id ?: "u-" + UUID.randomUUID().toString().substring(0, 6)
-        store.upsertUser(User(id = id, name = n, role = role, pin = pin, username = un))
+        store.upsertUser(User(id = id, name = n, role = role, pin = pin, username = un, canReceive = role != "manager" && canReceive))
         onSaved(n)
     }
 
@@ -190,6 +199,15 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     Chip("مدير", role == "manager", { role = "manager"; error = "" }, Modifier.weight(1f))
                     Chip("موظف", role == "employee", { role = "employee"; error = "" }, Modifier.weight(1f))
+                }
+                if (role == "employee") {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("يسمح باستلام ومرتجع الموردين (للأصناف المسجلة بس)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("مسموح", canReceive, { canReceive = true }, Modifier.weight(1f))
+                        Chip("مش مسموح", !canReceive, { canReceive = false }, Modifier.weight(1f))
+                    }
                 }
                 if (error.isNotEmpty()) {
                     Spacer(Modifier.height(dp(10)))

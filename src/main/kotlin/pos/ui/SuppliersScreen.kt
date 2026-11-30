@@ -47,7 +47,9 @@ private fun whatsapp(store: Store, o: PurchaseOrder, toast: (String) -> Unit) {
 }
 
 @Composable
-fun SuppliersScreen(store: Store, toast: (String) -> Unit) {
+fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit) {
+    var returning by remember { mutableStateOf<Supplier?>(null) }
+    var returningAny by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf("pending") }
     var supEdit by remember { mutableStateOf<Supplier?>(null) }
     var supNew by remember { mutableStateOf(false) }
@@ -55,8 +57,11 @@ fun SuppliersScreen(store: Store, toast: (String) -> Unit) {
     var cancelling by remember { mutableStateOf<PurchaseOrder?>(null) }
     val pending = store.pendingOrders()
 
+    if (returningAny || returning != null) SupplierReturnDialog(store, user, returning, onClose = { returning = null; returningAny = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("الموردين", "اطلب بضاعة من المورد، وسجّل استلامها لما توصل") {
+            GhostBtn("↩ مرتجع لمورد", { returningAny = true }, Modifier.width(dp(200)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             PrimaryBtn("+ طلب جديد", { view = "new" }, Modifier.width(dp(190)), height = 56)
         }
         Spacer(Modifier.height(dp(16)))
@@ -83,7 +88,15 @@ fun SuppliersScreen(store: Store, toast: (String) -> Unit) {
                             if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                         }
                         val pc = store.pendingCount(s.id)
-                        if (pc > 0) Pill("$pc طلب معلق", Pal.amber, Pal.amberSoft)
+                        val bal = store.creditOf(s.id)
+                        val ex = store.openExchanges(s.id).size
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            if (bal > 0) Pill("رصيدك عنده ${money(bal)} ج.م", Pal.tealDeep, Pal.sand)
+                            if (ex > 0) Pill("$ex تبديل معلّق", Pal.amber, Pal.amberSoft)
+                            if (pc > 0) Pill("$pc طلب معلق", Pal.amber, Pal.amberSoft)
+                            if (ex > 0) GhostBtn("قفل التبديل", { store.openExchanges(s.id).firstOrNull()?.let { e -> store.closeExchange(e.id); toast("اتقفل التبديل #${e.id} من غير استلام") } }, Modifier.width(dp(130)), height = 44)
+                            GhostBtn("مرتجع", { returning = s }, Modifier.width(dp(90)), height = 44)
+                        }
                     }
                 }
             }

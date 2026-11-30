@@ -1,5 +1,6 @@
 package pos.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
@@ -87,10 +88,15 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     var toast by remember { mutableStateOf("") }
 
     val isManager = user.role == "manager"
-    val tabs = if (isManager)
-        listOf("sale" to "البيع", "stock" to "المخزون", "suppliers" to "الموردين", "customers" to "العملاء", "stocktake" to "الجرد", "purchases" to "المشتريات", "expenses" to (store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }), "staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار", "day" to "آخر اليوم", "summary" to "الملخص", "settings" to "الإعدادات")
-    else
-        listOf("sale" to "البيع")
+    val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
+    val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
+        "البيع" to listOf("sale" to "البيع"),
+        "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "suppliers" to "الموردين", "stocktake" to "الجرد"),
+        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "summary" to "الملخص"),
+        "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
+        "الإعدادات" to listOf("settings" to "الإعدادات")
+    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList())
+    val tabs = groups.flatMap { it.second }
     if (tabs.none { it.first == tab }) tab = "sale"
 
     LaunchedEffect(toast) {
@@ -102,21 +108,19 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
-            Row(Modifier.fillMaxSize().background(Pal.sand)) {
-                Sidebar(tab, tabs, user,
-                    onTab = { tab = it },
-                    onLogout = onLogout)
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    RoleBar(user, scale, onScale, onDark)
+            Column(Modifier.fillMaxSize().background(Pal.sand)) {
+                TopNav(tab, groups, user, scale, onScale, onDark, onTab = { tab = it }, onLogout = onLogout)
+                Column(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
+                        "receive" -> if (user.canReceive && !isManager) ReceiveHubScreen(store, user) { toast = it }
                         "stock" -> if (isManager) StockScreen(store, user) { toast = it }
-                        "suppliers" -> if (isManager) SuppliersScreen(store) { toast = it }
+                        "suppliers" -> if (isManager) SuppliersScreen(store, user) { toast = it }
                         "customers" -> if (isManager) CustomersScreen(store, user) { toast = it }
                         "stocktake" -> if (isManager) StocktakeScreen(store, user) { toast = it }
                         "expenses" -> if (isManager) ExpensesScreen(store, user) { toast = it }
-                        "purchases" -> if (isManager) PurchasesScreen(store) { toast = it }
+                        "purchases" -> if (isManager) PurchasesScreen(store, user) { toast = it }
                         "staff" -> if (isManager) StaffScreen(store, user) { toast = it }
                         "offers" -> if (isManager) OffersScreen(store) { toast = it }
                         "raise" -> if (isManager) PriceRaiseScreen(store) { toast = it }
@@ -170,49 +174,69 @@ private fun RoleBar(user: User, scale: Float, onScale: (Float) -> Unit, onDark: 
 }
 
 @Composable
-private fun Sidebar(tab: String, tabs: List<Pair<String, String>>, user: User,
-                    onTab: (String) -> Unit, onLogout: () -> Unit) {
-    Column(
-        Modifier.width(dp(250)).fillMaxHeight().background(Pal.sidebar).padding(horizontal = dp(18), vertical = dp(24))
-    ) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(AppInfo.NAME, color = Pal.onAccent, fontSize = fs(27), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(4)))
-            Text(AppInfo.SUB, color = Pal.sidebarText, fontSize = fs(15), fontFamily = Body)
-            Spacer(Modifier.height(dp(24)))
-            tabs.forEach { (key, label) ->
-                val on = key == tab
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = dp(8))
-                        .clip(RoundedCornerShape(dp(12)))
-                        .background(if (on) Pal.sidebarSoft else Color.Transparent)
-                        .clickable { onTab(key) }
-                        .padding(horizontal = dp(14), vertical = dp(11)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(label, color = if (on) Pal.onAccent else Pal.sidebarText, fontSize = fs(20),
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
+                   scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
+                   onTab: (String) -> Unit, onLogout: () -> Unit) {
+    val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().background(Pal.sidebar).padding(horizontal = dp(18), vertical = dp(10)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(AppInfo.NAME, color = Pal.onAccent, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text(AppInfo.SUB, color = Pal.sidebarText, fontSize = fs(12), fontFamily = Body)
+            }
+            Spacer(Modifier.width(dp(22)))
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                groups.forEach { g ->
+                    val on = g === cur
+                    Box(
+                        Modifier.clip(RoundedCornerShape(dp(12)))
+                            .background(if (on) Pal.sidebarSoft else Color.Transparent)
+                            .clickable { onTab(if (on) tab else g.second.first().first) }
+                            .padding(horizontal = dp(18), vertical = dp(12)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(g.first, color = if (on) Pal.onAccent else Pal.sidebarText, fontSize = fs(21),
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(dp(10)))
-        Column(
-            Modifier.fillMaxWidth().padding(bottom = dp(10))
-                .clip(RoundedCornerShape(dp(12)))
-                .background(Pal.sidebarSoft)
-                .padding(horizontal = dp(14), vertical = dp(12))
-        ) {
-            Text(user.name, color = Pal.onAccent, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-            Spacer(Modifier.height(dp(6)))
-            Row { RoleBadge(user) }
-            Spacer(Modifier.height(dp(10)))
+            Spacer(Modifier.width(dp(12)))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(user.name, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(3)))
+                RoleBadge(user)
+            }
+            Spacer(Modifier.width(dp(12)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Color.White)
-                    .clickable { onLogout() }.padding(vertical = dp(10)),
+                Modifier.clip(RoundedCornerShape(dp(10))).background(Color.White)
+                    .clickable { onLogout() }.padding(horizontal = dp(14), vertical = dp(12)),
                 contentAlignment = Alignment.Center
-            ) { Text("تسجيل خروج", color = Color(0xFFD41F2D), fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("تسجيل خروج", color = Color(0xFFD41F2D), fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
-        Text("نسخة ${AppInfo.VERSION}", color = Pal.sidebarText, fontSize = fs(13), fontFamily = Body)
+        val mgr = user.role == "manager"
+        Row(
+            Modifier.fillMaxWidth().background(if (mgr) Pal.tealSoft else Pal.amberSoft).padding(horizontal = dp(18), vertical = dp(8)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (cur.second.size > 1) cur.second.forEach { (key, label) ->
+                    val on = key == tab
+                    Box(
+                        Modifier.clip(RoundedCornerShape(dp(10)))
+                            .background(if (on) Pal.ink else Pal.white)
+                            .border(BorderStroke(dp(1.5f), if (on) Pal.ink else Pal.hair), RoundedCornerShape(dp(10)))
+                            .clickable { onTab(key) }.padding(horizontal = dp(18), vertical = dp(10)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = if (on) Pal.white else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                } else Text("نسخة ${AppInfo.VERSION}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+            }
+            DisplayControls(scale, onScale, onDark)
+        }
     }
 }
 

@@ -344,7 +344,7 @@ private fun SetupScreen(store: Store) {
     }
     Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).verticalScroll(rememberScrollState()).padding(dp(32)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)

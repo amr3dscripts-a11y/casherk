@@ -218,7 +218,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         else if (query.isNotBlank() && query.trim().all { it.isDigit() } && query.trim().length >= 6) toast("الباركود ده مش مسجل على أي صنف")
                     }, focusRequester = searchFocus)
                 Spacer(Modifier.height(dp(16)))
-                if (query.isBlank()) {
+                if (query.isBlank() && items.isEmpty()) {
+                    Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("لسه مفيش أصناف", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Spacer(Modifier.height(dp(6)))
+                        Text(if (user.role == "manager") "روح على المخزون واضغط «+ صنف جديد» وابدأ سجّل أصنافك." else "المدير هيضيف الأصناف من شاشة المخزون.",
+                            color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                    }
+                } else if (query.isBlank()) {
                     val groupsShown = store.allGroups.filter { g -> items.any { it.group == g } }
                     if (groupsShown.size > 1) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {

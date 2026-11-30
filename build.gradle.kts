@@ -22,7 +22,22 @@ dependencies {
 
 kotlin {
     jvmToolchain(17)
+    sourceSets["main"].kotlin.srcDir(layout.buildDirectory.dir("gen"))
 }
+
+// رقم الإصدار بيتكتب في ملف كود عشان يظهر في البرنامج
+val genVersion = tasks.register("genVersion") {
+    val out = layout.buildDirectory.file("gen/pos/BuildVer.kt")
+    val v = appVersion
+    inputs.property("v", v)
+    outputs.file(out)
+    doLast {
+        val f = out.get().asFile
+        f.parentFile.mkdirs()
+        f.writeText("package pos\n\nobject BuildVer { const val V = \"$v\" }\n")
+    }
+}
+tasks.matching { it.name.startsWith("compileKotlin") }.configureEach { dependsOn(genVersion) }
 
 tasks.test { useJUnitPlatform() }
 

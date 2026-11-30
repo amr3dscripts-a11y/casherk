@@ -7,5 +7,5 @@ package pos
 object AppInfo {
     const val NAME = "كاشيرك"
     const val SUB = "كاشير المحلات"
-    const val VERSION = "1.8"
+    const val VERSION = BuildVer.V
 }

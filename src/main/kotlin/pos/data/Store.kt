@@ -301,7 +301,7 @@ class Store(val dir: File = dataDir()) {
         val byId = db.items.associateBy { it.id }
         val elig = offerLines(offer, lines)
         if (elig.isEmpty()) return false
-        val cost = elig.sumOf { l -> (byId[l.itemId]?.buyPrice ?: 0.0) * l.pieces }
+        val cost = elig.sumOf { l -> (byId[l.itemId]?.buyPrice ?: 0.0) * l.pieces / l.scale }
         if (cost <= 0) return false
         val total = elig.sumOf { it.total }
         return total - discountFor(offer, lines) < cost
@@ -417,11 +417,19 @@ class Store(val dir: File = dataDir()) {
 
     fun findByBarcode(code: String): Item? {
         val c = code.trim()
-        return if (c.isEmpty()) null else liveItems.firstOrNull { it.barcode == c }
+        return if (c.isEmpty()) null else liveItems.firstOrNull { it.barcode == c || (it.packBarcode.isNotEmpty() && it.packBarcode == c) }
     }
+    /** الصنف + هل الباركود ده بتاع العلبة */
+    fun scan(code: String): Pair<Item, Boolean>? {
+        val it = findByBarcode(code) ?: return null
+        return it to (it.packBarcode.isNotEmpty() && it.packBarcode == code.trim() && it.barcode != code.trim())
+    }
+    /** الصنف اللي واخد الباركود ده (قطعة أو علبة) غير الصنف الحالي، حتى لو متأرشف */
+    fun barcodeOwner(code: String, exceptId: String? = null): Item? =
+        if (code.isBlank()) null else db.items.firstOrNull { it.id != exceptId && !it.archived && (it.barcode == code.trim() || it.packBarcode == code.trim()) }
 
     fun barcodeTaken(code: String, exceptId: String? = null) =
-        code.isNotBlank() && db.items.any { it.barcode == code.trim() && it.id != exceptId }
+        code.isNotBlank() && db.items.any { (it.barcode == code.trim() || it.packBarcode == code.trim()) && it.id != exceptId }
 
     /** باركود EAN-13 داخلي (بادئة 200) مضمون إنه مش متكرر */
     fun generateBarcode(): String {
@@ -434,13 +442,13 @@ class Store(val dir: File = dataDir()) {
 
     fun newItemCode(d: Db = db): String = "MS-%04d".format(d.nextCode)
 
-    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0): Item {
+    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = ""): Item {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
-            buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice
+            buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim()
         )
         mutate { d -> d.copy(items = d.items + item, nextCode = d.nextCode + 1) }
         return item
@@ -491,6 +499,7 @@ class Store(val dir: File = dataDir()) {
     // ---------- جرد ----------
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
     fun qtyAt(i: Item, place: String): Int = if (place == "wh") i.wqty else i.qty
+    fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
     // ---------- شيفت ----------
@@ -512,13 +521,14 @@ class Store(val dir: File = dataDir()) {
         val coll = db.collections.filter { inW(it.ts) && it.method == Pay.CASH }.sumOf { it.amount }
         val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH }.sumOf { it.amount }
         val expected = openFloat + cashSales - refunds + coll - exp
-        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size)
+        val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
+        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl)
     }
     fun closeShift(u: User, counted: Double): Shift? {
         val sh = openShiftOf(u) ?: return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
-            cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount)
+            cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss)
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
         return done
     }
@@ -531,7 +541,7 @@ class Store(val dir: File = dataDir()) {
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
         val real = lines.filter { it.units > 0 }
         if (real.isEmpty()) return "ضيف صنف وكمية"
-        val total = real.sumOf { it.cost * it.units }
+        val total = real.sumOf { it.total }
         val cu = if (supplierId.isBlank()) 0.0 else minOf(creditUse, creditOf(supplierId), total).coerceAtLeast(0.0)
         val payNow = total - cu
         val names = real.joinToString("، ") { l -> db.items.firstOrNull { it.id == l.itemId }?.name ?: "" }
@@ -541,10 +551,10 @@ class Store(val dir: File = dataDir()) {
             d.copy(items = d.items.map { i ->
                 val n = add[i.id] ?: return@map i
                 val w = withQty(i, place, qtyAt(i, place) + n)
-                newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 100.0) / 100.0, buyDate = today()) } ?: w
+                newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
             })
         }
-        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + l.units + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") } +
+        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + fmtQ(l.units, l.scale) + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") } +
             (if (cu > 0) listOf("خصم من رصيد المورد ${money(cu)}") else emptyList())
         val pid = db.purchases.size.toLong() + 1
         mutate { d -> d.copy(purchases = d.purchases + Purchase(pid, nowStamp(), today(), place, supplier.trim(), desc, total, if (payNow > 0) payMethod else "", by?.name ?: "")) }
@@ -578,6 +588,29 @@ class Store(val dir: File = dataDir()) {
         val it0 = d.items.firstOrNull { it.id == itemId } ?: return@mutate d
         val e = if (counted == null) sc.entries - itemId else sc.entries + (itemId to CountEntry(counted, qtyAt(it0, sc.place)))
         d.copy(stocktake = sc.copy(entries = e))
+    }
+    /** هالك: بينقص من المحل، بتكلفة الشراء */
+    fun recordWaste(item: Item, qty: Int, reason: String, by: User?, place: String = "shop"): String? {
+        if (qty <= 0) return "اكتب الكمية"
+        if (qty > qtyAt(item, place)) return "الكمية أكبر من اللي في المخزون (${item.stockText(qtyAt(item, place))})"
+        val cost = Math.round(item.buyPrice * qty / item.scale * 100.0) / 100.0
+        mutate { d ->
+            d.copy(items = d.items.map { if (it.id == item.id) withQty(it, place, qtyAt(it, place) - qty) else it },
+                wastes = d.wastes + Waste(d.wastes.size.toLong() + 1, nowStamp(), today(), item.id, item.name, qty, item.scale, item.unitWord, reason, cost, by?.name ?: ""))
+        }
+        return null
+    }
+    /** باركود الميزان: بادئة + كود الصنف + قيمة (وزن بالجرام أو سعر بالقرش) حسب إعدادات الشكل */
+    fun parseScale(raw: String): Pair<Item, Int>? {
+        val s = db.settings
+        val q = raw.trim()
+        if (!s.looseItems || s.scalePrefix.isBlank() || q.length != 13 || !q.all { it.isDigit() } || !q.startsWith(s.scalePrefix)) return null
+        val a = s.scalePrefix.length
+        val code = q.substring(a, a + s.scaleCodeLen)
+        val v = q.substring(a + s.scaleCodeLen, minOf(13, a + s.scaleCodeLen + s.scaleValLen)).toIntOrNull() ?: return null
+        val item = liveItems.firstOrNull { it.loose && it.barcode == code } ?: return null
+        val milli = if (s.scaleMode == "price") (if (item.salePrice > 0) Math.round(v / 100.0 / item.salePrice * item.scale).toInt() else 0) else v * item.scale / 1000
+        return if (milli > 0) item to milli else null
     }
     fun cancelCount() = mutate { d -> d.copy(stocktake = null) }
     /** الفرق = العدّ الفعلي - اللي كان في النظام وقت العد */
@@ -661,7 +694,7 @@ class Store(val dir: File = dataDir()) {
         if (settle == "cash" && method.isBlank()) return "اختار الفلوس راجعة فين"
         val amt = if (settle == "exchange") 0.0 else amount
         mutate { d -> d.copy(items = d.items.map { i -> val n = need[i.id] ?: return@map i; withQty(i, place, qtyAt(i, place) - n) }) }
-        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + l.units + (if (l.unit > 1) " علبة" else "") }
+        val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + fmtQ(l.units, l.scale) + (if (l.unit > 1) " علبة" else "") }
         val rid = db.supplierReturns.size.toLong() + 1
         val pid = db.purchases.size.toLong() + 1
         val m = if (settle == "cash") method else ""
@@ -719,12 +752,13 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = ""): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = ""): Long {
         if (lines.isEmpty()) return 0
         var invoiceId = 0L
         mutate { d ->
             val id = d.nextInvoice
             invoiceId = id
+            val lines = lines.map { l -> l.copy(cost = d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) }
             val gross = lines.sumOf { it.total }
             val discount = discountFor(offer, lines)
             val total = gross - discount
@@ -732,11 +766,18 @@ class Store(val dir: File = dataDir()) {
             val cust = if (credit) d.customers.firstOrNull { it.id == customerId } else null
             val comm = if (Pay.isCash(method) || credit) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
             val pcs = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+            val autoW = ArrayList<Waste>()
             val items = d.items.map { item ->
                 val n = pcs[item.id]
-                if (n == null) item else item.copy(qty = item.qty - n, soldCount = item.soldCount + n)
+                if (n == null) item else {
+                    val w = if (item.loose && item.wastePct > 0) Math.round(n * item.wastePct / 100.0).toInt() else 0
+                    if (w > 0) autoW.add(Waste(d.wastes.size.toLong() + autoW.size + 1, nowStamp(), today(), item.id, item.name, w, item.scale, item.unitWord,
+                        "هالك متوقع (تلقائي)", Math.round(item.buyPrice * w / item.scale * 100.0) / 100.0, ""))
+                    item.copy(qty = item.qty - n - w, soldCount = item.soldCount + n)
+                }
             }
             d.copy(
+                wastes = d.wastes + autoW,
                 nextInvoice = id + 1,
                 nextTxn = d.nextTxn + 1,
                 items = items,
@@ -744,7 +785,9 @@ class Store(val dir: File = dataDir()) {
                     id = id, ts = nowStamp(), lines = lines, total = total,
                     sellerName = seller?.name ?: "", offerName = offer?.name ?: "", discount = discount,
                     payMethod = method, paid = if (credit) 0.0 else paid, commission = comm,
-                    customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy
+                    customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
+                    delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
+                    deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else ""
                 ),
                 txns = if (credit) d.txns else d.txns + Txn(
                     id = d.nextTxn, ts = nowStamp(), invoiceId = id, kind = "payment", method = method,
@@ -773,25 +816,6 @@ class Store(val dir: File = dataDir()) {
     fun heldInvoices(): List<Invoice> = db.invoices.filter { it.status == "held" }.sortedBy { it.id }
 
     fun dropHeld(id: Long) = mutate { d -> d.copy(invoices = d.invoices.filterNot { it.id == id && it.status == "held" }) }
-
-    fun returnInvoice(id: Long) = mutate { d ->
-        val inv = d.invoices.firstOrNull { it.id == id && it.status == "sale" } ?: return@mutate d
-        val pcs = inv.lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
-        val items = d.items.map { item ->
-            val n = pcs[item.id]
-            if (n == null) item else item.copy(qty = item.qty + n, soldCount = (item.soldCount - n).coerceAtLeast(0))
-        }
-        d.copy(
-            items = items,
-            nextTxn = d.nextTxn + 1,
-            invoices = d.invoices.map { if (it.id == id) it.copy(status = "return") else it },
-            txns = if (inv.payMethod == Pay.CREDIT) d.txns else d.txns + Txn(
-                id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = inv.payMethod,
-                amount = -inv.total, commission = -inv.commission, total = -inv.chargeTotal,
-                seller = inv.sellerName, lines = 1
-            )
-        )
-    }
 
     // ---------- سجل العمليات ----------
     fun txnsOf(date: String = today()): List<Txn> = db.txns.filter { it.ts.startsWith(date) }
@@ -837,10 +861,15 @@ class Store(val dir: File = dataDir()) {
     // ---------- مرتجعات (جزئي أو كلي) ----------
     fun returnRecs(date: String = today()): List<ReturnRec> = db.returns.filter { it.date == date }
     /** اللي اترجع قبل كده من السطر ده */
-    fun returnedQty(invId: Long, line: SaleLine): Int =
-        db.returns.filter { it.invoiceId == invId }.flatMap { it.lines }.filter { it.itemId == line.itemId && it.unit == line.unit }.sumOf { it.qty }
-    fun returnableQty(inv: Invoice, line: SaleLine): Int = line.qty - returnedQty(inv.id, line)
-    fun fullyReturned(inv: Invoice): Boolean = inv.lines.all { returnableQty(inv, it) <= 0 }
+    fun returnedPieces(invId: Long, line: SaleLine): Int =
+        db.returns.filter { it.invoiceId == invId }.flatMap { it.lines }.filter {
+            it.itemId == line.itemId && (if (line.unit > 1) (it.unit == line.unit || (it.unit == 1 && it.fromUnit == line.unit)) else (it.unit == 1 && it.fromUnit == 0))
+        }.sumOf { it.pieces }
+    /** القطع اللي لسه تترجع من السطر ده (علبة = عدد قطعها) */
+    fun returnablePieces(inv: Invoice, line: SaleLine): Int = line.pieces - returnedPieces(inv.id, line)
+    /** عدد الوحدات (علب للسطر بتاع علب) اللي لسه تترجع */
+    fun returnableQty(inv: Invoice, line: SaleLine): Int = returnablePieces(inv, line) / line.unit.coerceAtLeast(1)
+    fun fullyReturned(inv: Invoice): Boolean = inv.lines.all { returnablePieces(inv, it) <= 0 }
     /** قيمة المرتجع بنصيبه من الخصم */
     fun returnValue(inv: Invoice, picks: List<SaleLine>): Double {
         val gross = inv.total + inv.discount
@@ -859,33 +888,53 @@ class Store(val dir: File = dataDir()) {
     fun refundsVia(method: String, date: String = today()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
     fun returnedOrig(method: String, date: String = today()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
 
-    fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?): String? {
+    fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?, overrideAmount: Double? = null, failedDelivery: Boolean = false, deliveryLoss: Double = 0.0): String? {
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
         val real = picks.filter { it.qty > 0 }
         if (real.isEmpty()) return "اختار كمية الأول"
-        for (p in real) {
-            val l = inv.lines.firstOrNull { it.itemId == p.itemId && it.unit == p.unit } ?: return "صنف مش في الفاتورة"
-            if (p.qty > returnableQty(inv, l)) return "كمية المرتجع أكبر من اللي اتباع"
+        for ((k, g) in real.groupBy { it.itemId to (if (it.fromUnit > 0) it.fromUnit else it.unit) }) {
+            val l = inv.lines.firstOrNull { it.itemId == k.first && it.unit == k.second } ?: return "صنف مش في الفاتورة"
+            if (g.sumOf { it.pieces } > returnablePieces(inv, l)) return "كمية المرتجع أكبر من اللي اتباع"
         }
-        val amount = returnValue(inv, real)
+        val remaining = Math.max(0.0, inv.total - db.returns.filter { it.invoiceId == inv.id }.sumOf { it.amount })
+        if (overrideAmount != null && (overrideAmount < 0 || overrideAmount > remaining + 0.001)) return "مبلغ المرتجع لازم يكون من صفر لحد اللي لسه متبقي من الفاتورة (${money(remaining)} ج.م)"
+        if (failedDelivery) {
+            if (!inv.delivery) return "الفاتورة دي مش توصيل"
+            if (failedDelivery(inv.id)) return "فشل التوصيل اتسجل قبل كده"
+            for (l in inv.lines) {
+                val got = real.filter { it.itemId == l.itemId && (if (it.fromUnit > 0) it.fromUnit else it.unit) == l.unit }.sumOf { it.pieces }
+                if (got != returnablePieces(inv, l)) return "فشل التوصيل لازم يرجّع كل الأصناف المتبقية"
+            }
+            if (deliveryLoss < 0) return "مبلغ المندوب غلط"
+        }
+        val amount = Math.round((overrideAmount ?: Math.min(returnValue(inv, real), remaining)) * 100.0) / 100.0
         val (red, refund) = creditSplit(inv, amount)
         mutate { d ->
             val pcs = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             val items = d.items.map { item -> val n = pcs[item.id]; if (n == null) item else item.copy(qty = item.qty + n, soldCount = (item.soldCount - n).coerceAtLeast(0)) }
-            val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "")
-            d.copy(items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1,
+            val loss = if (failedDelivery) Math.round(deliveryLoss * 100.0) / 100.0 else 0.0
+            val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss)
+            val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة #${inv.id}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L)) else emptyList()
+            d.copy(items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
                 txns = if (refund <= 0) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
                     amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1))
         }
         return null
     }
 
-    fun profitOf(date: String = today()): Double {
-        val byId = db.items.associateBy { it.id }
-        return salesOf(date).sumOf { inv ->
-            inv.lines.sumOf { l -> l.total - (byId[l.itemId]?.buyPrice ?: 0.0) * l.pieces }
-        } - returnRecs(date).sumOf { r -> r.amount - r.lines.sumOf { l -> (byId[l.itemId]?.buyPrice ?: 0.0) * l.pieces } }
-    }
+    /** تكلفة سطر: السعر اللي اتسجل وقت البيع، ولو الفاتورة قديمة بسعر الشراء الحالي */
+    fun lineCost(l: SaleLine): Double =
+        (if (l.cost >= 0) l.cost else (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) * l.pieces / l.scale
+
+    fun profitOf(date: String = today()): Double =
+        salesOf(date).sumOf { inv -> inv.lines.sumOf { l -> l.total - lineCost(l) } } -
+            returnRecs(date).sumOf { r -> r.amount - r.lines.sumOf { l -> lineCost(l) } }
+
+    /** توصيل: رسوم الفواتير اللي اتسلمت (مش اللي فشلت) */
+    fun failedDelivery(invId: Long): Boolean = db.returns.any { it.invoiceId == invId && it.failedDelivery }
+    fun deliveryFeesOf(date: String = today()): Double = salesOf(date).filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee }
+    fun deliveryCountOf(date: String = today()): Int = salesOf(date).count { it.delivery && !failedDelivery(it.id) }
+    fun failedDeliveriesOf(date: String = today()): List<ReturnRec> = returnRecs(date).filter { it.failedDelivery }
 
     fun closeDay(): File? = try {
         val report = buildDayReport()
@@ -905,6 +954,8 @@ class Store(val dir: File = dataDir()) {
         sb.appendLine("إجمالي المبيعات: ${money(revenueOf())} ج.م")
         sb.appendLine("الربح التقديري: ${money(profitOf())} ج.م")
         sb.appendLine("مرتجعات: ${returns.size}")
+        if (deliveryCountOf() > 0) sb.appendLine("توصيل: ${deliveryCountOf()} فاتورة، رسوم ${money(deliveryFeesOf())} ج.م للمندوب (خارج المبيعات)")
+        failedDeliveriesOf().forEach { sb.appendLine("توصيل فاشل: فاتورة #${it.invoiceId} — مصروف ${money(it.deliveryLoss)} ج.م للمندوب") }
         val disc = sales.sumOf { it.discount }
         if (disc > 0) sb.appendLine("إجمالي الخصومات: ${money(disc)} ج.م")
         sb.appendLine()

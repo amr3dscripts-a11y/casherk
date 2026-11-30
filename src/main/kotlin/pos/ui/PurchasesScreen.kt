@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +34,7 @@ fun PurchasesScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             StatCard("مشتريات الشهر", (if (monthTotal < 0) "−${money(-monthTotal)}" else money(monthTotal)) + " ج.م", "${store.db.purchases.count { it.date.startsWith(today().take(7)) }} عملية", Modifier.weight(1f), Pal.ink)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (list.isEmpty()) Text("لسه مفيش مشتريات.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             list.forEach { p ->
                 Row(
@@ -77,7 +76,7 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
     val mName = AR_MONTHS[(month.substring(5, 7).toIntOrNull() ?: 1) - 1] + " " + month.take(4)
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
         ScreenHeader("ترتيب الموظفين", "مبيعات $mName (من أول الشهر لآخره، المرتجعات بتتخصم)") {}
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (rank.isEmpty()) Text("لسه مفيش مبيعات الشهر ده.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             rank.forEachIndexed { i, (name, total, count) ->
                 Row(
@@ -104,12 +103,12 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { bonusFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(enabled = amt > 0, onClick = {
+                TextButton(tip = "تأكيد", enabled = amt > 0, onClick = {
                     store.addExpense("مكافأة", amt, "مكافأة $mName", user, from, who)
                     toast("اتسجلت مكافأة ${money(amt)} ج.م لـ $who"); bonusFor = null
                 }) { Text("تأكيد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
-            dismissButton = { TextButton(onClick = { bonusFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { bonusFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مكافأة لـ $who", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
@@ -141,7 +140,7 @@ fun ReceiveHubScreen(store: Store, user: User, toast: (String) -> Unit) {
             if (user.canSupReturn) GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.weight(1f), height = 72)
         }
         Text("اللي سجلته النهارده", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (mine.isEmpty()) Text("لسه مسجلتش حاجة.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             mine.forEach { p ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(14))) {

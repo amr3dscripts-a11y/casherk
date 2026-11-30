@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,7 +117,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Text("مفيش مبيعات النهاردة لسه", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                     }
                 } else {
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyCol(Modifier.weight(1f).fillMaxWidth()) {
                         items(sales.reversed(), key = { it.id }) { inv ->
                             Row(Modifier.fillMaxWidth().clickable { receiptInv = inv }.padding(vertical = dp(11)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -197,7 +196,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        confirmButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("سجل عمليات الدفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(580))) {
@@ -216,7 +215,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
                 if (txns.isEmpty()) {
                     Text("مفيش عمليات النهاردة لسه", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                 } else {
-                    Column(Modifier.heightIn(max = dp(430)).verticalScroll(rememberScrollState())) {
+                    ScrollCol(Modifier.heightIn(max = dp(430))) {
                         txns.forEach { t ->
                             Row(Modifier.fillMaxWidth().padding(vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -263,7 +262,7 @@ private fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, toa
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "طباعة", onClick = {
                 Thread {
                     val err = Receipt.print(img)
                     if (err != null) toast(err)
@@ -272,7 +271,7 @@ private fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, toa
                 Text("طباعة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("الفاتورة المطبوعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Box(Modifier.width(dp(350)).heightIn(max = dp(560)).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {

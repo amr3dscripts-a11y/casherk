@@ -1,0 +1,149 @@
+package pos.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import pos.data.*
+import java.time.LocalDate
+
+@Composable
+private fun RLine(label: String, value: String, bold: Boolean = false, color: Color = Pal.ink, sub: String = "") {
+    Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(if (bold) 19 else 17), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+            if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+        }
+        Text(value, color = color, fontSize = fs(if (bold) 22 else 18), fontWeight = FontWeight.Bold, fontFamily = Head)
+    }
+}
+
+@Composable
+private fun RCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    CardBox(modifier) {
+        Text(title, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Spacer(Modifier.height(dp(6)))
+        content()
+    }
+}
+
+@Composable
+private fun DateBox(label: String, d: LocalDate, onPick: (LocalDate) -> Unit) {
+    var dd by remember(d) { mutableStateOf(d.dayOfMonth.toString()) }
+    var mm by remember(d) { mutableStateOf(d.monthValue.toString()) }
+    var yy by remember(d) { mutableStateOf(d.year.toString()) }
+    fun push() {
+        val y = yy.toIntOrNull() ?: return; val m = mm.toIntOrNull() ?: return; val x = dd.toIntOrNull() ?: return
+        runCatching { LocalDate.of(y, m, x) }.getOrNull()?.let(onPick)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+        BigField(yy, { yy = it.filter { c -> c.isDigit() }.take(4); push() }, "سنة", Modifier.width(dp(150)), height = 50, keyboardNumbers = true)
+        BigField(mm, { mm = it.filter { c -> c.isDigit() }.take(2); push() }, "شهر", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
+        BigField(dd, { dd = it.filter { c -> c.isDigit() }.take(2); push() }, "يوم", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
+        Text(label, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+    }
+}
+
+/** تقرير المدير: فترة واحدة، أرقام مهمة بس */
+@Composable
+fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
+    val now = LocalDate.now()
+    var mode by remember { mutableStateOf("today") }
+    var cFrom by remember { mutableStateOf(now) }
+    var cTo by remember { mutableStateOf(now) }
+    val (from, to) = when (mode) {
+        "today" -> now to now
+        "yesterday" -> now.minusDays(1) to now.minusDays(1)
+        "week" -> now.minusDays(6) to now
+        "month" -> now.withDayOfMonth(1) to now
+        "year" -> now.withDayOfYear(1) to now
+        else -> (if (cFrom.isAfter(cTo)) cTo else cFrom) to (if (cFrom.isAfter(cTo)) cFrom else cTo)
+    }
+    val r = store.reportFor(from, to)
+    fun m(v: Double) = (if (v < 0) "- " + money(-v) else money(v)) + " ج.م"
+    ScrollCol(Modifier.fillMaxSize().padding(dp(20))) {
+        ScreenHeader("التقارير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
+        Spacer(Modifier.height(dp(10)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "الأسبوع", "month" to "الشهر", "year" to "السنة", "custom" to "من - إلى")
+                .forEach { (k, n) -> Chip(n, mode == k, { mode = k }) }
+        }
+        Spacer(Modifier.height(dp(10)))
+        GhostBtn("تصدير PDF", {
+            try {
+                val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"))
+                toast("اتحفظ التقرير: " + f.name)
+                try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {}
+            } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
+        }, Modifier.width(dp(200)), height = 54)
+        if (mode == "custom") {
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(24))) {
+                DateBox("من", cFrom) { cFrom = it }
+                DateBox("إلى", cTo) { cTo = it }
+            }
+        }
+        Spacer(Modifier.height(dp(12)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+                RCard("الأرباح", Modifier.fillMaxWidth()) {
+                    RLine("المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
+                    RLine("المرتجعات", "- " + m(r.returns))
+                    RLine("صافي المبيعات", m(r.net), bold = true)
+                    RLine("تكلفة البضاعة المباعة", "- " + m(r.cogs), sub = "بسعر الشراء وقت البيع")
+                    RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
+                    RLine("المصروفات", "- " + m(r.expensesTotal))
+                    if (r.wasteTotal > 0 || store.db.settings.looseItems) RLine("الهالك والتلف", "- " + m(r.wasteTotal), sub = "بسعر الشراء")
+                    RLine("صافي الربح", m(r.netProfit), bold = true, color = if (r.netProfit >= 0) Pal.tealDeep else Pal.red)
+                    if (r.deliveryCount > 0) RLine("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
+                    if (r.failedCount > 0) RLine("توصيل فاشل", "- " + m(r.failedLoss), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
+                }
+                if (r.wasteTotal > 0 || store.db.settings.looseItems) RCard("الهالك والتلف", Modifier.fillMaxWidth()) {
+                    if (r.waste.isEmpty()) Text("مفيش هالك في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.waste.forEach { (t, v) -> RLine(t, m(v)) }
+                    r.wasteFlags.forEach { Text("⚠ " + it, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                }
+                RCard("المشتريات", Modifier.fillMaxWidth()) {
+                    RLine("بضاعة اتشترت", m(r.purchases), sub = "مش بتتخصم من الربح، التكلفة محسوبة فوق عند البيع")
+                }
+                RCard("المصروفات", Modifier.fillMaxWidth()) {
+                    if (r.expenses.isEmpty()) Text("مفيش مصروفات في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.expenses.forEach { (t, v) -> RLine(t, m(v)) }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+                RCard("المبيعات حسب طريقة الدفع", Modifier.fillMaxWidth()) {
+                    if (r.byMethod.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.byMethod.forEach { (k, c, v) -> RLine(Pay.label(k), m(v), sub = "$c فاتورة") }
+                }
+                RCard("الآجل", Modifier.fillMaxWidth()) {
+                    RLine("آجل اتباع", m(r.creditIssued))
+                    RLine("اتحصّل من العملاء", m(r.creditCollected))
+                }
+                RCard("أكتر الأصناف مبيعًا", Modifier.fillMaxWidth()) {
+                    if (r.topItems.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.topItems.forEach { (n, q, v) -> RLine(n, m(v), sub = "$q قطعة") }
+                }
+                RCard("مبيعات كل موظف", Modifier.fillMaxWidth()) {
+                    if (r.bySeller.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.bySeller.forEach { (n, c, v) -> RLine(n, m(v), sub = "$c فاتورة") }
+                }
+                RCard("عجز وزيادة الورديات", Modifier.fillMaxWidth()) {
+                    if (r.shifts.isEmpty()) Text("مفيش ورديات اتقفلت في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.shifts.forEach { s ->
+                        val tag = if (s.auto) "اتقفلت من غير جرد" else if (s.variance < 0) "عجز" else if (s.variance > 0) "زيادة" else "مظبوطة"
+                        RLine(s.userName, if (s.auto) "—" else m(s.variance), sub = "${s.endTs.take(10)} · $tag", color = if (s.auto || s.variance == 0.0) Pal.ink else if (s.variance < 0) Pal.red else Pal.tealDeep)
+                    }
+                    if (r.shifts.isNotEmpty()) RLine("الإجمالي", m(r.shiftVariance), bold = true, color = if (r.shiftVariance < 0) Pal.red else Pal.ink)
+                }
+            }
+        }
+    }
+}

@@ -157,9 +157,8 @@ fun PrimaryBtn(
     height: Int = 62,
     enabled: Boolean = true
 ) {
-    Box(
-        modifier
-            .height(dp(height))
+    Tip(text, modifier.height(dp(height))) { Box(
+        Modifier.fillMaxSize()
             .clip(RoundedCornerShape(dp(14)))
             .background(if (enabled) color else Pal.hair)
             .clickable(enabled = enabled) { onClick() },
@@ -173,7 +172,7 @@ fun PrimaryBtn(
             fontFamily = Body,
             textAlign = TextAlign.Center
         )
-    }
+    } }
 }
 
 @Composable
@@ -185,9 +184,8 @@ fun GhostBtn(
     tint: Color = Pal.ink,
     enabled: Boolean = true
 ) {
-    Box(
-        modifier
-            .height(dp(height))
+    Tip(text, modifier.height(dp(height))) { Box(
+        Modifier.fillMaxSize()
             .clip(RoundedCornerShape(dp(14)))
             .background(Pal.white)
             .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
@@ -195,13 +193,13 @@ fun GhostBtn(
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = if (enabled) tint else Pal.ink2, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
-    }
+    } }
 }
 
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, badge: String = "") {
-    Row(
-        modifier
+    Tip(text, modifier) { Row(
+        Modifier
             .clip(RoundedCornerShape(dp(12)))
             .background(if (selected) Pal.tealSoft else Pal.white)
             .border(BorderStroke(dp(1.5f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
@@ -215,7 +213,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         if (badge.isNotEmpty()) {
             Text(badge, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
-    }
+    } }
 }
 
 @Composable

@@ -84,7 +84,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
         Text("مصروفات النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (list.isEmpty()) Text("مفيش مصروفات النهاردة.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             list.forEach { e ->
                 Row(
@@ -98,7 +98,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     }
                     Text("${money(e.amount)} ج.م", color = Pal.red, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    GhostBtn("مسح", { store.deleteExpense(e.id); toast("اتمسح المصروف") }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
+                    if (user.role == "manager") GhostBtn("مسح", { store.deleteExpense(e.id); toast("اتمسح المصروف") }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
                 }
             }
         }

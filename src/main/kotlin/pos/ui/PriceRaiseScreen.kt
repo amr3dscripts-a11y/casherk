@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,7 +130,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                             color = Pal.ink2, fontSize = fs(18), fontFamily = Body, textAlign = TextAlign.Center)
                     }
                 } else {
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyCol(Modifier.weight(1f).fillMaxWidth()) {
                         items(preview, key = { it.id }) { item ->
                             val np = newPrice(item)
                             val warn = item.buyPrice > 0 && np < item.buyPrice
@@ -165,13 +164,13 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(tip = "طبّق", onClick = {
                     val n = store.applyRaise(selected, percent, round5)
                     confirm = false
                     toast("اترفعت الأسعار $percent% على $n صنف")
                 }) { Text("طبّق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { confirm = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("تأكيد رفع الأسعار", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Text("هترفع أسعار البيع $percent% على ${preview.size} صنف في ${selected.size} مجموعة.\n$changed سعر هيتغير. سعر الشراء مش هيتأثر.",

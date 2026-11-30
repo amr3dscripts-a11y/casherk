@@ -93,10 +93,11 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),
         "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "suppliers" to "الموردين", "stocktake" to "الجرد"),
-        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "shifts" to "الورديات", "summary" to "الملخص"),
+        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات")
-    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList())
+    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
+        (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList())
     val tabs = groups.flatMap { it.second }
     if (tabs.none { it.first == tab }) tab = "sale"
 
@@ -123,13 +124,14 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "suppliers" -> if (isManager) SuppliersScreen(store, user) { toast = it }
                         "customers" -> if (isManager) CustomersScreen(store, user) { toast = it }
                         "stocktake" -> if (isManager) StocktakeScreen(store, user) { toast = it }
-                        "expenses" -> if (isManager) ExpensesScreen(store, user) { toast = it }
+                        "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
                         "purchases" -> if (isManager) PurchasesScreen(store, user) { toast = it }
                         "staff" -> if (isManager) StaffScreen(store, user) { toast = it }
                         "offers" -> if (isManager) OffersScreen(store) { toast = it }
                         "raise" -> if (isManager) PriceRaiseScreen(store) { toast = it }
                         "settings" -> if (isManager) SettingsScreen(store) { toast = it }
                         "summary" -> if (isManager) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "reports" -> if (isManager) ReportsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "day" -> if (isManager) DayScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         else -> SaleScreen(store, cart, user) { toast = it }
                     }
@@ -195,6 +197,7 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                 groups.forEach { g ->
                     val on = g === cur
+                    Tip(g.first) {
                     Box(
                         Modifier.clip(RoundedCornerShape(dp(12)))
                             .background(if (on) Pal.sidebarSoft else Color.Transparent)
@@ -204,6 +207,7 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
                     ) {
                         Text(g.first, color = if (on) Pal.onAccent else Pal.sidebarText, fontSize = fs(21),
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+                    }
                     }
                 }
             }
@@ -236,7 +240,7 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                 if (cur.second.size > 1) cur.second.forEach { (key, label) ->
                     val on = key == tab
-                    Box(
+                    Tip(label.substringBefore(" (")) { Box(
                         Modifier.clip(RoundedCornerShape(dp(10)))
                             .background(if (on) Pal.ink else Pal.white)
                             .border(BorderStroke(dp(1.5f), if (on) Pal.ink else Pal.hair), RoundedCornerShape(dp(10)))
@@ -244,7 +248,7 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, color = if (on) Pal.white else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    }
+                    } }
                 } else Text("نسخة ${AppInfo.VERSION}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
             }
             DisplayControls(scale, onScale, onDark)

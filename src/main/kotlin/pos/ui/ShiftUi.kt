@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +20,7 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = {}, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "ابدأ الشيفت", onClick = {
                 val v = float.toDoubleOrNull()
                 if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).") else { store.startShift(user, v); toast("بدأ الشيفت. يوم موفق يا ${user.name}") }
             }) { Text("ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
@@ -64,10 +63,10 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 }
             }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { if (r == null) TextButton(onClick = onCancel) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { if (r == null) TextButton(tip = "رجوع", onClick = onCancel) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (r != null) "اتقفل الشيفت" else "إنهاء الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(560)).heightIn(max = dp(470)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+            ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(470)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                 val x = r ?: f
                 Text("${user.name} · من ${fmtTime(sh.startTs)} · ${x.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
@@ -77,6 +76,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
                 if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
                 if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
+                if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                 HLine()
                 Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
                 if (r == null) {
@@ -103,14 +103,14 @@ fun ShiftsScreen(store: Store) {
             Text("إجمالي الفروقات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             Text(if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", color = if (tot < 0) Pal.red else Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (list.isEmpty()) EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
             list.forEach { s ->
                 CardBox(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            Text("${fmtDate(s.startTs)} · ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " إلى ${fmtTime(s.endTs)}" else " (شغال)") + " · أول الدرج ${money(s.openFloat)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            Text("${fmtDate(s.startTs.take(10))} · ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " إلى ${fmtTime(s.endTs)}" else " (شغال)") + " · أول الدرج ${money(s.openFloat)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                             if (s.closed && !s.auto) Text("متوقع ${money(s.expected)} · اتعدّ ${money(s.counted)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                         }
                         if (s.auto) Pill("اتقفل من غير جرد", Pal.amber, Pal.amberSoft)

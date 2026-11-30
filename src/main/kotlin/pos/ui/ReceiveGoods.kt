@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,14 +37,15 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     fun build(): List<GoodsLine> = picked.map { it ->
         val pk = packFlags[it.id] ?: it.hasPack
         val per = if (it.hasPack) it.perPack else (ppIn[it.id]?.toIntOrNull() ?: 1)
-        GoodsLine(it.id, ns[it.id]?.toIntOrNull() ?: 0, if (pk) per else 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0)
+        if (it.loose) GoodsLine(it.id, parseQ(ns[it.id] ?: "", it.scale) ?: 0, 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0, it.scale)
+        else GoodsLine(it.id, ns[it.id]?.toIntOrNull() ?: 0, if (pk) per else 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0)
     }
     val built = build()
     val supObj = store.db.suppliers.firstOrNull { it.name == supQ.trim() }
     val credit = supObj?.let { store.creditOf(it.id) } ?: 0.0
     val exchs = supObj?.let { store.openExchanges(it.id) } ?: emptyList()
     val needPp = picked.any { (packFlags[it.id] ?: it.hasPack) && !it.hasPack && (ppIn[it.id]?.toIntOrNull() ?: 1) < 2 && (ns[it.id]?.toIntOrNull() ?: 0) > 0 }
-    val total = built.sumOf { it.cost * it.units }
+    val total = built.sumOf { it.total }
     val creditUse = if (useCredit && credit > 0) minOf(credit, total) else 0.0
     val toPay = total - creditUse
 
@@ -69,15 +69,24 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 if (err != null) toast(err) else { toast("اتسجل الاستلام والمخزون زاد" + (if (toPay > 0) " · اتسجل مصروف ${money(toPay)} ج.م" else "")); onClose() }
             }) { Text("تأكيد الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("استلام بضاعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(700)).heightIn(max = dp(460)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            ScrollCol(Modifier.width(dp(700)).heightIn(max = dp(460)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text("البضاعة وصلت فين؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     Chip("في المحل", place == "shop", { place = "shop" }); Chip("في المخزن", place == "wh", { place = "wh" })
                 }
-                BigField(q, { q = it }, "ابحث عن صنف وضيفه…", Modifier.fillMaxWidth(), height = 56)
+                BigField(q, { q = it }, "ابحث عن صنف وضيفه، أو اقرا الباركود…", Modifier.fillMaxWidth(), height = 56, onEnter = {
+                    val hit = store.scan(q.trim())
+                    if (hit != null) {
+                        val (item, isPack) = hit
+                        if (picked.none { it.id == item.id }) { picked.add(item); ns[item.id] = "1"; if (!item.loose) packFlags[item.id] = isPack && item.hasPack }
+                        else if (!item.loose && (packFlags[item.id] ?: item.hasPack) == (isPack && item.hasPack)) ns[item.id] = ((ns[item.id]?.toIntOrNull() ?: 0) + 1).toString()
+                        else toast("الصنف ده مضاف بوحدة تانية (علبة/قطعة). عدّل الكمية يدويًا.")
+                        q = ""
+                    }
+                })
                 if (found.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     found.forEach { f -> Chip(f.name, false, { picked.add(f); ns[f.id] = "1"; q = "" }) }
                 }
@@ -104,12 +113,12 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                             Text(it0.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Text("الموجود ${it0.stockText(if (place == "wh") it0.wqty else it0.qty)}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                         }
-                        if (!restricted || it0.hasPack) { Chip("علبة", pk, { packFlags[it0.id] = true }); Chip("قطعة", !pk, { packFlags[it0.id] = false }) }
-                        BigField(ns[it0.id] ?: "", { v -> ns[it0.id] = v.filter { c -> c.isDigit() }.take(5) }, "الكمية", Modifier.width(dp(90)), height = 50, keyboardNumbers = true)
-                        if (canCost) BigField(costs[it0.id] ?: "", { v -> costs[it0.id] = v.filter { c -> c.isDigit() || c == '.' } }, if (pk) "سعر العلبة" else "سعر القطعة", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
+                        if (!it0.loose && (!restricted || it0.hasPack)) { Chip("علبة", pk, { packFlags[it0.id] = true }); Chip("قطعة", !pk, { packFlags[it0.id] = false }) }
+                        BigField(ns[it0.id] ?: "", { v -> ns[it0.id] = v.filter { c -> c.isDigit() || (it0.loose && (c == '.' || c == ',')) }.take(if (it0.loose) 8 else 5) }, if (it0.loose) "الكمية بال${it0.unitWord}" else "الكمية", Modifier.width(dp(90)), height = 50, keyboardNumbers = true)
+                        if (canCost) BigField(costs[it0.id] ?: "", { v -> costs[it0.id] = v.filter { c -> c.isDigit() || c == '.' } }, if (it0.loose) "سعر ال${it0.unitWord}" else if (pk) "سعر العلبة" else "سعر القطعة", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
                         GhostBtn("شيل", { picked.removeAll { it.id == it0.id } }, Modifier.width(dp(66)), height = 46, tint = Pal.red)
                     }
-                    if (pk && !it0.hasPack) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (pk && !it0.hasPack && !it0.loose) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         Text("العلبة فيها كام قطعة؟", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         BigField(ppIn[it0.id] ?: "", { v -> ppIn[it0.id] = v.filter { c -> c.isDigit() }.take(4) }, "مثلًا 10", Modifier.width(dp(100)), height = 46, keyboardNumbers = true)
                         val pn = ppIn[it0.id]?.toIntOrNull() ?: 0

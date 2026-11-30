@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,10 +54,10 @@ fun SupplierReturnDialog(store: Store, user: User?, preSupplier: Supplier? = nul
                 }
             }) { Text("تأكيد المرتجع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (ready) Pal.tealDeep else Pal.ink2) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("مرتجع لمورد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(700)).heightIn(max = dp(480)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            ScrollCol(Modifier.width(dp(700)).heightIn(max = dp(480)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text("المورد", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 if (sup == null) {
                     BigField(supQ, { supQ = it }, "ابحث عن مورد…", Modifier.fillMaxWidth(), height = 54)

@@ -3,7 +3,6 @@ package pos.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +80,7 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
             onDismissRequest = { confirmRestore = false },
             containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(tip = "استرجع", onClick = {
                     confirmRestore = false
                     run("restore") {
                         val (text, err) = b.fetchLatest()
@@ -89,7 +88,7 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
                     }
                 }) { Text("استرجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
             },
-            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { confirmRestore = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("استرجاع النسخة؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = { Text("بيانات الجهاز دلوقتي هتتبدل بآخر نسخة على جوجل. بنحتفظ بنسخة من الحالي على الجهاز قبل الاستبدال.", fontSize = fs(18), fontFamily = Body) }
         )

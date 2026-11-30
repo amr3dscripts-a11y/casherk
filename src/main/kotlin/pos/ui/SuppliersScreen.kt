@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +71,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(16)))
         when (view) {
             "new" -> NewOrder(store, toast, onDone = { view = "pending" }, onCancel = { view = "pending" })
-            "suppliers" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            "suppliers" -> ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 GhostBtn("+ مورد جديد", { supNew = true }, Modifier.width(dp(200)), height = 52)
                 if (store.db.suppliers.isEmpty()) EmptyNote("مفيش موردين لسه", "ضيف أول مورد: الاسم والتليفون وبيجيبلك إيه.")
                 store.db.suppliers.forEach { s ->
@@ -100,7 +99,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit) {
                     }
                 }
             }
-            else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+            else -> ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 if (pending.isEmpty()) EmptyNote("مفيش طلبات معلقة", "اضغط «+ طلب جديد» عشان تطلب بضاعة من مورد.")
                 pending.forEach { o ->
                     CardBox(Modifier.fillMaxWidth()) {
@@ -136,9 +135,9 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit) {
     cancelling?.let { o ->
         AlertDialog(
             onDismissRequest = { cancelling = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = { TextButton(onClick = { store.cancelOrder(o.id); cancelling = null; toast("اتلغى الطلب رقم ${o.id}") }) {
+            confirmButton = { TextButton(tip = "إلغاء الطلب", onClick = { store.cancelOrder(o.id); cancelling = null; toast("اتلغى الطلب رقم ${o.id}") }) {
                 Text("إلغاء الطلب", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
-            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { cancelling = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("إلغاء الطلب رقم ${o.id}؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = { Text("المخزون مش هيتغير.", fontSize = fs(18), fontFamily = Body) }
         )
@@ -163,7 +162,7 @@ private fun ColumnScope.NewOrder(store: Store, toast: (String) -> Unit, onDone: 
     val items = store.liveItems
     val found = if (q.isBlank()) emptyList() else searchItems(items, q, 6)
 
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+    ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(12))) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("1. المورد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(10)))
@@ -228,7 +227,7 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "حفظ", onClick = {
                 if (name.isBlank()) { toast("اكتب اسم المورد"); return@TextButton }
                 if (s == null) onCreated(store.newSupplier(name, phone, notes)) else store.upsertSupplier(s.copy(name = name.trim(), phone = phone.trim(), notes = notes.trim()))
                 toast("اتحفظ: ${name.trim()}"); onDismiss()
@@ -236,8 +235,8 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
         },
         dismissButton = {
             Row {
-                if (s != null) TextButton(onClick = { del = true }) { Text("مسح", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
-                TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
+                if (s != null) TextButton(tip = "مسح", onClick = { del = true }) { Text("مسح", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+                TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
             }
         },
         title = { Text(if (s == null) "مورد جديد" else "تعديل المورد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -251,9 +250,9 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
     )
     if (del && s != null) AlertDialog(
         onDismissRequest = { del = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = { store.deleteSupplier(s.id); toast("اتمسح: ${s.name}"); onDismiss() }) {
+        confirmButton = { TextButton(tip = "امسح", onClick = { store.deleteSupplier(s.id); toast("اتمسح: ${s.name}"); onDismiss() }) {
             Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
-        dismissButton = { TextButton(onClick = { del = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = { del = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("مسح «${s.name}»؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = { Text("الطلبات القديمة بتفضل زي ما هي.", fontSize = fs(18), fontFamily = Body) }
     )
@@ -266,12 +265,12 @@ private fun ReceiveDialog(store: Store, o: PurchaseOrder, onDismiss: () -> Unit,
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "تأكيد الاستلام", onClick = {
                 store.receiveOrder(o.id, o.lines.associate { it.itemId to (got[it.itemId]?.toIntOrNull() ?: 0) }, place)
                 toast(if (place == "wh") "اتسجل الاستلام، والبضاعة في المخزن" else "اتسجل الاستلام، والمخزون زاد"); onDismiss()
             }) { Text("تأكيد الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("استلام طلب رقم ${o.id} · ${o.supplierName}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {

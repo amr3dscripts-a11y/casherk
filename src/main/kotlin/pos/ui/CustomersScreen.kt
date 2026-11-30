@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +48,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
             Chip("عليهم فلوس", onlyOwing, { onlyOwing = true }, badge = owingCount.toString())
             Chip("كل العملاء", !onlyOwing, { onlyOwing = false }, badge = all.size.toString())
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (list.isEmpty()) {
                 Text(if (all.isEmpty()) "مفيش عملاء لسه. اضغط «+ عميل جديد» أو ضيفه وقت البيع الآجل." else "مفيش حد عليه فلوس.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             }
@@ -88,7 +87,7 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "حفظ", onClick = {
                 if (name.isBlank()) { err = "اكتب اسم العميل"; return@TextButton }
                 val lim = limit.toDoubleOrNull() ?: 0.0
                 if (c == null) store.newCustomer(name, phone, lim) else store.upsertCustomer(c.copy(name = name.trim(), phone = phone.trim(), limit = lim))
@@ -97,9 +96,9 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
         },
         dismissButton = {
             Row {
-                if (c != null) TextButton(onClick = { val e = store.deleteCustomer(c.id); if (e != null) err = e else { toast("اتمسح: ${c.name}"); onDismiss() } }) {
+                if (c != null) TextButton(tip = "مسح", onClick = { val e = store.deleteCustomer(c.id); if (e != null) err = e else { toast("اتمسح: ${c.name}"); onDismiss() } }) {
                     Text("مسح", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
-                TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
+                TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
             }
         },
         title = { Text(if (c == null) "عميل جديد" else "تعديل العميل", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -125,12 +124,12 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "تأكيد التحصيل", onClick = {
                 val e = store.collect(c.id, amt, method, user)
                 if (e != null) err = e else { toast("اتحصّل ${money(amt)} ج.م من ${c.name}"); onDismiss() }
             }, enabled = amt > 0) { Text("تأكيد التحصيل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (amt > 0) Pal.tealDeep else Pal.ink2) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("تحصيل من ${c.name}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(10))) {

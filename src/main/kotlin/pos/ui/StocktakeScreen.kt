@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +79,7 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
             }
         }
         Text("آخر تعديلات الجرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(6))) {
             if (store.db.adjustments.isEmpty()) Text("لسه مفيش تعديلات.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
             store.db.adjustments.takeLast(30).reversed().forEach { a ->
                 Row(
@@ -140,7 +139,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
             Text("العدّ الفعلي", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(190)), textAlign = TextAlign.Center)
             Text("الفرق", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)), textAlign = TextAlign.Center)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(dp(7))) {
+        LazyCol(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(dp(7))) {
             items(shown, key = { it.id }) { item ->
                 val e = sc.entries[item.id]
                 val fr = focus.getOrPut(item.id) { FocusRequester() }
@@ -178,16 +177,16 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
         AlertDialog(
             onDismissRequest = { review = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(tip = "تأكيد وتعديل المخزون", onClick = {
                     val n = store.confirmCount(user)
                     review = false
                     toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل التعديل")
                 }) { Text("تأكيد وتعديل المخزون", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
-            dismissButton = { TextButton(onClick = { review = false }) { Text("رجوع للعد", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "رجوع للعد", onClick = { review = false }) { Text("رجوع للعد", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مراجعة الفروق", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                Column(Modifier.width(dp(560)).heightIn(max = dp(420)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(420)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     if (rows.isEmpty()) Text("مفيش أي فرق في اللي اتعد.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                     rows.forEach { (i, e, d) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,9 +205,9 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
     }
     if (cancelAsk) AlertDialog(
         onDismissRequest = { cancelAsk = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = { store.cancelCount(); cancelAsk = false; toast("اتلغى الجرد") }) {
+        confirmButton = { TextButton(tip = "إلغاء الجرد", onClick = { store.cancelCount(); cancelAsk = false; toast("اتلغى الجرد") }) {
             Text("إلغاء الجرد", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
-        dismissButton = { TextButton(onClick = { cancelAsk = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "رجوع", onClick = { cancelAsk = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("إلغاء الجرد؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = { Text("العدّ اللي اتسجل هيتمسح والمخزون مش هيتغير.", fontSize = fs(18), fontFamily = Body) }
     )

@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +39,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         toast(if (on) "${Pay.label(method)} اتفتحت" else "${Pay.label(method)} اتقفلت ومش هتظهر للكاشير")
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(dp(26))) {
+    ScrollCol(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("الإعدادات", "ظبط المحل مرة واحدة — طرق الدفع والحسابات")
         Spacer(Modifier.height(dp(18)))
         CardBox(Modifier.fillMaxWidth()) {
@@ -59,6 +58,29 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                         .padding(horizontal = dp(18), vertical = dp(10)), contentAlignment = Alignment.Center) {
                         Text(n, color = if (on) Pal.onAccent else Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
+                }
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            MethodRow("الأصناف بالوزن واللتر", if (s.looseItems) "شغالة" else "مقفولة", s.looseItems) { store.updateSettings { it.copy(looseItems = !it.looseItems) } }
+            if (s.looseItems) {
+                Spacer(Modifier.height(dp(12)))
+                Text("شكل باركود الميزان (13 رقم): البادئة، ثم كود الصنف، ثم القيمة. كود الصنف هو «الباركود» المسجل على الصنف.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    var pre by remember { mutableStateOf(s.scalePrefix) }
+                    var cl by remember { mutableStateOf(s.scaleCodeLen.toString()) }
+                    var vl by remember { mutableStateOf(s.scaleValLen.toString()) }
+                    BigField(vl, { vl = it.filter { c -> c.isDigit() }.take(2); vl.toIntOrNull()?.let { n -> store.updateSettings { st -> st.copy(scaleValLen = n.coerceIn(1, 8)) } } }, "أرقام القيمة", Modifier.width(dp(150)), height = 54, keyboardNumbers = true)
+                    BigField(cl, { cl = it.filter { c -> c.isDigit() }.take(2); cl.toIntOrNull()?.let { n -> store.updateSettings { st -> st.copy(scaleCodeLen = n.coerceIn(1, 8)) } } }, "أرقام الكود", Modifier.width(dp(150)), height = 54, keyboardNumbers = true)
+                    BigField(pre, { pre = it.filter { c -> c.isDigit() }.take(3); store.updateSettings { st -> st.copy(scalePrefix = pre) } }, "البادئة", Modifier.width(dp(120)), height = 54, keyboardNumbers = true)
+                    Chip("سعر بالقرش", s.scaleMode == "price", { store.updateSettings { it.copy(scaleMode = "price") } })
+                    Chip("وزن بالجرام", s.scaleMode == "weight", { store.updateSettings { it.copy(scaleMode = "weight") } })
                 }
             }
         }
@@ -93,13 +115,13 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body
                 )
                 Spacer(Modifier.height(dp(10)))
-                Column(Modifier.heightIn(max = dp(230)).verticalScroll(rememberScrollState())) {
+                ScrollCol(Modifier.heightIn(max = dp(230))) {
                     users.forEach { u ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(9)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(u.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text(
-                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع" + (if (u.canReceive) " + استلام" else "") + (if (u.canSupReturn) " + مرتجع مورد" else "") + (if (u.canExpense) " + مصروف" else "") + (if (u.canStocktake) " + جرد" else "")) + " · اسم الدخول ${u.username} · الكود ${u.pin}",
+                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع" + (if (u.canReceive) " + استلام" else "") + (if (u.canSupReturn) " + مرتجع مورد" else "") + (if (u.canExpense) " + مصروف" else "")) + " · اسم الدخول ${u.username} · الكود ${u.pin}",
                                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body
                                 )
                             }
@@ -190,11 +212,11 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = { save() }) {
+            TextButton(tip = "حفظ", onClick = { save() }) {
                 Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (user == null) "حساب جديد" else "تعديل الحساب", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(420))) {
@@ -235,7 +257,6 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         Chip(if (pCust) "مرتجع عميل" else "مرتجع عميل", pCust, { pCust = !pCust }, Modifier.weight(1f))
                         Chip(if (pExp) "مصروف" else "مصروف", pExp, { pExp = !pExp }, Modifier.weight(1f))
-                        Chip(if (pStk) "جرد" else "جرد", pStk, { pStk = !pStk }, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(dp(4)))
                     Text("تعديل الأسعار وحذف الأصناف والتقارير والمكافآت: للمدير بس دايمًا.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
@@ -286,17 +307,17 @@ private fun GroupDialog(store: Store, group: String?, onDismiss: () -> Unit, toa
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "حفظ", onClick = {
                 val err = if (group == null) store.addGroup(name) else store.renameGroup(group, name)
                 if (err != null) error = err else { toast("اتحفظت: ${name.trim()}"); onDismiss() }
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = {
             Row {
-                if (group != null && group != "أخرى") TextButton(onClick = { confirmDel = true }) {
+                if (group != null && group != "أخرى") TextButton(tip = "مسح المجموعة", onClick = { confirmDel = true }) {
                     Text("مسح المجموعة", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
-                TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
+                TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
             }
         },
         title = { Text(if (group == null) "مجموعة جديدة" else "تعديل المجموعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -321,11 +342,11 @@ private fun GroupDialog(store: Store, group: String?, onDismiss: () -> Unit, toa
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(onClick = { store.deleteGroup(group); toast("اتمسحت: $group"); onDismiss() }) {
+                TextButton(tip = "امسح", onClick = { store.deleteGroup(group); toast("اتمسحت: $group"); onDismiss() }) {
                     Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDel = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { confirmDel = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مسح مجموعة «$group»؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = { Text("أصنافها (${store.groupCount(group)}) هتنتقل لمجموعة «أخرى».", fontSize = fs(18), fontFamily = Body) }
         )

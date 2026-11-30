@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +61,7 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
                 Text("مفيش عروض لسه. اعمل أول عرض من زرار «عرض جديد».", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+            LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(12))) {
                 items(offers, key = { it.id }) { o ->
                     OfferCard(o, store,
                         onToggle = { store.upsertOffer(o.copy(active = !o.active)); toast(if (o.active) "العرض اتوقف" else "العرض شغال تاني") },
@@ -86,11 +85,11 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(onClick = { store.deleteOffer(o.id); confirmDelete = null; toast("العرض اتمسح") }) {
+                TextButton(tip = "امسح", onClick = { store.deleteOffer(o.id); confirmDelete = null; toast("العرض اتمسح") }) {
                     Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { confirmDelete = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مسح العرض", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = { Text("هتمسح عرض «${o.name}». الفواتير القديمة اللي اتطبق عليها هيفضل مسجل فيها اسمه.", fontSize = fs(17), fontFamily = Body) }
         )
@@ -233,10 +232,10 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                 onDone(name.trim())
             }) { Text(if (hasWarn && armed) "احفظ برضو" else "احفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (valid) Pal.tealDeep else Pal.ink2) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("عرض جديد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(520)).verticalScroll(rememberScrollState())) {
+            ScrollCol(Modifier.width(dp(520))) {
                 Text("اسم العرض", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 BigField(name, { name = it }, "مثال: عرض نهاية الأسبوع", Modifier.fillMaxWidth(), height = 58)
@@ -262,7 +261,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                     Spacer(Modifier.height(dp(10)))
                     Text("اختار الأصناف (${pickedItems.size})", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
-                    Column(Modifier.heightIn(max = dp(190)).verticalScroll(rememberScrollState())) {
+                    ScrollCol(Modifier.heightIn(max = dp(190))) {
                         store.liveItems.forEach { item ->
                             val on = pickedItems.contains(item.id)
                             Row(

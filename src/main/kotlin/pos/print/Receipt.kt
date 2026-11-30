@@ -131,6 +131,12 @@ object Receipt {
         } else {
             rightText("الإجمالي", y, f(31f, true)); leftText(money(inv.total), y, f(31f, true)); y += 40
         }
+        if (inv.delivery) {
+            rightText("توصيل", y, f(23f, false)); leftText(money(inv.deliveryFee), y, f(23f, false)); y += 28
+            rightText("المطلوب من العميل", y, f(27f, true)); leftText(money(inv.total + inv.deliveryFee), y, f(27f, true)); y += 36
+            if (inv.deliveryName.isNotBlank()) { rightText("العميل: " + inv.deliveryName, y, f(22f, false), maxW = 380); y += 28 }
+            if (inv.deliveryPhone.isNotBlank()) { rightText("رقم العميل: " + inv.deliveryPhone, y, f(22f, false)); y += 28 }
+        }
         if (inv.commission > 0) {
             rightText("عمولة التحويل", y, f(23f, false)); leftText(money(inv.commission), y, f(23f, false)); y += 28
             rightText("المبلغ المحوّل", y, f(27f, true)); leftText(money(inv.chargeTotal), y, f(27f, true)); y += 36

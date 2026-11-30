@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,11 +32,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var quickAdd by remember { mutableStateOf<Item?>(null) }
     var moving by remember { mutableStateOf<Item?>(null) }
     var receiving by remember { mutableStateOf(false) }
+    var wasting by remember { mutableStateOf<Item?>(null) }
 
     val all = store.liveItems
     val shown = if (query.isBlank()) all else searchItems(all, query, 200)
     val lowCount = all.count { it.low }
-    val stockValue = all.sumOf { it.qty * it.buyPrice }
+    val stockValue = all.sumOf { it.qty * it.buyPrice / it.scale }
     val belowCost = all.count { it.belowCost }
 
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
@@ -63,7 +63,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-            Spacer(Modifier.width(dp(if (store.hasWarehouse) 220 else 150)))
+            Spacer(Modifier.width(dp((if (store.hasWarehouse) 220 else 150) + (if (store.db.settings.looseItems) 84 else 0))))
         }
         Spacer(Modifier.height(dp(6)))
         if (all.isEmpty()) {
@@ -73,7 +73,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                 Text("اضغط «+ صنف جديد» وابدأ سجّل أصنافك واحد واحد.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyCol(Modifier.weight(1f).fillMaxWidth()) {
             items(shown, key = { it.id }) { item ->
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = dp(7))
@@ -85,8 +85,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(item.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("${item.group} · ${item.code}" + (if (item.belowCost) " · تحت التكلفة" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
-                            color = if (item.belowCost) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Text("${item.group} · ${item.code}" + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
+                            color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
@@ -96,15 +96,16 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     }
                     Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
                         fontFamily = Head, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-                    Text("${money(item.buyPrice)}", color = Pal.ink2, fontSize = fs(17),
+                    Text(if (item.hasPack && !item.loose) "${money(Math.round(item.buyPrice * item.perPack * 100.0) / 100.0)} /علبة" else "${money(item.buyPrice)}", color = Pal.ink2, fontSize = fs(17),
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp(if (store.hasWarehouse) 220 else 150)), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp((if (store.hasWarehouse) 220 else 150) + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
                         if (store.hasWarehouse) {
                             if (item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
                         }
+                        if (store.db.settings.looseItems && item.qty > 0) { GhostBtn("هالك", { wasting = item }, Modifier.width(dp(76)), height = 40); Spacer(Modifier.width(dp(8))) }
                         GhostBtn("+", { quickAdd = item },
                             Modifier.width(dp(56)), height = 40)
                         Spacer(Modifier.width(dp(8)))
@@ -116,11 +117,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     }
 
     if (creating) {
-        ItemDialog(store, null, onClose = { creating = false }, toast = toast)
+        ItemDialog(store, null, onClose = { creating = false }, toast = toast, onOpenExisting = { creating = false; editing = it }, onAddStock = { creating = false; quickAdd = it })
     }
     editing?.let { item ->
-        ItemDialog(store, item, onClose = { editing = null }, toast = toast)
+        ItemDialog(store, item, onClose = { editing = null }, toast = toast, onOpenExisting = { editing = it })
     }
+    wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
     moving?.let { item -> MoveDialog(store, user, item, onClose = { moving = null }, toast = toast) }
     quickAdd?.let { item ->
         QuickStockDialog(store, item, onClose = { quickAdd = null }, toast = toast)
@@ -131,58 +133,88 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
 private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
     var add by remember { mutableStateOf("1") }
     var newBuy by remember { mutableStateOf("") }
-    val n = add.toIntOrNull() ?: 0
+    val canPack = item.hasPack && !item.loose
+    var packs by remember { mutableStateOf(true) }
+    val mult = if (canPack && packs) item.perPack else 1
+    val n = (add.toIntOrNull() ?: 0) * mult
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "زوّد", onClick = {
                 if (n <= 0) { toast("اكتب الكمية"); return@TextButton }
                 store.restock(item.id, n)
                 val b = newBuy.replace(",", "").toDoubleOrNull()
-                if (b != null && b > 0) store.upsertItem(store.db.items.first { it.id == item.id }.copy(buyPrice = b, buyDate = today()))
+                if (b != null && b > 0) store.upsertItem(store.db.items.first { it.id == item.id }.copy(buyPrice = b / mult, buyDate = today()))
                 toast("${item.name}: اتضاف $n (الكمية دلوقتي ${item.qty + n})")
                 onClose()
             }) { Text("زوّد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("زيادة كمية: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(420))) {
                 Text("الكمية الموجودة دلوقتي: ${item.stockText(item.qty)}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(12)))
-                Text("كام قطعة وصلت؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                if (canPack) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("علبة", packs, { packs = true })
+                        Chip("قطعة", !packs, { packs = false })
+                    }
+                    Spacer(Modifier.height(dp(8)))
+                }
+                Text(if (canPack && packs) "كام علبة وصلت؟" else "كام قطعة وصلت؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 BigField(add, { add = it.filter { c -> c.isDigit() } }, "1", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                if (canPack && packs) Text("= $n قطعة (${add.toIntOrNull() ?: 0} علب × ${item.perPack})", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.height(dp(12)))
-                Text("سعر الشراء الجديد (لو اتغير، اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text(if (canPack && packs) "سعر شراء العلبة الجديد (لو اتغير، اختياري)" else "سعر الشراء الجديد (لو اتغير، اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(newBuy, { newBuy = it }, money(item.buyPrice), Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                BigField(newBuy, { newBuy = it }, money(item.buyPrice * mult), Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
             }
         }
     )
 }
 
+private fun ppIn(loose: Boolean, t: String): Int = if (loose) 1 else (t.toIntOrNull() ?: 1).coerceAtLeast(1)
+
 @Composable
-fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit) {
+fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit, onOpenExisting: (Item) -> Unit = {}, onAddStock: ((Item) -> Unit)? = null) {
+    var dup by remember { mutableStateOf<Item?>(null) }
+    var dupByCode by remember { mutableStateOf(false) }
+    var dupOk by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(item?.name ?: "") }
     var group by remember { mutableStateOf(item?.group ?: "") }
     var sale by remember { mutableStateOf(item?.salePrice?.let { money(it) } ?: "") }
-    var buy by remember { mutableStateOf(item?.buyPrice?.let { money(it) } ?: "") }
+    var buy by remember { mutableStateOf(item?.let { if (it.perPack > 1 && !it.loose) money(Math.round(it.buyPrice * it.perPack * 100.0) / 100.0) else money(it.buyPrice) } ?: "") }
     var buyDate by remember { mutableStateOf(item?.buyDate?.takeIf { it.isNotBlank() } ?: today()) }
     var qty by remember { mutableStateOf(item?.qty?.toString() ?: "0") }
-    var lowAt by remember { mutableStateOf(item?.lowAt?.toString() ?: "2") }
+    var lowAt by remember { mutableStateOf(item?.let { fmtQ(it.lowAt, it.scale) } ?: "2") }
     var barcode by remember { mutableStateOf(item?.barcode ?: "") }
+    var packBarcode by remember { mutableStateOf(item?.packBarcode ?: "") }
+    var dupWhat by remember { mutableStateOf("") }
     var perPack by remember { mutableStateOf(item?.perPack?.takeIf { it > 1 }?.toString() ?: "") }
     var packPrice by remember { mutableStateOf(item?.packPrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var showLabel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var qtyPacks by remember { mutableStateOf(false) }
-    val ppNow = perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1
-    val qtyPieces = (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
+    var qtyPacks by remember { mutableStateOf(true) }
+    var qtyChosen by remember { mutableStateOf(true) }
+    var packOn by remember { mutableStateOf(item?.hasPack ?: false) }
+    var more by remember { mutableStateOf(false) }
+    var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
+    var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
+    val looseOn = store.db.settings.looseItems
+    val isLoose = looseOn && (unitType == "kg" || unitType == "l")
+    val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
+    val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
+    fun finish(ni: Item): Item { if (looseOn) store.upsertItem(ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)); return ni }
 
+    val spNow = sale.replace(",", "").toDoubleOrNull() ?: 0.0
+    val ppr = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0)
+    val packTooHigh = ppNow > 1 && ppr > 0 && spNow > 0 && ppr > spNow * ppNow + 0.001
+    val packBelowCost = ppNow > 1 && ppr > 0 && (buy.replace(",", "").toDoubleOrNull() ?: 0.0) > 0 && ppr < (buy.replace(",", "").toDoubleOrNull() ?: 0.0) - 0.001
     val groups = store.allGroups
 
     AlertDialog(
@@ -195,36 +227,64 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
               if (item == null) {
                 TextButton(onClick = {
                     val s = sale.replace(",", "").toDoubleOrNull() ?: 0.0
-                    val b = buy.replace(",", "").toDoubleOrNull() ?: 0.0
+                    val b = (buy.replace(",", "").toDoubleOrNull() ?: 0.0) / ppNow
                     if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
                     if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
-                    if (item == null && qtyPacks && ppNow <= 1 && (qty.toIntOrNull() ?: 0) > 0) { toast("اكتب العلبة فيها كام قطعة"); return@TextButton }
-                    if (store.barcodeTaken(barcode, item?.id)) { toast("الباركود ده متسجل على صنف تاني"); return@TextButton }
-                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowAt.toIntOrNull() ?: 2, barcode, perPack.toIntOrNull() ?: 1, packPrice.replace(",", "").toDoubleOrNull() ?: 0.0)
+                if (packTooHigh) { toast("سعر العلبة أعلى من سعر القطعة × العدد، صحّحه"); return@TextButton }
+                    if (packTooHigh) { toast("سعر العلبة أعلى من سعر القطعة × العدد، صحّحه"); return@TextButton }
+                    if (item == null && qtyPacks && packOn && !isLoose && ppNow <= 1 && (qty.toIntOrNull() ?: 0) > 0) { toast("اكتب العلبة فيها كام قطعة"); return@TextButton }
+                    if (!isLoose && ppNow > 1 && !qtyChosen && (qty.toIntOrNull() ?: 0) > 0) { toast("اختار الكمية علب ولا قطع"); return@TextButton }
+                    run {
+                    val pbc = if (packOn && !isLoose) packBarcode.trim() else ""
+                    if (pbc.isNotBlank() && pbc == barcode.trim()) { toast("باركود العلبة لازم يختلف عن باركود القطعة"); return@TextButton }
+                    val byCode = store.barcodeOwner(barcode, item?.id) ?: store.barcodeOwner(pbc, item?.id)
+                    if (byCode != null) { val c = if (barcode.isNotBlank() && store.barcodeOwner(barcode, item?.id) != null) barcode.trim() else pbc
+                        dupWhat = (if (c == pbc && pbc.isNotBlank() && c != barcode.trim()) "باركود العلبة " else "باركود القطعة ") + c + (if (byCode.packBarcode == c) " متسجل كباركود علبة على:" else " متسجل كباركود قطعة على:")
+                        dup = byCode; dupByCode = true; return@TextButton }
+                    val nn = pos.data.norm(name)
+                    val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
+                    if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
+                }
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else ""))
                     toast("اتضاف: $name")
-                    name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; perPack = ""; packPrice = ""
+                    name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
               }
             TextButton(onClick = {
                 val s = sale.replace(",", "").toDoubleOrNull() ?: 0.0
-                val b = buy.replace(",", "").toDoubleOrNull() ?: 0.0
+                val b = (buy.replace(",", "").toDoubleOrNull() ?: 0.0) / ppNow
                 if (name.isBlank()) { toast("اكتب اسم الصنف"); return@TextButton }
                 if (s <= 0) { toast("اكتب سعر البيع"); return@TextButton }
-                    if (item == null && qtyPacks && ppNow <= 1 && (qty.toIntOrNull() ?: 0) > 0) { toast("اكتب العلبة فيها كام قطعة"); return@TextButton }
-                if (store.barcodeTaken(barcode, item?.id)) { toast("الباركود ده متسجل على صنف تاني"); return@TextButton }
-                val newPp = (perPack.toIntOrNull() ?: 1).coerceAtLeast(1)
+                    if (item == null && qtyPacks && packOn && !isLoose && ppNow <= 1 && (qty.toIntOrNull() ?: 0) > 0) { toast("اكتب العلبة فيها كام قطعة"); return@TextButton }
+                run {
+                    val pbc = if (packOn && !isLoose) packBarcode.trim() else ""
+                    if (pbc.isNotBlank() && pbc == barcode.trim()) { toast("باركود العلبة لازم يختلف عن باركود القطعة"); return@TextButton }
+                    val byCode = store.barcodeOwner(barcode, item?.id) ?: store.barcodeOwner(pbc, item?.id)
+                    if (byCode != null) { val c = if (barcode.isNotBlank() && store.barcodeOwner(barcode, item?.id) != null) barcode.trim() else pbc
+                        dupWhat = (if (c == pbc && pbc.isNotBlank() && c != barcode.trim()) "باركود العلبة " else "باركود القطعة ") + c + (if (byCode.packBarcode == c) " متسجل كباركود علبة على:" else " متسجل كباركود قطعة على:")
+                        dup = byCode; dupByCode = true; return@TextButton }
+                    val nn = pos.data.norm(name)
+                    val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
+                    if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
+                }
+                val newPp = if (packOn && !isLoose) (perPack.toIntOrNull() ?: 1).coerceAtLeast(1) else 1
                 if (item != null && item.perPack > 1 && newPp != item.perPack &&
                     (item.qty != 0 || item.wqty != 0 || store.db.invoices.any { inv -> inv.lines.any { it.itemId == item.id && it.unit > 1 } })) {
                     toast("مينفعش تغيّر عدد القطع في العلبة وفيه مخزون أو فواتير بالعلب. صفّر المخزون بجرد تسوية الأول")
                     perPack = item.perPack.toString(); return@TextButton
                 }
+                if (item != null && looseOn && unitType != item.unitType && (item.qty != 0 || item.wqty != 0 || store.db.invoices.any { inv -> inv.lines.any { it.itemId == item.id } })) {
+                    toast("مينفعش تغيّر نوع الوحدة وفيه مخزون أو فواتير. صفّر المخزون بجرد الأول")
+                    unitType = item.unitType; return@TextButton
+                }
                 if (item == null) {
-                    store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowAt.toIntOrNull() ?: 2, barcode, perPack.toIntOrNull() ?: 1, packPrice.replace(",", "").toDoubleOrNull() ?: 0.0)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else ""))
                     toast("اتضاف: $name")
                 } else {
                     store.upsertItem(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = s, buyPrice = b,
-                        buyDate = buyDate, qty = item.qty, lowAt = lowAt.toIntOrNull() ?: item.lowAt, barcode = barcode.trim(),
-                        perPack = (perPack.toIntOrNull() ?: 1).coerceAtLeast(1), packPrice = packPrice.replace(",", "").toDoubleOrNull() ?: 0.0))
+                        buyDate = buyDate, qty = item.qty, lowAt = lowIn(lowAt, isLoose) ?: item.lowAt, barcode = barcode.trim(), packBarcode = if (packOn && !isLoose) packBarcode.trim() else "",
+                        perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
+                        unitType = if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0))
                     toast("اتحفظ: $name")
                 }
                 onClose()
@@ -233,18 +293,18 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
+                TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) }
             }
         },
         title = { Text(if (item == null) "صنف جديد" else "تعديل الصنف", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(560)).verticalScroll(rememberScrollState())) {
-                Text("الاسم", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                Spacer(Modifier.height(dp(5)))
+            ScrollCol(Modifier.width(dp(560))) {
+                @Composable fun lbl(t: String) { Text(t, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body); Spacer(Modifier.height(dp(6))) }
+                val unitW = if (unitType == "kg") "كيلو" else "لتر"
+                lbl("الاسم")
                 BigField(name, { name = it }, "اسم الصنف", Modifier.fillMaxWidth(), height = 58)
-                Spacer(Modifier.height(dp(14)))
-                Text("المجموعة (اكتب للبحث أو لإنشاء مجموعة جديدة)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
+                Spacer(Modifier.height(dp(16)))
+                lbl("المجموعة")
                 BigField(group, { group = it }, "ابحث عن مجموعة أو اكتب اسم جديد", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(8)))
                 val q = pos.data.norm(group)
@@ -259,87 +319,101 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     if (group.isNotBlank() && !exact)
                         Chip("+ إنشاء مجموعة «${group.trim()}»", false, { group = group.trim() })
                 }
-                Spacer(Modifier.height(dp(14)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (ppNow > 1) "سعر بيع القطعة (ج.م)" else "سعر البيع (ج.م)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        BigField(sale, { sale = it }, "0", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(if (ppNow > 1) "سعر شراء القطعة (ج.م)" else "سعر الشراء (ج.م)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        BigField(buy, { buy = it }, "0", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                    }
-                }
-                Spacer(Modifier.height(dp(14)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-                    Column(Modifier.weight(1f)) {
-                        Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        BigField(buyDate, { buyDate = it }, "2026-11-28", Modifier.fillMaxWidth(), height = 58)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(if (item == null) (if (qtyPacks) "الكمية (علب)" else "الكمية (قطع)") else "الكمية الموجودة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        if (item == null) {
-                            BigField(qty, { qty = it.filter { c -> c.isDigit() } }, "0", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                        } else {
-                            Pill(item.stockText(item.qty), Pal.ink, Pal.sand)
-                        }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("تنبيه عند", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        BigField(lowAt, { lowAt = it.filter { c -> c.isDigit() } }, "2", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                    }
-                }
-                Spacer(Modifier.height(dp(14)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-                    Column(Modifier.weight(1f)) {
-                        Text("عدد القطع في العلبة (لو بتتباع علب)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        BigField(perPack, { perPack = it.filter { c -> c.isDigit() } }, "مثلًا 10", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("سعر بيع العلبة (اختياري)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Spacer(Modifier.height(dp(5)))
-                        BigField(packPrice, { packPrice = it }, "مثلًا 95", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                    }
-                }
-                if (ppNow > 1) {
-                    val sp = sale.replace(",", "").toDoubleOrNull() ?: 0.0
-                    Spacer(Modifier.height(dp(6)))
-                    Text("سعر القطعة × $ppNow = ${money(sp * ppNow)} ج.م (لو سعر العلبة فاضي ده اللي بيتحسب)", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                }
-                if (item == null) {
-                    Spacer(Modifier.height(dp(10)))
+                if (looseOn) {
+                    Spacer(Modifier.height(dp(16)))
+                    lbl("نوع الوحدة")
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                        Text("الكمية بتتكتب بـ:", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        Chip("علبة", qtyPacks, { qtyPacks = true })
-                        Chip("قطعة", !qtyPacks, { qtyPacks = false })
-                        if (ppNow > 1) Text("= $qtyPieces قطعة", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Chip("قطعة", unitType == "piece", { unitType = "piece" })
+                        Chip("كيلو (وزن)", unitType == "kg", { unitType = "kg" })
+                        Chip("لتر (سائل)", unitType == "l", { unitType = "l" })
                     }
-                    if (qtyPacks && ppNow <= 1)
-                        Text("العلبة فيها كام قطعة؟ اكتبها في خانة «عدد القطع في العلبة» فوق.", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
-                if (item != null) Text("الكمية بتتغير من «استلام بضاعة» أو الجرد بس.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
-                Spacer(Modifier.height(dp(14)))
-                Text("الباركود (اقراه بالسكانر أو اكتبه)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                Spacer(Modifier.height(dp(5)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(barcode, { barcode = it.filter { c -> !c.isWhitespace() } }, "اسكان الباركود هنا", Modifier.weight(1f), height = 58, keyboardNumbers = true, onEnter = {})
-                    GhostBtn(if (barcode.isBlank()) "إنشاء باركود" else "طباعة ملصق", {
-                        if (barcode.isBlank()) barcode = store.generateBarcode()
-                        if (name.isBlank() || (sale.replace(",", "").toDoubleOrNull() ?: 0.0) <= 0) toast("اكتب الاسم وسعر البيع الأول عشان الملصق")
-                        else showLabel = true
-                    }, Modifier.width(dp(190)), height = 58)
+                if (!isLoose) {
+                    Spacer(Modifier.height(dp(16)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        Chip("بيتباع علب / كراتين", packOn, { packOn = !packOn })
+                        Text(if (packOn) "شغّال" else "مقفول", color = if (packOn) Pal.tealDeep else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                    if (packOn) {
+                        Spacer(Modifier.height(dp(12)))
+                        lbl("عدد القطع في العلبة")
+                        BigField(perPack, { perPack = it.filter { c -> c.isDigit() } }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    }
                 }
-                if (barcode.isNotBlank() && !pos.print.Label.isEan13(barcode))
-                    Text("الملصق بيتطبع بشكل أحسن مع باركود EAN-13 (13 رقم). تقدر تمسحه وتعمل «إنشاء باركود».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
-                Spacer(Modifier.height(dp(12)))
-                Text("سعر الشراء وتاريخه محفوظين مع الصنف، وبيستخدموا في تنبيه «تحت تكلفة الاستبدال».",
-                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                Spacer(Modifier.height(dp(16)))
+                lbl(if (isLoose) "سعر الشراء لكل $unitW (ج.م)" else if (ppNow > 1) "سعر شراء العلبة - الجملة (ج.م)" else "سعر الشراء (ج.م)")
+                BigField(buy, { buy = it }, "0", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                if (ppNow > 1) {
+                    val bp = buy.replace(",", "").toDoubleOrNull() ?: 0.0
+                    if (bp > 0) Text("تكلفة القطعة = ${money(bp / ppNow)} ج.م (العلبة ${money(bp)} ÷ $ppNow)", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(16)))
+                lbl(if (isLoose) "سعر البيع لكل $unitW (ج.م)" else if (ppNow > 1) "سعر بيع القطعة (ج.م)" else "سعر البيع (ج.م)")
+                BigField(sale, { sale = it }, "0", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                if (ppNow > 1) {
+                    Spacer(Modifier.height(dp(16)))
+                    lbl("سعر بيع العلبة (اختياري)")
+                    BigField(packPrice, { packPrice = it }, "مثلًا ${money(spNow * ppNow)}", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    Text("لو فاضي: سعر القطعة × $ppNow = ${money(spNow * ppNow)} ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    if (packTooHigh) Text("⛔ سعر العلبة ${money(ppr)} أعلى من سعر القطعة × $ppNow = ${money(spNow * ppNow)}. مينفعش يتحفظ.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (packBelowCost) Text("⚠ سعر بيع العلبة أقل من سعر شراءها (هتبيع بخسارة).", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(16)))
+                if (item == null) {
+                    lbl(if (isLoose) "الكمية بال$unitW" else if (ppNow > 1) "الكمية" else "الكمية (قطع)")
+                    if (ppNow > 1) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            Chip("علبة", qtyPacks, { qtyPacks = true; qtyChosen = true })
+                            Chip("قطعة", !qtyPacks, { qtyPacks = false; qtyChosen = true })
+                        }
+                        Spacer(Modifier.height(dp(8)))
+                    }
+                    BigField(qty, { qty = it.filter { c -> c.isDigit() || (isLoose && (c == '.' || c == ',')) } }, "0", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    if (ppNow > 1) Text("= $qtyPieces قطعة (" + item0Text(qtyPieces, ppNow) + ")", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                } else {
+                    lbl("الكمية الموجودة")
+                    Pill(item.stockText(item.qty), Pal.ink, Pal.sand)
+                    Text("الكمية بتتغير من «استلام بضاعة» أو الجرد بس.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(16)))
+                lbl("تنبيه لما الكمية توصل")
+                BigField(lowAt, { lowAt = it.filter { c -> c.isDigit() || c == '.' } }, "2", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(18)))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.sand).clickable { more = !more }.padding(dp(14)), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("خيارات إضافية (باركود، تاريخ الشراء" + (if (isLoose) "، الهالك" else "") + ")", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(if (more) "▲" else "▼", color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+                }
+                if (more) {
+                    Spacer(Modifier.height(dp(14)))
+                    lbl(if (packOn && !isLoose) "باركود القطعة (اقراه بالسكانر أو اكتبه)" else "الباركود (اقراه بالسكانر أو اكتبه)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(barcode, { barcode = it.filter { c -> !c.isWhitespace() } }, "اسكان الباركود هنا", Modifier.weight(1f), height = 58, keyboardNumbers = true, onEnter = {})
+                        GhostBtn(if (barcode.isBlank()) "إنشاء باركود" else "طباعة ملصق", {
+                            if (barcode.isBlank()) barcode = store.generateBarcode()
+                            if (name.isBlank() || (sale.replace(",", "").toDoubleOrNull() ?: 0.0) <= 0) toast("اكتب الاسم وسعر البيع الأول عشان الملصق")
+                            else showLabel = true
+                        }, Modifier.width(dp(190)), height = 58)
+                    }
+                    if (barcode.isNotBlank() && !pos.print.Label.isEan13(barcode))
+                        Text("الملصق بيتطبع بشكل أحسن مع باركود EAN-13 (13 رقم). تقدر تمسحه وتعمل «إنشاء باركود».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    if (packOn && !isLoose) {
+                        Spacer(Modifier.height(dp(14)))
+                        lbl("باركود العلبة / الكرتونة (لو ليها باركود لوحدها)")
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                            BigField(packBarcode, { packBarcode = it.filter { c -> !c.isWhitespace() } }, "اسكان باركود العلبة هنا", Modifier.weight(1f), height = 58, keyboardNumbers = true, onEnter = {})
+                            if (packBarcode.isBlank()) GhostBtn("إنشاء باركود", { packBarcode = store.generateBarcode() }, Modifier.width(dp(190)), height = 58)
+                        }
+                        Text("سكان العلبة في البيع بيضيف علبة بسعر العلبة، وسكان القطعة بيضيف قطعة.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
+                    Spacer(Modifier.height(dp(14)))
+                    lbl("تاريخ الشراء")
+                    BigField(buyDate, { buyDate = it }, "2026-11-28", Modifier.fillMaxWidth(), height = 58)
+                    if (isLoose) {
+                        Spacer(Modifier.height(dp(14)))
+                        lbl("نسبة الهالك المتوقعة % (بتتسجل تلقائي مع كل بيع)")
+                        BigField(wastePct, { wastePct = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "مثلًا 5", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    }
+                }
                 if (item != null) {
                     Spacer(Modifier.height(dp(60)))
                     Box(
@@ -354,6 +428,31 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         }
     )
 
+    dup?.let { d ->
+        AlertDialog(
+            onDismissRequest = { dup = null },
+            containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            title = { Text(if (dupByCode) "الباركود ده مستخدم قبل كده" else "الصنف ده موجود بالفعل", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (dupByCode) Text(dupWhat, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(d.name, color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("${d.group} · ${d.code}" + (if (d.barcode.isNotBlank()) " · قطعة ${d.barcode}" else "") + (if (d.packBarcode.isNotBlank()) " · علبة ${d.packBarcode}" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Text("الموجود: " + d.stockText(d.qty) + " · البيع " + money(d.salePrice) + " ج.م", color = Pal.ink, fontSize = fs(18), fontFamily = Body)
+                    Text(if (dupByCode) "الباركود لازم يكون لصنف واحد بس. افتح الصنف الموجود أو غيّر الباركود." else "لو دي بضاعة جديدة من نفس الصنف، افتحه وزوّد الكمية من «استلام بضاعة» (أو زرار +). ماتضيفوش مرتين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                }
+            },
+            confirmButton = { TextButton(tip = "افتح الصنف الموجود", onClick = { dup = null; onOpenExisting(d) }) { Text("افتح الصنف الموجود", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            dismissButton = {
+                Row {
+                    if (!dupByCode && onAddStock != null) TextButton(tip = "زوّد كميته دلوقتي", onClick = { dup = null; onAddStock(d) }) { Text("زوّد كميته دلوقتي", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                    TextButton(tip = "رجوع وتعديل الاسم", onClick = { dup = null }) { Text("رجوع وتعديل الاسم", fontSize = fs(17), fontFamily = Body) }
+                    if (!dupByCode) TextButton(tip = "ضيفه صنف منفصل", onClick = { dup = null; dupOk = true; toast("تمام، دوس «إضافة» تاني لو عاوزه صنف منفصل") }) { Text("ضيفه صنف منفصل", fontSize = fs(17), fontFamily = Body, color = Pal.red) }
+                }
+            }
+        )
+    }
+
     if (showLabel) LabelDialog(name.trim(), sale.replace(",", "").toDoubleOrNull() ?: 0.0, barcode, onClose = { showLabel = false }, toast = toast)
 
     if (confirmDelete && item != null) {
@@ -363,11 +462,11 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(onClick = { store.deleteItem(item.id); confirmDelete = false; onClose(); toast("اتمسح: ${item.name}") }) {
+                TextButton(tip = "امسح", onClick = { store.deleteItem(item.id); confirmDelete = false; onClose(); toast("اتمسح: ${item.name}") }) {
                     Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { confirmDelete = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مسح الصنف؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = { Text("هيتشال من المخزون ومش هيظهر في البيع. الفواتير القديمة مش هتتأثر.", fontSize = fs(18), fontFamily = Body) }
         )
@@ -386,11 +485,11 @@ fun LabelDialog(name: String, price: Double, code: String, onClose: () -> Unit, 
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = { Thread { pos.print.Label.print(img)?.let { toast(it) } }.start() }) {
+            TextButton(tip = "طباعة الملصق", onClick = { Thread { pos.print.Label.print(img)?.let { toast(it) } }.start() }) {
                 Text("طباعة الملصق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("ملصق الباركود", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -414,12 +513,12 @@ private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Uni
     AlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tip = "انقل للمحل", onClick = {
                 if (k <= 0 || k > item.wqty) { toast("اكتب كمية لحد ${item.stockText(item.wqty)}"); return@TextButton }
                 if (store.transfer(item.id, k, user, unit)) { toast("اتنقل ${if (unit > 1) "${k / unit} علبة = $k قطعة" else "$k"} من المخزن للمحل"); onClose() }
             }) { Text("انقل للمحل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("نقل من المخزن للمحل: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(420))) {
@@ -438,3 +537,37 @@ private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Uni
         }
     )
 }
+
+
+@Composable
+private fun WasteDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("تلف") }
+    val reasons = listOf("تلف", "انسكاب", "انتهاء صلاحية", "فرق وزن")
+    val qv = if (item.loose) parseQ(q, item.scale) ?: 0 else (q.toIntOrNull() ?: 0)
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "سجّل الهالك", onClick = {
+                val err = store.recordWaste(item, qv, reason, user)
+                if (err != null) toast(err) else { toast("اتسجل هالك: ${item.name} ${item.stockText(qv)}"); onClose() }
+            }) { Text("سجّل الهالك", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+        },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("هالك / تلف: ${item.name}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column {
+                Text("الموجود ${item.stockText(item.qty)}" + (if (item.wastePct > 0) " · المتوقع ${item.wastePct}% بيتسجل تلقائي مع البيع، سجّل هنا اللي زيادة بس" else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                BigField(q, { q = it.filter { c -> c.isDigit() || (item.loose && (c == '.' || c == ',')) }.take(8) }, if (item.loose) "الكمية بال${item.unitWord} مثلًا 0.5" else "الكمية بالقطع", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(10)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) { reasons.forEach { r -> Chip(r, reason == r, { reason = r }) } }
+                if (qv > 0) { Spacer(Modifier.height(dp(10))); Text("قيمة الهالك ${money(item.buyPrice * qv / item.scale)} ج.م بسعر الشراء", color = Pal.red, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            }
+        }
+    )
+}
+
+private fun lowIn(t: String, loose: Boolean): Int? = if (loose) parseQ(t, 1000) else t.toIntOrNull()
+
+private fun item0Text(pieces: Int, pp: Int): String = Item(id = "", name = "", perPack = pp).stockText(pieces)

@@ -16,15 +16,24 @@ data class Item(
     val lowAt: Int = 2,
     val code: String = "",
     val soldCount: Int = 0,
-    val barcode: String = "",
+    val barcode: String = "",       // باركود القطعة
+    val packBarcode: String = "",   // باركود العلبة (لو ليها باركود لوحدها)
     val archived: Boolean = false,   // اتمسح من المخزون بس ليه فواتير قديمة
     val perPack: Int = 1,            // عدد القطع في العلبة (1 = مفيش علب)
-    val packPrice: Double = 0.0      // سعر العلبة (اختياري، لو صفر = سعر القطعة × العدد)
+    val packPrice: Double = 0.0,     // سعر العلبة (اختياري، لو صفر = سعر القطعة × العدد)
+    val unitType: String = "piece",  // piece | kg | l  (كيلو/لتر بيتخزنوا بالألف: 1.5 = 1500)
+    val wastePct: Double = 0.0       // نسبة الهالك المتوقعة % (اختياري)
 ) {
-    val hasPack: Boolean get() = perPack > 1
+    val loose: Boolean get() = unitType == "kg" || unitType == "l"
+    val scale: Int get() = if (loose) 1000 else 1
+    val unitWord: String get() = when (unitType) { "kg" -> "كيلو"; "l" -> "لتر"; else -> "قطعة" }
+    val hasPack: Boolean get() = perPack > 1 && !loose
+    /** سعر العلبة أعلى من سعر القطعة × العدد (غلط غالبًا) */
+    val badPack: Boolean get() = hasPack && packPrice > salePrice * perPack + 0.001
     val packSale: Double get() = if (packPrice > 0) packPrice else salePrice * perPack
     /** المخزون مكتوب علب وقطع: «3 علب و4 قطع» */
     fun stockText(q: Int): String {
+        if (loose) return fmtQ(q, scale) + " " + unitWord
         if (!hasPack) return "$q"
         if (q < 0) return "$q قطعة"
         val p = q / perPack; val r = q % perPack
@@ -46,12 +55,17 @@ data class SaleLine(
     val name: String,
     val price: Double,
     val qty: Int,
-    val unit: Int = 1          // 1 = قطعة، أكبر من 1 = علبة (عدد القطع فيها)
+    val unit: Int = 1,         // 1 = قطعة، أكبر من 1 = علبة (عدد القطع فيها)
+    val scale: Int = 1,        // 1000 للكيلو واللتر (الكمية بالألف)
+    val unitWord: String = "",
+    val fromUnit: Int = 0,     // مرتجع قطع من سطر علبة: عدد القطع في العلبة الأصلية
+    val cost: Double = -1.0    // تكلفة الوحدة الصغرى وقت البيع (ثابتة، عشان تغيير سعر الشراء بعدين ميغيرش أرباح زمان). -1 = قديمة
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
     val label: String get() = if (isPack) "$name (علبة)" else name
-    val total: Double get() = price * qty
+    val total: Double get() = price * qty / scale
+    val qtyText: String get() = if (scale > 1) fmtQ(qty, scale) + " " + unitWord else "$qty"
 }
 
 @Serializable
@@ -69,7 +83,11 @@ data class Invoice(
     val commission: Double = 0.0,    // عمولة التحويل — منفصلة عن سعر البيع
     val customerId: String = "",     // لو الدفع آجل
     val customerName: String = "",
-    val overrideBy: String = ""      // مدير سمح بتعدّي حد الآجل بكوده
+    val overrideBy: String = "",     // مدير سمح بتعدّي حد الآجل بكوده
+    val delivery: Boolean = false,   // فاتورة توصيل
+    val deliveryFee: Double = 0.0,   // سعر التوصيل: بيروح للمندوب، مش من مبيعات المحل ولا من الدرج
+    val deliveryPhone: String = "",  // رقم العميل
+    val deliveryName: String = ""    // اسم العميل
 ) {
     /** اللي العميل بيدفعه فعليًا: الفاتورة + عمولة التحويل */
     val chargeTotal: Double get() = total + commission
@@ -144,6 +162,8 @@ data class Settings(
     val darkMode: Boolean = false,
     val lastDayClose: String = "",
     val roundTo5: Boolean = true,
+    val looseItems: Boolean = false,
+    val scalePrefix: String = "2", val scaleCodeLen: Int = 5, val scaleValLen: Int = 5, val scaleMode: String = "weight",  // weight = جرام | price = قرش   // أصناف بالوزن/اللتر والهالك (مقفول افتراضيًا)
     val payCash: Boolean = true,
     val payVodafone: Boolean = true,
     val payInstapay: Boolean = true,
@@ -169,7 +189,28 @@ data class SupplierReturn(val id: Long, val ts: String, val date: String, val su
 data class SupCredit(val id: Long, val date: String, val supplierId: String, val amount: Double, val note: String = "")
 
 /** سطر استلام بضاعة مباشر: units = عدد (علب أو قطع)، unit = قطع في الوحدة، cost = سعر الوحدة */
-data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0)
+data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0, val scale: Int = 1) {
+    val total: Double get() = cost * units / scale
+}
+
+/** كمية بالألف لنص: 1500 -> 1.5 */
+fun fmtQ(q: Int, scale: Int): String {
+    if (scale <= 1) return q.toString()
+    val neg = q < 0; val a = Math.abs(q)
+    val w = a / scale; val f = a % scale
+    val s = if (f == 0) "$w" else "$w." + f.toString().padStart(3, '0').trimEnd('0')
+    return (if (neg) "-" else "") + s
+}
+/** نص لكمية: "1.25" أو "1,25" -> 1250 */
+fun parseQ(t: String, scale: Int): Int? {
+    val d = t.trim().replace(',', '.').toDoubleOrNull() ?: return null
+    return Math.round(d * scale).toInt()
+}
+
+/** هالك / تلف: بينقص المخزون بسعر الشراء ويظهر لوحده في التقارير */
+@Serializable
+data class Waste(val id: Long, val ts: String, val date: String, val itemId: String, val itemName: String,
+                 val qty: Int, val scale: Int, val unitWord: String, val reason: String, val cost: Double, val byName: String = "")
 
 /** مرتجع (كلي أو جزئي) على فاتورة */
 @Serializable
@@ -182,7 +223,9 @@ data class ReturnRec(
     val refund: Double = 0.0,             // اتردّ فعلًا للعميل
     val refundMethod: String = Pay.CASH,  // cash = من الدرج، أو تحويل
     val customerId: String = "",
-    val byName: String = ""
+    val byName: String = "",
+    val failedDelivery: Boolean = false,  // فشل توصيل: العميل مستلمش
+    val deliveryLoss: Double = 0.0        // اللي المحل دفعه للمندوب (مصروف)
 )
 
 @Serializable
@@ -215,6 +258,7 @@ data class Db(
     val supplierReturns: List<SupplierReturn> = emptyList(),
     val supCredits: List<SupCredit> = emptyList(),
     val shifts: List<Shift> = emptyList(),
+    val wastes: List<Waste> = emptyList(),
     val nextCount: Long = 1
 )
 
@@ -339,5 +383,6 @@ data class Shift(
     val endTs: String = "", val counted: Double = 0.0, val expected: Double = 0.0, val variance: Double = 0.0,
     val closed: Boolean = false, val auto: Boolean = false,
     val cashSales: Double = 0.0, val cashRefunds: Double = 0.0, val collected: Double = 0.0, val drawerExp: Double = 0.0,
-    val byMethod: Map<String, Double> = emptyMap(), val salesCount: Int = 0
+    val byMethod: Map<String, Double> = emptyMap(), val salesCount: Int = 0,
+    val deliveryLoss: Double = 0.0   // توصيل فاشل دفعه المحل من الدرج (جزء من drawerExp)
 )

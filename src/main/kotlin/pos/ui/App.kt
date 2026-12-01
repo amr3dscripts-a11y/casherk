@@ -94,7 +94,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         "البيع" to listOf("sale" to "البيع"),
         "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "stocktake" to "الجرد"),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
-        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
+        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات")
     ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
@@ -135,6 +135,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "summary" -> if (isManager) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "reports" -> if (isManager) ReportsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "day" -> if (isManager) DayScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "invoices" -> if (isManager) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         else -> SaleScreen(store, cart, user) { toast = it }
                     }
                     if (toast.isNotEmpty()) {

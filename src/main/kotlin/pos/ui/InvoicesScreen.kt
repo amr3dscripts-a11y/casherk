@@ -1,0 +1,107 @@
+package pos.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import pos.data.*
+import java.time.LocalDate
+
+/** صفحة المدير لمراجعة كل الفواتير السابقة: فلتر بالتاريخ، بحث، تفاصيل وإيصال وطباعة، ومرتجع */
+@Composable
+fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
+    val now = LocalDate.now()
+    var mode by remember { mutableStateOf("week") }
+    var cFrom by remember { mutableStateOf(now.minusDays(6)) }
+    var cTo by remember { mutableStateOf(now) }
+    var q by remember { mutableStateOf("") }
+    val (from, to) = when (mode) {
+        "today" -> now to now
+        "yesterday" -> now.minusDays(1) to now.minusDays(1)
+        "week" -> now.minusDays(6) to now
+        "month" -> now.withDayOfMonth(1) to now
+        "all" -> LocalDate.of(2000, 1, 1) to now
+        else -> (if (cFrom.isAfter(cTo)) cTo else cFrom) to (if (cFrom.isAfter(cTo)) cFrom else cTo)
+    }
+    val query = q.trim()
+    val filtered = store.db.invoices.filter { it.status == "sale" }
+        .filter { inv ->
+            val d = inv.ts.take(10)
+            d >= from.toString() && d <= to.toString() &&
+                (query.isEmpty() || inv.id.toString().contains(query) ||
+                    inv.customerName.contains(query) || inv.sellerName.contains(query))
+        }
+        .sortedByDescending { it.id }
+    var detail by remember { mutableStateOf<Invoice?>(null) }
+    var retInv by remember { mutableStateOf<Invoice?>(null) }
+
+    Column(Modifier.fillMaxSize().padding(dp(26))) {
+        ScreenHeader("الفواتير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
+        Spacer(Modifier.height(dp(10)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "الأسبوع", "month" to "الشهر", "all" to "كل الفواتير", "custom" to "من - إلى")
+                .forEach { (k, n) -> Chip(n, mode == k, { mode = k }) }
+        }
+        if (mode == "custom") {
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(24))) {
+                DateBox("من", cFrom) { cFrom = it }
+                DateBox("إلى", cTo) { cTo = it }
+            }
+        }
+        Spacer(Modifier.height(dp(10)))
+        BigField(q, { q = it }, "دوّر برقم الفاتورة أو اسم العميل أو البائع", Modifier.fillMaxWidth(), height = 56)
+        Spacer(Modifier.height(dp(10)))
+        Text("${filtered.size} فاتورة — إجمالي ${money(filtered.sumOf { it.total })} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        Spacer(Modifier.height(dp(8)))
+        CardBox(Modifier.weight(1f).fillMaxWidth()) {
+            if (filtered.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("مفيش فواتير في الفترة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                }
+            } else {
+                LazyCol(Modifier.fillMaxSize()) {
+                    items(filtered, key = { it.id }) { inv ->
+                        val returned = store.db.returns.filter { it.invoiceId == inv.id }
+                        Row(Modifier.fillMaxWidth().clickable { detail = inv }.padding(vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    if (store.fullyReturned(inv)) Pill("اترجعت كلها", Pal.red, Pal.redSoft)
+                                    else if (returned.isNotEmpty()) Pill("فيها مرتجع", Pal.amber, Pal.amberSoft)
+                                    if (inv.onCredit > 0.004) Pill("آجل ${money(inv.onCredit)} ج.م", Pal.tealDeep, Pal.tealSoft)
+                                }
+                                Text(
+                                    fmtDate(inv.ts.take(10)) + " " + fmtTime(inv.ts) +
+                                        (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
+                                        (if (inv.customerName.isNotBlank()) " — العميل: ${inv.customerName}" else "") +
+                                        " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qty}" },
+                                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("${money(inv.total)} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                Text(
+                                    if (inv.parts.isNotEmpty())
+                                        inv.parts.joinToString(" + ") { "${Pay.short(it.method)} ${money(it.amount)}" } +
+                                            (if (inv.owed > 0.004) " + آجل ${money(inv.owed)}" else "")
+                                    else Pay.short(inv.payMethod),
+                                    color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                            }
+                            Spacer(Modifier.width(dp(12)))
+                            GhostBtn("إرجاع", { retInv = inv }, Modifier.width(dp(110)), height = 46)
+                        }
+                        HLine()
+                    }
+                }
+            }
+        }
+    }
+    detail?.let { inv -> ReceiptDialog(inv, store, onDismiss = { detail = null }, toast = toast) }
+    retInv?.let { inv ->
+        ReturnDialog(store, user, preselect = inv, onDismiss = { retInv = null }, onDone = { msg -> retInv = null; toast(msg) })
+    }
+}

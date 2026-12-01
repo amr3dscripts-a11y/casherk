@@ -35,7 +35,7 @@ private fun RCard(title: String, modifier: Modifier = Modifier, content: @Compos
 }
 
 @Composable
-private fun DateBox(label: String, d: LocalDate, onPick: (LocalDate) -> Unit) {
+internal fun DateBox(label: String, d: LocalDate, onPick: (LocalDate) -> Unit) {
     var dd by remember(d) { mutableStateOf(d.dayOfMonth.toString()) }
     var mm by remember(d) { mutableStateOf(d.monthValue.toString()) }
     var yy by remember(d) { mutableStateOf(d.year.toString()) }

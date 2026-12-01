@@ -739,10 +739,10 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
 }
 
 @Composable
-private fun ReturnDialog(store: Store, user: User, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val cutoff = java.time.LocalDate.now().minusDays(7).toString()
     val recent = store.db.invoices.filter { it.status == "sale" && it.ts.take(10) >= cutoff && !store.fullyReturned(it) }.sortedByDescending { it.id }
-    var sel by remember { mutableStateOf<Invoice?>(null) }
+    var sel by remember { mutableStateOf<Invoice?>(preselect) }
     val qtys = remember { mutableStateMapOf<String, Int>() }
     var method by remember { mutableStateOf("") }
     val inv = sel
@@ -782,7 +782,7 @@ private fun ReturnDialog(store: Store, user: User, onDismiss: () -> Unit, onDone
                             else "اتسجل المرتجع ${money(amount)} ج.م ورجعت الكميات للمخزون")
             }) { Text("تأكيد المرتجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
         },
-        dismissButton = { if (inv != null) TextButton(tip = "رجوع", onClick = { sel = null; qtys.clear(); pcs.clear(); qtxt.clear(); ovr = ""; method = ""; failed = false; lossRaw = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { if (inv != null) TextButton(tip = "رجوع", onClick = { if (preselect != null) onDismiss() else { sel = null; qtys.clear(); pcs.clear(); qtxt.clear(); ovr = ""; method = ""; failed = false; lossRaw = null } }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (inv == null) "إرجاع من فاتورة" else "مرتجع فاتورة #${inv.id}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(520))) {

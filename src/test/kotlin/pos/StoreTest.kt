@@ -153,4 +153,36 @@ class StoreTest {
         assertEquals(300.0, f.expected, 0.0001)
         assertEquals(1, f.salesCount)
     }
+
+    // 1.1/1.3) قفل كود المدير: المحاولة الغلط تتحسب مرة لما الكود يكتمل (4 أرقام)، 5 غلط = دقيقة قفل، والقفل محفوظ بعد إعادة التشغيل
+    @Test fun managerPinLockCountsOncePerFullCodeAndPersists() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val s = Store(dir); val m = manager(s)
+        repeat(3) { assertNull(s.tryManagerPin("9")) }          // أقل من 4 أرقام مابتتحسبش
+        assertEquals(0, s.pinLockedSeconds())
+        repeat(4) { assertNull(s.tryManagerPin("9999")) }
+        assertEquals(0, s.pinLockedSeconds())                    // لسه، 4 محاولات
+        assertNull(s.tryManagerPin("9999"))                      // الخامسة تقفل
+        assertTrue(s.pinLockedSeconds() > 0)
+        assertNull(s.tryManagerPin("1111"))                      // والكود الصح مرفوض وقت القفل
+        val s2 = Store(dir); manager(s2)                         // إعادة تحميل من نفس المكان
+        assertTrue(s2.pinLockedSeconds() > 0)                    // القفل نجى إعادة التشغيل
+    }
+
+    // 2.1) مقدار الحركة بعد العدّ: اتباع/اتستلم يظهران، والهدف المعدّل = المعدود − المبيعات + الاستلام
+    @Test fun countMovementBreakdownAndAdjustedTarget() {
+        val s = newStore(); val m = manager(s)
+        val item = s.addItem("مكرونة", "بقالة", 12.0, 8.0, "2026-01-01", 100, 1)
+        val cnt = MobileCount(uuid = "c1", createdAt = "2020-01-01 00:00:00", place = "shop",
+            lines = listOf(MobileCountLine(lineId = "l1", name = "مكرونة", countedQty = 100.0)))
+        s.importMobileCount(cnt)
+        s.sell(listOf(SaleLine(item.id, item.name, 12.0, 3)), m, null, Pay.CASH, 36.0)   // اتباع 3 بعد العدّ
+        val mv = s.movesSince(item.id, cnt.createdAt)
+        assertEquals(3, mv[0]); assertEquals(0, mv[1]); assertEquals(0, mv[2]); assertEquals(0, mv[3])
+        assertTrue(s.movedAfter(item.id, cnt.createdAt))
+        // الهدف المعدّل: 100 − 3 = 97 = الرصيد الحالي، فمفيش تعديل بيتسجل
+        val n = s.applyMobileCount("c1", m, mapOf("l1" to (100 - mv[0] - mv[3] + mv[1])))
+        assertEquals(0, n)
+        assertEquals(97, s.qtyAt(s.db.items.first { it.id == item.id }, "shop"))
+    }
 }

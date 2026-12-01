@@ -55,13 +55,15 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
     val movedCount = matched.count { it.moved }
     // السطر اللي اتحرك بعد العدّ مش بيتحدد افتراضيًا (الفرق ممكن يكون من حركة بعد الجرد)، والمدير يحدده بإيده بعد المراجعة
     val included = remember(c.uuid) { mutableStateMapOf<String, Boolean>().also { m -> matched.filter { it.diff != 0 && !it.moved }.forEach { m[it.l.lineId] = true } } }
-    val applyCount = matched.count { included[it.l.lineId] == true && it.diff != 0 }
+    // السطور المتحركة اللي المدير اختار يطبّقها بالفرق المعدّل (المعدود − الحركة) بدل القيمة المطلقة
+    val adjusted = remember(c.uuid) { mutableStateMapOf<String, Int>() }
+    val applyCount = matched.count { included[it.l.lineId] == true && (it.diff != 0 || adjusted.containsKey(it.l.lineId)) }
     val ageH = try { java.time.Duration.between(java.time.LocalDateTime.parse(c.createdAt.take(19)), java.time.LocalDateTime.now()).toHours() } catch (_: Throwable) { -1L }
     AlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تطبيق المحدد على المخزون", onClick = {
-                val map = matched.filter { included[it.l.lineId] == true }.associate { it.l.lineId to it.cnt }
+                val map = matched.filter { included[it.l.lineId] == true }.associate { it.l.lineId to (adjusted[it.l.lineId] ?: it.cnt) }
                 val n = store.applyMobileCount(c.uuid, user, map)
                 onClose()
                 toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت")
@@ -77,7 +79,8 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
         title = { Text("جرد من الموبايل" + (if (c.number.isNotBlank()) " · ${c.number}" else "") + (if (c.kind.isNotBlank()) " · ${countKindLabel(c.kind)}" else ""), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(620)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}" + (if (ageH >= 1) " · من $ageH ساعة" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}" + (if (ageH >= 24) " · من ${ageH / 24} يوم" else if (ageH >= 1) " · من $ageH ساعة" else ""),
+                    color = if (ageH >= 6) Pal.amber else Pal.ink2, fontSize = fs(15), fontWeight = if (ageH >= 6) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
                 if (movedCount > 0) Text("تنبيه: $movedCount صنف اتحرك (بيع/نقل/استلام) بعد ما الجرد اتعمل — سطورهم مش محددة، راجعهم كويس قبل ما تحدد.", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 matched.forEach { r ->
                     val itm = r.item!!
@@ -90,7 +93,18 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
                         Column(Modifier.weight(1f)) {
                             Text(r.l.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Text("الحالي ${itm.stockText(r.cur)} · المعدود ${itm.stockText(r.cnt)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                            if (r.moved) Text("الصنف اتحرك بعد العدّ — الفرق ممكن يكون من الحركة دي", color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            if (r.moved) {
+                                val mv = store.movesSince(itm.id, c.createdAt)
+                                Text("الصنف اتحرك بعد العدّ — الفرق ممكن يكون من الحركة دي", color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("اتباع ${mv[0]} · اتستلم ${mv[1]} · اتنقل ${mv[2]}" + (if (mv[3] > 0) " · هالك ${mv[3]}" else "") + " بعد العدّ", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                val adjTarget = r.cnt - mv[0] - mv[3] + mv[1]
+                                val isAdj = adjusted.containsKey(r.l.lineId)
+                                Text((if (isAdj) "✓ " else "") + "طبّق بالفرق المعدّل (${itm.stockText(adjTarget)})", color = if (isAdj) Pal.tealDeep else Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                    modifier = Modifier.clip(RoundedCornerShape(dp(8))).clickable {
+                                        if (isAdj) { adjusted.remove(r.l.lineId); if (r.diff != 0) included[r.l.lineId] = false }
+                                        else { adjusted[r.l.lineId] = adjTarget; included[r.l.lineId] = true }
+                                    }.padding(vertical = dp(2)))
+                            }
                         }
                         Text(when { r.diff > 0 -> "+${itm.stockText(r.diff)}"; r.diff < 0 -> itm.stockText(r.diff); else -> "مطابق" },
                             color = when { r.diff > 0 -> Pal.tealDeep; r.diff < 0 -> Pal.red; else -> Pal.ink2 },

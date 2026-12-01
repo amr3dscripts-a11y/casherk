@@ -557,7 +557,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         if (over && !isManager) {
                             Spacer(Modifier.height(dp(8)))
                             BigField(mgrCode, { v ->
-                                mgrCode = v.filter { c -> c.isDigit() }.take(8)
+                                mgrCode = v.filter { c -> c.isDigit() }.take(4)
                                 mgrOk = store.tryManagerPin(mgrCode)
                             }, "كود المدير", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true, password = true)
                             if (mgrLockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $mgrLockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -817,6 +817,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
     val qtxt = remember { mutableStateMapOf<String, String>() }
     var lossRaw by remember { mutableStateOf<String?>(null) }
     var reason by remember { mutableStateOf("") }
+    var otherReason by remember { mutableStateOf("") }
     var damaged by remember { mutableStateOf(false) }
     var retPin by remember { mutableStateOf("") }
     var retMgr by remember { mutableStateOf<User?>(null) }
@@ -852,13 +853,15 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
             else {
                 val needReason = !isManager && !failed
                 val needPin = needReason && refund + priorRefunds > retLimit
-                TextButton(enabled = picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reason.isNotBlank()) && (!needPin || retMgr != null), onClick = {
-                val err = store.returnItems(inv.id, picks, if (refund > 0) rMethod else Pay.CASH, user, ovrVal, failed, if (failed) lossVal else 0.0, reason.trim(), damaged, if (needPin) retMgr?.name ?: "" else "")
+                val reasonOk = reason.isNotBlank() && (reason != "أخرى" || otherReason.isNotBlank())
+                val canConfirm = picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reasonOk) && (!needPin || retMgr != null)
+                TextButton(enabled = canConfirm, onClick = {
+                val err = store.returnItems(inv.id, picks, if (refund > 0) rMethod else Pay.CASH, user, ovrVal, failed, if (failed) lossVal else 0.0, if (reason == "أخرى") otherReason.trim() else reason.trim(), damaged, if (needPin) retMgr?.name ?: "" else "")
                 if (err != null) onDone(err)
                 else if (failed) onDone("فشل توصيل #${inv.id}: رجعت الأصناف للمخزون" + (if (lossVal > 0) " · ${money(lossVal)} ج.م للمندوب اتسجلوا مصروف" else ""))
                 else onDone(if (split.first > 0) "اتسجل المرتجع واتخصم ${money(split.first)} ج.م من اللي على العميل" + (if (refund > 0) " · رجّع له ${money(refund)} ج.م" else "")
                             else "اتسجل المرتجع ${money(amount)} ج.م ورجعت الكميات للمخزون")
-            }) { Text("تأكيد المرتجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            }) { Text("تأكيد المرتجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (canConfirm) Pal.red else Pal.ink2) }
             }
         },
         dismissButton = { if (inv != null) TextButton(tip = "رجوع", onClick = { if (preselect != null) onDismiss() else { sel = null; qtys.clear(); pcs.clear(); qtxt.clear(); ovr = ""; method = ""; failed = false; lossRaw = null } }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
@@ -932,9 +935,30 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                     if (!failed) {
                         Text("سبب المرتجع" + (if (!isManager) " (إجباري)" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                         Spacer(Modifier.height(dp(6)))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                             listOf("عيب في المنتج", "العميل غيّر رأيه", "غلط في الفاتورة", "أخرى").forEach { r0 ->
                                 Chip(r0, reason == r0, { reason = if (reason == r0) "" else r0 })
+                            }
+                        }
+                        if (reason == "أخرى") {
+                            Spacer(Modifier.height(dp(6)))
+                            BigField(otherReason, { otherReason = it.take(80) }, "اكتب السبب", Modifier.fillMaxWidth(), height = 54, onEnter = {})
+                        }
+                        run {
+                            val needReason2 = !isManager && !failed
+                            val needPin2 = needReason2 && refund + priorRefunds > retLimit
+                            val reasonOk2 = reason.isNotBlank() && (reason != "أخرى" || otherReason.isNotBlank())
+                            val missing = mutableListOf<String>()
+                            if (picks.isNotEmpty()) {
+                                if (needReason2 && reason.isBlank()) missing += "اختار السبب"
+                                if (needReason2 && reason == "أخرى" && otherReason.isBlank()) missing += "اكتب السبب"
+                                if (!failed && refund > 0 && method.isBlank()) missing += "اختار طريقة رد الفلوس"
+                                if (needPin2 && retMgr == null) missing += "محتاج كود المدير"
+                            }
+                            if (missing.isNotEmpty()) {
+                                Spacer(Modifier.height(dp(6)))
+                                Text("لسه: " + missing.joinToString(" · "), color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                             }
                         }
                         Spacer(Modifier.height(dp(8)))
@@ -979,7 +1003,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                             else "المرتجع فوق ${money(retLimit)} ج.م — محتاج موافقة المدير:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Spacer(Modifier.height(dp(6)))
                         BigField(retPin, { v ->
-                            retPin = v.filter { c -> c.isDigit() }.take(8)
+                            retPin = v.filter { c -> c.isDigit() }.take(4)
                             retMgr = store.tryManagerPin(retPin)
                         }, "كود المدير", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
                         if (lockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $lockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)

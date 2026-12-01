@@ -40,7 +40,12 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
                         if (err != null) toast(err) else toast("بدأ الشيفت. يوم موفق يا ${user.name}")
                     }
                 }
-            }) { Text(if (confirmMismatch) "متأكد، ابدأ بالرقم ده" else "ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (confirmMismatch) Pal.amber else Pal.tealDeep) }
+            }) {
+                val fv0 = float.toDoubleOrNull()
+                val waitingMgr = user.role != "manager" && lastCount > 0 && fv0 != null && kotlin.math.abs(fv0 - lastCount) > 50.0 && mgrOk == null
+                Text(if (confirmMismatch) "متأكد، ابدأ بالرقم ده" else "ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body,
+                    color = if (waitingMgr) Pal.ink2 else if (confirmMismatch) Pal.amber else Pal.tealDeep)
+            }
         },
         title = { Text("بداية الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
@@ -55,8 +60,10 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
                 }
                 if (user.role != "manager" && lastCount > 0 && fv != null && kotlin.math.abs(fv - lastCount) > 50.0) {
                     Text("الفرق أكبر من 50 ج.م — محتاج موافقة المدير:", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("آخر قفلة ${money(lastCount)} ج.م · المكتوب ${money(fv)} ج.م · الفرق ${(if (fv - lastCount > 0) "+" else "−") + money(kotlin.math.abs(fv - lastCount))} ج.م",
+                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     BigField(mgrPin, { v ->
-                        mgrPin = v.filter { c -> c.isDigit() }.take(8)
+                        mgrPin = v.filter { c -> c.isDigit() }.take(4)
                         mgrOk = store.tryManagerPin(mgrPin)
                     }, "كود المدير", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
                     if (lockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $lockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)

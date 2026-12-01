@@ -397,16 +397,23 @@ class Store(val dir: File = dataDir()) {
     /** كود مدير صح؟ بيرجع اسم المدير أو null. للفحص بس (من غير عدّ محاولات) — لإدخال الكود استخدم tryManagerPin */
     fun managerByPin(pin: String): User? = if (pin.isBlank()) null else db.users.firstOrNull { it.role == "manager" && it.pin == pin }
 
-    // قفل مركزي لتخمين كود المدير: 5 محاولات غلط = دقيقة قفل، ساري على التطبيق كله (دفع/مرتجع/استلام) ومابيتصفّرش بقفل النافذة
+    // قفل مركزي لتخمين كود المدير: 5 محاولات غلط = دقيقة قفل، ساري على التطبيق كله (دفع/مرتجع/استلام) ومابيتصفّرش بقفل البرنامج (محفوظ على القرص)
     private var pinFails = 0
     @Volatile private var pinLockUntil = 0L
-    fun pinLockedSeconds(): Int = ((pinLockUntil - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
-    /** محاولة كود مدير واحدة — تتنادى من كتابة المستخدم بس (مش من إعادة الرسم). بيرجع المدير لو صح، null لو غلط أو مقفول */
+    private var lockLoaded = false
+    private val lockFile: java.io.File get() = java.io.File(dir, "pin-lock.txt")
+    private fun loadLock() {
+        if (lockLoaded) return; lockLoaded = true
+        try { val p = lockFile.readText().trim().split('|'); pinLockUntil = p[0].toLong(); pinFails = p[1].toInt() } catch (_: Throwable) {}
+    }
+    private fun saveLock() { try { lockFile.writeText("$pinLockUntil|$pinFails") } catch (_: Throwable) {} }
+    fun pinLockedSeconds(): Int { loadLock(); return ((pinLockUntil - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0) }
+    /** محاولة كود مدير واحدة — تتنادى لما الكود يكتمل (4 أرقام) بس، مش مع كل رقم. بيرجع المدير لو صح، null لو غلط أو مقفول */
     fun tryManagerPin(pin: String): User? {
         if (pinLockedSeconds() > 0) return null
         val u = managerByPin(pin)
-        if (u != null) { pinFails = 0; return u }
-        if (pin.length >= 4 && ++pinFails >= 5) { pinLockUntil = System.currentTimeMillis() + 60_000; pinFails = 0 }
+        if (u != null) { pinFails = 0; saveLock(); return u }
+        if (pin.length == 4) { pinFails++; if (pinFails >= 5) { pinLockUntil = System.currentTimeMillis() + 60_000; pinFails = 0 }; saveLock() }
         return null
     }
     /** المتاح للعميل: الحد - اللي عليه. null = من غير حد */
@@ -858,6 +865,18 @@ class Store(val dir: File = dataDir()) {
         val name = d.items.firstOrNull { it.id == itemId }?.name ?: return false
         if (d.purchases.any { after(it.ts) && it.lines.any { s -> s.contains(name) } }) return true
         return false
+    }
+
+    /** حركة صنف بعد وقت معين بالقطع: [اتباع، اتستلم، اتنقل، هالك] — لعرضها في مراجعة جرد الموبايل */
+    fun movesSince(itemId: String, ts: String): IntArray {
+        if (ts.isBlank()) return intArrayOf(0, 0, 0, 0)
+        val t0 = normTs(ts); val d = db
+        fun after(t: String) = normTs(t) > t0
+        val sold = d.invoices.filter { it.status == "sale" && after(it.ts) }.sumOf { inv -> inv.lines.filter { it.itemId == itemId }.sumOf { it.pieces } }
+        val recv = d.layers.filter { it.itemId == itemId && after(it.ts) }.sumOf { it.qtyInit }
+        val wast = d.wastes.filter { it.itemId == itemId && after(it.ts) }.sumOf { it.qty }
+        val mov = d.transfers.filter { it.itemId == itemId && after(it.ts) }.sumOf { Math.abs(it.qty) }
+        return intArrayOf(sold, recv, mov, wast)
     }
 
     /** العدّ بالوحدة الأساسية للصنف (جرام/مللي للموزون) */

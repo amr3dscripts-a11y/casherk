@@ -184,7 +184,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                     Spacer(Modifier.height(dp(4)))
                     Text("استلام الموظف محتاج موافقة المدير:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     BigField(mgrPin, { v ->
-                        mgrPin = v.filter { c -> c.isDigit() }.take(8)
+                        mgrPin = v.filter { c -> c.isDigit() }.take(4)
                         mgrOk = store.tryManagerPin(mgrPin)
                     }, "كود المدير", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true, password = true)
                     if (lockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $lockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -28,11 +28,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
 
     val percent = percentText.replace(",", "").toDoubleOrNull() ?: 0.0
-    fun newPrice(item: Item): Double {
-        var np = item.salePrice * (1 + percent / 100.0)
-        if (round5) np = Math.round(np / 5.0) * 5.0
-        return Math.round(np * 100.0) / 100.0
-    }
+    fun newPrice(item: Item): Double = raisedPrice(item.salePrice, percent, round5)
 
     val preview = items.filter { it.group in selected }
     val changed = preview.count { newPrice(it) != it.salePrice }
@@ -81,7 +77,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                     }
                     Spacer(Modifier.height(dp(10)))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Chip(if (round5) "تقريب لأقرب 5 ✓" else "تقريب لأقرب 5", round5, {
+                        Chip(if (round5) "تقريب (5/1/0.5/0.25 حسب السعر) ✓" else "تقريب (5/1/0.5/0.25 حسب السعر)", round5, {
                             round5 = !round5
                             store.setRound5(round5)
                         })
@@ -105,7 +101,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                     enabled = preview.isNotEmpty() && changed > 0
                 )
                 Spacer(Modifier.height(dp(8)))
-                Text("الزيادة بتتطبق على سعر البيع بس. سعر الشراء وتاريخه مش بيتغيروا.",
+                Text("الزيادة بتتطبق على سعر البيع وسعر العلبة. سعر الشراء وتاريخه مش بيتغيروا.",
                     color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
             }
             Spacer(Modifier.width(dp(20)))

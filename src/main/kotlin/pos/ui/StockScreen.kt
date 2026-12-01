@@ -136,7 +136,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
     val canPack = item.hasPack && !item.loose
     var packs by remember { mutableStateOf(true) }
     val mult = if (canPack && packs) item.perPack else 1
-    val n = (add.toIntOrNull() ?: 0) * mult
+    val n = if (item.loose) (parseQ(add, item.scale) ?: 0) else (add.toIntOrNull() ?: 0) * mult
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Pal.white,
@@ -148,7 +148,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
                 store.restock(item.id, n)
                 val b = newBuy.replace(",", "").toDoubleOrNull()
                 if (b != null && b > 0) store.upsertItem(store.db.items.first { it.id == item.id }.copy(buyPrice = b / mult, buyDate = today()))
-                toast("${item.name}: اتضاف $n (الكمية دلوقتي ${item.qty + n})")
+                toast("${item.name}: اتضاف ${item.stockText(n)} (الكمية دلوقتي ${item.stockText(item.qty + n)})")
                 onClose()
             }) { Text("زوّد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -165,9 +165,9 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
                     }
                     Spacer(Modifier.height(dp(8)))
                 }
-                Text(if (canPack && packs) "كام علبة وصلت؟" else "كام قطعة وصلت؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text(if (canPack && packs) "كام علبة وصلت؟" else if (item.loose) "كام ${item.unitWord} وصلت؟" else "كام قطعة وصلت؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(add, { add = it.filter { c -> c.isDigit() } }, "1", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                BigField(add, { add = it.filter { c -> c.isDigit() || (item.loose && (c == '.' || c == ',')) }.take(8) }, "1", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                 if (canPack && packs) Text("= $n قطعة (${add.toIntOrNull() ?: 0} علب × ${item.perPack})", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.height(dp(12)))
                 Text(if (canPack && packs) "سعر شراء العلبة الجديد (لو اتغير، اختياري)" else "سعر الشراء الجديد (لو اتغير، اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

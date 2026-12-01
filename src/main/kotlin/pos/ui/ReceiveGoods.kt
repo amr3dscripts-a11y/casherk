@@ -31,6 +31,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var newPer by remember { mutableStateOf("") }
     var useCredit by remember { mutableStateOf(false) }
     var exchId by remember { mutableStateOf(0L) }
+    var mgrPin by remember { mutableStateOf("") }
+    val mgrOk = store.managerByPin(mgrPin)
     val found = if (q.isBlank()) emptyList() else searchItems(store.liveItems, q, 6).filter { f -> picked.none { it.id == f.id } }
     val supMatches = if (supQ.isBlank()) emptyList() else store.db.suppliers.filter { pos.data.norm(it.name).contains(pos.data.norm(supQ)) }.take(4)
 
@@ -55,9 +57,12 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
             TextButton(onClick = {
                 val whyNot = when {
                     picked.isEmpty() -> "مفيش صنف مختار. اكتب اسم الصنف فوق واختاره من القايمة" + (if (!restricted) "، أو أضفه جديد." else ".")
+                    picked.any { val t = costs[it.id] ?: ""; t.isNotBlank() && t.replace(",", "").toDoubleOrNull() == null } -> "راجع سعر الشراء: فيه رقم مش مفهوم."
+                    picked.any { it.loose && (ns[it.id] ?: "").isNotBlank() && parseQ(ns[it.id] ?: "", it.scale) == null } -> "راجع الكمية: فيه رقم مش مفهوم."
                     built.none { it.units > 0 } -> "اكتب الكمية المستلمة."
                     needPp -> "اكتب العلبة فيها كام قطعة."
                     restricted && supQ.isNotBlank() && supObj == null -> "اختار المورد من الموجودين."
+                    restricted && mgrOk == null -> "استلام الموظف محتاج كود المدير للموافقة."
                     toPay > 0 && pay.isBlank() -> "اختار اتدفع إزاي (من الدرج أو تحويل)."
                     else -> null
                 }
@@ -138,6 +143,13 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                     }
                     Text("هيتسجل كمصروف «مشتريات بضاعة» وسعر الشراء بيتحدّث للصنف.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 } else Text("لو مكتبتش سعر، المخزون بيزيد من غير مصروف.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                if (restricted) {
+                    Spacer(Modifier.height(dp(4)))
+                    Text("استلام الموظف محتاج موافقة المدير:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    BigField(mgrPin, { mgrPin = it.filter { c -> c.isDigit() }.take(8) }, "كود المدير", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true, password = true)
+                    if (mgrOk != null) Text("تمام، المدير ${mgrOk.name} وافق على الاستلام", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    else if (mgrPin.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                }
             }
         }
     )

@@ -28,7 +28,6 @@ object Receipt {
     const val WIDTH_PX = 576          // 72 مم عند 203 نقطة/بوصة (عرض الطباعة في طابعة 80 مم)
     const val DPI = 203.0
     private const val MARGIN = 22
-    private const val MAX_H = 2400
 
     private val boldFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Bold.ttf") }
     private val bodyFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Regular.ttf") }
@@ -41,10 +40,21 @@ object Receipt {
     }
 
     fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB): BufferedImage {
-        val img = BufferedImage(WIDTH_PX, MAX_H, BufferedImage.TYPE_INT_RGB)
+        // مرّة قياس عشان نعرف الطول، ومرّة رسم على صورة بالطول المظبوط — مفيش قصّ مهما كانت الفاتورة طويلة
+        val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
+        val h = draw(mg, inv, shopName, sub).coerceAtLeast(120)
+        mg.dispose()
+        val img = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.color = Color.WHITE
-        g.fillRect(0, 0, WIDTH_PX, MAX_H)
+        g.fillRect(0, 0, WIDTH_PX, h)
+        draw(g, inv, shopName, sub)
+        g.dispose()
+        return img
+    }
+
+    /** يرسم الإيصال ويرجع الطول المطلوب بالبكسل */
+    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String): Int {
         g.color = Color.BLACK
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -115,10 +125,11 @@ object Receipt {
 
         inv.lines.forEach { line ->
             rightText(line.label, y, f(26f, true), maxW = 330)
-            textAt("${line.qty}", qtyX, y, f(26f, false), 1)
+            textAt(line.qtyText, qtyX, y, f(26f, false), 1)
             leftText(money(line.total), y, f(26f, true))
             y += 26
-            rightText("${if (line.isPack) "سعر العلبة" else "سعر القطعة"} ${money(line.price)} ج.م", y, f(20f, false), maxW = 330)
+            val priceWord = if (line.isPack) "سعر العلبة" else if (line.scale > 1) "سعر ال${line.unitWord}" else "سعر القطعة"
+            rightText("$priceWord ${money(line.price)} ج.م", y, f(20f, false), maxW = 330)
             y += 26
         }
 
@@ -160,13 +171,7 @@ object Receipt {
         centerText("الاستبدال أو الإرجاع خلال 14 يوم بفاتورة الشراء", y, f(19f, false)); y += 28
         y += 26
 
-        g.dispose()
-        val h = y.coerceAtMost(MAX_H)
-        val out = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
-        val og = out.createGraphics()
-        og.drawImage(img, 0, 0, null)
-        og.dispose()
-        return out
+        return y
     }
 
     fun toPngBytes(img: BufferedImage): ByteArray {

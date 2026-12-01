@@ -16,12 +16,15 @@ import java.time.LocalDate
 
 @Composable
 private fun RLine(label: String, value: String, bold: Boolean = false, color: Color = Pal.ink, sub: String = "") {
-    Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(if (bold) 19 else 17), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
-            if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(if (bold) 19 else 18), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+                if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+            Text(value, color = color, fontSize = fs(if (bold) 22 else 19), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
-        Text(value, color = color, fontSize = fs(if (bold) 22 else 18), fontWeight = FontWeight.Bold, fontFamily = Head)
+        HLine()
     }
 }
 

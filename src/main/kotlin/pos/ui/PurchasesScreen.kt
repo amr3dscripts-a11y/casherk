@@ -99,14 +99,14 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (who != null) {
         var amount by remember { mutableStateOf("") }
         var from by remember { mutableStateOf(Pay.CASH) }
+        var confirming by remember { mutableStateOf(false) }
         val amt = amount.toDoubleOrNull() ?: 0.0
-        AlertDialog(
+        val drawer = store.drawerNow()
+        val overDrawer = from == Pay.CASH && amt > drawer + 0.004
+        if (!confirming) AlertDialog(
             onDismissRequest = { bonusFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(tip = "تأكيد", enabled = amt > 0, onClick = {
-                    store.addExpense("مكافأة", amt, "مكافأة $mName", user, from, who)
-                    toast("اتسجلت مكافأة ${money(amt)} ج.م لـ $who"); bonusFor = null
-                }) { Text("تأكيد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                TextButton(tip = "متابعة", enabled = amt > 0 && !overDrawer, onClick = { confirming = true }) { Text("متابعة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(tip = "إلغاء", onClick = { bonusFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("مكافأة لـ $who", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -118,7 +118,26 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Chip("الدرج (كاش)", from == Pay.CASH, { from = Pay.CASH })
                         store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), from == m, { from = m }) }
                     }
+                    if (from == Pay.CASH) Text("المتاح في الدرج دلوقتي: ${money(drawer)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    if (overDrawer) Text("المبلغ أكبر من الكاش الموجود في الدرج — قلّل المبلغ أو اختار طريقة تانية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("بتتسجل مصروف نوعه «مكافأة» واسم الموظف مكتوب كمستلم.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                }
+            }
+        ) else AlertDialog(
+            onDismissRequest = { confirming = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "تأكيد المكافأة", onClick = {
+                    store.addExpense("مكافأة", amt, "مكافأة $mName", user, from, who)
+                    toast("اتسجلت مكافأة ${money(amt)} ج.م لـ $who"); bonusFor = null
+                }) { Text("تأكيد المكافأة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { confirming = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("متأكد من المكافأة؟", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("هتسجّل مكافأة ${money(amt)} ج.م لـ $who", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("من " + (if (from == Pay.CASH) "الدرج (كاش)" else Pay.label(from)) + " — هتتخصم منه وبتظهر في المصروفات والتقارير.", color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+                    Text("لو اتسجلت غلط تقدر تمسحها من صفحة المصروفات.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
             }
         )

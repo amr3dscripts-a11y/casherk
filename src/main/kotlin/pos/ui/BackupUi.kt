@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pos.data.Store
+import kotlinx.serialization.json.*
 
 private fun openUrl(url: String) {
     try { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } catch (_: Throwable) {}
@@ -99,18 +100,28 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
     }
 }
 
+/** معاينة نسخة: (تاريخ آخر فاتورة، عدد الفواتير) من نص JSON */
+private fun backupPreview(text: String): Pair<String, Int> = try {
+    val o = kotlinx.serialization.json.Json.parseToJsonElement(text).jsonObject
+    val invs = o["invoices"]?.jsonArray ?: return "تاريخ غير معروف" to 0
+    val last = invs.mapNotNull { it.jsonObject["ts"]?.jsonPrimitive?.contentOrNull }.maxOrNull() ?: ""
+    (if (last.isBlank()) "تاريخ غير معروف" else last.replace("T", " ").take(16)) to invs.size
+} catch (_: Throwable) { "تاريخ غير معروف" to 0 }
+
 /** في شاشة أول تشغيل: استرجاع محل قديم من جوجل بدل ما تبدأ من الصفر */
 @Composable
 fun RestoreFromGoogle(store: Store) {
     val b = store.backup
-    var working by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var id by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var open by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }
+    var fetched by remember { mutableStateOf<String?>(null) }
+    var fetchedInfo by remember { mutableStateOf("" to 0) }
     @Suppress("UNUSED_EXPRESSION") tick
-    GhostBtn("عندي نسخة على جوجل: استرجاع", { open = !open }, Modifier.fillMaxWidth(), height = 52)
+    GhostBtn("عندي نسخة على جوجل: دخول واسترجاع", { open = !open }, Modifier.fillMaxWidth(), height = 52)
     if (open) {
         Spacer(Modifier.height(dp(8)))
         if (!b.hasClient) {
@@ -119,21 +130,42 @@ fun RestoreFromGoogle(store: Store) {
             BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 52)
             Spacer(Modifier.height(dp(6)))
             GhostBtn("حفظ", { if (id.isNotBlank() && secret.isNotBlank()) { b.setClient(id, secret); tick++ } else msg = "اكتب الاتنين" }, Modifier.fillMaxWidth(), height = 46)
-        } else {
-            GhostBtn(if (working) "استنى... كمّل في المتصفح" else "سجّل دخول جوجل واسترجع", {
-                if (!working) {
-                    working = true; msg = ""
+        } else if (fetched == null) {
+            GhostBtn(if (working.isNotEmpty()) "استنى... $working" else "سجّل دخول جوجل وهات آخر نسخة", {
+                if (working.isEmpty()) {
+                    working = "كمّل في المتصفح"; msg = ""
                     Thread {
                         var err = b.signIn { openUrl(it) }
                         if (err == null) {
+                            working = "بنحضّر النسخة"
                             val (text, e) = b.fetchLatest()
-                            err = if (text == null) e else store.restoreFrom(text)
+                            if (text == null) err = e else { fetched = text; fetchedInfo = backupPreview(text) }
                         }
-                        working = false
+                        working = ""
                         msg = err ?: ""
                     }.start()
                 }
             }, Modifier.fillMaxWidth(), height = 52)
+        } else {
+            // تأكيد قبل الاسترجاع: تاريخ النسخة وعدد فواتيرها، وتنبيه لو فيه بيانات على الجهاز
+            Text("لقيت نسخة: ${fetchedInfo.first} · فيها ${fetchedInfo.second} فاتورة", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(4)))
+            Text(if (store.db.invoices.isNotEmpty()) "تنبيه: فيه بيانات على الجهاز دلوقتي — الاسترجاع هيستبدلها بالنسخة (بنحتفظ بالحالية على الجهاز)." else "النسخة هتتنزّل مكان الإعداد الفاضي الحالي.",
+                color = if (store.db.invoices.isNotEmpty()) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                GhostBtn(if (working.isNotEmpty()) "بيسترجع..." else "استرجع النسخة دي", {
+                    if (working.isEmpty()) {
+                        working = "بيسترجع"; msg = ""
+                        Thread {
+                            val err = store.restoreFrom(fetched!!)
+                            working = ""
+                            if (err != null) msg = err else fetched = null
+                        }.start()
+                    }
+                }, Modifier.weight(1f), height = 52)
+                GhostBtn("إلغاء", { fetched = null }, Modifier.width(dp(120)), height = 52)
+            }
         }
         if (msg.isNotEmpty()) {
             Spacer(Modifier.height(dp(6)))

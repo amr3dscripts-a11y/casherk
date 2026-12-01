@@ -3,6 +3,17 @@ package pos.data
 import kotlinx.serialization.Serializable
 import pos.AppInfo
 
+/** سعر بعد زيادة بنسبة، مع تقريب اختياري بخطوة على حسب السعر (5/1/0.5/0.25) ومنع سعر صفر */
+fun raisedPrice(old: Double, percent: Double, round5: Boolean): Double {
+    var np = old * (1 + percent / 100.0)
+    if (round5) {
+        val step = if (np >= 50) 5.0 else if (np >= 10) 1.0 else if (np >= 5) 0.5 else 0.25
+        np = Math.round(np / step) * step
+        if (np <= 0.0) np = step
+    }
+    return Math.round(np * 100.0) / 100.0
+}
+
 @Serializable
 data class Item(
     val id: String,
@@ -76,6 +87,7 @@ data class Invoice(
     val total: Double,
     val status: String = "sale",   // sale | held | return
     val sellerName: String = "",
+    val sellerId: String = "",     // ثابت حتى لو الاسم اتغير — التقارير بتجمع بيه
     val offerName: String = "",
     val discount: Double = 0.0,
     val payMethod: String = "cash",  // cash | vodafone | instapay | visa
@@ -179,7 +191,8 @@ data class Settings(
     val payInstapay: Boolean = true,
     val payVisa: Boolean = true,
     val groups: List<String> = listOf("أخرى"),
-    val commDefault: Map<String, Double> = emptyMap()   // آخر عمولة مستخدمة لكل طريقة دفع
+    val commDefault: Map<String, Double> = emptyMap(),   // آخر عمولة مستخدمة لكل طريقة دفع
+    val returnPinLimit: Double = 500.0    // مرتجع موظف فوق المبلغ ده محتاج كود المدير
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
@@ -235,7 +248,10 @@ data class ReturnRec(
     val customerId: String = "",
     val byName: String = "",
     val failedDelivery: Boolean = false,  // فشل توصيل: العميل مستلمش
-    val deliveryLoss: Double = 0.0        // اللي المحل دفعه للمندوب (مصروف)
+    val deliveryLoss: Double = 0.0,       // اللي المحل دفعه للمندوب (مصروف)
+    val reason: String = "",             // سبب المرتجع
+    val damaged: Boolean = false,         // تالف: بيتسجل هالك ومابيرجعش للمخزون
+    val overrideBy: String = ""          // مدير وافق على مرتجع فوق الحد
 )
 
 @Serializable

@@ -16,20 +16,30 @@ private fun signed(v: Double) = (if (v > 0) "+" else if (v < 0) "−" else "") +
 /** بداية شيفت: رصيد أول الدرج (الافتراضي آخر عدّ) */
 @Composable
 fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
-    var float by remember { mutableStateOf(store.lastCounted().let { if (it > 0) money(it).replace(",", "") else "" }) }
+    val lastCount = store.lastCounted()
+    var float by remember { mutableStateOf(lastCount.let { if (it > 0) money(it).replace(",", "") else "" }) }
+    var confirmMismatch by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = {}, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "ابدأ الشيفت", onClick = {
                 val v = float.toDoubleOrNull()
-                if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).") else { store.startShift(user, v); toast("بدأ الشيفت. يوم موفق يا ${user.name}") }
-            }) { Text("ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).")
+                else if (lastCount > 0 && kotlin.math.abs(v - lastCount) > 0.004 && !confirmMismatch) confirmMismatch = true
+                else { store.startShift(user, v); toast("بدأ الشيفت. يوم موفق يا ${user.name}") }
+            }) { Text(if (confirmMismatch) "متأكد، ابدأ بالرقم ده" else "ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (confirmMismatch) Pal.amber else Pal.tealDeep) }
         },
         title = { Text("بداية الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text("أهلًا ${user.name}. عُد الكاش اللي في الدرج واكتبه (الرقم اللي قدامك هو آخر مرة اتعدّ فيها).", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                BigField(float, { v -> float = v.filter { c -> c.isDigit() || c == '.' } }, "الكاش اللي في الدرج دلوقتي", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                BigField(float, { v -> float = v.filter { c -> c.isDigit() || c == '.' }; confirmMismatch = false }, "الكاش اللي في الدرج دلوقتي", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                val fv = float.toDoubleOrNull()
+                if (confirmMismatch && fv != null && kotlin.math.abs(fv - lastCount) > 0.004) {
+                    val diff = fv - lastCount
+                    Text("تنبيه: الرقم مختلف عن آخر قفلة (${money(lastCount)} ج.م) بفرق ${(if (diff > 0) "+" else "−") + money(kotlin.math.abs(diff))} ج.م. الفرق ده هيظهر للمدير في الورديات.",
+                        color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
             }
         }
     )
@@ -69,19 +79,20 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
             ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(470)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                 val x = r ?: f
                 Text("${user.name} · من ${fmtTime(sh.startTs)} · ${x.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
-                HLine()
-                Line("أول الدرج", "${money(sh.openFloat)} ج.م")
-                Line("+ مبيعات كاش", "${money(x.cashSales)} ج.م")
-                if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
-                if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
-                if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
-                if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
-                HLine()
-                Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
                 if (r == null) {
-                    BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                    // المتوقع وأرقام الكاش مخفيين لحد ما الموظف يعدّ ويكتب، عشان محدش يكتب الرقم المتوقع من غير عدّ
+                    BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته في الدرج", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                 } else {
+                    (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
+                    HLine()
+                    Line("أول الدرج", "${money(sh.openFloat)} ج.م")
+                    Line("+ مبيعات كاش", "${money(x.cashSales)} ج.م")
+                    if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
+                    if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
+                    if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
+                    if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
+                    HLine()
+                    Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
                     Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
                     val v = r.variance
                     Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)

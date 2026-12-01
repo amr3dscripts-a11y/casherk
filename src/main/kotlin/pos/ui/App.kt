@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import pos.AppInfo
 import pos.data.SaleLine
+import kotlinx.serialization.json.*
 import pos.data.Store
 import pos.data.User
 import java.time.LocalDate
@@ -45,6 +46,12 @@ fun App(store: Store) {
     val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
     val uid = userId
+    if (store.loadFailed) {
+        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(scale) { RecoveryScreen(store) }
+        }
+        return
+    }
     if (store.needsSetup || uid == null) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) {
@@ -113,6 +120,23 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         AppTheme(scale) {
             Column(Modifier.fillMaxSize().background(Pal.sand)) {
                 TopNav(tab, groups, user, scale, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
+                if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
+                    Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                // حالة النسخ الاحتياطي على الشاشة الرئيسية: لو واقف أو قديم يبان فورًا
+                val bk = store.backup
+                if (bk.signedIn) {
+                    val lastOkAgeH: Long? = try { java.time.Duration.between(java.time.LocalDateTime.parse(bk.cfg.lastOk), java.time.LocalDateTime.now()).toHours() } catch (_: Throwable) { null }
+                    val bkMsg = when {
+                        bk.cfg.lastError.isNotBlank() -> "النسخ الاحتياطي على جوجل واقف: ${bk.cfg.lastError} — راجع الإعدادات"
+                        bk.cfg.lastOk.isBlank() -> "النسخ الاحتياطي على جوجل لسه ما رفعش أول نسخة"
+                        lastOkAgeH == null || lastOkAgeH >= 25 -> "آخر نسخة احتياطية ناجحة " + (if (lastOkAgeH != null && lastOkAgeH >= 48) "من ${lastOkAgeH / 24} يوم" else "من ${lastOkAgeH ?: "؟"} ساعة") + " — راجع النت والربط من الإعدادات"
+                        else -> ""
+                    }
+                    if (bkMsg.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.amber).padding(dp(10))) {
+                        Text(bkMsg, color = Pal.white, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
                 if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
                 if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -353,6 +377,9 @@ private fun SetupScreen(store: Store) {
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("أول مرة؟ جهّز المحل في دقيقة", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(8)))
+            Text("تنبيه مهم: بيانات المحل بتتحفظ على الجهاز ده وعلى حساب ويندوز الحالي بس. لو الجهاز اتفرمت أو دخلت بحساب ويندوز تاني، المحل هيبدأ فاضي من هنا — ساعتها استرجع نسختك من جوجل بالزرار اللي تحت.",
+                color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.Center)
             Spacer(Modifier.height(dp(16)))
             @Composable fun lab(t: String) {
                 Text(t, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
@@ -386,6 +413,37 @@ private fun SetupScreen(store: Store) {
             RestoreFromGoogle(store)
             Spacer(Modifier.height(dp(10)))
             Text("بعدها تضيف الأصناف من شاشة المخزون، والموظفين من الإعدادات.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+        }
+    }
+}
+
+/** بيظهر لو shop.json موجود وماقدرناش نقراه: مفيش حفظ لحد ما المستخدم يختار */
+@Composable
+private fun RecoveryScreen(store: Store) {
+    var msg by remember { mutableStateOf("") }
+    var sure by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(dp(580)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(12))
+        ) {
+            Text("مش قادر يفتح بيانات المحل", color = Pal.red, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("ملف البيانات موجود بس ماتقراش (ممكن مقفول مؤقتًا أو تالف). مفيش حاجة اتمسحت ولا اتكتب فوقها.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, textAlign = TextAlign.Center)
+            // معلومات آخر نسخة محلية قبل الاسترجاع
+            val latestBk = store.localBackups().maxByOrNull { it.lastModified() }
+            if (latestBk != null) {
+                val bkInfo = try {
+                    val t = latestBk.readText()
+                    val o = kotlinx.serialization.json.Json.parseToJsonElement(t).jsonObject
+                    val invs = o["invoices"]?.jsonArray
+                    "${latestBk.name} · ${invs?.size ?: 0} فاتورة"
+                } catch (_: Throwable) { latestBk.name }
+                Text("آخر نسخة محلية: $bkInfo", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            }
+            PrimaryBtn("حاول تاني", { store.retryLoad(); msg = if (store.loadFailed) "لسه مش بيفتح" else "" }, Modifier.fillMaxWidth(), height = 60)
+            GhostBtn("استرجع من آخر نسخة على الجهاز", { msg = store.restoreLatestLocal() ?: "" }, Modifier.fillMaxWidth(), height = 56)
+            GhostBtn(if (sure) "متأكد؟ دوس تاني (الملف القديم بيتحفظ جنبه)" else "ابدأ محل جديد", { if (sure) store.startFresh() else sure = true }, Modifier.fillMaxWidth(), height = 56)
+            if (msg.isNotEmpty()) Text(msg, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
         }
     }
 }

@@ -204,13 +204,21 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     data class Remote(val id: String, val name: String, val modified: String)
 
     private fun list(token: String): List<Remote> {
-        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&fields=" +
-            URLEncoder.encode("files(id,name,modifiedTime)", "UTF-8")
-        val o = Json.parseToJsonElement(String(api(token, "GET", url).body())).jsonObject
-        return o["files"]?.jsonArray?.map {
-            val f = it.jsonObject
-            Remote(f["id"]!!.jsonPrimitive.content, f["name"]!!.jsonPrimitive.content, f["modifiedTime"]?.jsonPrimitive?.contentOrNull ?: "")
-        } ?: emptyList()
+        // بكل الصفحات، مش أول 100 ملف بس
+        val out = ArrayList<Remote>()
+        var page: String? = null
+        do {
+            val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&fields=" +
+                URLEncoder.encode("nextPageToken,files(id,name,modifiedTime)", "UTF-8") +
+                (page?.takeIf { it.isNotBlank() }?.let { "&pageToken=" + URLEncoder.encode(it, "UTF-8") } ?: "")
+            val o = Json.parseToJsonElement(String(api(token, "GET", url).body())).jsonObject
+            o["files"]?.jsonArray?.forEach {
+                val f = it.jsonObject
+                out += Remote(f["id"]!!.jsonPrimitive.content, f["name"]!!.jsonPrimitive.content, f["modifiedTime"]?.jsonPrimitive?.contentOrNull ?: "")
+            }
+            page = o["nextPageToken"]?.jsonPrimitive?.contentOrNull
+        } while (!page.isNullOrBlank())
+        return out
     }
 
     private fun upload(token: String, existing: Remote?, name: String, data: ByteArray, mime: String = "application/gzip") {
@@ -254,16 +262,16 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     /** بيرفع آخر نسخة + نسخة اليوم، ويمسح اللي أقدم من 30 يوم. بيرجع null لو نجح أو رسالة. */
     @Synchronized fun backupNow(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        if (store.loadFailed) return "بيانات الجهاز ماتحمّلتش سليمة، مش هرفع نسخة"
         busy = true
         return try {
             val data = gzip(store.rawJson().toByteArray())
             val token = accessToken()
-            val files = list(token)
-            val latest = files.firstOrNull { it.name == "shop-latest.json.gz" }
+            val latest = findByName(token, "shop-latest.json.gz")
             upload(token, latest, "shop-latest.json.gz", data)
             val dayName = "shop-${today()}.json.gz"
-            upload(token, files.firstOrNull { it.name == dayName }, dayName, data)
-            files.filter { it.name.startsWith("shop-2") }.sortedByDescending { it.name }.drop(30).forEach {
+            upload(token, findByName(token, dayName), dayName, data)
+            list(token).filter { it.name.startsWith("shop-2") }.sortedByDescending { it.name }.drop(30).forEach {
                 try { api(token, "DELETE", "https://www.googleapis.com/drive/v3/files/${it.id}") } catch (_: Throwable) {}
             }
             publishSummary(token)
@@ -282,7 +290,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         if (!signedIn || !hasClient) return null to "مش مربوط بجوجل"
         return try {
             val token = accessToken()
-            val f = list(token).firstOrNull { it.name == "shop-latest.json.gz" } ?: return null to "مفيش نسخة على الحساب ده"
+            val f = findByName(token, "shop-latest.json.gz") ?: return null to "مفيش نسخة على الحساب ده"
             val bytes = api(token, "GET", "https://www.googleapis.com/drive/v3/files/${f.id}?alt=media").body()
             String(gunzip(bytes)) to null
         } catch (t: Throwable) { null to friendly(t) }

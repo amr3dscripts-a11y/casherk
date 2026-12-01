@@ -49,10 +49,10 @@ object ThemeState {
 object Pal {
     private fun c(light: Long, dark: Long) = Color(if (ThemeState.dark) dark else light)
     val ink get() = c(0xFF251F21, 0xFFF4F0EE)
-    val ink2 get() = c(0xFF5E575B, 0xFFC4BBBF)
+    val ink2 get() = c(0xFF453F43, 0xFFC4BBBF)
     val white get() = c(0xFFFFFFFF, 0xFF2A2427)      // سطح الكروت والحقول
-    val sand get() = c(0xFFF4EFEC, 0xFF1A1618)       // خلفية الشاشة
-    val hair get() = c(0xFFEAE9EA, 0xFF4A4246)
+    val sand get() = c(0xFFECE3DC, 0xFF1A1618)       // خلفية الشاشة
+    val hair get() = c(0xFFC9BFB8, 0xFF5B5157)
     val teal get() = c(0xFF73A89A, 0xFF73A89A)
     val tealDeep get() = c(0xFF3E6B60, 0xFF84D4BF)   // للنص والحدود
     val tealSoft get() = c(0xFFE3EFEB, 0xFF21403A)
@@ -141,7 +141,7 @@ fun CardBox(
         modifier
             .clip(RoundedCornerShape(dp(radius)))
             .background(color)
-            .border(BorderStroke(dp(1), border), RoundedCornerShape(dp(radius)))
+            .border(BorderStroke(dp(1.5f), border), RoundedCornerShape(dp(radius)))
             .padding(dp(18)),
         content = content
     )
@@ -309,7 +309,7 @@ fun StatCard(label: String, value: String, hint: String = "", modifier: Modifier
         Text(value, color = accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
         if (hint.isNotEmpty()) {
             Spacer(Modifier.height(dp(4)))
-            Text(hint, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            Text(hint, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
     }
 }

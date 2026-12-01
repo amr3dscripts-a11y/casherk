@@ -140,6 +140,7 @@ object Summary {
                         put("method", i.payMethod); put("owed", i.owed); put("employee", i.sellerName); put("delivery", i.delivery)
                         put("discount", r2(i.discount)); put("paid", r2(i.paid)); put("deliveryFee", r2(i.deliveryFee))
                         put("offerName", i.offerName); put("deliveryName", i.deliveryName); put("deliveryPhone", i.deliveryPhone); put("commission", r2(i.commission))
+                        if (i.parts.size > 1) put("parts", buildJsonArray { i.parts.forEach { p -> add(buildJsonObject { put("method", p.method); put("amount", r2(p.amount)); put("commission", r2(p.commission)) }) } })
                         put("customer", i.customerName.ifBlank { i.deliveryName })
                         if (i.onCredit > 0.004) {
                             val rem = invRemaining[i.id] ?: i.onCredit

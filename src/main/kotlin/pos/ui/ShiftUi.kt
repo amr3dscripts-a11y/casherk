@@ -1,5 +1,6 @@
 package pos.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -103,10 +104,44 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
     )
 }
 
+/** تقرير وردية مقفولة للمدير: نفس أرقام قفلة الشيفت (بيعرضها التقارير عند العجز، وشاشة الورديات بالضغط على أي وردية) */
+@Composable
+fun ShiftReportDialog(store: Store, sh: Shift, onClose: () -> Unit) {
+    val f = store.shiftFigures(sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs, sh.openFloat)
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text("وردية ${sh.userName} · ${fmtDate(sh.startTs.take(10))}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(470)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " (لسه شغال") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                (f.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
+                HLine()
+                Line("أول الدرج", "${money(sh.openFloat)} ج.م")
+                Line("+ مبيعات كاش", "${money(f.cashSales)} ج.م")
+                if (f.collected > 0) Line("+ تحصيل آجل كاش", "${money(f.collected)} ج.م")
+                if (f.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(f.cashRefunds)} ج.م")
+                if (f.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(f.drawerExp)} ج.م")
+                if (f.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(f.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
+                HLine()
+                Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
+                if (sh.auto) Text("اتقفلت من غير جرد — مفيش عدّ فعلي يتقارن.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                else if (sh.closed) {
+                    Line("اللي اتعدّ", "${money(sh.counted)} ج.م", bold = true)
+                    val v = sh.variance
+                    Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                }
+            }
+        }
+    )
+}
+
 /** للمدير: كل الشيفتات والفروقات */
 @Composable
 fun ShiftsScreen(store: Store) {
     val list = store.db.shifts.sortedByDescending { it.id }
+    var report by remember { mutableStateOf<Shift?>(null) }
+    report?.let { ShiftReportDialog(store, it) { report = null } }
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
         ScreenHeader("الورديات", "كل شيفت، مين قفله، والعجز أو الزيادة.")
         val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
@@ -117,7 +152,7 @@ fun ShiftsScreen(store: Store) {
         ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (list.isEmpty()) EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
             list.forEach { s ->
-                CardBox(Modifier.fillMaxWidth()) {
+                CardBox(Modifier.fillMaxWidth().clickable { report = s }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -1,10 +1,13 @@
 package pos.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,14 +18,15 @@ import pos.data.*
 import java.time.LocalDate
 
 @Composable
-private fun RLine(label: String, value: String, bold: Boolean = false, color: Color = Pal.ink, sub: String = "") {
+private fun RLine(label: String, value: String, bold: Boolean = false, color: Color = Pal.ink, sub: String = "", onClick: (() -> Unit)? = null) {
     Column {
-        Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().let { if (onClick != null) it.clickable { onClick() } else it }.padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(if (bold) 19 else 18), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
                 if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
             Text(value, color = color, fontSize = fs(if (bold) 22 else 19), fontWeight = FontWeight.Bold, fontFamily = Head)
+            if (onClick != null) Text(" ‹", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
         }
         HLine()
     }
@@ -70,7 +74,41 @@ fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
         else -> (if (cFrom.isAfter(cTo)) cTo else cFrom) to (if (cFrom.isAfter(cTo)) cFrom else cTo)
     }
     val r = store.reportFor(from, to)
+    var shiftReport by remember { mutableStateOf<Shift?>(null) }
+    var deficitPick by remember { mutableStateOf(false) }
     fun m(v: Double) = (if (v < 0) "- " + money(-v) else money(v)) + " ج.م"
+    // العجز في صافي الربح بيفتح تقرير الوردية اللي وراه: لو فيه ورديات عاجزة كتير بتظهر قايمة (تاريخ، كاشير، عجز)، ولو واحدة بيفتح تقريرها على طول
+    fun openDeficit() {
+        val defs = r.shifts.filter { !it.auto && it.variance < 0 }.sortedBy { it.variance }
+        when {
+            defs.size == 1 -> shiftReport = defs.first()
+            defs.size > 1 -> deficitPick = true
+            r.shifts.isNotEmpty() -> toast("مفيش وردية عاجزة في الفترة دي — العجز من المصروفات أو التكلفة مش من الدرج.")
+            else -> toast("مفيش ورديات اتقفلت في الفترة دي.")
+        }
+    }
+    shiftReport?.let { ShiftReportDialog(store, it) { shiftReport = null } }
+    if (deficitPick) AlertDialog(
+        onDismissRequest = { deficitPick = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = { deficitPick = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("العجز من أنهي وردية؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            ScrollCol(Modifier.width(dp(460)).heightIn(max = dp(380)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("اختار الوردية عشان تفتح تقريرها:", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                r.shifts.filter { !it.auto && it.variance < 0 }.sortedBy { it.variance }.forEach { s ->
+                    CardBox(Modifier.fillMaxWidth().clickable { deficitPick = false; shiftReport = s }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.userName, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("${fmtDate(s.endTs.take(10))} · ${fmtTime(s.startTs)} - ${fmtTime(s.endTs)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            }
+                            Text("عجز ${money(-s.variance)} ج.م", color = Pal.red, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                    }
+                }
+            }
+        }
+    )
     ScrollCol(Modifier.fillMaxSize().padding(dp(20))) {
         ScreenHeader("التقارير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
         Spacer(Modifier.height(dp(10)))
@@ -104,7 +142,8 @@ fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
                     RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
                     RLine("المصروفات", "- " + m(r.expensesTotal))
                     if (r.wasteTotal > 0 || store.db.settings.looseItems) RLine("الهالك والتلف", "- " + m(r.wasteTotal), sub = "بسعر الشراء")
-                    RLine("صافي الربح", m(r.netProfit), bold = true, color = if (r.netProfit >= 0) Pal.tealDeep else Pal.red)
+                    if (r.netProfit < 0) RLine("عجز", m(r.netProfit), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
+                    else RLine("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
                     if (r.deliveryCount > 0) RLine("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
                     if (r.failedCount > 0) RLine("توصيل فاشل", "- " + m(r.failedLoss), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
                 }

@@ -80,6 +80,16 @@ object Summary {
                     })
                 }
             })
+            // أرصدة الموردين: owed = لهم علينا (مستحق)، credit = رصيدنا عندهم
+            put("suppliers", buildJsonArray {
+                db.suppliers.forEach { s ->
+                    add(buildJsonObject {
+                        put("id", s.id); put("name", s.name); put("phone", s.phone)
+                        put("owed", r2(store.owedTo(s.id)))
+                        put("credit", r2(store.creditOf(s.id)))
+                    })
+                }
+            })
             put("shifts", buildJsonArray {
                 db.shifts.sortedByDescending { it.startTs }.take(60).forEach { s ->
                     add(buildJsonObject {

@@ -35,9 +35,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var looseTxt by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDropId by remember { mutableStateOf(0L) }
+    var receiving by remember { mutableStateOf(false) }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
-    val dialogOpen = showPay || showReturn || showHeld || looseFor != null || confirmClear
+    val dialogOpen = showPay || showReturn || showHeld || looseFor != null || confirmClear || receiving
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             try { searchFocus.requestFocus() } catch (_: Throwable) {}
@@ -120,8 +121,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
         )
     }
+    if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("البيع", dateAr()) {
+            if (user.role != "manager") {
+                GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 56)
+                Spacer(Modifier.width(dp(10)))
+            }
             if (held.isNotEmpty()) {
                 Box(
                     Modifier.padding(end = dp(10)).clip(RoundedCornerShape(dp(12))).background(Pal.amberSoft)
@@ -462,6 +468,9 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var splitOn by remember { mutableStateOf(false) }
     val partRaw = remember { mutableStateMapOf<String, String>() }
     val partComm = remember { mutableStateMapOf<String, String>() }
+    // طرق التقسيم المفتوحة: الكاش مفتوح افتراضيًا، والباقي بيتضاف من قايمة «أضف طريقة دفع»
+    val added = remember { mutableStateListOf<String>() }
+    var addMenu by remember { mutableStateOf(false) }
     var receivedRaw by remember { mutableStateOf<String?>(null) }
     var commRaw by remember { mutableStateOf<String?>(null) }
     val methods = store.enabledMethods()
@@ -497,7 +506,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         val t = partComm[m] ?: store.commDefault(m).let { if (it > 0) it.toString() else "" }
         return Math.round((t.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
     }
-    val splitParts = methods.mapNotNull { m ->
+    val splitParts = added.mapNotNull { m ->
         val a = Math.round((partRaw[m]?.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
         if (a > 0.004) PayPart(m, a, if (Pay.isCash(m)) 0.0 else commOf(m)) else null
     }
@@ -671,25 +680,47 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     Text("${money(if (cash) due else finalTotal)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
                 if (splitOn) {
+                    LaunchedEffect(splitOn) { if (added.isEmpty()) added += methods.first() }
                     Spacer(Modifier.height(dp(12)))
-                    Text("قسّم الفاتورة على الطرق (اكتب المبلغ قدام كل طريقة)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("اختار طريقة دفع من القايمة واكتب مبلغها — الباقي بيروح آجل على العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Spacer(Modifier.height(dp(8)))
-                    methods.chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                            pair.forEach { m ->
-                                Column(Modifier.weight(1f)) {
-                                    Text(Pay.label(m), fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                    BigField(partRaw[m] ?: "", { partRaw[m] = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
-                                    if (!Pay.isCash(m) && (partRaw[m]?.toDoubleOrNull() ?: 0.0) > 0) {
-                                        Spacer(Modifier.height(dp(3)))
-                                        BigField(partComm[m] ?: (store.commDefault(m).let { if (it > 0) (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) else "" }),
-                                            { partComm[m] = it.filter { c -> c.isDigit() || c == '.' } }, "عمولة", Modifier.fillMaxWidth(), height = 42, keyboardNumbers = true)
-                                    }
+                    added.forEach { m ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(Pay.label(m), fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Spacer(Modifier.weight(1f))
+                                Text("الباقي هنا", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                    modifier = Modifier.clickable {
+                                        val others = added.filter { it != m }.sumOf { partRaw[it]?.toDoubleOrNull() ?: 0.0 }
+                                        val remv = Math.round((finalTotal - others).coerceAtLeast(0.0) * 100.0) / 100.0
+                                        partRaw[m] = if (remv % 1.0 == 0.0) remv.toInt().toString() else remv.toString()
+                                    }.padding(horizontal = dp(8), vertical = dp(2)))
+                                Text("مسح ✕", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                    modifier = Modifier.clickable { added.remove(m); partRaw.remove(m); partComm.remove(m) }.padding(horizontal = dp(8), vertical = dp(2)))
+                            }
+                            Spacer(Modifier.height(dp(4)))
+                            BigField(partRaw[m] ?: "", { partRaw[m] = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
+                            if (!Pay.isCash(m) && (partRaw[m]?.toDoubleOrNull() ?: 0.0) > 0) {
+                                Spacer(Modifier.height(dp(3)))
+                                BigField(partComm[m] ?: (store.commDefault(m).let { if (it > 0) (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) else "" }),
+                                    { partComm[m] = it.filter { c -> c.isDigit() || c == '.' } }, "عمولة", Modifier.fillMaxWidth(), height = 42, keyboardNumbers = true)
+                            }
+                        }
+                        Spacer(Modifier.height(dp(8)))
+                    }
+                    val remainingMethods = methods.filter { it !in added }
+                    if (remainingMethods.isNotEmpty()) {
+                        Box {
+                            GhostBtn("+ أضف طريقة دفع (${remainingMethods.size})", { addMenu = true }, Modifier.fillMaxWidth(), height = 50)
+                            androidx.compose.material3.DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }, modifier = Modifier.background(Pal.white)) {
+                                remainingMethods.forEach { m ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(Pay.label(m), fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End) },
+                                        onClick = { added.add(m); addMenu = false })
                                 }
                             }
-                            repeat(2 - pair.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        Spacer(Modifier.height(dp(6)))
+                        Spacer(Modifier.height(dp(8)))
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Text("اتدفع", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)

@@ -3,6 +3,7 @@ package pos.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,16 +27,102 @@ fun StocktakeScreen(store: Store, user: User, toast: (String) -> Unit) {
     val sc = store.db.stocktake
     var spot by remember { mutableStateOf(false) }
     var place by remember { mutableStateOf("shop") }
+    var reviewUuid by remember { mutableStateOf<String?>(null) }
     if (sc == null && spot) SpotCheck(store, user, place, toast) { spot = false }
-    else if (sc == null) StartCount(store, user, place, { place = it }, toast) { spot = true }
+    else if (sc == null) StartCount(store, user, place, { place = it }, toast, { reviewUuid = it }) { spot = true }
     else RunCount(store, user, sc, toast)
+    val rc = store.db.mobileCounts.firstOrNull { it.uuid == reviewUuid && it.status == "submitted" }
+    if (rc != null) MobileCountReview(store, rc, user, { reviewUuid = null }, toast)
+}
+
+/**
+ * مراجعة جرد جاي من الموبايل: الفرق بيتحسب مقابل الرصيد الحي وقت الفتح وبيظهر للمدير بس.
+ * كل سطر فيه فرق بيتحدد لوحده، والمحدد بس هو اللي بيتطبق — مفيش حاجة بتتطبق لوحدها.
+ */
+private fun countKindLabel(kind: String) = when (kind) { "random" -> "جرد عشوائي"; "full" -> "جرد كامل"; "group" -> "جرد مجموعة"; else -> kind }
+
+@Composable
+private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose: () -> Unit, toast: (String) -> Unit) {
+    class Row0(val l: MobileCountLine, val item: Item?, val cur: Int, val cnt: Int) { val diff: Int get() = cnt - cur }
+    val rows = c.lines.map { l ->
+        val item = store.matchCountLine(l)
+        Row0(l, item, item?.let { store.qtyAt(it, c.place) } ?: 0, item?.let { store.countedInt(it, l) } ?: 0)
+    }
+    val matched = rows.filter { it.item != null }
+    val unmatched = rows.filter { it.item == null }
+    val included = remember(c.uuid) { mutableStateMapOf<String, Boolean>().also { m -> matched.filter { it.diff != 0 }.forEach { m[it.l.lineId] = true } } }
+    val applyCount = matched.count { included[it.l.lineId] == true && it.diff != 0 }
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "تطبيق المحدد على المخزون", onClick = {
+                val map = matched.filter { included[it.l.lineId] == true }.associate { it.l.lineId to it.cnt }
+                val n = store.applyMobileCount(c.uuid, user, map)
+                onClose()
+                toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت")
+            }) { Text("تطبيق المحدد ($applyCount)", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(tip = "تجاهل الجرد", onClick = { store.dismissMobileCount(c.uuid, user); onClose(); toast("اتجاهل الجرد، المخزون زي ما هو") }) {
+                    Text("تجاهل", fontSize = fs(18), fontFamily = Body, color = Pal.red) }
+                TextButton(tip = "رجوع", onClick = onClose) { Text("رجوع", fontSize = fs(18), fontFamily = Body) }
+            }
+        },
+        title = { Text("جرد من الموبايل" + (if (c.number.isNotBlank()) " · ${c.number}" else "") + (if (c.kind.isNotBlank()) " · ${countKindLabel(c.kind)}" else ""), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            ScrollCol(Modifier.width(dp(620)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                matched.forEach { r ->
+                    val itm = r.item!!
+                    val on = included[r.l.lineId] == true
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10)))
+                        .background(if (r.diff != 0 && on) Pal.amberSoft else Pal.white)
+                        .clickable { if (r.diff != 0) included[r.l.lineId] = !on }
+                        .padding(horizontal = dp(10), vertical = dp(6)),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.l.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("الحالي ${itm.stockText(r.cur)} · المعدود ${itm.stockText(r.cnt)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                        Text(when { r.diff > 0 -> "+${itm.stockText(r.diff)}"; r.diff < 0 -> itm.stockText(r.diff); else -> "مطابق" },
+                            color = when { r.diff > 0 -> Pal.tealDeep; r.diff < 0 -> Pal.red; else -> Pal.ink2 },
+                            fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        if (r.diff != 0) Text(if (on) " ✓" else " ✗", color = if (on) Pal.tealDeep else Pal.red, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                }
+                unmatched.forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.l.name.ifBlank { r.l.barcode }, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("مش في النظام — مبيتحسبش في التطبيق (صنف جديد أو باركود مختلف)", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                        Text(r.l.countedQty.toString().removeSuffix(".0"), color = Pal.ink2, fontSize = fs(18), fontFamily = Head)
+                    }
+                }
+                Text("اللي اتباع بعد العدّ بيظهر في الفرق: راجع كل سطر قبل التطبيق.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
 }
 
 @Composable
-private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onSpot: () -> Unit) {
+private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onReview: (String) -> Unit, onSpot: () -> Unit) {
     val groups = store.allGroups
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
         ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {}
+        val pend = store.db.mobileCounts.filter { it.status == "submitted" }
+        pend.forEach { c ->
+            CardBox(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("جرد وصل من الموبايل" + (if (c.number.isNotBlank()) " · ${c.number}" else "") + (if (c.kind.isNotBlank()) " · ${countKindLabel(c.kind)}" else ""), color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }} · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)} · ${c.lines.size} صنف", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    }
+                    PrimaryBtn("راجع الفروقات", { onReview(c.uuid) }, Modifier.width(dp(190)), color = Pal.tealBtn, height = 54)
+                }
+            }
+        }
         CardBox(Modifier.fillMaxWidth()) {
             Text("هتجرد فين؟", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(8)))

@@ -19,8 +19,10 @@ import pos.data.*
 private fun remind(store: Store, c: Customer, toast: (String) -> Unit) {
     val bal = store.balanceOf(c.id)
     val body = "أهلاً ${c.name}، باقي عليك ${money(bal)} ج.م عند ${store.db.settings.shopName}. تقدر تعدّي في أي وقت. شكرًا."
+    val num = waNumber(c.phone)
+    if (num.isBlank()) { toast("تليفون العميل مش صالح لواتساب — عدّله الأول من شاشة العملاء"); return }
     val enc = java.net.URLEncoder.encode(body, "UTF-8").replace("+", "%20")
-    try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://wa.me/${waNumber(c.phone)}?text=$enc")) } catch (_: Throwable) { toast("معرفتش أفتح واتساب") }
+    try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://wa.me/$num?text=$enc")) } catch (_: Throwable) { toast("معرفتش أفتح واتساب") }
 }
 
 @Composable

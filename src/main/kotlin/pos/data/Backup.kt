@@ -256,6 +256,12 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } catch (t: Throwable) { lastSummaryError = friendly(t) }
     }
 
+    /** رفع الملخص لوحده فورًا (من غير ما نستنى دورة النسخ الاحتياطي). */
+    @Synchronized fun publishSummaryNow() {
+        if (!signedIn || !hasClient) return
+        try { publishSummary(accessToken()) } catch (t: Throwable) { lastSummaryError = friendly(t) }
+    }
+
     private fun gzip(b: ByteArray): ByteArray { val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(b) }; return o.toByteArray() }
     private fun gunzip(b: ByteArray): ByteArray = java.util.zip.GZIPInputStream(b.inputStream()).use { it.readBytes() }
 
@@ -298,9 +304,9 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
 
     // ---------- طلبات التوريد ----------
     /** كل ملفات الطلبات في appDataFolder (بكل الصفحات، مش أول 100 بس) */
-    private fun listPo(token: String): List<Remote> {
+    private fun listPo(token: String, prefix: String = PoMap.PREFIX): List<Remote> {
         val out = ArrayList<Remote>()
-        val q = "name contains '" + PoMap.PREFIX + "' and 'appDataFolder' in parents and trashed=false"
+        val q = "name contains '" + prefix + "' and 'appDataFolder' in parents and trashed=false"
         var page: String? = null
         do {
             val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=" +
@@ -367,6 +373,68 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } finally { poBusy = false }
     }
 
+
+    // ---------- جرد الموبايل ----------
+    @Volatile var lastCountError: String = ""
+
+    /**
+     * مزامنة ملفات الجرد: الجديد من الموبايل (pending) بيتسجل عندنا ويستنى مراجعة المدير،
+     * واللي المدير راجعه (applied/dismissed بـ rev أعلى) بيترفع تاني عشان الموبايل يشوف النتيجة.
+     */
+    @Synchronized fun syncCounts(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        return try {
+            val token = accessToken()
+            val files = listPo(token, CountMap.PREFIX)
+            val remote = HashMap<String, Remote>()
+            for (f in files) remote[CountMap.uuidOf(f.name)] = f
+            for ((uuid, f) in remote) {
+                if (uuid.isBlank()) continue
+                val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
+                val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+                if (ver > 1) continue
+                val incoming = CountMap.fromJson(root) ?: continue
+                val local = store.db.mobileCounts.firstOrNull { it.uuid == uuid }
+                if (local == null) {
+                    if (incoming.status == "pending") store.importMobileCount(incoming)
+                } else if (local.rev > incoming.rev) {
+                    uploadJson(token, f, f.name, CountMap.toJson(local, root).toString())
+                }
+            }
+            store.countsDirty = false
+            lastCountError = ""
+            null
+        } catch (t: Throwable) {
+            val m = friendly(t)
+            lastCountError = m
+            m
+        }
+    }
+
+    /** مزامنة طلبات الأصناف الجديدة من الموبايل: pending بيتستورد، وقرارات المدير (approved/dismissed) بترجع لنفس الملف */
+    @Synchronized fun syncNewItems(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        return try {
+            val token = accessToken()
+            for (f in listPo(token, NewItemMap.PREFIX)) {
+                val uuid = NewItemMap.uuidOf(f.name)
+                if (uuid.isBlank()) continue
+                val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
+                val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+                if (ver > 1) continue
+                val incoming = NewItemMap.fromJson(root) ?: continue
+                val local = store.db.newItemDrafts.firstOrNull { it.uuid == uuid }
+                if (local == null) {
+                    if (incoming.status == "pending") store.importNewItemDraft(incoming)
+                } else if (local.status != "pending" && incoming.status == "pending") {
+                    uploadJson(token, f, f.name, NewItemMap.toJson(local, root).toString())
+                }
+            }
+            store.newItemsDirty = false
+            null
+        } catch (t: Throwable) { friendly(t) }
+    }
+
     // ---------- تلقائي ----------
     private var started = false
     /**
@@ -376,7 +444,8 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     fun startAuto() {
         if (started) return
         started = true
-        store.onSaved = { dirty = true; poDirty = true }
+        // أي حفظ (بيع، طلب توريد، جرد...) بيطلب مزامنة سريعة: الطلبات + الملخص بيطلعوا خلال ثواني للموبايل
+        store.onSaved = { dirty = true; poDirty = true; fastWanted = true }
         Thread {
             var tick = 0
             while (true) {
@@ -386,9 +455,29 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                     if (signedIn && hasClient && (poDirty || tick % 2 == 0)) syncOrders()
                 } catch (_: Throwable) {}
                 try {
+                    if (signedIn && hasClient && (store.countsDirty || tick % 2 == 0)) syncCounts()
+                } catch (_: Throwable) {}
+                try {
+                    if (signedIn && hasClient && (store.newItemsDirty || tick % 2 == 0)) syncNewItems()
+                } catch (_: Throwable) {}
+                try {
                     if (dirty && signedIn && hasClient && tick % 2 == 0) backupNow()
                 } catch (_: Throwable) {}
             }
         }.also { it.isDaemon = true; it.name = "casherk-backup" }.start()
+        // مزامنة سريعة كل 10 ثواني لو فيه تغيير: طلبات التوريد + ملخص الموبايل (النسخة الكاملة تفضل كل دقيقتين)
+        Thread {
+            while (true) {
+                try { Thread.sleep(10_000) } catch (_: InterruptedException) { return@Thread }
+                if (!fastWanted || !signedIn || !hasClient) continue
+                fastWanted = false
+                try { syncOrders() } catch (_: Throwable) {}
+                try { syncCounts() } catch (_: Throwable) {}
+                try { syncNewItems() } catch (_: Throwable) {}
+                try { publishSummaryNow() } catch (_: Throwable) {}
+            }
+        }.also { it.isDaemon = true; it.name = "casherk-fast-sync" }.start()
     }
+
+    @Volatile private var fastWanted = false
 }

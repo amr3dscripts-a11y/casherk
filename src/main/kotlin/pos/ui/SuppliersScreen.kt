@@ -21,9 +21,13 @@ import pos.data.*
 import pos.print.OrderPdf
 import java.io.File
 
+/** تطبيع رقم واتساب: 00 بيتقص، 01xxxxxxxxx و 1xxxxxxxxx بيتحولوا لـ 201xxxxxxxxx. بيرجع "" لو الرقم مش صالح (أقل من 10 أرقام قومية) — وممنوع فتح wa.me برقم فاضي أبدًا */
 internal fun waNumber(p: String): String {
-    val d = p.filter { it.isDigit() }
-    return when { d.startsWith("00") -> d.drop(2); d.startsWith("0") -> "2$d"; else -> d }
+    var d = p.filter { it.isDigit() }
+    if (d.startsWith("00")) d = d.drop(2)
+    if (d.startsWith("0")) d = "2" + d
+    else if (d.startsWith("1") && d.length == 10) d = "2" + d
+    return if (d.length >= 12 || (d.length >= 11 && !d.startsWith("20"))) d else ""
 }
 
 private fun openFile(f: File) { try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {} }
@@ -36,14 +40,14 @@ private fun exportPdf(store: Store, o: PurchaseOrder, toast: (String) -> Unit, p
     } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
 }
 
-private fun whatsapp(store: Store, o: PurchaseOrder, toast: (String) -> Unit) {
+private fun whatsapp(store: Store, o: PurchaseOrder, toast: (String) -> Unit, askPhone: (PurchaseOrder) -> Unit) {
     val body = buildString {
         append("طلب توريد ${o.number.ifBlank { o.id.toString() }} من ${store.db.settings.shopName}\n")
         o.lines.forEach { append("- ${it.name}: ${it.qtyText()}\n") }
     }
-    if (o.supplierPhone.isBlank()) { toast("الطلب ملوش تليفون مورد — حدّد المورد الأول"); return }
-    val enc = java.net.URLEncoder.encode(body, "UTF-8").replace("+", "%20")
     val num = waNumber(o.supplierPhone)
+    if (num.isBlank()) { askPhone(o); return }   // مفيش رقم صالح: بنسأل عنه مرة ونحفظه على الطلب، وممنوع الفتح من غيره
+    val enc = java.net.URLEncoder.encode(body, "UTF-8").replace("+", "%20")
     try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://wa.me/$num?text=$enc")) } catch (_: Throwable) { toast("معرفتش أفتح واتساب") }
 }
 
@@ -67,6 +71,9 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     var supNew by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf<PurchaseOrder?>(null) }
     var cancelling by remember { mutableStateOf<PurchaseOrder?>(null) }
+    var paying by remember { mutableStateOf<Supplier?>(null) }
+    var statement by remember { mutableStateOf<Supplier?>(null) }
+    var phoneAsk by remember { mutableStateOf<PurchaseOrder?>(null) }
     val pending = store.openOrders()
     val done = store.doneOrders()
     var detail by remember { mutableStateOf<Long?>(null) }
@@ -120,11 +127,15 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
                         }
                         val pc = store.pendingCount(s.id)
                         val bal = store.creditOf(s.id)
+                        val owed = store.owedTo(s.id)
                         val ex = store.openExchanges(s.id).size
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            if (owed > 0.004) Pill("لهم علينا ${money(owed)} ج.م", Pal.red, Pal.amberSoft)
                             if (bal > 0) Pill("رصيدك عنده ${money(bal)} ج.م", Pal.tealDeep, Pal.sand)
                             if (ex > 0) Pill("$ex تبديل معلّق", Pal.amber, Pal.amberSoft)
                             if (pc > 0) Pill("$pc طلب معلق", Pal.amber, Pal.amberSoft)
+                            if (owed > 0.004) GhostBtn("سداد", { paying = s }, Modifier.width(dp(90)), height = 44)
+                            GhostBtn("كشف حساب", { statement = s }, Modifier.width(dp(110)), height = 44)
                             if (ex > 0) GhostBtn("قفل التبديل", { store.openExchanges(s.id).firstOrNull()?.let { e -> store.closeExchange(e.id); toast("اتقفل التبديل #${e.id} من غير استلام") } }, Modifier.width(dp(130)), height = 44)
                             GhostBtn("مرتجع", { returning = s }, Modifier.width(dp(90)), height = 44)
                         }
@@ -134,13 +145,36 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
             else -> ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 val list = if (view == "done") done else pending
                 if (list.isEmpty()) EmptyNote(if (view == "done") "مفيش طلبات قديمة" else "مفيش طلبات مفتوحة", if (view == "done") "الطلبات المستلمة والملغية بتظهر هنا." else "اضغط «+ طلب توريد جديد» عشان تطلب بضاعة من مورد.")
-                list.forEach { o -> OrderCard(store, o, toast, onReceive = { receiving = o }, onCancel = { cancelling = o }) }
+                list.forEach { o -> OrderCard(store, o, toast, onReceive = { receiving = o }, onCancel = { cancelling = o }, onAskPhone = { phoneAsk = it }) }
             }
         }
     }
 
     if (supNew || supEdit != null) SupplierDialog(store, supEdit, { supNew = false; supEdit = null }, toast)
     receiving?.let { o -> ReceiveDialog(store, o, { receiving = null }, toast) }
+    paying?.let { s -> PaySupplierDialog(store, s, user, { paying = null }, toast) }
+    statement?.let { s -> StatementDialog(store, s) { statement = null } }
+    phoneAsk?.let { o ->
+        var ph by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { phoneAsk = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = { TextButton(tip = "حفظ وإرسال", onClick = {
+                if (waNumber(ph).isBlank()) { toast("اكتب رقم واتساب صحيح (مثلًا 01xxxxxxxxx)"); return@TextButton }
+                store.setOrderPhone(o.id, ph.trim())
+                val updated = store.db.orders.firstOrNull { it.id == o.id } ?: return@TextButton
+                phoneAsk = null
+                whatsapp(store, updated, toast) { phoneAsk = it }
+            }) { Text("حفظ وابعت", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { phoneAsk = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("تليفون المورد ناقص", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(420)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("الطلب ${o.number.ifBlank { "#" + o.id }} ملوش تليفون واتساب صالح. اكتبه مرة وهيتسجل على الطلب:", fontSize = fs(17), fontFamily = Body, color = Pal.ink)
+                    BigField(ph, { ph = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "01xxxxxxxxx", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+                }
+            }
+        )
+    }
     cancelling?.let { o ->
         AlertDialog(
             onDismissRequest = { cancelling = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -153,6 +187,72 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     }
 }
 
+/** سداد لمورد: كامل أو جزئي، من الدرج أو تحويل */
+@Composable
+private fun PaySupplierDialog(store: Store, s: Supplier, user: User, onDismiss: () -> Unit, toast: (String) -> Unit) {
+    val owed = store.owedTo(s.id)
+    var amount by remember { mutableStateOf(if (owed % 1.0 == 0.0) owed.toInt().toString() else owed.toString()) }
+    var method by remember { mutableStateOf(Pay.CASH) }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "تأكيد السداد", onClick = {
+                val a = amount.replace(",", "").toDoubleOrNull() ?: 0.0
+                val err = store.paySupplier(s, 0, a, method, user)
+                if (err != null) toast(err) else { toast("اتسدد ${money(a)} ج.م لـ ${s.name}" + (if (method == Pay.CASH) " من الدرج" else "")); onDismiss() }
+            }) { Text("سداد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("سداد لـ ${s.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(440)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("المستحق ليه: ${money(owed)} ج.م", color = Pal.red, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                BigField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, "المبلغ", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("من الدرج", method == Pay.CASH, { method = Pay.CASH })
+                    store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
+                }
+                Text("السداد من الدرج بيتسجل مصروف «سداد مورد» عشان حساب الشيفت يفضل مظبوط.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
+}
+
+/** كشف حساب مورد: فواتير الشراء المتتبعة والمدفوع والباقي + دفعات السداد */
+@Composable
+private fun StatementDialog(store: Store, s: Supplier, onDismiss: () -> Unit) {
+    val tracked = store.db.purchases.filter { it.supplierId == s.id && it.kind.isBlank() && it.paidNow != null }.sortedByDescending { it.id }
+    val pays = store.db.supPayments.filter { it.supplierId == s.id }.sortedByDescending { it.id }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) } },
+        title = { Text("كشف حساب ${s.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("المستحق ليه دلوقتي: ${money(store.owedTo(s.id))} ج.م", color = Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                if (tracked.isEmpty() && pays.isEmpty()) Text("مفيش فواتير آجل ولا دفعات مسجلة لسه. الفواتير الجديدة بتتتبع من هنا.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                tracked.forEach { p ->
+                    val paid = (p.paidNow ?: 0.0) + store.paidOf(p.id)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.sand).padding(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("فاتورة شراء #${p.id} · ${p.date}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("الإجمالي ${money(p.total)} · المدفوع ${money(paid)} · الباقي ${money(store.owedOn(p))}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                    }
+                }
+                pays.forEach { p ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.tealSoft).padding(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("سداد ${money(p.amount)} ج.م · ${p.date} · ${Pay.label(p.method)}" + (if (p.purchaseId > 0) " · فاتورة #${p.purchaseId}" else " (على الحساب)"), color = Pal.ink, fontSize = fs(16), fontFamily = Body)
+                            if (p.by.isNotBlank()) Text("بواسطة ${p.by}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
 private fun statusPill(o: PurchaseOrder): Triple<String, androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> = when (o.status) {
     "draft" -> Triple("مسودة", Pal.ink2, Pal.sand)
     "pending" -> Triple("اتبعت للمورد", Pal.amber, Pal.amberSoft)
@@ -162,7 +262,7 @@ private fun statusPill(o: PurchaseOrder): Triple<String, androidx.compose.ui.gra
 }
 
 @Composable
-private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, onReceive: () -> Unit, onCancel: () -> Unit) {
+private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, onReceive: () -> Unit, onCancel: () -> Unit, onAskPhone: (PurchaseOrder) -> Unit) {
     var pdfPrices by remember { mutableStateOf(false) }
     var pickSupplier by remember { mutableStateOf(false) }
     CardBox(Modifier.fillMaxWidth()) {
@@ -193,7 +293,7 @@ private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, o
                 else PrimaryBtn("تسجيل استلام", onReceive, Modifier.weight(1.3f), color = Pal.tealBtn, height = 52)
                 GhostBtn(if (pdfPrices) "PDF بالأسعار" else "PDF", { exportPdf(store, o, toast, pdfPrices) }, Modifier.weight(0.9f), height = 52)
                 Chip("بالأسعار", pdfPrices, { pdfPrices = !pdfPrices })
-                GhostBtn("واتساب", { whatsapp(store, o, toast) }, Modifier.weight(1f), height = 52)
+                GhostBtn("واتساب", { whatsapp(store, o, toast, onAskPhone) }, Modifier.weight(1f), height = 52)
                 GhostBtn("إلغاء الطلب", onCancel, Modifier.weight(1f), height = 52, tint = Pal.red)
             }
         }
@@ -346,35 +446,54 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
 
 @Composable
 private fun ReceiveDialog(store: Store, o: PurchaseOrder, onDismiss: () -> Unit, toast: (String) -> Unit) {
-    var place by remember { mutableStateOf("shop") }
     val got = remember { mutableStateMapOf<String, String>().also { m -> o.lines.forEach { m[it.itemId] = (it.qty - it.receivedQty).coerceAtLeast(0).toString() } } }
+    val dest = remember { mutableStateMapOf<String, String>() }   // shop | wh | split لكل سطر
+    val whNs = remember { mutableStateMapOf<String, String>() }   // جزء المخزن لو تقسيم
+    val prices = remember { mutableStateMapOf<String, String>() } // سعر الشراء الفعلي لو المورد غيّر
     var closeAnyway by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد الاستلام", onClick = {
-                store.receiveOrder(o.id, o.lines.associate { it.itemId to (got[it.itemId]?.toIntOrNull() ?: 0) }, place, closeAnyway)
-                toast(if (place == "wh") "اتسجل الاستلام، والبضاعة في المخزن" else "اتسجل الاستلام، والمخزون زاد"); onDismiss()
+                val actual = o.lines.mapNotNull { l -> val t = prices[l.itemId]?.replace(",", "")?.toDoubleOrNull(); if (t != null && t > 0) l.itemId to t else null }.toMap()
+                val whNow = o.lines.mapNotNull { l ->
+                    val g = got[l.itemId]?.toIntOrNull() ?: 0
+                    val d = dest[l.itemId] ?: "shop"
+                    val wh = if (d == "wh") g else if (d == "split") (whNs[l.itemId]?.toIntOrNull() ?: 0).coerceIn(0, g) else 0
+                    if (wh > 0) l.itemId to wh else null
+                }.toMap()
+                store.receiveOrder(o.id, o.lines.associate { it.itemId to (got[it.itemId]?.toIntOrNull() ?: 0) }, "shop", closeAnyway, actual, whNow)
+                toast("اتسجل الاستلام، والمخزون زاد"); onDismiss()
             }) { Text("تأكيد الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("استلام طلب رقم ${o.id} · ${o.supplierName}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                Text("البضاعة وصلت فين؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("في المحل", place == "shop", { place = "shop" })
-                    Chip("في المخزن", place == "wh", { place = "wh" })
-                }
                 Chip("اقفل الطلب حتى لو ناقص", closeAnyway, { closeAnyway = !closeAnyway })
-                Text("اكتب الكمية اللي وصلت المرة دي. لو ناقصة الطلب بيفضل مفتوح للباقي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text("اكتب الكمية اللي وصلت المرة دي وحدد رايحة فين. لو المورد غيّر سعر صنف، عدّله في خانة السعر. لو ناقصة الطلب بيفضل مفتوح للباقي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 o.lines.forEach { l ->
+                    val d0 = dest[l.itemId] ?: "shop"
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                         Column(Modifier.weight(1f)) {
                             Text(l.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Text("المطلوب ${l.qtyText()}" + (if (l.receivedQty > 0) " · وصل قبل كده ${l.receivedQty}" else "") + (if (l.isPack) " (${l.qty * l.unit} قطعة)" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                         }
                         BigField(got[l.itemId] ?: "", { v -> got[l.itemId] = v.filter { it.isDigit() }.take(5) }, "0", Modifier.width(dp(110)), height = 52, keyboardNumbers = true)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("المحل", d0 == "shop", { dest[l.itemId] = "shop" })
+                        Chip("المخزن", d0 == "wh", { dest[l.itemId] = "wh" })
+                        Chip("تقسيم", d0 == "split", { dest[l.itemId] = "split" })
+                        if (d0 == "split") {
+                            BigField(whNs[l.itemId] ?: "", { v -> whNs[l.itemId] = v.filter { it.isDigit() }.take(5) }, "للمخزن", Modifier.width(dp(100)), height = 46, keyboardNumbers = true)
+                            val g0 = got[l.itemId]?.toIntOrNull() ?: 0
+                            Text("وللمحل ${(g0 - (whNs[l.itemId]?.toIntOrNull() ?: 0)).coerceAtLeast(0)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        BigField(prices[l.itemId] ?: (if (l.price > 0) (if (l.price % 1.0 == 0.0) l.price.toInt().toString() else l.price.toString()) else ""),
+                            { v -> prices[l.itemId] = v.filter { c -> c.isDigit() || c == '.' || c == ',' } },
+                            "سعر ${l.unitWord.ifBlank { "القطعة" }} الفعلي", Modifier.width(dp(150)), height = 46, keyboardNumbers = true)
                     }
                 }
             }

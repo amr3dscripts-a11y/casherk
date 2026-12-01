@@ -29,14 +29,18 @@ object Receipt {
     const val DPI = 203.0
     private const val MARGIN = 22
 
-    private val boldFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Bold.ttf") }
-    private val bodyFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Regular.ttf") }
+    private val boldFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Bold.ttf", Font.BOLD) }
+    private val bodyFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Regular.ttf", Font.PLAIN) }
 
-    private fun loadFont(path: String): Font = try {
-        Receipt::class.java.getResourceAsStream(path)?.use { Font.createFont(Font.TRUETYPE_FONT, it) }
-            ?: Font("SansSerif", Font.PLAIN, 12)
-    } catch (t: Throwable) {
-        Font("SansSerif", Font.PLAIN, 12)
+    // بنسجّل خطوط عربي في البيئة ونستخدم الخط المنطقي SansSerif: العربي يرسم من خطنا،
+    // واللاتيني والأقواس (زي أسماء iPhone أو «(علبة)») يرسموا من خطوط النظام بدل مربعات فاضية
+    private fun loadFont(path: String, style: Int): Font {
+        try {
+            Receipt::class.java.getResourceAsStream(path)?.use {
+                java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(Font.createFont(Font.TRUETYPE_FONT, it))
+            }
+        } catch (_: Throwable) { }
+        return Font("SansSerif", style, 12)
     }
 
     fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB): BufferedImage {
@@ -115,22 +119,62 @@ object Receipt {
         dashed(y); y += 30
 
         // ---------- الأصناف ----------
-        val qtyX = WIDTH_PX - MARGIN - 150
-        rightText("الصنف", y, f(23f, true), maxW = 330)
-        textAt("كمية", qtyX, y, f(23f, true), 1)
+        // أعمدة ثابتة: الإجمالي في أقصى الشمال، الكمية في عمود ثابت في النص،
+        // والصنف يمين بعرض ثابت وبيلف على سطرين لو طويل — الكمية مبتتداخلش مع الاسم أبدًا
+        val nameFont = f(26f, true)
+        val qtyFont = f(24f, false)
+        val totalFont = f(24f, true)
+        val priceFont = f(20f, false)
+        val qtyCX = left + 178            // مركز عمود الكمية الثابت
+        val qtyMaxW = 150                 // أقصى عرض لنص الكمية
+        val nameLeft = left + 270         // بداية عمود الصنف
+        val nameW = right - nameLeft
+
+        /** يلف الاسم على maxLines سطر جوه عرض ثابت، ويحط … لو فضل كلام */
+        fun wrapName(s: String, font: Font, maxW: Int, maxLines: Int): List<String> {
+            g.font = font
+            val fm = g.fontMetrics
+            val words = s.split(" ").filter { it.isNotEmpty() }
+            val lines = mutableListOf<String>()
+            var cur = ""
+            var i = 0
+            while (i < words.size && lines.size < maxLines) {
+                val t = if (cur.isEmpty()) words[i] else cur + " " + words[i]
+                if (fm.stringWidth(t) <= maxW) { cur = t; i++ } else {
+                    if (cur.isEmpty()) {
+                        var w = words[i]
+                        while (w.length > 1 && fm.stringWidth(w + "…") > maxW) w = w.dropLast(1)
+                        cur = w + "…"; i++
+                    }
+                    lines.add(cur); cur = ""
+                }
+            }
+            if (cur.isNotEmpty() && lines.size < maxLines) lines.add(cur)
+            if (i < words.size && lines.isNotEmpty()) {
+                var last = lines.last()
+                if (!last.endsWith("…")) {
+                    while (last.length > 1 && fm.stringWidth("$last …") > maxW) last = last.dropLast(1)
+                    lines[lines.size - 1] = "$last …"
+                }
+            }
+            return lines
+        }
+
+        rightText("الصنف", y, f(23f, true), maxW = nameW)
+        textAt("كمية", qtyCX, y, f(23f, true), 1)
         leftText("الإجمالي", y, f(23f, true))
         y += 26
         g.drawLine(left, y, right, y)
-        y += 26
+        y += 28
 
         inv.lines.forEach { line ->
-            rightText(line.label, y, f(26f, true), maxW = 330)
-            textAt(line.qtyText, qtyX, y, f(26f, false), 1)
-            leftText(money(line.total), y, f(26f, true))
-            y += 26
+            textAt(line.qtyText, qtyCX, y, qtyFont, 1, maxW = qtyMaxW)
+            leftText(money(line.total), y, totalFont)
+            wrapName(line.label, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
             val priceWord = if (line.isPack) "سعر العلبة" else if (line.scale > 1) "سعر ال${line.unitWord}" else "سعر القطعة"
-            rightText("$priceWord ${money(line.price)} ج.م", y, f(20f, false), maxW = 330)
-            y += 26
+            rightText("$priceWord ${money(line.price)} ج.م", y, priceFont, maxW = nameW)
+            y += 30
+            y += 4
         }
 
         dashed(y); y += 32

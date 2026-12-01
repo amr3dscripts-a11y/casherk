@@ -137,6 +137,17 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         Text(bkMsg, color = Pal.white, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
+                // جرد وصل من الموبايل: إشعار للمدير بس، والتطبيق بعد مراجعته
+                if (isManager) {
+                    val pendCount = store.db.mobileCounts.count { it.status == "submitted" }
+                    if (pendCount > 0) Box(Modifier.fillMaxWidth().background(Pal.tealBtn).clickable { tab = "stocktake" }.padding(dp(10))) {
+                        Text("وصل $pendCount جرد من الموبايل مستني مراجعتك — اضغط هنا للمراجعة", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                    val pendNew = store.db.newItemDrafts.count { it.status == "pending" }
+                    if (pendNew > 0) Box(Modifier.fillMaxWidth().background(Pal.tealBtn).clickable { tab = "stock" }.padding(dp(10))) {
+                        Text("وصل $pendNew طلب صنف جديد من الموبايل مستني اعتمادك — اضغط هنا للمراجعة", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
                 if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
                 if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
                 Column(Modifier.weight(1f).fillMaxWidth()) {

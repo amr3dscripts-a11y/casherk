@@ -33,11 +33,18 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var moving by remember { mutableStateOf<Item?>(null) }
     var receiving by remember { mutableStateOf(false) }
     var wasting by remember { mutableStateOf<Item?>(null) }
+    var layersFor by remember { mutableStateOf<Item?>(null) }
+    var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
 
     val all = store.liveItems
     val shown = if (query.isBlank()) all else searchItems(all, query, 200)
     val lowCount = all.count { it.low }
-    val stockValue = all.sumOf { it.qty * it.buyPrice / it.scale }
+    // قيمة مخزون المحل بتكلفة الطبقات الفعلية (FIFO)، واللي مش متغطي بطبقات بسعر الشراء الحالي
+    val stockValue = all.sumOf { i ->
+        val ls = store.db.layers.filter { it.itemId == i.id && it.place == "shop" }
+        val covered = ls.sumOf { it.qtyLeft }
+        (ls.sumOf { it.qtyLeft * it.cost } + (i.qty - covered).coerceAtLeast(0) * i.buyPrice) / i.scale
+    }
     val belowCost = all.count { it.belowCost }
 
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
@@ -56,6 +63,25 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(16)))
         BigField(query, { query = it }, "ابحث بالاسم أو الكود…", Modifier.fillMaxWidth(), height = 62)
         Spacer(Modifier.height(dp(12)))
+        // طلبات أصناف جديدة من الموبايل: المدير يكمل التفاصيل ويعتمد أو يتجاهل
+        val drafts = store.db.newItemDrafts.filter { it.status == "pending" }
+        if (drafts.isNotEmpty()) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("طلبات أصناف جديدة من الموبايل (${drafts.size})", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                drafts.forEach { x ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(3)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Column(Modifier.weight(1f)) {
+                            Text(x.name.ifBlank { "(من غير اسم)" }, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            if (x.barcode.isNotBlank()) Text("باركود: ${x.barcode}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
+                        GhostBtn("اعتماد وإكمال", { draftApprove = x }, Modifier.width(dp(150)), height = 42)
+                        GhostBtn("تجاهل", { store.markNewItemDraft(x.uuid, "dismissed", user) }, Modifier.width(dp(80)), height = 42, tint = Pal.red)
+                    }
+                }
+            }
+            Spacer(Modifier.height(dp(12)))
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
             Text(if (store.hasWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
@@ -63,7 +89,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-            Spacer(Modifier.width(dp((if (store.hasWarehouse) 220 else 150) + (if (store.db.settings.looseItems) 84 else 0))))
+            Spacer(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
         }
         Spacer(Modifier.height(dp(6)))
         if (all.isEmpty()) {
@@ -100,7 +126,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp((if (store.hasWarehouse) 220 else 150) + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
                         if (store.hasWarehouse) {
                             if (item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
@@ -108,6 +134,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         if (store.db.settings.looseItems && item.qty > 0) { GhostBtn("هالك", { wasting = item }, Modifier.width(dp(76)), height = 40); Spacer(Modifier.width(dp(8))) }
                         GhostBtn("+", { quickAdd = item },
                             Modifier.width(dp(56)), height = 40)
+                        Spacer(Modifier.width(dp(8)))
+                        GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
                         Spacer(Modifier.width(dp(8)))
                         GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                     }
@@ -123,6 +151,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         ItemDialog(store, item, onClose = { editing = null }, toast = toast, onOpenExisting = { editing = it })
     }
     wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
+    layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
+    draftApprove?.let { x ->
+        ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
+            prefill = Item(id = "", name = x.name, barcode = x.barcode),
+            onCreated = { store.markNewItemDraft(x.uuid, "approved", user, it.id) })
+    }
     moving?.let { item -> MoveDialog(store, user, item, onClose = { moving = null }, toast = toast) }
     quickAdd?.let { item ->
         QuickStockDialog(store, item, onClose = { quickAdd = null }, toast = toast)
@@ -181,18 +215,18 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
 private fun ppIn(loose: Boolean, t: String): Int = if (loose) 1 else (t.toIntOrNull() ?: 1).coerceAtLeast(1)
 
 @Composable
-fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit, onOpenExisting: (Item) -> Unit = {}, onAddStock: ((Item) -> Unit)? = null) {
+fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit, onOpenExisting: (Item) -> Unit = {}, onAddStock: ((Item) -> Unit)? = null, prefill: Item? = null, onCreated: (Item) -> Unit = {}) {
     var dup by remember { mutableStateOf<Item?>(null) }
     var dupByCode by remember { mutableStateOf(false) }
     var dupOk by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf(item?.name ?: "") }
+    var name by remember { mutableStateOf(item?.name ?: prefill?.name ?: "") }
     var group by remember { mutableStateOf(item?.group ?: "") }
     var sale by remember { mutableStateOf(item?.salePrice?.let { money(it) } ?: "") }
     var buy by remember { mutableStateOf(item?.let { if (it.perPack > 1 && !it.loose) money(Math.round(it.buyPrice * it.perPack * 100.0) / 100.0) else money(it.buyPrice) } ?: "") }
     var buyDate by remember { mutableStateOf(item?.buyDate?.takeIf { it.isNotBlank() } ?: today()) }
     var qty by remember { mutableStateOf(item?.qty?.toString() ?: "0") }
     var lowAt by remember { mutableStateOf(item?.let { fmtQ(it.lowAt, it.scale) } ?: "2") }
-    var barcode by remember { mutableStateOf(item?.barcode ?: "") }
+    var barcode by remember { mutableStateOf(item?.barcode ?: prefill?.barcode ?: "") }
     var packBarcode by remember { mutableStateOf(item?.packBarcode ?: "") }
     var dupWhat by remember { mutableStateOf("") }
     var perPack by remember { mutableStateOf(item?.perPack?.takeIf { it > 1 }?.toString() ?: "") }
@@ -245,7 +279,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
                     if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
                 }
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else ""))
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "")).also(onCreated)
                     toast("اتضاف: $name")
                     name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
@@ -278,7 +312,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     unitType = item.unitType; return@TextButton
                 }
                 if (item == null) {
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else ""))
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "")).also(onCreated)
                     toast("اتضاف: $name")
                 } else {
                     store.upsertItem(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = s, buyPrice = b,
@@ -499,6 +533,38 @@ fun LabelDialog(name: String, price: Double, code: String, onClose: () -> Unit, 
                 Spacer(Modifier.height(dp(10)))
                 Text("المقاس ${pos.print.Label.widthMm.toInt()}×${pos.print.Label.heightMm.toInt()} مم. الباركود اتحفظ مع الصنف أول ما تدوس حفظ.",
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
+}
+
+/** طبقات التكلفة FIFO لصنف: كل استلام بطبقة، الباقي في كل طبقة، وتعديل سعر الطبقة (مدير بس، بيأثر على البيع الجاي) */
+@Composable
+private fun LayersDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    var edits by remember { mutableStateOf(mapOf<Long, String>()) }
+    val layers = store.layersOf(item.id)
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text("طبقات التكلفة: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("كل استلام بيضيف طبقة بسعر شرائها، والبيع بينزل من الأقدم الأول (المحل من طبقات المحل والمخزن من طبقات المخزن). لو سعر طبقة اتسجل غلط صلّحه هنا — التعديل بيأثر على البيع اللي جاي منها بس.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (layers.isEmpty()) Text("مفيش طبقات ليها باقي للصنف ده.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                layers.forEach { l ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.sand).padding(horizontal = dp(12), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Column(Modifier.weight(1f)) {
+                            Text(fmtDate(l.ts.take(10)) + " · " + (if (l.place == "wh") "المخزن" else "المحل"), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("باقي ${item.stockText(l.qtyLeft)} من ${item.stockText(l.qtyInit)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
+                        BigField(edits[l.id] ?: money(l.cost).replace(",", ""), { v -> edits = edits + (l.id to v.filter { c -> c.isDigit() || c == '.' }) }, "سعر ال${item.unitWord}", Modifier.width(dp(120)), height = 48, keyboardNumbers = true)
+                        GhostBtn("حفظ", {
+                            val v = (edits[l.id] ?: "").toDoubleOrNull()
+                            if (v == null || v < 0) toast("اكتب سعر صحيح الأول")
+                            else if (store.setLayerCost(l.id, v, user)) { toast("اتحفظ سعر الطبقة"); edits = edits - l.id } else toast("مفيش صلاحية")
+                        }, Modifier.width(dp(70)), height = 44)
+                    }
+                }
             }
         }
     )

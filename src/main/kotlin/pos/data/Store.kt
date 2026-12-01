@@ -65,7 +65,7 @@ class Store(val dir: File = dataDir()) {
             try {
                 val d = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
                 loadFailed = false
-                return withUsernames(d)
+                return withLayers(withUsernames(d))
             } catch (_: Throwable) {
                 try { Thread.sleep(250) } catch (_: Throwable) {}
             }
@@ -73,6 +73,68 @@ class Store(val dir: File = dataDir()) {
         loadFailed = true
         try { file.copyTo(File(dir, "shop-broken-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
         return seed()
+    }
+
+    // ---------- طبقات التكلفة FIFO ----------
+    /** أول تشغيل بعد التحديث: بناء طبقة واحدة لكل صنف/مكان من المخزون الحالي بسعر الشراء الحالي */
+    private fun withLayers(d: Db): Db {
+        if (d.layersSeeded) return d
+        var next = 1L
+        val ls = ArrayList<CostLayer>()
+        d.items.forEach { i ->
+            if (i.qty > 0) { ls.add(CostLayer(next, i.id, i.buyDate.ifBlank { today() }, i.qty, i.qty, i.buyPrice, "shop")); next++ }
+            if (i.wqty > 0) { ls.add(CostLayer(next, i.id, i.buyDate.ifBlank { today() }, i.wqty, i.wqty, i.buyPrice, "wh")); next++ }
+        }
+        return d.copy(layers = ls, nextLayer = next, layersSeeded = true)
+    }
+
+    /** خصم FIFO من طبقات مكان معين (الأقدم أولًا). بيرجع الطبقات بعد الخصم + متوسط التكلفة الفعلي للوحدة الصغرى؛ اللي مش متغطي بطبقات بيتحسب بسعر الشراء الحالي */
+    private fun fifoTake(layers: List<CostLayer>, itemId: String, place: String, qty: Int, fallback: Double): Pair<List<CostLayer>, Double> {
+        if (qty <= 0) return layers to fallback
+        var need = qty
+        var sum = 0.0
+        val out = layers.map { l ->
+            if (need > 0 && l.itemId == itemId && l.place == place && l.qtyLeft > 0) {
+                val t = minOf(need, l.qtyLeft); need -= t; sum += t * l.cost
+                l.copy(qtyLeft = l.qtyLeft - t)
+            } else l
+        }
+        return out to Math.round((sum + need * fallback) / qty * 1000000.0) / 1000000.0
+    }
+
+    /** نقل FIFO: بيشيل من طبقات المخزن الأقدم أولًا ويضيف طبقات للمحل بنفس التاريخ والتكلفة. اللي مش متغطي بينقل بسعر الشراء الحالي */
+    private fun fifoMove(layers: List<CostLayer>, next0: Long, itemId: String, qty: Int, fallback: Double): Pair<List<CostLayer>, Long> {
+        var need = qty
+        var next = next0
+        val moved = ArrayList<CostLayer>()
+        val out = layers.map { l ->
+            if (need > 0 && l.itemId == itemId && l.place == "wh" && l.qtyLeft > 0) {
+                val t = minOf(need, l.qtyLeft); need -= t
+                moved.add(CostLayer(next, itemId, l.ts, t, t, l.cost, "shop")); next++
+                l.copy(qtyLeft = l.qtyLeft - t)
+            } else l
+        }
+        if (need > 0) { moved.add(CostLayer(next, itemId, nowStamp(), need, need, fallback, "shop")); next++ }
+        return (out + moved) to next
+    }
+
+    /** طبقات صنف ليها باقي (للعرض في المخزون) */
+    fun layersOf(itemId: String): List<CostLayer> = db.layers.filter { it.itemId == itemId && it.qtyLeft > 0 }
+
+    /** ضبط الطبقات على كمية جديدة بعد الجرد/التعديل: الزيادة طبقة بسعر الشراء الحالي، النقص خصم FIFO */
+    private fun fifoReconcile(layers: List<CostLayer>, next0: Long, itemId: String, place: String, oldQty: Int, newQty: Int, fallback: Double): Pair<List<CostLayer>, Long> {
+        val diff = newQty - oldQty
+        if (diff > 0) return (layers + CostLayer(next0, itemId, nowStamp(), diff, diff, fallback, place)) to (next0 + 1)
+        if (diff < 0) return fifoTake(layers, itemId, place, -diff, fallback).first to next0
+        return layers to next0
+    }
+
+    /** المدير بس يقدر يعدّل سعر شراء طبقة (بيأثر على البيع اللي جاي منها، مش اللي فات) */
+    fun setLayerCost(id: Long, cost: Double, by: User?): Boolean {
+        if (by != null && by.role != "manager") return false
+        if (cost < 0) return false
+        mutate { d -> d.copy(layers = d.layers.map { if (it.id == id) it.copy(cost = Math.round(cost * 1000000.0) / 1000000.0) else it }) }
+        return true
     }
 
     fun retryLoad() { synchronized(lock) { db = load() } }
@@ -605,7 +667,7 @@ class Store(val dir: File = dataDir()) {
     fun canReceive(u: User?): Boolean = u == null || u.role == "manager" || u.canReceive
     fun canSupReturn(u: User?): Boolean = u == null || u.role == "manager" || u.canSupReturn
     private fun isEmp(u: User?) = u != null && u.role != "manager"
-    fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L): String? {
+    fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L, paidNow0: Double = -1.0): String? {
         if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة"
         val lines = if (isEmp(by)) lines0.map { l -> l.copy(cost = (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) } else lines0
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
@@ -614,38 +676,64 @@ class Store(val dir: File = dataDir()) {
         val total = real.sumOf { it.total }
         val cu = if (supplierId.isBlank()) 0.0 else minOf(creditUse, creditOf(supplierId), total).coerceAtLeast(0.0)
         val payNow = total - cu
+        val paidNow = if (paidNow0 < 0) payNow else (Math.round(paidNow0 * 100.0) / 100.0).coerceIn(0.0, payNow)
+        if (payNow - paidNow > 0.004 && supplierId.isBlank()) return "الدفع الجزئي محتاج مورد معروف عشان يتسجل آجل عليه"
         val names = real.joinToString("، ") { l -> db.items.firstOrNull { it.id == l.itemId }?.name ?: "" }
+        val rest0 = payNow - paidNow
         val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + fmtQ(l.units, l.scale) + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") } +
-            (if (cu > 0) listOf("خصم من رصيد المورد ${money(cu)}") else emptyList())
-        val payNowF = payNow
+            (if (cu > 0) listOf("خصم من رصيد المورد ${money(cu)}") else emptyList()) +
+            (if (rest0 > 0.004) listOf("آجل للمورد ${money(rest0)}") else emptyList())
+        val payNowF = paidNow
         // عملية واحدة ذرّية: المخزون + سجل المشتريات + رصيد المورد + التبديل + المصروف يتسجلوا مع بعض أو لأ
         mutate { d ->
             val pid = (d.purchases.maxOfOrNull { it.id } ?: 0L) + 1
-            val add = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.units * it.unit } }
+            // كل سطر بيتوزع: whUnits للمخزن والباقي للمحل (سطر من غير whUnits بيروح كله للمكان الافتراضي place)
+            val addShop = HashMap<String, Int>(); val addWh = HashMap<String, Int>()
+            real.forEach { l ->
+                val pcs = l.units * l.unit
+                val wh = if (l.whUnits <= 0 && place == "wh") pcs else (l.whUnits * l.unit).coerceIn(0, pcs)
+                addWh[l.itemId] = (addWh[l.itemId] ?: 0) + wh
+                addShop[l.itemId] = (addShop[l.itemId] ?: 0) + (pcs - wh)
+            }
+            val effPlace = if (addShop.values.sum() == 0) "wh" else if (addWh.values.sum() == 0) "shop" else "split"
+            // طبقة تكلفة لكل سطر وصل (واتنين لو اتقسم محل/مخزن): التكلفة الفعلية للوحدة الصغرى، أو سعر الشراء الحالي لو السطر من غير تكلفة
+            var layers = d.layers; var nextL = d.nextLayer
+            real.forEach { l ->
+                val pcs = l.units * l.unit
+                val wh = if (l.whUnits <= 0 && place == "wh") pcs else (l.whUnits * l.unit).coerceIn(0, pcs)
+                val perUnit = if (l.cost > 0) Math.round(l.cost / l.unit * 1000000.0) / 1000000.0 else (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)
+                if (pcs - wh > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), pcs - wh, pcs - wh, perUnit, "shop"); nextL++ }
+                if (wh > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), wh, wh, perUnit, "wh"); nextL++ }
+            }
             val newBuy = if (isEmp(by)) emptyMap() else real.filter { it.cost > 0 }.associate { it.itemId to it.cost / it.unit }
             val newItems = d.items.map { i ->
-                val n = add[i.id] ?: return@map i
-                val w = withQty(i, place, qtyAt(i, place) + n)
+                val ns = addShop[i.id] ?: 0; val nw = addWh[i.id] ?: 0
+                if (ns == 0 && nw == 0) return@map i
+                val w = i.copy(qty = i.qty + ns, wqty = i.wqty + nw)
                 newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
             }
-            val purchase = Purchase(pid, nowStamp(), today(), place, supplier.trim(), desc, total, if (payNowF > 0) payMethod else "", by?.name ?: "")
+            val purchase = Purchase(pid, nowStamp(), today(), effPlace, supplier.trim(), desc, total, if (payNowF > 0) payMethod else "", by?.name ?: "", supplierId = supplierId, paidNow = paidNow)
             val credits = if (cu > 0) d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), supplierId, -cu, "خصم من مشتريات #$pid") else d.supCredits
             val returns2 = if (exchangeId > 0) d.supplierReturns.map { if (it.id == exchangeId && it.status == "open") it.copy(status = "done") else it } else d.supplierReturns
             val expense = if (payNowF > 0) listOf(Expense(d.nextExpense, today(), "مشتريات بضاعة", payNowF, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid)) else emptyList()
             d.copy(items = newItems, purchases = d.purchases + purchase, supCredits = credits, supplierReturns = returns2,
+                layers = layers, nextLayer = nextL,
                 expenses = d.expenses + expense, nextExpense = d.nextExpense + expense.size)
         }
         return null
     }
 
     /** نقل من المخزن للمحل */
+    /** نقل من المخزن للمحل: طبقات التكلفة بتنتقل مع البضاعة بنفس تاريخها وسعرها */
     fun transfer(itemId: String, n: Int, by: User?, unit: Int = 1): Boolean {
         var ok = false
         mutate { d ->
             val it0 = d.items.firstOrNull { it.id == itemId } ?: return@mutate d
             if (n <= 0 || n > it0.wqty) return@mutate d
             ok = true
+            val (ls, nextL) = fifoMove(d.layers, d.nextLayer, itemId, n, it0.buyPrice)
             d.copy(items = d.items.map { if (it.id == itemId) it.copy(qty = it.qty + n, wqty = it.wqty - n) else it },
+                layers = ls, nextLayer = nextL,
                 transfers = d.transfers + StockTransfer(d.transfers.size.toLong() + 1, nowStamp(), it0.id, it0.name, n, by?.name ?: "", unit, if (unit > 1) n / unit else n))
         }
         return ok
@@ -663,13 +751,15 @@ class Store(val dir: File = dataDir()) {
         val e = if (counted == null) sc.entries - itemId else sc.entries + (itemId to CountEntry(counted, qtyAt(it0, sc.place)))
         d.copy(stocktake = sc.copy(entries = e))
     }
-    /** هالك: بينقص من المحل، بتكلفة الشراء */
+    /** هالك: بينقص من المحل، بمتوسط تكلفة الطبقات الفعلي */
     fun recordWaste(item: Item, qty: Int, reason: String, by: User?, place: String = "shop"): String? {
         if (qty <= 0) return "اكتب الكمية"
         if (qty > qtyAt(item, place)) return "الكمية أكبر من اللي في المخزون (${item.stockText(qtyAt(item, place))})"
-        val cost = Math.round(item.buyPrice * qty / item.scale * 100.0) / 100.0
         mutate { d ->
+            val (ls, avg) = fifoTake(d.layers, item.id, place, qty, item.buyPrice)
+            val cost = Math.round(avg * qty / item.scale * 100.0) / 100.0
             d.copy(items = d.items.map { if (it.id == item.id) withQty(it, place, qtyAt(it, place) - qty) else it },
+                layers = ls,
                 wastes = d.wastes + Waste(d.wastes.size.toLong() + 1, nowStamp(), today(), item.id, item.name, qty, item.scale, item.unitWord, reason, cost, by?.name ?: ""))
         }
         return null
@@ -687,6 +777,80 @@ class Store(val dir: File = dataDir()) {
         return if (milli > 0) item to milli else null
     }
     fun cancelCount() = mutate { d -> d.copy(stocktake = null) }
+
+    // ---------- طلبات أصناف جديدة من الموبايل ----------
+    var newItemsDirty = false
+    /** استيراد طلب صنف جديد من درايف (لو الـ uuid مش موجود عندنا) */
+    fun importNewItemDraft(x: NewItemDraft) = mutate { d ->
+        if (d.newItemDrafts.any { it.uuid == x.uuid }) d else d.copy(newItemDrafts = d.newItemDrafts + x)
+    }
+    /** اعتماد (بعد إنشاء الصنف) أو تجاهل. بيتكتب على درايف في المزامنة الجاية عشان الموبايل يعرف */
+    fun markNewItemDraft(uuid: String, status: String, by: User?, createdItemId: String = "") {
+        mutate { d -> d.copy(newItemDrafts = d.newItemDrafts.map { if (it.uuid == uuid && it.status == "pending") it.copy(status = status, decidedAt = nowStamp(), decidedBy = by?.name ?: "", createdItemId = createdItemId) else it }) }
+        newItemsDirty = true
+    }
+
+    // ---------- جرد جاي من الموبايل ----------
+    var countsDirty = false
+    /** استيراد جرد جديد من درايف (لو الـ uuid مش موجود عندنا) */
+    fun importMobileCount(c: MobileCount) = mutate { d ->
+        if (d.mobileCounts.any { it.uuid == c.uuid }) d else d.copy(mobileCounts = d.mobileCounts + c)
+    }
+    /** مطابقة سطر جرد موبايل بصنف عندنا: بالمعرّف، ثم الباركود (قطعة أو علبة)، ثم الاسم */
+    fun matchCountLine(l: MobileCountLine): Item? =
+        liveItems.firstOrNull { it.id == l.itemId && l.itemId.isNotBlank() }
+            ?: liveItems.firstOrNull { l.barcode.isNotBlank() && (it.barcode == l.barcode || it.packBarcode == l.barcode) }
+            ?: liveItems.firstOrNull { l.name.isNotBlank() && it.name.trim() == l.name.trim() }
+
+    /** العدّ بالوحدة الأساسية للصنف (جرام/مللي للموزون) */
+    fun countedInt(item: Item, l: MobileCountLine): Int = Math.round(l.countedQty).toInt()
+
+    /**
+     * تطبيق جرد موبايل: بيخلي رصيد كل صنف متضمن = عدّه الفعلي (الفروقات اتراجعت قدام المدير).
+     * apply: lineId → الكمية النهائية بالوحدة الأساسية؛ اللي مش فيها مش بيتغير. بتتنفذ مرة واحدة بس (idempotent).
+     */
+    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>): Int {
+        var n = 0
+        mutate { d ->
+            val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
+            if (i < 0) return@mutate d
+            val c = d.mobileCounts[i]
+            if (c.status != "submitted") return@mutate d
+            val adj = ArrayList<StockAdjust>()
+            var matched = 0
+            var layers = d.layers; var nextL = d.nextLayer
+            val items = d.items.map { item ->
+                val l = c.lines.firstOrNull { apply.containsKey(it.lineId) && matchCountLine(it)?.id == item.id }
+                if (l == null) item else {
+                    matched++
+                    val cur = qtyAt(item, c.place)
+                    val nq = apply[l.lineId] ?: cur
+                    if (nq == cur) item else {
+                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: "", d.nextCount, c.place))
+                        val rc = fifoReconcile(layers, nextL, item.id, c.place, cur, nq, item.buyPrice)
+                        layers = rc.first; nextL = rc.second
+                        withQty(item, c.place, nq)
+                    }
+                }
+            }
+            n = adj.size
+            val ts = nowStamp()
+            d.copy(items = items, layers = layers, nextLayer = nextL, adjustments = d.adjustments + adj,
+                mobileCounts = d.mobileCounts.toMutableList().also { it[i] = c.copy(status = "applied", reviewedAt = ts, appliedAt = ts, appliedBy = by?.name ?: "", rev = c.rev + 1,
+                    resMatched = matched, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = adj.size) },
+                nextCount = d.nextCount + 1)
+        }
+        countsDirty = true
+        return n
+    }
+    /** تجاهل الجرد من غير ما يتطبق */
+    fun dismissMobileCount(uuid: String, by: User?) = mutate { d ->
+        val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
+        if (i < 0) return@mutate d
+        val c = d.mobileCounts[i]
+        d.copy(mobileCounts = d.mobileCounts.toMutableList().also { it[i] = c.copy(status = "discarded", reviewedAt = nowStamp(), rev = c.rev + 1,
+            resMatched = c.lines.count { matchCountLine(it) != null }, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = 0) })
+    }.also { countsDirty = true }
     /** الفرق = العدّ الفعلي - اللي كان في النظام وقت العد */
     fun countDiff(e: CountEntry): Int = e.counted - e.sysAtCount
     /** تأكيد الجرد: بنزوّد/ننقّص الفرق على الكمية الحالية، فالمبيعات اللي حصلت بعد العدّ تفضل محسوبة */
@@ -696,6 +860,7 @@ class Store(val dir: File = dataDir()) {
             val sc = d.stocktake ?: return@mutate d
             var next = d.nextCount
             val adj = ArrayList<StockAdjust>()
+            var layers = d.layers; var nextL = d.nextLayer
             val items = d.items.map { item ->
                 val e = sc.entries[item.id]
                 if (e == null) item else {
@@ -704,12 +869,14 @@ class Store(val dir: File = dataDir()) {
                         val cur = qtyAt(item, sc.place)
                         val nq = cur + diff
                         adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: "", sc.id, sc.place))
+                        val rc = fifoReconcile(layers, nextL, item.id, sc.place, cur, nq, item.buyPrice)
+                        layers = rc.first; nextL = rc.second
                         withQty(item, sc.place, nq)
                     }
                 }
             }
             n = adj.size
-            d.copy(items = items, adjustments = d.adjustments + adj, stocktake = null, nextCount = next)
+            d.copy(items = items, layers = layers, nextLayer = nextL, adjustments = d.adjustments + adj, stocktake = null, nextCount = next)
         }
         return n
     }
@@ -730,7 +897,8 @@ class Store(val dir: File = dataDir()) {
         val cur = qtyAt(item, place)
         if (!adjust || counted == cur) return@mutate d.copy(spotChecked = checked)
         val adj = StockAdjust(d.adjustments.size.toLong() + 1, ts, item.id, item.name, cur, counted, by?.name ?: "", 0, place)
-        d.copy(items = d.items.map { if (it.id == itemId) withQty(it, place, counted) else it }, adjustments = d.adjustments + adj, spotChecked = checked)
+        val rc = fifoReconcile(d.layers, d.nextLayer, itemId, place, cur, counted, item.buyPrice)
+        d.copy(items = d.items.map { if (it.id == itemId) withQty(it, place, counted) else it }, layers = rc.first, nextLayer = rc.second, adjustments = d.adjustments + adj, spotChecked = checked)
     }
 
     // ---------- مصروفات ----------
@@ -758,6 +926,34 @@ class Store(val dir: File = dataDir()) {
     /** مصروفات من غير مشتريات البضاعة (دي ليها صفحة لوحدها) */
     fun expensesOnly(date: String = today()): List<Expense> = expensesOf(date).filter { it.purchaseId == 0L }
     fun creditOf(supplierId: String): Double = db.supCredits.filter { it.supplierId == supplierId }.sumOf { it.amount }
+
+    // ---------- مستحقات الموردين (احنا علينا) ----------
+    /** المدفوع على فاتورة شراء من دفعات السداد */
+    fun paidOf(purchaseId: Long): Double = db.supPayments.filter { it.purchaseId == purchaseId }.sumOf { it.amount }
+    /** الباقي المستحق على فاتورة شراء (القديمة paidNow = null متعتبرة مسددة) */
+    fun owedOn(p: Purchase): Double = if (p.kind.isNotBlank() || p.paidNow == null) 0.0
+        else (Math.round((p.total - p.paidNow - paidOf(p.id)) * 100.0) / 100.0).coerceAtLeast(0.0)
+    /** إجمالي المستحق لمورد: فواتيره المتبعة ناقص دفعات «على الحساب» (المربوطة بفاتورة بتنقص منها مباشرة) */
+    fun owedTo(supplierId: String): Double {
+        val tracked = db.purchases.filter { it.supplierId == supplierId }.sumOf { owedOn(it) }
+        val onAccount = db.supPayments.filter { it.supplierId == supplierId && it.purchaseId == 0L }.sumOf { it.amount }
+        return (Math.round((tracked - onAccount) * 100.0) / 100.0).coerceAtLeast(0.0)
+    }
+
+    /** سداد لمورد: كامل أو جزئي، على فاتورة معينة أو على الحساب. بيتسجل مصروف عشان الدرج يفضل مظبوط. المدير بس. */
+    fun paySupplier(s: Supplier, purchaseId: Long, amount0: Double, method: String, by: User?): String? {
+        if (by != null && by.role != "manager") return "سداد المورد للمدير بس"
+        val amount = Math.round(amount0 * 100.0) / 100.0
+        if (amount <= 0.004) return "اكتب مبلغ صحيح"
+        val max = if (purchaseId > 0) owedOn(db.purchases.firstOrNull { it.id == purchaseId } ?: return "الفاتورة مش موجودة") else owedTo(s.id)
+        if (amount > max + 0.005) return "المبلغ أكبر من المستحق للمورد (${money(max)} ج.م)"
+        mutate { d ->
+            val pay = SupPayment((d.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, purchaseId, amount, method, by?.name ?: "", by?.id ?: "")
+            val exp = Expense(d.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء #$purchaseId" else " (على الحساب)"), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            d.copy(supPayments = d.supPayments + pay, expenses = d.expenses + exp, nextExpense = d.nextExpense + 1)
+        }
+        return null
+    }
     fun openExchanges(supplierId: String): List<SupplierReturn> = db.supplierReturns.filter { it.supplierId == supplierId && it.settle == "exchange" && it.status == "open" }
     fun closeExchange(id: Long) = mutate { d -> d.copy(supplierReturns = d.supplierReturns.map { if (it.id == id && it.status == "open") it.copy(status = "done") else it }) }
     fun returnOf(id: Long): SupplierReturn? = db.supplierReturns.firstOrNull { it.id == id }
@@ -782,10 +978,17 @@ class Store(val dir: File = dataDir()) {
             val rid = (d.supplierReturns.maxOfOrNull { it.id } ?: 0L) + 1
             val pid = (d.purchases.maxOfOrNull { it.id } ?: 0L) + 1
             val newItems = d.items.map { i -> val n = need[i.id] ?: return@map i; withQty(i, place, qtyAt(i, place) - n) }
+            // خصم FIFO من طبقات المكان اللي بيرجع منه
+            var layers = d.layers
+            need.forEach { (iid, n) ->
+                val fb = d.items.firstOrNull { it.id == iid }?.buyPrice ?: 0.0
+                layers = fifoTake(layers, iid, place, n, fb).first
+            }
             val expense = if (settle == "cash") listOf(Expense(d.nextExpense, today(), "مرتجع لمورد", -amt, sp.name, by?.name ?: "", method, sp.name, by?.id ?: "", nowStamp(), pid)) else emptyList()
             val credits = if (settle == "credit") d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), sp.id, amt, "مرتجع #$rid") else d.supCredits
             d.copy(
                 items = newItems,
+                layers = layers,
                 supplierReturns = d.supplierReturns + SupplierReturn(rid, nowStamp(), today(), sp.id, sp.name, place, desc, reason, settle, amt, m, if (settle == "exchange") "open" else "done", by?.name ?: ""),
                 purchases = d.purchases + Purchase(pid, nowStamp(), today(), place, sp.name, listOf("مرتجع ($reason): " + desc.joinToString("، ")), -amt, m, by?.name ?: "", "return", rid),
                 expenses = d.expenses + expense, nextExpense = d.nextExpense + expense.size,
@@ -840,33 +1043,50 @@ class Store(val dir: File = dataDir()) {
     fun markOrderSent(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.status == "draft") it.copy(status = "pending", sentAt = nowStamp(), rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
     fun cancelOrder(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.open) it.copy(status = "canceled", rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
 
-    /** استلام: got = الكمية اللي وصلت المرة دي (بوحدة السطر). الطلب بيبقى partial لحد ما كل سطر يكمل. المخزون بيزيد بالفرق بس (applied) */
-    fun receiveOrder(id: Long, got: Map<String, Int>, place: String = "shop", closeAnyway: Boolean = false, actual: Map<String, Double> = emptyMap()) = mutate { d ->
+    /** استلام: got = الكمية اللي وصلت المرة دي (بوحدة السطر)، و whNow = جزء كل سطر رايح للمخزن من الاستلام ده. الطلب بيبقى partial لحد ما كل سطر يكمل. المخزون بيزيد بالفرق بس (applied) */
+    fun receiveOrder(id: Long, got: Map<String, Int>, place: String = "shop", closeAnyway: Boolean = false, actual: Map<String, Double> = emptyMap(), whNow: Map<String, Int> = emptyMap()) = mutate { d ->
         val o = d.orders.firstOrNull { it.id == id && (it.status == "pending" || it.status == "partial") } ?: return@mutate d
         val lines = o.lines.map { l -> val g = got[l.itemId]; if (g == null) l else l.copy(receivedQty = (l.receivedQty + g.coerceAtLeast(0)), actualPrice = actual[l.itemId] ?: l.actualPrice) }
-        applyReceipt(d, o, lines, place, closeAnyway)
+        applyReceipt(d, o, lines, place, closeAnyway, whNow)
     }
 
-    /** بتحسب الفرق بين اللي اتسجل وصل واللي اتضاف للمخزون، وتزوّده، وتحدّث حالة الطلب */
-    private fun applyReceipt(d: Db, o: PurchaseOrder, lines0: List<OrderLine>, place: String, closeAnyway: Boolean): Db {
-        val add = HashMap<String, Int>()
+    /** بتحسب الفرق بين اللي اتسجل وصل واللي اتضاف للمخزون، وتزوّده (محل/مخزن حسب whNow)، وتحدّث حالة الطلب */
+    private fun applyReceipt(d: Db, o: PurchaseOrder, lines0: List<OrderLine>, place: String, closeAnyway: Boolean, whNow: Map<String, Int> = emptyMap()): Db {
+        val addShop = HashMap<String, Int>(); val addWh = HashMap<String, Int>()
         val newBuy = HashMap<String, Double>()
         val lines = lines0.map { l ->
             val diff = l.receivedQty - l.applied
             if (diff > 0) {
-                add[l.itemId] = (add[l.itemId] ?: 0) + diff * l.unit.coerceAtLeast(1)
-                if (l.actualPrice > 0) newBuy[l.itemId] = l.actualPrice / l.unit.coerceAtLeast(1)
+                val u = l.unit.coerceAtLeast(1)
+                val whU = (whNow[l.itemId] ?: if (place == "wh") diff else 0).coerceIn(0, diff)
+                addWh[l.itemId] = (addWh[l.itemId] ?: 0) + whU * u
+                addShop[l.itemId] = (addShop[l.itemId] ?: 0) + (diff - whU) * u
+                if (l.actualPrice > 0) newBuy[l.itemId] = l.actualPrice / u
                 l.copy(applied = l.receivedQty)
             } else l
         }
         val all = lines.all { it.receivedQty >= it.qty }
         val st = if (all || closeAnyway) "received" else if (lines.any { it.receivedQty > 0 }) "partial" else o.status
+        // طبقات التكلفة للكميات اللي اتطبقت دلوقتي
+        var layers = d.layers; var nextL = d.nextLayer
+        lines0.forEach { l ->
+            val diff = l.receivedQty - l.applied
+            if (diff > 0) {
+                val u = l.unit.coerceAtLeast(1)
+                val whU = (whNow[l.itemId] ?: if (place == "wh") diff else 0).coerceIn(0, diff)
+                val perUnit = newBuy[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)
+                val shopPcs = (diff - whU) * u; val whPcs = whU * u
+                if (shopPcs > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), shopPcs, shopPcs, perUnit, "shop"); nextL++ }
+                if (whPcs > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), whPcs, whPcs, perUnit, "wh"); nextL++ }
+            }
+        }
         val items = d.items.map { i ->
-            val n = add[i.id] ?: return@map i
-            val w = withQty(i, place, qtyAt(i, place) + n)
+            val ns = addShop[i.id] ?: 0; val nw = addWh[i.id] ?: 0
+            if (ns == 0 && nw == 0) return@map i
+            val w = i.copy(qty = i.qty + ns, wqty = i.wqty + nw)
             newBuy[i.id]?.let { b -> w.copy(buyPrice = Math.round(b * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
         }
-        return d.copy(items = items, orders = d.orders.map {
+        return d.copy(items = items, layers = layers, nextLayer = nextL, orders = d.orders.map {
             if (it.id == o.id) it.copy(status = st, lines = lines, receivedDate = if (st == "received") today() else it.receivedDate, place = place, rev = it.rev + 1, updatedAt = nowStamp()) else it
         })
     }
@@ -874,6 +1094,11 @@ class Store(val dir: File = dataDir()) {
     /** بعد ما نكتب rev جديد على درايف: نثبته عندنا من غير ما نلمس أي حاجة تانية */
     fun setOrderRev(uuid: String, rev: Int, at: String = nowStamp()) = mutate { d ->
         d.copy(orders = d.orders.map { if (it.uuid == uuid) it.copy(rev = rev, updatedAt = at) else it })
+    }
+
+    /** تسجيل تليفون المورد على الطلب (سؤال مرة واحدة قبل أول إرسال واتساب) */
+    fun setOrderPhone(id: Long, phone: String) = mutate { d ->
+        d.copy(orders = d.orders.map { if (it.id == id) it.copy(supplierPhone = phone, rev = it.rev + 1, updatedAt = nowStamp()) else it })
     }
 
     /** تحديد/تغيير مورد طلب (مثلًا مسودة جاية من الموبايل من غير مورد) */
@@ -925,7 +1150,16 @@ class Store(val dir: File = dataDir()) {
         mutate { d ->
             val id = d.nextInvoice
             invoiceId = id
-            val lines = lines.map { l -> l.copy(cost = d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) }
+            // تكلفة FIFO: خصم من طبقات المحل الأقدم أولًا، ومتوسط التكلفة الفعلي بيتسجل على السطر (ثابت بعد كده)
+            val pcs0 = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+            var layers = d.layers
+            val fifoCost = HashMap<String, Double>()
+            pcs0.forEach { (iid, n) ->
+                val fb = d.items.firstOrNull { it.id == iid }?.buyPrice ?: 0.0
+                val (ls, avg) = fifoTake(layers, iid, "shop", n, fb)
+                layers = ls; fifoCost[iid] = avg
+            }
+            val lines = lines.map { l -> l.copy(cost = fifoCost[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) }
             val gross = lines.sumOf { it.total }
             val discount = discountFor(offer, lines)
             val total = gross - discount
@@ -940,11 +1174,12 @@ class Store(val dir: File = dataDir()) {
                 if (n == null) item else {
                     val w = if (item.loose && item.wastePct > 0) Math.round(n * item.wastePct / 100.0).toInt() else 0
                     if (w > 0) autoW.add(Waste(d.wastes.size.toLong() + autoW.size + 1, nowStamp(), today(), item.id, item.name, w, item.scale, item.unitWord,
-                        "هالك متوقع (تلقائي)", Math.round(item.buyPrice * w / item.scale * 100.0) / 100.0, ""))
+                        "هالك متوقع (تلقائي)", Math.round((fifoCost[item.id] ?: item.buyPrice) * w / item.scale * 100.0) / 100.0, ""))
                     item.copy(qty = item.qty - n - w, soldCount = item.soldCount + n)
                 }
             }
             d.copy(
+                layers = layers,
                 wastes = d.wastes + autoW,
                 nextInvoice = id + 1,
                 nextTxn = d.nextTxn + (if (sp.isNotEmpty()) sp.size else 1),
@@ -1095,6 +1330,12 @@ class Store(val dir: File = dataDir()) {
             // تالف: مابيرجعش للمخزون، بيتسجل هالك بتكلفته
             val items = if (damaged) d.items.map { item -> val n = pcs[item.id]; if (n == null) item else item.copy(soldCount = (item.soldCount - n).coerceAtLeast(0)) }
                 else d.items.map { item -> val n = pcs[item.id]; if (n == null) item else item.copy(qty = item.qty + n, soldCount = (item.soldCount - n).coerceAtLeast(0)) }
+            // المرتجع السليم بيرجع للمحل بطبقة تكلفة بسعر تكلفة سطر البيع الأصلي
+            var layers = d.layers; var nextL = d.nextLayer
+            if (!damaged) real.forEach { l ->
+                val c = if (l.cost >= 0) l.cost else (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)
+                layers = layers + CostLayer(nextL, l.itemId, nowStamp(), l.pieces, l.pieces, c, "shop"); nextL++
+            }
             val wasteAdd = if (!damaged) emptyList() else real.map { l ->
                 val item = d.items.firstOrNull { it.id == l.itemId }
                 Waste((d.wastes.maxOfOrNull { it.id } ?: 0L) + 1 + real.indexOf(l), nowStamp(), today(), l.itemId, l.name, l.pieces, item?.scale ?: 1, item?.unitWord ?: "",
@@ -1104,6 +1345,7 @@ class Store(val dir: File = dataDir()) {
             val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy)
             val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة #${inv.id}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L)) else emptyList()
             d.copy(items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
+                layers = layers, nextLayer = nextL,
                 wastes = d.wastes + wasteAdd,
                 txns = if (refund <= 0) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
                     amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1))

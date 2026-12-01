@@ -24,8 +24,10 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     val ppIn = remember { mutableStateMapOf<String, String>() }
     val picked = remember { mutableStateListOf<Item>() }
     var q by remember { mutableStateOf("") }
-    var place by remember { mutableStateOf("shop") }
+    val dest = remember { mutableStateMapOf<String, String>() }   // وجهة كل سطر: shop | wh | split
+    val whNs = remember { mutableStateMapOf<String, String>() }   // جزء المخزن لو تقسيم
     var pay by remember { mutableStateOf("") }
+    var payNowRaw by remember { mutableStateOf<String?>(null) }   // المدفوع دلوقتي (فاضي = كامل)
     var supQ by remember { mutableStateOf("") }
     var newSale by remember { mutableStateOf("") }
     var newPer by remember { mutableStateOf("") }
@@ -39,8 +41,15 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     fun build(): List<GoodsLine> = picked.map { it ->
         val pk = packFlags[it.id] ?: it.hasPack
         val per = if (it.hasPack) it.perPack else (ppIn[it.id]?.toIntOrNull() ?: 1)
-        if (it.loose) GoodsLine(it.id, parseQ(ns[it.id] ?: "", it.scale) ?: 0, 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0, it.scale)
-        else GoodsLine(it.id, ns[it.id]?.toIntOrNull() ?: 0, if (pk) per else 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0)
+        val base = if (it.loose) GoodsLine(it.id, parseQ(ns[it.id] ?: "", it.scale) ?: 0, 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0, it.scale)
+            else GoodsLine(it.id, ns[it.id]?.toIntOrNull() ?: 0, if (pk) per else 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0)
+        val d = dest[it.id] ?: "shop"
+        val wh = when (d) {
+            "wh" -> base.units
+            "split" -> (if (it.loose) parseQ(whNs[it.id] ?: "", it.scale) else whNs[it.id]?.toIntOrNull())?.coerceIn(0, base.units) ?: 0
+            else -> 0
+        }
+        base.copy(whUnits = wh)
     }
     val built = build()
     val supObj = store.db.suppliers.firstOrNull { it.name == supQ.trim() }
@@ -50,6 +59,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     val total = built.sumOf { it.total }
     val creditUse = if (useCredit && credit > 0) minOf(credit, total) else 0.0
     val toPay = total - creditUse
+    val paidNow = if (payNowRaw == null) toPay else (payNowRaw!!.replace(",", "").toDoubleOrNull() ?: 0.0).coerceIn(0.0, toPay)
+    val rest = Math.round((toPay - paidNow) * 100.0) / 100.0
 
     AlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -63,25 +74,23 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                     needPp -> "اكتب العلبة فيها كام قطعة."
                     restricted && supQ.isNotBlank() && supObj == null -> "اختار المورد من الموجودين."
                     restricted && mgrOk == null -> "استلام الموظف محتاج كود المدير للموافقة."
-                    toPay > 0 && pay.isBlank() -> "اختار اتدفع إزاي (من الدرج أو تحويل)."
+                    paidNow > 0 && pay.isBlank() -> "اختار اتدفع إزاي (من الدرج أو تحويل)."
+                    rest > 0.004 && supObj == null -> "الدفع الجزئي محتاج مورد معروف عشان الباقي يتسجل آجل عليه."
                     else -> null
                 }
                 if (whyNot != null) { toast(whyNot); return@TextButton }
                 val sup = supQ.trim()
                 if (!restricted && sup.isNotBlank() && store.db.suppliers.none { it.name == sup }) store.newSupplier(sup, "", "")
                 picked.forEach { it0 -> if (!it0.hasPack && packFlags[it0.id] == true) { val pp = ppIn[it0.id]?.toIntOrNull() ?: 1; if (pp > 1) store.upsertItem(it0.copy(perPack = pp)) } }
-                val err = store.receiveGoods(built, place, sup, if (toPay > 0) pay else Pay.CASH, user, supObj?.id ?: "", creditUse, if (supObj != null) exchId else 0L)
-                if (err != null) toast(err) else { toast("اتسجل الاستلام والمخزون زاد" + (if (toPay > 0) " · اتسجل مصروف ${money(toPay)} ج.م" else "")); onClose() }
+                val err = store.receiveGoods(built, "shop", sup, if (paidNow > 0) pay else Pay.CASH, user, supObj?.id ?: "", creditUse, if (supObj != null) exchId else 0L, paidNow)
+                if (err != null) toast(err) else { toast("اتسجل الاستلام والمخزون زاد" + (if (paidNow > 0) " · اتسجل مصروف ${money(paidNow)} ج.م" else "") + (if (rest > 0.004) " · الباقي ${money(rest)} ج.م آجل على المورد" else "")); onClose() }
             }) { Text("تأكيد الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("استلام بضاعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(700)).heightIn(max = dp(460)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                Text("البضاعة وصلت فين؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("في المحل", place == "shop", { place = "shop" }); Chip("في المخزن", place == "wh", { place = "wh" })
-                }
+                Text("حدد لكل صنف رايح فين: المحل، المخزن، أو تقسيم بينهم.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 BigField(q, { q = it }, "ابحث عن صنف وضيفه، أو اقرا الباركود…", Modifier.fillMaxWidth(), height = 56, onEnter = {
                     val hit = store.scan(q.trim())
                     if (hit != null) {
@@ -113,15 +122,30 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 }
                 picked.toList().forEach { it0 ->
                     val pk = packFlags[it0.id] ?: it0.hasPack
+                    val d0 = dest[it0.id] ?: "shop"
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         Column(Modifier.weight(1f)) {
                             Text(it0.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            Text("الموجود ${it0.stockText(if (place == "wh") it0.wqty else it0.qty)}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                            Text("الموجود: المحل ${it0.stockText(it0.qty)} · المخزن ${it0.stockText(it0.wqty)}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                         }
+                        GhostBtn("شيل", { picked.removeAll { it.id == it0.id } }, Modifier.width(dp(66)), height = 46, tint = Pal.red)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         if (!it0.loose && (!restricted || it0.hasPack)) { Chip("علبة", pk, { packFlags[it0.id] = true }); Chip("قطعة", !pk, { packFlags[it0.id] = false }) }
                         BigField(ns[it0.id] ?: "", { v -> ns[it0.id] = v.filter { c -> c.isDigit() || (it0.loose && (c == '.' || c == ',')) }.take(if (it0.loose) 8 else 5) }, if (it0.loose) "الكمية بال${it0.unitWord}" else "الكمية", Modifier.width(dp(90)), height = 50, keyboardNumbers = true)
                         if (canCost) BigField(costs[it0.id] ?: "", { v -> costs[it0.id] = v.filter { c -> c.isDigit() || c == '.' } }, if (it0.loose) "سعر ال${it0.unitWord}" else if (pk) "سعر العلبة" else "سعر القطعة", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
-                        GhostBtn("شيل", { picked.removeAll { it.id == it0.id } }, Modifier.width(dp(66)), height = 46, tint = Pal.red)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Text("رايح فين؟", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Chip("المحل", d0 == "shop", { dest[it0.id] = "shop" })
+                        Chip("المخزن", d0 == "wh", { dest[it0.id] = "wh" })
+                        Chip("تقسيم", d0 == "split", { dest[it0.id] = "split" })
+                        if (d0 == "split") {
+                            BigField(whNs[it0.id] ?: "", { v -> whNs[it0.id] = v.filter { c -> c.isDigit() || (it0.loose && (c == '.' || c == ',')) }.take(5) }, "للمخزن", Modifier.width(dp(100)), height = 46, keyboardNumbers = true)
+                            val u0 = if (it0.loose) parseQ(ns[it0.id] ?: "", it0.scale) ?: 0 else ns[it0.id]?.toIntOrNull() ?: 0
+                            val w0 = if (it0.loose) parseQ(whNs[it0.id] ?: "", it0.scale) ?: 0 else whNs[it0.id]?.toIntOrNull() ?: 0
+                            Text("وللمحل ${(u0 - w0).coerceAtLeast(0)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
                     }
                     if (pk && !it0.hasPack && !it0.loose) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         Text("العلبة فيها كام قطعة؟", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -136,12 +160,21 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 if (!restricted && credit > 0 && total > 0) Chip("خصم من رصيد المورد (${money(credit)} ج.م)", useCredit, { useCredit = !useCredit })
                 exchs.forEach { e -> Chip("ده تبديل مرتجع #${e.id}: ${e.lines.joinToString("، ")}", exchId == e.id, { exchId = if (exchId == e.id) 0L else e.id }) }
                 if (toPay > 0) {
-                    Text((if (creditUse > 0) "إجمالي ${money(total)} ج.م، خصم ${money(creditUse)} من الرصيد، الباقي ${money(toPay)}. " else "إجمالي ${money(total)} ج.م. ") + "اتدفع إزاي؟", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Chip("من الدرج", pay == Pay.CASH, { pay = Pay.CASH })
-                        store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), pay == m, { pay = m }) }
+                    Text(if (creditUse > 0) "إجمالي ${money(total)} ج.م، خصم ${money(creditUse)} من الرصيد، المطلوب ${money(toPay)}." else "إجمالي ${money(total)} ج.م.", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Text("المدفوع دلوقتي", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        BigField(payNowRaw ?: (if (toPay % 1.0 == 0.0) toPay.toInt().toString() else toPay.toString()), { payNowRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.width(dp(130)), height = 48, keyboardNumbers = true)
+                        if (rest > 0.004) Text("والباقي ${money(rest)} ج.م آجل على المورد", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
-                    Text("هيتسجل كمصروف «مشتريات بضاعة» وسعر الشراء بيتحدّث للصنف.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    if (paidNow > 0) {
+                        Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            Chip("من الدرج", pay == Pay.CASH, { pay = Pay.CASH })
+                            store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), pay == m, { pay = m }) }
+                        }
+                        if (!restricted) Text("المدفوع بيتسجل مصروف «مشتريات بضاعة» وسعر الشراء بيتحدّث للصنف.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        else Text("المدفوع بيتسجل مصروف «مشتريات بضاعة»، والباقي (لو فيه) آجل على المورد.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
                 } else Text("لو مكتبتش سعر، المخزون بيزيد من غير مصروف.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 if (restricted) {
                     Spacer(Modifier.height(dp(4)))

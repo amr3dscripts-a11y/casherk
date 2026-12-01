@@ -199,7 +199,25 @@ data class Settings(
 @Serializable
 data class Purchase(val id: Long, val ts: String, val date: String, val place: String, val supplier: String,
                     val lines: List<String>, val total: Double, val payMethod: String, val byName: String,
-                    val kind: String = "", val returnId: Long = 0)   // kind = "return" لو مرتجع لمورد (الإجمالي بالسالب)
+                    val kind: String = "", val returnId: Long = 0,   // kind = "return" لو مرتجع لمورد (الإجمالي بالسالب)
+                    val supplierId: String = "", val paidNow: Double? = null)   // paidNow: null = فاتورة قديمة مسددة، غير كده = اللي اتدفع وقت الاستلام والباقي آجل
+
+/** دفعة لمورد (كاملة أو جزئية). purchaseId = 0 يعني دفعة على الحساب مش مربوطة بفاتورة معينة */
+/** طبقة تكلفة FIFO: كل استلام بيضيف طبقة (واتنين لو تقسيم محل/مخزن). البيع والهالك ومرتجع المورد بيخصموا من الأقدم أولًا في نفس المكان، والنقل بين المحل والمخزن بينقل الطبقات بتواريخها. cost = تكلفة الوحدة الصغرى (قطعة، أو الكيلو/اللتر للموزون) */
+@Serializable
+data class CostLayer(
+    val id: Long,
+    val itemId: String,
+    val ts: String,
+    val qtyInit: Int,
+    val qtyLeft: Int,
+    val cost: Double,
+    val place: String = "shop"   // shop | wh
+)
+
+@Serializable
+data class SupPayment(val id: Long, val ts: String, val date: String, val supplierId: String, val supplierName: String,
+                      val purchaseId: Long = 0L, val amount: Double, val method: String, val by: String = "", val byId: String = "")
 
 /** مرتجع لمورد. settle: cash / exchange / credit. status: open (تبديل لسه مستني البضاعة) أو done */
 @Serializable
@@ -212,7 +230,8 @@ data class SupplierReturn(val id: Long, val ts: String, val date: String, val su
 data class SupCredit(val id: Long, val date: String, val supplierId: String, val amount: Double, val note: String = "")
 
 /** سطر استلام بضاعة مباشر: units = عدد (علب أو قطع)، unit = قطع في الوحدة، cost = سعر الوحدة */
-data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0, val scale: Int = 1) {
+data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0, val scale: Int = 1,
+                     val whUnits: Int = 0) {   // جزء الكمية اللي رايح للمخزن (بوحدة السطر)؛ الباقي للمحل — 0 = كله محل
     val total: Double get() = cost * units / scale
 }
 
@@ -283,10 +302,37 @@ data class Db(
     val purchases: List<Purchase> = emptyList(),
     val supplierReturns: List<SupplierReturn> = emptyList(),
     val supCredits: List<SupCredit> = emptyList(),
+    val supPayments: List<SupPayment> = emptyList(),   // دفعاتنا للموردين (المستحق = فواتير الشراء المتتبعة - المدفوع)
     val shifts: List<Shift> = emptyList(),
     val wastes: List<Waste> = emptyList(),
-    val nextCount: Long = 1
+    val nextCount: Long = 1,
+    val mobileCounts: List<MobileCount> = emptyList(),   // جرد وصل من الموبايل مستني مراجعة المدير
+    val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
+    val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO
+    val nextLayer: Long = 1,
+    val layersSeeded: Boolean = false   // أول تشغيل بعد التحديث بيبني طبقات من المخزون الحالي بسعر الشراء
 )
+
+/** طلب صنف جديد جاي من الموبايل: اسم + باركود بس. المدير يكمل التفاصيل (مجموعة/أسعار/علب) ويعتمد أو يتجاهل */
+@Serializable
+data class NewItemDraft(val uuid: String, val name: String, val barcode: String = "", val ts: String = "",
+                      val status: String = "pending",   // pending | approved | dismissed
+                      val decidedAt: String = "", val decidedBy: String = "", val createdItemId: String = "")
+
+/** سطر جرد جاي من الموبايل: countedQty بالقطع (كسور بالألف للكيلو/اللتر). itemId فاضي = صنف مش متعرف عليه */
+@Serializable
+data class MobileCountLine(val lineId: String = "", val itemId: String = "", val name: String, val barcode: String = "",
+                           val countedQty: Double = 0.0, val perPack: Int = 1, val note: String = "")
+
+/** جرد خلص على الأندرويد ووصل عن طريق درايف: المدير يراجع الفروقات ويقرر (الحالة: submitted | applied | discarded) */
+@Serializable
+data class MobileCount(val uuid: String, val number: String = "", val name: String = "", val createdAt: String,
+                       val submittedAt: String = "", val countedBy: String = "", val place: String = "wh", val note: String = "",
+                       val kind: String = "",   // random | full | group — حقل اختياري من الأندرويد (لينك سبيك v0.3)
+                       val rev: Int = 0, val status: String = "submitted",
+                       val lines: List<MobileCountLine> = emptyList(),
+                       val reviewedAt: String = "", val appliedAt: String = "", val appliedBy: String = "",
+                       val resMatched: Int = 0, val resUnmatched: Int = 0, val resDiff: Int = 0)
 
 /** عميل آجل. limit = أقصى دين مسموح للموظف (0 = من غير حد) */
 @Serializable

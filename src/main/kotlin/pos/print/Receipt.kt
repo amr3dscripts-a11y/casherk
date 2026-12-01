@@ -99,22 +99,27 @@ object Receipt {
             g.stroke = java.awt.BasicStroke(1f)
         }
 
-        // ---------- الترويسة ----------
+        // ---------- الترويسة (برقية) ----------
+        fun doubleRule(yy: Int) {
+            g.stroke = java.awt.BasicStroke(4f); g.drawLine(left, yy, right, yy)
+            g.stroke = java.awt.BasicStroke(1.4f); g.drawLine(left, yy + 7, right, yy + 7)
+            g.stroke = java.awt.BasicStroke(1f)
+        }
+        doubleRule(y - 34); y += 4
+        centerText("— برقية بيع —", y, f(22f, false)); y += 44
         centerText(shopName, y, f(40f, true)); y += 40
-        centerText(sub, y, f(22f, false)); y += 26
-        y += 6
-        dashed(y); y += 30
+        centerText(sub, y, f(22f, false)); y += 24
+        y += 10
+        doubleRule(y); y += 38
 
         // ---------- بيانات الفاتورة ----------
-        rightText("فاتورة رقم ${inv.id}", y, f(27f, true))
+        rightText("الرقم: ${inv.id}", y, f(27f, true))
         leftText(fmtTime(inv.ts), y, f(26f, false))
         y += 30
-        rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false)); y += 28
-        if (inv.sellerName.isNotBlank()) { rightText("البائع: ${inv.sellerName}", y, f(23f, false)); y += 28 }
-        if (inv.parts.size > 1) {
-            rightText("طريقة الدفع: مقسّم", y, f(23f, false)); y += 28
-            inv.parts.forEach { p -> rightText("  " + Pay.label(p.method), y, f(22f, false)); leftText(money(p.amount), y, f(22f, false)); y += 26 }
-        } else { rightText("طريقة الدفع: ${Pay.label(inv.payMethod)}", y, f(23f, false)); y += 28 }
+        rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false))
+        if (inv.sellerName.isNotBlank()) leftText("البائع: ${inv.sellerName}", y, f(23f, false))
+        y += 28
+        rightText("الدفع: " + (if (inv.parts.size > 1) "مقسّم" else Pay.label(inv.payMethod)), y, f(23f, false)); y += 28
         y += 4
         dashed(y); y += 30
 
@@ -160,21 +165,17 @@ object Receipt {
             return lines
         }
 
-        rightText("الصنف", y, f(23f, true), maxW = nameW)
-        textAt("كمية", qtyCX, y, f(23f, true), 1)
-        leftText("الإجمالي", y, f(23f, true))
-        y += 26
-        g.drawLine(left, y, right, y)
-        y += 28
-
         inv.lines.forEach { line ->
             textAt(line.qtyText, qtyCX, y, qtyFont, 1, maxW = qtyMaxW)
             leftText(money(line.total), y, totalFont)
             wrapName(line.label, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
             val priceWord = if (line.isPack) "سعر العلبة" else if (line.scale > 1) "سعر ال${line.unitWord}" else "سعر القطعة"
             rightText("$priceWord ${money(line.price)} ج.م", y, priceFont, maxW = nameW)
-            y += 30
-            y += 4
+            y += 22
+            g.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_MITER, 10f, floatArrayOf(1f, 6f), 0f)
+            g.drawLine(left + 120, y, left + 225, y)
+            g.stroke = java.awt.BasicStroke(1f)
+            y += 28
         }
 
         dashed(y); y += 32
@@ -184,10 +185,18 @@ object Receipt {
         if (inv.discount > 0) {
             rightText("الإجمالي", y, f(24f, false)); leftText(money(gross), y, f(24f, false)); y += 30
             val label = if (inv.offerName.isNotBlank()) inv.offerName else "خصم"
-            rightText(label, y, f(24f, false), maxW = 360); leftText("-${money(inv.discount)}", y, f(24f, false)); y += 30
-            rightText("المطلوب", y, f(31f, true)); leftText(money(inv.total), y, f(31f, true)); y += 40
-        } else {
-            rightText("الإجمالي", y, f(31f, true)); leftText(money(inv.total), y, f(31f, true)); y += 40
+            rightText(label, y, f(24f, false), maxW = 360); leftText("-${money(inv.discount)}", y, f(24f, false)); y += 24
+        }
+        y += 6
+        // مربع المطلوب بإطار مزدوج
+        val bx1 = left; val bx2 = right; val bTop = y; val bH = 62
+        g.stroke = java.awt.BasicStroke(2f); g.drawRect(bx1, bTop, bx2 - bx1, bH)
+        g.stroke = java.awt.BasicStroke(1f); g.drawRect(bx1 + 5, bTop + 5, bx2 - bx1 - 10, bH - 10)
+        rightText("المطلوب", bTop + 41, f(31f, true), x = right - 16)
+        leftText(money(inv.total) + " ج.م", bTop + 41, f(31f, true), x = left + 16)
+        y = bTop + bH + 34
+        if (inv.parts.size > 1) {
+            inv.parts.forEach { p -> rightText(Pay.label(p.method), y, f(24f, false), x = right - 16); leftText(money(p.amount), y, f(24f, false)); y += 30 }
         }
         if (inv.delivery) {
             rightText("توصيل", y, f(23f, false)); leftText(money(inv.deliveryFee), y, f(23f, false)); y += 28
@@ -208,14 +217,46 @@ object Receipt {
             rightText("آجل على " + inv.customerName, y, f(25f, true), maxW = 380); leftText(money(inv.owed), y, f(25f, true)); y += 34
         }
         y += 4
-        dashed(y); y += 34
+        y += 6
+        doubleRule(y); y += 38
 
         // ---------- التذييل ----------
-        centerText("شكرًا لزيارتكم", y, f(28f, true)); y += 34
-        centerText("الاستبدال أو الإرجاع خلال 14 يوم بفاتورة الشراء", y, f(19f, false)); y += 28
-        y += 26
+        centerText("انتهت البرقية — شكرًا لتعاملكم معنا", y, f(25f, true)); y += 32
+        centerText("وصلتكم البضاعة ووصلنا حقنا، ودا أحسن اتفاق", y, f(21f, false)); y += 22
+        y += 14
+        val bw = drawBarcode(g, inv.id.toString(), WIDTH_PX / 2, y, 52)
+        y += 52 + 22
+        if (bw > 0) centerText(inv.id.toString(), y, f(17f, false))
+        y += 30
+        centerText("الاستبدال أو الإرجاع خلال 14 يوم بفاتورة الشراء", y, f(19f, false)); y += 26
+        y += 6
+        doubleRule(y); y += 30
 
         return y
+    }
+
+
+    private val C128 = listOf("212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112")
+
+    /** باركود Code128 (أرقام بس، Code C) متوسّط على cx. بيرجع العرض بالبكسل، أو 0 لو مفيش أرقام */
+    private fun drawBarcode(g: Graphics2D, digits0: String, cx: Int, top: Int, h: Int): Int {
+        val d = digits0.filter { it in '0'..'9' }.let { if (it.length % 2 == 1) "0$it" else it }
+        if (d.isEmpty()) return 0
+        val codes = mutableListOf(105)
+        d.chunked(2).forEach { codes.add(it.toInt()) }
+        var sum = 105
+        for (i in 1 until codes.size) sum += i * codes[i]
+        codes.add(sum % 103); codes.add(106)
+        val mod = 2
+        val pats = codes.map { C128[it] }
+        val total = pats.sumOf { p -> p.sumOf { it - '0' } } * mod
+        var x = cx - total / 2
+        g.color = Color.BLACK
+        pats.forEach { p ->
+            var bar = true
+            p.forEach { ch -> val w = (ch - '0') * mod; if (bar) g.fillRect(x, top, w, h); x += w; bar = !bar }
+        }
+        return total
     }
 
     fun toPngBytes(img: BufferedImage): ByteArray {

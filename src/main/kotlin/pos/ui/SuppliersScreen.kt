@@ -79,11 +79,14 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     var statement by remember { mutableStateOf<Supplier?>(null) }
     var phoneAsk by remember { mutableStateOf<PurchaseOrder?>(null) }
     var poQ by remember { mutableStateOf("") }
-    // بحث برقم الطلب: بيتجاهل حروف وشرط (PO-2026-011 = 2026011)
+    // بحث برقم الطلب: بيتجاهل حروف وشرط (PO-2026-011 = 2026011)؛ لو الاستعلام كله حروف من غير أرقام بيطابق النص زي ما هو (ومش بيرجع كل حاجة)
     fun poKey(s: String) = s.filter { it.isDigit() }
     fun poMatch(o: PurchaseOrder): Boolean {
-        val q = poKey(poQ)
-        return q.isEmpty() || poKey(o.number).contains(q) || o.id.toString().contains(q)
+        val raw = poQ.trim()
+        if (raw.isEmpty()) return true
+        val q = poKey(raw)
+        if (q.isNotEmpty()) return poKey(o.number).contains(q) || o.id.toString().contains(q)
+        return o.number.contains(raw, ignoreCase = true)
     }
     val pending = store.openOrders().filter { poMatch(it) }
     val done = store.doneOrders().filter { poMatch(it) }
@@ -157,7 +160,10 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
             }
             else -> ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 val list = if (view == "done") done else pending
-                if (list.isEmpty()) EmptyNote(if (view == "done") "مفيش طلبات قديمة" else "مفيش طلبات مفتوحة", if (view == "done") "الطلبات المستلمة والملغية بتظهر هنا." else "اضغط «+ طلب توريد جديد» عشان تطلب بضاعة من مورد.")
+                if (list.isEmpty()) {
+                    if (poQ.isNotBlank()) EmptyNote("مفيش نتائج", "مفيش طلب رقمه يطابق «${poQ.trim()}». جرّب جزء من الرقم من غير حروف أو شرط.")
+                    else EmptyNote(if (view == "done") "مفيش طلبات قديمة" else "مفيش طلبات مفتوحة", if (view == "done") "الطلبات المستلمة والملغية بتظهر هنا." else "اضغط «+ طلب توريد جديد» عشان تطلب بضاعة من مورد.")
+                }
                 list.forEach { o -> OrderCard(store, o, toast, onReceive = { receiving = o }, onCancel = { cancelling = o }, onAskPhone = { phoneAsk = it }) }
             }
         }
@@ -498,15 +504,27 @@ private fun ReceiveDialog(store: Store, o: PurchaseOrder, onDismiss: () -> Unit,
                         Chip("المحل", d0 == "shop", { dest[l.itemId] = "shop" })
                         Chip("المخزن", d0 == "wh", { dest[l.itemId] = "wh" })
                         Chip("تقسيم", d0 == "split", { dest[l.itemId] = "split" })
-                        if (d0 == "split") {
-                            BigField(whNs[l.itemId] ?: "", { v -> whNs[l.itemId] = v.filter { it.isDigit() }.take(5) }, "للمخزن", Modifier.width(dp(100)), height = 46, keyboardNumbers = true)
-                            val g0 = got[l.itemId]?.toIntOrNull() ?: 0
-                            Text("وللمحل ${(g0 - (whNs[l.itemId]?.toIntOrNull() ?: 0)).coerceAtLeast(0)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                        }
                         Spacer(Modifier.weight(1f))
                         BigField(prices[l.itemId] ?: (if (l.price > 0) (if (l.price % 1.0 == 0.0) l.price.toInt().toString() else l.price.toString()) else ""),
                             { v -> prices[l.itemId] = v.filter { c -> c.isDigit() || c == '.' || c == ',' } },
                             "سعر ${l.unitWord.ifBlank { "القطعة" }} الفعلي", Modifier.width(dp(150)), height = 46, keyboardNumbers = true)
+                    }
+                    if (d0 == "split") {
+                        val g0 = got[l.itemId]?.toIntOrNull() ?: 0
+                        val w0 = whNs[l.itemId]?.toIntOrNull() ?: 0
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+                            Column(verticalArrangement = Arrangement.spacedBy(dp(4))) {
+                                Text("للمخزن", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                BigField(whNs[l.itemId] ?: "", { v -> whNs[l.itemId] = v.filter { it.isDigit() }.take(5) }, "0", Modifier.width(dp(150)), height = 52, keyboardNumbers = true)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(dp(4))) {
+                                Text("للمحل (الباقي)", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Box(Modifier.width(dp(150)).height(dp(52)).clip(RoundedCornerShape(dp(10))).background(Pal.sand)
+                                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))), contentAlignment = Alignment.Center) {
+                                    Text("${(g0 - w0).coerceAtLeast(0)}", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
+                            }
+                        }
                     }
                 }
             }

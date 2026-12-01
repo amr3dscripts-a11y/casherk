@@ -17,12 +17,24 @@ fun main() {
     run(wake)
 }
 
+/** مقاس الشباك أول مرة: 1360×900 بس مش أكبر من الشاشة المتاحة (من غير شريط المهام والعنوان) عشان مفيش حاجة تتقص */
+private fun startSize(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+    return try {
+        val tk = java.awt.Toolkit.getDefaultToolkit()
+        val sc = tk.screenSize
+        val ins = tk.getScreenInsets(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration)
+        val w = (sc.width - ins.left - ins.right).coerceIn(900, 1360)
+        val h = (sc.height - ins.top - ins.bottom - 36).coerceIn(600, 900)
+        w.dp to h.dp
+    } catch (_: Throwable) { 1280.dp to 720.dp }
+}
+
 private fun run(wake: MutableState<Int>) = application {
     val store = remember { Store().also { it.backup.startAuto() } }
     Window(
         onCloseRequest = ::exitApplication,
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",
-        state = rememberWindowState(width = 1360.dp, height = 900.dp)
+        state = rememberWindowState(width = startSize().first, height = startSize().second)
     ) {
         LaunchedEffect(wake.value) {
             if (wake.value > 0) {

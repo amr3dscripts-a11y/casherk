@@ -106,7 +106,8 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
 
 /** تقرير وردية مقفولة للمدير: نفس أرقام قفلة الشيفت (بيعرضها التقارير عند العجز، وشاشة الورديات بالضغط على أي وردية) */
 @Composable
-fun ShiftReportDialog(store: Store, sh: Shift, onClose: () -> Unit) {
+fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: () -> Unit) {
+    var mgrCount by remember { mutableStateOf("") }
     val f = store.shiftFigures(sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs, sh.openFloat)
     AlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -127,9 +128,23 @@ fun ShiftReportDialog(store: Store, sh: Shift, onClose: () -> Unit) {
                 Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
                 if (sh.auto) Text("اتقفلت من غير جرد — مفيش عدّ فعلي يتقارن.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 else if (sh.closed) {
+                    if (sh.closedBy.isNotBlank()) Text("اتقفلت بواسطة المدير ${sh.closedBy}", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Line("اللي اتعدّ", "${money(sh.counted)} ج.م", bold = true)
                     val v = sh.variance
                     Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                }
+                else {
+                    // وردية لسه مفتوحة (الموظف نسي يقفلها): المدير يقفلها بعدّ الدرج
+                    val owner = store.db.users.firstOrNull { u -> u.id == sh.userId }
+                    if (owner != null) {
+                        HLine()
+                        Text("الوردية لسه مفتوحة. عدّ الدرج واقفلها بدل ${sh.userName}:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        BigField(mgrCount, { v -> mgrCount = v.replace(',', '.').filter { c -> c.isDigit() || c == '.' }.take(9) }, "الكاش اللي في الدرج", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+                        PrimaryBtn("اقفل الشيفت", {
+                            val c = mgrCount.toDoubleOrNull()
+                            if (c != null) { store.closeShift(owner, c, closer); onClose() }
+                        }, Modifier.fillMaxWidth(), enabled = mgrCount.toDoubleOrNull() != null)
+                    }
                 }
             }
         }
@@ -138,10 +153,10 @@ fun ShiftReportDialog(store: Store, sh: Shift, onClose: () -> Unit) {
 
 /** للمدير: كل الشيفتات والفروقات */
 @Composable
-fun ShiftsScreen(store: Store) {
+fun ShiftsScreen(store: Store, user: User? = null) {
     val list = store.db.shifts.sortedByDescending { it.id }
     var report by remember { mutableStateOf<Shift?>(null) }
-    report?.let { ShiftReportDialog(store, it) { report = null } }
+    report?.let { ShiftReportDialog(store, it, user) { report = null } }
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
         ScreenHeader("الورديات", "كل شيفت، مين قفله، والعجز أو الزيادة.")
         val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }

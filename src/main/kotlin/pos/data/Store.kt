@@ -656,11 +656,12 @@ class Store(val dir: File = dataDir()) {
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
         return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl)
     }
-    fun closeShift(u: User, counted: Double): Shift? {
+    fun closeShift(u: User, counted: Double, closer: User? = null): Shift? {
         val sh = openShiftOf(u) ?: return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
-            cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss)
+            cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
+            closedBy = if (closer != null && closer.id != u.id) closer.name else "")
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
         return done
     }
@@ -1095,7 +1096,20 @@ class Store(val dir: File = dataDir()) {
             val w = i.copy(qty = i.qty + ns, wqty = i.wqty + nw)
             newBuy[i.id]?.let { b -> w.copy(buyPrice = Math.round(b * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
         }
-        return d.copy(items = items, layers = layers, nextLayer = nextL, orders = d.orders.map {
+        // دين المورد: اللي وصل دلوقتي بيتسجل فاتورة شراء آجل كاملة على المورد (السداد بعدين من سداد المورد)
+        var purchases = d.purchases
+        val payable = lines0.filter { it.receivedQty - it.applied > 0 }
+        if (o.supplierId.isNotBlank() && payable.isNotEmpty()) {
+            val tot = payable.sumOf { l -> (l.receivedQty - l.applied) * (if (l.actualPrice > 0) l.actualPrice else l.price) }
+            val tot2 = Math.round(tot * 100.0) / 100.0
+            if (tot2 > 0.004) {
+                val desc = payable.map { l -> l.name + " × " + (l.receivedQty - l.applied) + (if (l.unit > 1) " علبة" else "") + " (" + money(if (l.actualPrice > 0) l.actualPrice else l.price) + ")" } +
+                    listOf("طلب شراء ${o.id}", "آجل للمورد ${money(tot2)}")
+                val eff = if (addShop.values.sum() == 0) "wh" else if (addWh.values.sum() == 0) "shop" else "split"
+                purchases = purchases + Purchase((purchases.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), eff, o.supplierName, desc, tot2, "", "", supplierId = o.supplierId, paidNow = 0.0)
+            }
+        }
+        return d.copy(items = items, layers = layers, nextLayer = nextL, purchases = purchases, orders = d.orders.map {
             if (it.id == o.id) it.copy(status = st, lines = lines, receivedDate = if (st == "received") today() else it.receivedDate, place = place, rev = it.rev + 1, updatedAt = nowStamp()) else it
         })
     }

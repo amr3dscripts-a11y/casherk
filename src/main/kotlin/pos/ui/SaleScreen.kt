@@ -602,7 +602,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("دفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(600)).heightIn(max = dp(600))) {
+            ScrollCol(Modifier.width(dp(600)).heightIn(max = dp(500))) {
                 if (discount > 0) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("الإجمالي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
@@ -716,7 +716,11 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                                 remainingMethods.forEach { m ->
                                     androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(Pay.label(m), fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End) },
-                                        onClick = { added.add(m); addMenu = false })
+                                        onClick = {
+                                            val rv = Math.round(splitRem.coerceAtLeast(0.0) * 100.0) / 100.0
+                                            added.add(m); addMenu = false
+                                            if (rv > 0.004 && (partRaw[m] ?: "").isBlank()) partRaw[m] = if (rv % 1.0 == 0.0) rv.toInt().toString() else rv.toString()
+                                        })
                                 }
                             }
                         }

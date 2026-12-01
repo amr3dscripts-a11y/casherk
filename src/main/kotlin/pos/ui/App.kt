@@ -155,7 +155,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     when (tab) {
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
                         "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
-                        "shifts" -> if (isManager) ShiftsScreen(store)
+                        "shifts" -> if (isManager) ShiftsScreen(store, user)
                         "stock" -> if (isManager) StockScreen(store, user) { toast = it }
                         "suppliers" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "suppliers")
                         "orders" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "orders")
@@ -382,34 +382,34 @@ private fun SetupScreen(store: Store) {
     }
     Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).verticalScroll(rememberScrollState()).padding(dp(32)),
+            Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).verticalScroll(rememberScrollState()).padding(dp(22)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("أول مرة؟ جهّز المحل في دقيقة", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.height(dp(8)))
-            Text("تنبيه مهم: بيانات المحل بتتحفظ على الجهاز ده وعلى حساب ويندوز الحالي بس. لو الجهاز اتفرمت أو دخلت بحساب ويندوز تاني، المحل هيبدأ فاضي من هنا — ساعتها استرجع نسختك من جوجل بالزرار اللي تحت.",
+            Text("البيانات بتتحفظ على الجهاز وحساب ويندوز ده بس. لو اتفرمت أو دخلت بحساب تاني هتبدأ فاضي، واسترجع نسختك من جوجل بالزرار اللي تحت.",
                 color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(dp(16)))
+            Spacer(Modifier.height(dp(10)))
             @Composable fun lab(t: String) {
                 Text(t, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(dp(5)))
             }
             lab("اسم المحل (بيظهر على الفاتورة)")
-            BigField(shop, { shop = it; error = "" }, "مثال: محل النور للموبايلات", Modifier.fillMaxWidth(), height = 58)
-            Spacer(Modifier.height(dp(10)))
+            BigField(shop, { shop = it; error = "" }, "مثال: محل النور للموبايلات", Modifier.fillMaxWidth(), height = 48)
+            Spacer(Modifier.height(dp(6)))
             lab("اسمك (المدير)")
-            BigField(name, { name = it; error = "" }, "الاسم", Modifier.fillMaxWidth(), height = 58)
-            Spacer(Modifier.height(dp(10)))
+            BigField(name, { name = it; error = "" }, "الاسم", Modifier.fillMaxWidth(), height = 48)
+            Spacer(Modifier.height(dp(6)))
             lab("اسم الدخول (بدون مسافات)")
-            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: manager", Modifier.fillMaxWidth(), height = 58)
-            Spacer(Modifier.height(dp(10)))
+            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: manager", Modifier.fillMaxWidth(), height = 48)
+            Spacer(Modifier.height(dp(6)))
             lab("الكود (4 أرقام)")
-            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-            Spacer(Modifier.height(dp(10)))
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
+            Spacer(Modifier.height(dp(6)))
             lab("أعد كتابة الكود")
-            BigField(pin2, { pin2 = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+            BigField(pin2, { pin2 = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
             if (error.isNotEmpty()) {
                 Spacer(Modifier.height(dp(8)))
                 Text(error, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -417,7 +417,7 @@ private fun SetupScreen(store: Store) {
             Spacer(Modifier.height(dp(16)))
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn)
-                    .clickable { go() }.padding(vertical = dp(16)),
+                    .clickable { go() }.padding(vertical = dp(13)),
                 contentAlignment = Alignment.Center
             ) { Text("ابدأ", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
             Spacer(Modifier.height(dp(14)))

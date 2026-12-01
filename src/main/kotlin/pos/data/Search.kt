@@ -5,7 +5,14 @@ private val NON_TEXT = Regex("[^\\p{L}\\p{N} ]+")
 private val SPACES = Regex("\\s+")
 
 /** توحيد الحروف: أ/إ/آ → ا، ة → ه، ى → ي، أرقام عربية → إنجليزية، وشيل التشكيل. */
+private val NORM_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
 fun norm(s: String): String {
+    // الأصناف بتتنورمل كل ضغطة حرف على كتالوج كامل: بنحفظ الناتج عشان البحث والسكانر ميتقلوش
+    if (s.length > 80) return norm0(s)
+    if (NORM_CACHE.size > 60000) NORM_CACHE.clear()
+    return NORM_CACHE.getOrPut(s) { norm0(s) }
+}
+private fun norm0(s: String): String {
     var t = s.lowercase()
     t = TASHKEEL.replace(t, "")
     t = t.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
@@ -28,6 +35,14 @@ fun norm(s: String): String {
 fun searchItems(items: List<Item>, query: String, limit: Int = 12): List<Item> {
     val q = norm(query)
     if (q.isEmpty()) return emptyList()
+    // باركود (أرقام بس، 5 أو أكتر): تطابق مباشر على الباركود/الكود من غير أي بحث تقريبي، عشان السكانر يكتب بسرعة من غير ما كل رقم يمسح الكتالوج
+    val qt = query.trim()
+    if (qt.length >= 5 && qt.all { it in '0'..'9' }) {
+        val hit = items.filter { it.barcode == qt || (it.packBarcode.isNotEmpty() && it.packBarcode == qt) }
+        if (hit.isNotEmpty()) return hit.take(limit)
+        if (qt.length >= 8) return emptyList()
+    }
+    val digitsOnly = qt.isNotEmpty() && qt.all { it in '0'..'9' }   // أرقام بس: من غير تشابه حروف (أرخص بكتير على كل ضغطة سكانر)
     val qTokens = q.split(" ").filter { it.isNotBlank() }
     val scored = items.mapNotNull { item ->
         val n = norm(item.name)
@@ -41,7 +56,7 @@ fun searchItems(items: List<Item>, query: String, limit: Int = 12): List<Item> {
             n.contains(q) -> 3
             qTokens.all { n.contains(it) } -> 4
             g.contains(q) -> 5
-            fuzzy(n, q) -> 6
+            !digitsOnly && fuzzy(n, q) -> 6
             else -> -1
         }
         if (score < 0) null else item to score

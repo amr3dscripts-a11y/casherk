@@ -51,7 +51,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
         }
         base.copy(whUnits = wh)
     }
-    val built = build()
+    // الموظف مبيكتبش سعر: التكلفة بتتحسب من آخر سعر شراء (زي ما الـ Store بيفرضها) عشان الإجمالي وخانات الدفع تظهر
+    val built = build().map { l -> if (restricted) l.copy(cost = (store.db.items.firstOrNull { i -> i.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) else l }
     val supObj = store.db.suppliers.firstOrNull { it.name == supQ.trim() }
     val credit = supObj?.let { store.creditOf(it.id) } ?: 0.0
     val exchs = supObj?.let { store.openExchanges(it.id) } ?: emptyList()

@@ -87,7 +87,7 @@ fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
             else -> toast("مفيش ورديات اتقفلت في الفترة دي.")
         }
     }
-    shiftReport?.let { ShiftReportDialog(store, it) { shiftReport = null } }
+    shiftReport?.let { ShiftReportDialog(store, it, user) { shiftReport = null } }
     if (deficitPick) AlertDialog(
         onDismissRequest = { deficitPick = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(onClick = { deficitPick = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },

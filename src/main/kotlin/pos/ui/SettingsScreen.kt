@@ -219,18 +219,18 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (user == null) "حساب جديد" else "تعديل الحساب", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(420))) {
+            ScrollCol(Modifier.width(dp(420)).heightIn(max = dp(480))) {
                 Text("الاسم", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(name, { name = it; error = "" }, "مثال: محمود", Modifier.fillMaxWidth(), height = 60)
+                BigField(name, { name = it; error = "" }, "مثال: محمود", Modifier.fillMaxWidth(), height = 52)
                 Spacer(Modifier.height(dp(12)))
                 Text("اسم الدخول (بدون مسافات)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: mahmoud", Modifier.fillMaxWidth(), height = 60)
+                BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: mahmoud", Modifier.fillMaxWidth(), height = 52)
                 Spacer(Modifier.height(dp(12)))
                 Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
                 Spacer(Modifier.height(dp(12)))
                 Text("الصلاحية", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import pos.data.*
 
@@ -245,8 +246,8 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
                     CountField(item, sc.entries[item.id]?.counted, { v ->
                         texts[item.id] = v?.toString() ?: ""
                         store.setCount(item.id, v)
-                    }, Modifier.width(dp(190)), height = 50, focusRequester = fr)
-                    Text(when { diff == null -> "—"; diff > 0 -> "+$diff"; else -> "$diff" },
+                    }, Modifier.width(dp(if (item.hasPack) 300 else 190)), height = 50, focusRequester = fr)
+                    Text(when { diff == null -> "—"; item.loose -> (if (diff > 0) "+" else if (diff < 0) "-" else "") + fmtQ(kotlin.math.abs(diff), item.scale); diff > 0 -> "+$diff"; else -> "$diff" },
                         color = when { diff == null || diff == 0 -> Pal.ink2; diff > 0 -> Pal.tealDeep; else -> Pal.red },
                         fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.width(dp(90)), textAlign = TextAlign.Center)
                 }
@@ -359,7 +360,19 @@ private fun SpotCheck(store: Store, user: User, place: String, toast: (String) -
 @Composable
 fun CountField(item: Item, pieces: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier, height: Int = 50,
                focusRequester: FocusRequester? = null, hint: String = "اكتب", onEnter: () -> Unit = {}) {
-    if (!item.hasPack) {
+    if (item.loose) {
+        // صنف بالوزن/اللتر: العدّ بالكيلو/اللتر بالكسور (7.5)، والقيمة بتتحوّل للوحدة الصغيرة (جرام/مللي)
+        var t by remember(item.id) { mutableStateOf(pieces?.let { fmtQ(it, item.scale) } ?: "") }
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+            BigField(t, { v ->
+                val c = v.replace(',', '.').replace('٫', '.').filter { it.isDigit() || it == '.' }
+                val one = if (c.count { it == '.' } > 1) c.substring(0, c.indexOf('.', c.indexOf('.') + 1)) else c
+                t = (if (one.contains('.')) one.substringBefore('.') + "." + one.substringAfter('.').take(3) else one).take(10)   // 3 خانات عشرية بالظبط (جرام/مللي)
+                onChange(t.toDoubleOrNull()?.let { Math.round(it * item.scale).toInt() })
+            }, hint, Modifier.weight(1f), height = height, keyboardNumbers = true, focusRequester = focusRequester, onEnter = onEnter)
+            Text(item.unitWord, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Pal.ink)
+        }
+    } else if (!item.hasPack) {
         var t by remember(item.id) { mutableStateOf(pieces?.toString() ?: "") }
         BigField(t, { v -> t = v.filter { it.isDigit() }.take(6); onChange(t.toIntOrNull()) }, hint, modifier, height = height, keyboardNumbers = true, focusRequester = focusRequester, onEnter = onEnter)
     } else {

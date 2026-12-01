@@ -20,14 +20,26 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
     val lastCount = store.lastCounted()
     var float by remember { mutableStateOf(lastCount.let { if (it > 0) money(it).replace(",", "") else "" }) }
     var confirmMismatch by remember { mutableStateOf(false) }
+    var mgrPin by remember { mutableStateOf("") }
+    var mgrOk by remember { mutableStateOf<User?>(null) }
+    var lockTick by remember { mutableStateOf(0) }
+    val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     AlertDialog(
         onDismissRequest = {}, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "ابدأ الشيفت", onClick = {
                 val v = float.toDoubleOrNull()
                 if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).")
-                else if (lastCount > 0 && kotlin.math.abs(v - lastCount) > 0.004 && !confirmMismatch) confirmMismatch = true
-                else { store.startShift(user, v); toast("بدأ الشيفت. يوم موفق يا ${user.name}") }
+                else {
+                    val needMgr = user.role != "manager" && kotlin.math.abs(v - lastCount) > 50.0 && lastCount > 0
+                    if (needMgr && mgrOk == null) toast("الفرق كبير — محتاج كود المدير عشان تبدأ.")
+                    else if (lastCount > 0 && kotlin.math.abs(v - lastCount) > 0.004 && !confirmMismatch) confirmMismatch = true
+                    else {
+                        val err = store.startShift(user, v)
+                        if (err != null) toast(err) else toast("بدأ الشيفت. يوم موفق يا ${user.name}")
+                    }
+                }
             }) { Text(if (confirmMismatch) "متأكد، ابدأ بالرقم ده" else "ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (confirmMismatch) Pal.amber else Pal.tealDeep) }
         },
         title = { Text("بداية الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -40,6 +52,16 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
                     val diff = fv - lastCount
                     Text("تنبيه: الرقم مختلف عن آخر قفلة (${money(lastCount)} ج.م) بفرق ${(if (diff > 0) "+" else "−") + money(kotlin.math.abs(diff))} ج.م. الفرق ده هيظهر للمدير في الورديات.",
                         color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                if (user.role != "manager" && lastCount > 0 && fv != null && kotlin.math.abs(fv - lastCount) > 50.0) {
+                    Text("الفرق أكبر من 50 ج.م — محتاج موافقة المدير:", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    BigField(mgrPin, { v ->
+                        mgrPin = v.filter { c -> c.isDigit() }.take(8)
+                        mgrOk = store.tryManagerPin(mgrPin)
+                    }, "كود المدير", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
+                    if (lockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $lockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    else if (mgrOk != null) Text("تمام، المدير ${mgrOk!!.name} وافق", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    else if (mgrPin.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
                 }
             }
         }
@@ -119,9 +141,13 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: ()
                 (f.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                 HLine()
                 Line("أول الدرج", "${money(sh.openFloat)} ج.م")
+                if (sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Line("+ مبيعات كاش", "${money(f.cashSales)} ج.م")
                 if (f.collected > 0) Line("+ تحصيل آجل كاش", "${money(f.collected)} ج.م")
                 if (f.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(f.cashRefunds)} ج.م")
+                // مرتجعات كل موظف في الفترة دي (الحد التراكمي بيتحسب عليها)
+                store.db.returns.filter { it.ts >= sh.startTs && (sh.endTs.isBlank() || it.ts <= sh.endTs) && !it.failedDelivery && it.refund > 0.004 }
+                    .groupBy { it.byName }.forEach { (n, l) -> Line("مرتجعات $n المتردة", "${money(l.sumOf { it.refund })} ج.م") }
                 if (f.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(f.drawerExp)} ج.م")
                 if (f.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(f.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                 HLine()
@@ -172,6 +198,7 @@ fun ShiftsScreen(store: Store, user: User? = null) {
                         Column(Modifier.weight(1f)) {
                             Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Text("${fmtDate(s.startTs.take(10))} · ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " إلى ${fmtTime(s.endTs)}" else " (شغال)") + " · أول الدرج ${money(s.openFloat)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            if (s.openDiff != 0.0) Text("فرق افتتاحي ${signed(s.openDiff)} ج.م", color = if (s.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                             if (s.closed && !s.auto) Text("متوقع ${money(s.expected)} · اتعدّ ${money(s.counted)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                         }
                         if (s.auto) Pill("اتقفل من غير جرد", Pal.amber, Pal.amberSoft)

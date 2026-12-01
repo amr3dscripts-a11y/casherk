@@ -257,21 +257,30 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } catch (t: Throwable) { lastSummaryError = friendly(t) }
     }
 
+    private val poLock = java.util.concurrent.locks.ReentrantLock()
+
     /** رقم طلب توريد قصير متسلسل من عدّاد مشترك مع الموبايل: casherk-po-counter.json
-     *  القاعدة زي ملفات الطلبات: قراءة كاملة قبل الكتابة → خد next → اكتب next+1 (rev discipline).
-     *  أوفلاين (درايف مش متاح): نطاق الويندوز المحلي 8001+ (الموبايل أوفلاين بيستخدم 9001+، ومفيش إعادة ترقيم بعدها). */
-    @Synchronized fun allocatePoNumber(): Int {
-        if (signedIn && hasClient) {
-            try {
-                val token = accessToken()
-                val remote = findByName(token, PO_COUNTER_FILE)
-                val root = remote?.let { try { Json.parseToJsonElement(downloadText(token, it.id)).jsonObject } catch (_: Throwable) { null } }
-                val next = root?.get("next")?.jsonPrimitive?.intOrNull ?: 1
-                val rev = (root?.get("rev")?.jsonPrimitive?.intOrNull ?: 0) + 1
-                uploadJson(token, remote, PO_COUNTER_FILE, "{\"schemaVersion\":1,\"next\":${next + 1},\"rev\":$rev}")
-                return next
-            } catch (_: Throwable) { /* أوفلاين → الرقم المحلي */ }
-        }
+     *  القاعدة زي ملفات الطلبات: قراءة كاملة قبل الكتابة → خد next → اكتب next+1 → نقرأ تاني نتأكد إن كتابتنا هي اللي اتسجلت (وإلا نحاول بالرقم اللي بعده).
+     *  قفل منفصل بانتظار ثانيتين عشان الشاشة متقفش لو المزامنة ماسكة؛ أي فشل → نطاق الويندوز المحلي 8001+ (الموبايل أوفلاين بيستخدم 9001+). */
+    fun allocatePoNumber(): Int {
+        if (!signedIn || !hasClient) return localPoCounter()
+        val got = try { poLock.tryLock(2, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) { false }
+        if (!got) return localPoCounter()
+        try {
+            repeat(2) {
+                try {
+                    val token = accessToken()
+                    val remote = findByName(token, PO_COUNTER_FILE)
+                    val root = remote?.let { try { Json.parseToJsonElement(downloadText(token, it.id)).jsonObject } catch (_: Throwable) { null } }
+                    val next = root?.get("next")?.jsonPrimitive?.intOrNull ?: 1
+                    val rev = (root?.get("rev")?.jsonPrimitive?.intOrNull ?: 0) + 1
+                    uploadJson(token, remote, PO_COUNTER_FILE, "{\"schemaVersion\":1,\"next\":${next + 1},\"rev\":$rev}")
+                    val check = findByName(token, PO_COUNTER_FILE)?.let { try { Json.parseToJsonElement(downloadText(token, it.id)).jsonObject } catch (_: Throwable) { null } }
+                    if ((check?.get("rev")?.jsonPrimitive?.intOrNull ?: -1) == rev) return next
+                    // حد كتب في نفس اللحظة: نحاول تاني بالرقم الجديد
+                } catch (_: Throwable) { return localPoCounter() }
+            }
+        } finally { poLock.unlock() }
         return localPoCounter()
     }
 
@@ -357,9 +366,22 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     private fun uploadJson(token: String, existing: Remote?, name: String, text: String) =
         upload(token, existing, name, text.toByteArray(Charsets.UTF_8), "application/json")
 
+    // تتبع modifiedTime لكل ملف على درايف: ماننزّلش ملف ما اتغيّرش (بيقلل الطلبات جدًا في كل دورة)
+    private val syncStateFile by lazy { File(store.dir, "sync-state.json") }
+    private val seen: MutableMap<String, String> by lazy {
+        try { Json.parseToJsonElement(syncStateFile.readText()).jsonObject.entries.associateTo(HashMap()) { it.key to it.value.jsonPrimitive.content } }
+        catch (_: Throwable) { HashMap() }
+    }
+    private fun saveSeen() { try { syncStateFile.writeText(JsonObject(seen.mapValues { JsonPrimitive(it.value) }).toString()) } catch (_: Throwable) {} }
+    private fun deleteRemote(token: String, id: String) { try { api(token, "DELETE", "https://www.googleapis.com/drive/v3/files/$id") } catch (_: Throwable) {} }
+
+    /** ملف اتنزّل قبل كده وماتغيّرش من ساعتها؟ (نسجّل modifiedTime بعد المعالجة الناجحة بس) */
+    private fun unchanged(f: Remote): Boolean = seen[f.id] == f.modified
+
     /**
      * مزامنة الطلبات: اللي أحدث (rev أكبر) بيكسب. اللي جاي من الموبايل بيتقرأ ويتطبق على المخزون
      * وبنكتب له rev+1 و appliedQty اللي طبقناه؛ واللي عندنا أحدث بيترفع. مفيش حذف خالص.
+     * الملفات اللي modifiedTime بتاعها ماتغيّرش من آخر دورة مابتتنزّلش تاني.
      */
     @Synchronized fun syncOrders(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
@@ -372,12 +394,15 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             // 1) اللي جاي من الموبايل
             for ((uuid, f) in remote) {
                 if (uuid.isBlank()) continue
+                // ملف ماتغيّرش من آخر دورة وعندنا نسخة محلية منه: ماننزّلوش تاني
+                val known = store.orderByUuid(uuid) != null
+                if (known && unchanged(f)) continue
                 val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
                 val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
                 if (ver > 1) continue                     // نسخة أحدث من اللي فاهمها: منلمسهاش
                 val incoming = PoMap.fromJson(root, store.db.items, store.db.suppliers) ?: continue
                 val local = store.orderByUuid(uuid)
-                if (local == null) { store.importOrder(incoming); continue }
+                if (local == null) { store.importOrder(incoming); seen[f.id] = f.modified; continue }
                 if (incoming.rev > local.rev) {
                     store.importOrder(incoming)
                     val now = store.orderByUuid(uuid) ?: continue
@@ -386,7 +411,9 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                 } else if (local.rev > incoming.rev) {
                     uploadJson(token, f, f.name, PoMap.toJson(local, store.db.items, root).toString())
                 }
+                seen[f.id] = f.modified
             }
+            saveSeen()
             // 2) طلبات عملناها هنا ولسه ملهاش ملف على درايف
             for (o in store.db.orders.filter { it.uuid.isNotBlank() && !remote.containsKey(it.uuid) }) {
                 uploadJson(token, null, PoMap.fileName(o.uuid), PoMap.toJson(o, store.db.items, null).toString())
@@ -407,6 +434,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     /**
      * مزامنة ملفات الجرد: الجديد من الموبايل (pending) بيتسجل عندنا ويستنى مراجعة المدير،
      * واللي المدير راجعه (applied/dismissed بـ rev أعلى) بيترفع تاني عشان الموبايل يشوف النتيجة.
+     * الملفات المتقفولة (applied/discarded) الأقدم من 30 يوم بتتمسح من درايف، واللي ماتغيّرش مابيتنزّلش تاني.
      */
     @Synchronized fun syncCounts(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
@@ -415,19 +443,27 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             val files = listPo(token, CountMap.PREFIX)
             val remote = HashMap<String, Remote>()
             for (f in files) remote[CountMap.uuidOf(f.name)] = f
+            val cutoff = java.time.LocalDateTime.now().minusDays(30).toString()
             for ((uuid, f) in remote) {
                 if (uuid.isBlank()) continue
+                val local = store.db.mobileCounts.firstOrNull { it.uuid == uuid }
+                // ملف متقفول عندنا وقديم: نمسحه من درايف (النتيجة محفوظة عندنا وعلى الموبايل بـ rev الأعلى)
+                if (local != null && local.status != "submitted" && local.reviewedAt.isNotBlank() && local.reviewedAt < cutoff) {
+                    deleteRemote(token, f.id); seen.remove(f.id); continue
+                }
+                if (local != null && unchanged(f)) continue
                 val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
                 val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
                 if (ver > 1) continue
                 val incoming = CountMap.fromJson(root) ?: continue
-                val local = store.db.mobileCounts.firstOrNull { it.uuid == uuid }
                 if (local == null) {
                     if (incoming.status == "pending") store.importMobileCount(incoming)
                 } else if (local.rev > incoming.rev) {
                     uploadJson(token, f, f.name, CountMap.toJson(local, root).toString())
                 }
+                seen[f.id] = f.modified
             }
+            saveSeen()
             store.countsDirty = false
             lastCountError = ""
             null
@@ -438,25 +474,33 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         }
     }
 
-    /** مزامنة طلبات الأصناف الجديدة من الموبايل: pending بيتستورد، وقرارات المدير (approved/dismissed) بترجع لنفس الملف */
+    /** مزامنة طلبات الأصناف الجديدة من الموبايل: pending بيتستورد، وقرارات المدير (approved/dismissed) بترجع لنفس الملف.
+     *  الملفات المتقفولة الأقدم من 30 يوم بتتمسح من درايف، واللي ماتغيّرش مابيتنزّلش تاني. */
     @Synchronized fun syncNewItems(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
         return try {
             val token = accessToken()
+            val cutoff = java.time.LocalDateTime.now().minusDays(30).toString()
             for (f in listPo(token, NewItemMap.PREFIX)) {
                 val uuid = NewItemMap.uuidOf(f.name)
                 if (uuid.isBlank()) continue
+                val local = store.db.newItemDrafts.firstOrNull { it.uuid == uuid }
+                if (local != null && local.status != "pending" && local.decidedAt.isNotBlank() && local.decidedAt < cutoff) {
+                    deleteRemote(token, f.id); seen.remove(f.id); continue
+                }
+                if (local != null && unchanged(f)) continue
                 val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
                 val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
                 if (ver > 1) continue
                 val incoming = NewItemMap.fromJson(root) ?: continue
-                val local = store.db.newItemDrafts.firstOrNull { it.uuid == uuid }
                 if (local == null) {
                     if (incoming.status == "pending") store.importNewItemDraft(incoming)
                 } else if (local.status != "pending" && incoming.status == "pending") {
                     uploadJson(token, f, f.name, NewItemMap.toJson(local, root).toString())
                 }
+                seen[f.id] = f.modified
             }
+            saveSeen()
             store.newItemsDirty = false
             null
         } catch (t: Throwable) { friendly(t) }

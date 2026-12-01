@@ -44,15 +44,19 @@ private fun countKindLabel(kind: String) = when (kind) { "random" -> "جرد ع�
 
 @Composable
 private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose: () -> Unit, toast: (String) -> Unit) {
-    class Row0(val l: MobileCountLine, val item: Item?, val cur: Int, val cnt: Int) { val diff: Int get() = cnt - cur }
+    class Row0(val l: MobileCountLine, val item: Item?, val cur: Int, val cnt: Int, val moved: Boolean) { val diff: Int get() = cnt - cur }
     val rows = c.lines.map { l ->
         val item = store.matchCountLine(l)
-        Row0(l, item, item?.let { store.qtyAt(it, c.place) } ?: 0, item?.let { store.countedInt(it, l) } ?: 0)
+        Row0(l, item, item?.let { store.qtyAt(it, c.place) } ?: 0, item?.let { store.countedInt(it, l) } ?: 0,
+            item?.let { store.movedAfter(it.id, c.createdAt) } == true)
     }
     val matched = rows.filter { it.item != null }
     val unmatched = rows.filter { it.item == null }
-    val included = remember(c.uuid) { mutableStateMapOf<String, Boolean>().also { m -> matched.filter { it.diff != 0 }.forEach { m[it.l.lineId] = true } } }
+    val movedCount = matched.count { it.moved }
+    // السطر اللي اتحرك بعد العدّ مش بيتحدد افتراضيًا (الفرق ممكن يكون من حركة بعد الجرد)، والمدير يحدده بإيده بعد المراجعة
+    val included = remember(c.uuid) { mutableStateMapOf<String, Boolean>().also { m -> matched.filter { it.diff != 0 && !it.moved }.forEach { m[it.l.lineId] = true } } }
     val applyCount = matched.count { included[it.l.lineId] == true && it.diff != 0 }
+    val ageH = try { java.time.Duration.between(java.time.LocalDateTime.parse(c.createdAt.take(19)), java.time.LocalDateTime.now()).toHours() } catch (_: Throwable) { -1L }
     AlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
@@ -73,7 +77,8 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
         title = { Text("جرد من الموبايل" + (if (c.number.isNotBlank()) " · ${c.number}" else "") + (if (c.kind.isNotBlank()) " · ${countKindLabel(c.kind)}" else ""), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(620)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}" + (if (ageH >= 1) " · من $ageH ساعة" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (movedCount > 0) Text("تنبيه: $movedCount صنف اتحرك (بيع/نقل/استلام) بعد ما الجرد اتعمل — سطورهم مش محددة، راجعهم كويس قبل ما تحدد.", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 matched.forEach { r ->
                     val itm = r.item!!
                     val on = included[r.l.lineId] == true
@@ -85,6 +90,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
                         Column(Modifier.weight(1f)) {
                             Text(r.l.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Text("الحالي ${itm.stockText(r.cur)} · المعدود ${itm.stockText(r.cnt)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            if (r.moved) Text("الصنف اتحرك بعد العدّ — الفرق ممكن يكون من الحركة دي", color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
                         }
                         Text(when { r.diff > 0 -> "+${itm.stockText(r.diff)}"; r.diff < 0 -> itm.stockText(r.diff); else -> "مطابق" },
                             color = when { r.diff > 0 -> Pal.tealDeep; r.diff < 0 -> Pal.red; else -> Pal.ink2 },

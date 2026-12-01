@@ -34,7 +34,10 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var useCredit by remember { mutableStateOf(false) }
     var exchId by remember { mutableStateOf(0L) }
     var mgrPin by remember { mutableStateOf("") }
-    val mgrOk = store.managerByPin(mgrPin)
+    var mgrOk by remember { mutableStateOf<User?>(null) }
+    var lockTick by remember { mutableStateOf(0) }
+    val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     val found = if (q.isBlank()) emptyList() else searchItems(store.liveItems, q, 6).filter { f -> picked.none { it.id == f.id } }
     val supMatches = if (supQ.isBlank()) emptyList() else store.db.suppliers.filter { pos.data.norm(it.name).contains(pos.data.norm(supQ)) }.take(4)
 
@@ -180,8 +183,12 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 if (restricted) {
                     Spacer(Modifier.height(dp(4)))
                     Text("استلام الموظف محتاج موافقة المدير:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    BigField(mgrPin, { mgrPin = it.filter { c -> c.isDigit() }.take(8) }, "كود المدير", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true, password = true)
-                    if (mgrOk != null) Text("تمام، المدير ${mgrOk.name} وافق على الاستلام", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    BigField(mgrPin, { v ->
+                        mgrPin = v.filter { c -> c.isDigit() }.take(8)
+                        mgrOk = store.tryManagerPin(mgrPin)
+                    }, "كود المدير", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true, password = true)
+                    if (lockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $lockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    else if (mgrOk != null) Text("تمام، المدير ${mgrOk!!.name} وافق على الاستلام", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     else if (mgrPin.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
                 }
             }

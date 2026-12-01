@@ -450,16 +450,10 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var dName by remember { mutableStateOf("") }
     var customerId by remember { mutableStateOf("") }
     var mgrCode by remember { mutableStateOf("") }
-    var mgrFails by remember { mutableStateOf(0) }
-    var mgrLockUntil by remember { mutableStateOf(0L) }
-    val mgrLocked = mgrLockUntil > System.currentTimeMillis()
-    LaunchedEffect(mgrLockUntil) {
-        if (mgrLockUntil > 0) {
-            delay((mgrLockUntil - System.currentTimeMillis()).coerceAtLeast(0))
-            mgrLockUntil = 0; mgrFails = 0; mgrCode = ""
-        }
-    }
-    val mgrOk = if (mgrLocked) null else store.managerByPin(mgrCode)
+    var mgrOk by remember { mutableStateOf<User?>(null) }
+    var lockTick by remember { mutableStateOf(0) }
+    val mgrLockedSec = remember(lockTick) { store.pinLockedSeconds() }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     var custQ by remember { mutableStateOf("") }
     var newCust by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
@@ -563,19 +557,12 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         if (over && !isManager) {
                             Spacer(Modifier.height(dp(8)))
                             BigField(mgrCode, { v ->
-                                if (mgrLockUntil > System.currentTimeMillis()) return@BigField
-                                val nv = v.filter { c -> c.isDigit() }.take(8)
-                                // عدّاد محاولات: كل رقم جديد والكود غلط بيتحسب محاولة، و5 غلط = قفل دقيقة
-                                if (nv.length > mgrCode.length && nv.length >= 4 && store.managerByPin(nv) == null) {
-                                    mgrFails++
-                                    if (mgrFails >= 5) { mgrLockUntil = System.currentTimeMillis() + 60_000; mgrCode = ""; return@BigField }
-                                }
-                                if (store.managerByPin(nv) != null) mgrFails = 0
-                                mgrCode = nv
+                                mgrCode = v.filter { c -> c.isDigit() }.take(8)
+                                mgrOk = store.tryManagerPin(mgrCode)
                             }, "كود المدير", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true, password = true)
-                            if (mgrLocked) Text("محاولات كتير غلط. الكود اتقفل دقيقة، استنى شوية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            else if (mgrOk != null) Text("تمام، المدير ${mgrOk.name} سمح بالفاتورة دي", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            else if (mgrCode.length >= 4) Text("الكود مش صح" + (if (mgrFails >= 3) " (فاضل ${5 - mgrFails} محاولات والكود هيتقفل دقيقة)" else ""), color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                            if (mgrLockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $mgrLockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            else if (mgrOk != null) Text("تمام، المدير ${mgrOk!!.name} سمح بالفاتورة دي", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            else if (mgrCode.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
                         }
                     }
     }
@@ -832,9 +819,14 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
     var reason by remember { mutableStateOf("") }
     var damaged by remember { mutableStateOf(false) }
     var retPin by remember { mutableStateOf("") }
-    val retMgr = store.managerByPin(retPin)
+    var retMgr by remember { mutableStateOf<User?>(null) }
+    var lockTick by remember { mutableStateOf(0) }
+    val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     val isManager = user.role == "manager"
     val retLimit = store.db.settings.returnPinLimit
+    // الحد التراكمي: مرتجعات الموظف قبل كده في الشيفت + المرتجع الحالي
+    val priorRefunds = if (isManager) 0.0 else store.empShiftRefunds(user)
     fun fillAll(i: Invoice) { pcs.clear(); qtxt.clear(); i.lines.forEach { l -> qtys[key(l)] = store.returnableQty(i, l); val rest = store.returnablePieces(i, l) - store.returnableQty(i, l) * l.unit; if (l.unit > 1 && rest > 0) pcs[key(l)] = rest } }
     val picks = if (inv == null) emptyList() else inv.lines.flatMap { l ->
         val a = (qtys[key(l)] ?: 0).takeIf { it > 0 }?.let { listOf(l.copy(qty = it)) } ?: emptyList()
@@ -859,7 +851,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
             if (inv == null) TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) }
             else {
                 val needReason = !isManager && !failed
-                val needPin = needReason && refund > retLimit
+                val needPin = needReason && refund + priorRefunds > retLimit
                 TextButton(enabled = picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reason.isNotBlank()) && (!needPin || retMgr != null), onClick = {
                 val err = store.returnItems(inv.id, picks, if (refund > 0) rMethod else Pay.CASH, user, ovrVal, failed, if (failed) lossVal else 0.0, reason.trim(), damaged, if (needPin) retMgr?.name ?: "" else "")
                 if (err != null) onDone(err)
@@ -981,12 +973,17 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                             store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
                         }
                     }
-                    if (!isManager && !failed && refund > retLimit) {
+                    if (!isManager && !failed && refund + priorRefunds > retLimit) {
                         Spacer(Modifier.height(dp(10)))
-                        Text("المرتجع فوق ${money(retLimit)} ج.م — محتاج موافقة المدير:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(if (priorRefunds > 0.004) "مرتجعاتك في الشيفت (${money(priorRefunds)} ج.م) + المرتجع ده هتعدّي ${money(retLimit)} ج.م — محتاج موافقة المدير:"
+                            else "المرتجع فوق ${money(retLimit)} ج.م — محتاج موافقة المدير:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Spacer(Modifier.height(dp(6)))
-                        BigField(retPin, { retPin = it.filter { c -> c.isDigit() }.take(8) }, "كود المدير", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
-                        if (retMgr != null) Text("تمام، المدير ${retMgr.name} وافق", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        BigField(retPin, { v ->
+                            retPin = v.filter { c -> c.isDigit() }.take(8)
+                            retMgr = store.tryManagerPin(retPin)
+                        }, "كود المدير", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
+                        if (lockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $lockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        else if (retMgr != null) Text("تمام، المدير ${retMgr!!.name} وافق", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                         else if (retPin.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
                     }
                 }

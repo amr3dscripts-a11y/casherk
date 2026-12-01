@@ -45,11 +45,16 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         val covered = ls.sumOf { it.qtyLeft }
         (ls.sumOf { it.qtyLeft * it.cost } + (i.qty - covered).coerceAtLeast(0) * i.buyPrice) / i.scale
     }
+    val whValue = all.sumOf { i ->
+        val ls = store.db.layers.filter { it.itemId == i.id && it.place == "wh" }
+        val covered = ls.sumOf { it.qtyLeft }
+        (ls.sumOf { it.qtyLeft * it.cost } + (i.wqty - covered).coerceAtLeast(0) * i.buyPrice) / i.scale
+    }
     val belowCost = all.count { it.belowCost }
 
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26))) {
-        ScreenHeader("المخزون", "${all.size} صنف · قيمة المخزون بسعر الشراء ${money(stockValue)} ج.م") {
+        ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
             GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 56)
             Spacer(Modifier.width(dp(10)))
             PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 56)
@@ -179,8 +184,8 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
         confirmButton = {
             TextButton(tip = "زوّد", onClick = {
                 if (n <= 0) { toast("اكتب الكمية"); return@TextButton }
-                store.restock(item.id, n)
                 val b = newBuy.replace(",", "").toDoubleOrNull()
+                store.restock(item.id, n, if (b != null && b > 0) b / mult else -1.0)
                 if (b != null && b > 0) store.upsertItem(store.db.items.first { it.id == item.id }.copy(buyPrice = b / mult, buyDate = today()))
                 toast("${item.name}: اتضاف ${item.stockText(n)} (الكمية دلوقتي ${item.stockText(item.qty + n)})")
                 onClose()

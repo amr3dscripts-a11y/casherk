@@ -93,12 +93,17 @@ class Store(val dir: File = dataDir()) {
         if (qty <= 0) return layers to fallback
         var need = qty
         var sum = 0.0
-        val out = layers.map { l ->
-            if (need > 0 && l.itemId == itemId && l.place == place && l.qtyLeft > 0) {
-                val t = minOf(need, l.qtyLeft); need -= t; sum += t * l.cost
-                l.copy(qtyLeft = l.qtyLeft - t)
-            } else l
+        // الخصم من الأقدم تاريخًا (ثم الأقدم إنشاء)، مش بترتيب القايمة
+        val order = layers.indices.filter { val l = layers[it]; l.itemId == itemId && l.place == place && l.qtyLeft > 0 }
+            .sortedWith(compareBy({ normTs(layers[it].ts) }, { layers[it].id }))
+        val used = HashMap<Int, Int>()
+        for (i in order) {
+            if (need <= 0) break
+            val l = layers[i]
+            val t = minOf(need, l.qtyLeft); need -= t; sum += t * l.cost
+            used[i] = l.qtyLeft - t
         }
+        val out = layers.mapIndexed { i, l -> used[i]?.let { l.copy(qtyLeft = it) } ?: l }
         return out to Math.round((sum + need * fallback) / qty * 1000000.0) / 1000000.0
     }
 
@@ -107,13 +112,18 @@ class Store(val dir: File = dataDir()) {
         var need = qty
         var next = next0
         val moved = ArrayList<CostLayer>()
-        val out = layers.map { l ->
-            if (need > 0 && l.itemId == itemId && l.place == "wh" && l.qtyLeft > 0) {
-                val t = minOf(need, l.qtyLeft); need -= t
-                moved.add(CostLayer(next, itemId, l.ts, t, t, l.cost, "shop")); next++
-                l.copy(qtyLeft = l.qtyLeft - t)
-            } else l
+        // من المخزن الأقدم تاريخًا (ثم الأقدم إنشاء)، مش بترتيب القايمة
+        val order = layers.indices.filter { val l = layers[it]; l.itemId == itemId && l.place == "wh" && l.qtyLeft > 0 }
+            .sortedWith(compareBy({ normTs(layers[it].ts) }, { layers[it].id }))
+        val used = HashMap<Int, Int>()
+        for (i in order) {
+            if (need <= 0) break
+            val l = layers[i]
+            val t = minOf(need, l.qtyLeft); need -= t
+            moved.add(CostLayer(next, itemId, l.ts, t, t, l.cost, "shop")); next++
+            used[i] = l.qtyLeft - t
         }
+        val out = layers.mapIndexed { i, l -> used[i]?.let { l.copy(qtyLeft = it) } ?: l }
         if (need > 0) { moved.add(CostLayer(next, itemId, nowStamp(), need, need, fallback, "shop")); next++ }
         return (out + moved) to next
     }
@@ -128,6 +138,9 @@ class Store(val dir: File = dataDir()) {
         if (diff < 0) return fifoTake(layers, itemId, place, -diff, fallback).first to next0
         return layers to next0
     }
+
+    /** طبقة تاريخية: ts ممكن يكون تاريخ بس (yyyy-mm-dd) في البيانات القديمة — بنوحّد الصيغة للمقارنة والترتيب */
+    private fun normTs(ts: String): String = if (ts.length == 10) ts + "T00:00" else ts
 
     /** المدير بس يقدر يعدّل سعر شراء طبقة (بيأثر على البيع اللي جاي منها، مش اللي فات) */
     fun setLayerCost(id: Long, cost: Double, by: User?): Boolean {
@@ -193,7 +206,7 @@ class Store(val dir: File = dataDir()) {
 
     /** استرجاع من نسخة: بنتأكد إنها سليمة، وبنحفظ نسخة من الحالي الأول. بيرجع null لو تمام */
     fun restoreFrom(text: String): String? {
-        val d = try { withUsernames(json.decodeFromString(Db.serializer(), text)) } catch (t: Throwable) { return "النسخة دي تالفة" }
+        val d = try { withLayers(withUsernames(json.decodeFromString(Db.serializer(), text))) } catch (t: Throwable) { return "النسخة دي تالفة" }
         try { if (file.exists()) file.copyTo(File(dir, "shop-before-restore-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
         synchronized(lock) { loadFailed = false; db = d; save(d) }
         return null
@@ -381,8 +394,21 @@ class Store(val dir: File = dataDir()) {
 
     fun managersCount(): Int = db.users.count { it.role == "manager" }
 
-    /** كود مدير صح؟ بيرجع اسم المدير أو null */
+    /** كود مدير صح؟ بيرجع اسم المدير أو null. للفحص بس (من غير عدّ محاولات) — لإدخال الكود استخدم tryManagerPin */
     fun managerByPin(pin: String): User? = if (pin.isBlank()) null else db.users.firstOrNull { it.role == "manager" && it.pin == pin }
+
+    // قفل مركزي لتخمين كود المدير: 5 محاولات غلط = دقيقة قفل، ساري على التطبيق كله (دفع/مرتجع/استلام) ومابيتصفّرش بقفل النافذة
+    private var pinFails = 0
+    @Volatile private var pinLockUntil = 0L
+    fun pinLockedSeconds(): Int = ((pinLockUntil - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+    /** محاولة كود مدير واحدة — تتنادى من كتابة المستخدم بس (مش من إعادة الرسم). بيرجع المدير لو صح، null لو غلط أو مقفول */
+    fun tryManagerPin(pin: String): User? {
+        if (pinLockedSeconds() > 0) return null
+        val u = managerByPin(pin)
+        if (u != null) { pinFails = 0; return u }
+        if (pin.length >= 4 && ++pinFails >= 5) { pinLockUntil = System.currentTimeMillis() + 60_000; pinFails = 0 }
+        return null
+    }
     /** المتاح للعميل: الحد - اللي عليه. null = من غير حد */
     fun creditAvailable(customerId: String): Double? {
         val c = customerById(customerId) ?: return null
@@ -586,8 +612,13 @@ class Store(val dir: File = dataDir()) {
         return item
     }
 
-    fun restock(id: String, add: Int) = mutate { d ->
-        d.copy(items = d.items.map { if (it.id == id) it.copy(qty = it.qty + add) else it })
+    /** زيادة كمية يدوية (زرار +): بتتسجل طبقة تكلفة بسعر الشراء الحالي (أو السعر الجديد لو اتكتب) عشان الطبقات تفضل = الرصيد */
+    fun restock(id: String, add: Int, cost: Double = -1.0) = mutate { d ->
+        val it0 = d.items.firstOrNull { it.id == id } ?: return@mutate d
+        if (add <= 0) return@mutate d
+        val c = if (cost > 0) Math.round(cost * 1000000.0) / 1000000.0 else it0.buyPrice
+        d.copy(items = d.items.map { if (it.id == id) it.copy(qty = it.qty + add) else it },
+            layers = d.layers + CostLayer(d.nextLayer, id, nowStamp(), add, add, c, "shop"), nextLayer = d.nextLayer + 1)
     }
 
     // ---------- عملاء آجل ----------
@@ -637,11 +668,21 @@ class Store(val dir: File = dataDir()) {
     // ---------- شيفت ----------
     fun openShiftOf(u: User): Shift? = db.shifts.lastOrNull { !it.closed && it.userId == u.id }
     fun lastCounted(): Double = db.shifts.lastOrNull { it.closed && !it.auto }?.counted ?: 0.0
-    fun startShift(u: User, openFloat: Double) = mutate { d ->
-        val now = nowStamp()
-        // أي شيفت مفتوح لحد تاني بيتقفل تلقائي (من غير جرد)
-        val fixed = d.shifts.map { if (!it.closed) it.copy(closed = true, auto = true, endTs = now) else it }
-        d.copy(shifts = fixed + Shift((d.shifts.maxOfOrNull { it.id } ?: 0L) + 1, u.id, u.name, now, openFloat))
+    /** بداية شيفت: بيرفض لو فيه وردية مفتوحة لموظف تاني (المدير يقفلها بعدّ الدرج من شاشة الورديات، مفيش قفل تلقائي من غير جرد).
+     *  بيرجع null لو بدأ فعلًا، أو رسالة السبب. الفرق عن آخر عدّ بيتسجل في openDiff. */
+    fun startShift(u: User, openFloat: Double): String? {
+        var err: String? = null
+        mutate { d ->
+            val other = d.shifts.lastOrNull { !it.closed && it.userId != u.id }
+            if (other != null) { err = "وردية ${other.userName} لسه مفتوحة — المدير لازم يقفلها بعدّ الدرج الأول"; return@mutate d }
+            val now = nowStamp()
+            // شيفت قديم مفتوح لنفس الموظف (البرنامج اتقفل مثلًا): بيتقفل تلقائي من غير جرد
+            val fixed = d.shifts.map { if (!it.closed) it.copy(closed = true, auto = true, endTs = now) else it }
+            val last = d.shifts.lastOrNull { it.closed && !it.auto }?.counted ?: 0.0
+            val diff = if (last > 0) Math.round((openFloat - last) * 100.0) / 100.0 else 0.0
+            d.copy(shifts = fixed + Shift((d.shifts.maxOfOrNull { it.id } ?: 0L) + 1, u.id, u.name, now, openFloat, openDiff = diff))
+        }
+        return err
     }
     /** أرقام شيفت من وقت البداية لوقت النهاية (الدرج واحد للمحل) */
     fun shiftFigures(start: String, end: String = nowStamp(), openFloat: Double): Shift {
@@ -797,11 +838,27 @@ class Store(val dir: File = dataDir()) {
     fun importMobileCount(c: MobileCount) = mutate { d ->
         if (d.mobileCounts.any { it.uuid == c.uuid }) d else d.copy(mobileCounts = d.mobileCounts + c)
     }
-    /** مطابقة سطر جرد موبايل بصنف عندنا: بالمعرّف، ثم الباركود (قطعة أو علبة)، ثم الاسم */
+    /** مطابقة سطر جرد موبايل بصنف عندنا: بالمعرّف، ثم الباركود (قطعة أو علبة)، ثم الاسم — والاسم لو طابق أكتر من صنف بنعتبره غير متطابق */
     fun matchCountLine(l: MobileCountLine): Item? =
         liveItems.firstOrNull { it.id == l.itemId && l.itemId.isNotBlank() }
             ?: liveItems.firstOrNull { l.barcode.isNotBlank() && (it.barcode == l.barcode || it.packBarcode == l.barcode) }
-            ?: liveItems.firstOrNull { l.name.isNotBlank() && it.name.trim() == l.name.trim() }
+            ?: liveItems.filter { l.name.isNotBlank() && it.name.trim() == l.name.trim() }.let { if (it.size == 1) it.first() else null }
+
+    /** هل الصنف اتحرك (بيع/هالك/نقل/استلام/مرتجع/تعديل جرد) بعد وقت معين؟ بيستخدم لتحذير جرد الموبايل */
+    fun movedAfter(itemId: String, ts: String): Boolean {
+        if (ts.isBlank()) return false
+        val t0 = normTs(ts)
+        val d = db
+        fun after(t: String) = normTs(t) > t0
+        if (d.invoices.any { it.status == "sale" && after(it.ts) && it.lines.any { l -> l.itemId == itemId } }) return true
+        if (d.wastes.any { after(it.ts) && it.itemId == itemId }) return true
+        if (d.transfers.any { after(it.ts) && it.itemId == itemId }) return true
+        if (d.adjustments.any { after(it.ts) && it.itemId == itemId }) return true
+        if (d.layers.any { it.itemId == itemId && after(it.ts) }) return true
+        val name = d.items.firstOrNull { it.id == itemId }?.name ?: return false
+        if (d.purchases.any { after(it.ts) && it.lines.any { s -> s.contains(name) } }) return true
+        return false
+    }
 
     /** العدّ بالوحدة الأساسية للصنف (جرام/مللي للموزون) */
     fun countedInt(item: Item, l: MobileCountLine): Int = Math.round(l.countedQty).toInt()
@@ -1173,14 +1230,23 @@ class Store(val dir: File = dataDir()) {
         mutate { d ->
             val id = d.nextInvoice
             invoiceId = id
-            // تكلفة FIFO: خصم من طبقات المحل الأقدم أولًا، ومتوسط التكلفة الفعلي بيتسجل على السطر (ثابت بعد كده)
+            // تكلفة FIFO: خصم من طبقات المحل الأقدم تاريخًا، ومتوسط التكلفة الفعلي بيتسجل على السطر (ثابت بعد كده)
+            // الهالك التلقائي (wastePct) بيتخصم من الطبقات هو كمان بتكلفته الفعلية، عشان الطبقات تفضل = الرصيد
             val pcs0 = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             var layers = d.layers
             val fifoCost = HashMap<String, Double>()
+            val wasteQty = HashMap<String, Int>()
+            val wasteCost = HashMap<String, Double>()
             pcs0.forEach { (iid, n) ->
-                val fb = d.items.firstOrNull { it.id == iid }?.buyPrice ?: 0.0
+                val item = d.items.firstOrNull { it.id == iid }
+                val fb = item?.buyPrice ?: 0.0
                 val (ls, avg) = fifoTake(layers, iid, "shop", n, fb)
                 layers = ls; fifoCost[iid] = avg
+                val w = if (item != null && item.loose && item.wastePct > 0) Math.round(n * item.wastePct / 100.0).toInt() else 0
+                if (w > 0) {
+                    val (ls2, avg2) = fifoTake(layers, iid, "shop", w, fb)
+                    layers = ls2; wasteQty[iid] = w; wasteCost[iid] = avg2
+                }
             }
             val lines = lines.map { l -> l.copy(cost = fifoCost[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) }
             val gross = lines.sumOf { it.total }
@@ -1195,9 +1261,9 @@ class Store(val dir: File = dataDir()) {
             val items = d.items.map { item ->
                 val n = pcs[item.id]
                 if (n == null) item else {
-                    val w = if (item.loose && item.wastePct > 0) Math.round(n * item.wastePct / 100.0).toInt() else 0
+                    val w = wasteQty[item.id] ?: 0
                     if (w > 0) autoW.add(Waste(d.wastes.size.toLong() + autoW.size + 1, nowStamp(), today(), item.id, item.name, w, item.scale, item.unitWord,
-                        "هالك متوقع (تلقائي)", Math.round((fifoCost[item.id] ?: item.buyPrice) * w / item.scale * 100.0) / 100.0, ""))
+                        "هالك متوقع (تلقائي)", Math.round((wasteCost[item.id] ?: fifoCost[item.id] ?: item.buyPrice) * w / item.scale * 100.0) / 100.0, ""))
                     item.copy(qty = item.qty - n - w, soldCount = item.soldCount + n)
                 }
             }
@@ -1317,6 +1383,12 @@ class Store(val dir: File = dataDir()) {
         val r = Math.round(red * 100.0) / 100.0
         return r to Math.round((amount - r) * 100.0) / 100.0
     }
+    /** مجموع فلوس المرتجعات المتردة للموظف في شيفته المفتوح (الحد التراكمي بيتحسب عليها + المرتجع الحالي) */
+    fun empShiftRefunds(u: User?): Double {
+        if (u == null) return 0.0
+        val sh = openShiftOf(u) ?: return 0.0
+        return db.returns.filter { !it.failedDelivery && it.byName == u.name && it.ts >= sh.startTs }.sumOf { it.refund }
+    }
     /** الكاش اللي خرج من الدرج في مرتجعات النهاردة (أيًا كانت طريقة دفع الفاتورة) */
     fun drawerRefunds(date: String = today()): Double = returnRecs(date).filter { it.refundMethod == Pay.CASH }.sumOf { it.refund }
     fun refundsVia(method: String, date: String = today()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
@@ -1343,10 +1415,11 @@ class Store(val dir: File = dataDir()) {
         }
         val amount = Math.round((overrideAmount ?: Math.min(returnValue(inv, real), remaining)) * 100.0) / 100.0
         val (red, refund) = creditSplit(inv, amount)
-        // ضوابط الموظف: سبب إجباري، وفوق حد معين محتاج موافقة مدير
+        // ضوابط الموظف: سبب إجباري، والمرتجعات التراكمية في الشيفت فوق حد معين محتاجة موافقة مدير
         if (isEmp(by) && !failedDelivery) {
             if (reason.isBlank()) return "اكتب سبب المرتجع الأول"
-            if (refund > db.settings.returnPinLimit && overrideBy.isBlank()) return "مرتجع بأكتر من ${money(db.settings.returnPinLimit)} ج.م محتاج موافقة المدير بكوده"
+            val cum = refund + empShiftRefunds(by)
+            if (cum > db.settings.returnPinLimit && overrideBy.isBlank()) return "مرتجعاتك في الشيفت ده هتعدّي ${money(db.settings.returnPinLimit)} ج.م — محتاج موافقة المدير بكوده"
         }
         mutate { d ->
             val pcs = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }

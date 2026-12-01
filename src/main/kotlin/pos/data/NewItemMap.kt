@@ -25,7 +25,7 @@ object NewItemMap {
         m["createdAt"] = JsonPrimitive(keep?.str("createdAt")?.takeIf { it.isNotBlank() } ?: x.ts)
         m["updatedAt"] = JsonPrimitive(nowStamp())
         m["createdBy"] = JsonPrimitive(keep?.str("createdBy")?.takeIf { it.isNotBlank() } ?: "android")
-        m["status"] = JsonPrimitive(x.status)
+        m["status"] = JsonPrimitive(when (x.status) { "approved" -> "added"; "dismissed" -> "discarded"; else -> "submitted" })
         m["decidedAt"] = JsonPrimitive(x.decidedAt.ifBlank { null as String? })
         m["decidedBy"] = JsonPrimitive(x.decidedBy)
         if (x.createdItemId.isNotBlank()) m["createdItemId"] = JsonPrimitive(x.createdItemId)
@@ -40,7 +40,7 @@ object NewItemMap {
         val st = root.str("status")
         return NewItemDraft(
             uuid = uuid, name = name, barcode = barcode, ts = root.str("createdAt"),
-            status = if (st == "approved" || st == "dismissed") st else "pending",
+            status = when (st) { "approved", "added" -> "approved"; "dismissed", "discarded" -> "dismissed"; else -> "pending" },
             decidedAt = root.str("decidedAt"), decidedBy = root.str("decidedBy"), createdItemId = root.str("createdItemId")
         )
     }

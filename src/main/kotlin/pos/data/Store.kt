@@ -1026,21 +1026,30 @@ class Store(val dir: File = dataDir()) {
     fun pendingCount(supplierId: String) = db.orders.count { it.supplierId == supplierId && it.open }
     fun orderByUuid(u: String): PurchaseOrder? = if (u.isBlank()) null else db.orders.firstOrNull { it.uuid == u }
 
-    private fun poNumber(): String {
-        val n = java.time.LocalDateTime.now()
-        return "PO-%04d%02d%02d-%02d%02d-%s".format(n.year, n.monthValue, n.dayOfMonth, n.hour, n.minute, java.util.UUID.randomUUID().toString().takeLast(2))
-    }
-
     fun createOrder(sp: Supplier, lines: List<OrderLine>, draft: Boolean = false, note: String = ""): PurchaseOrder {
         val now = nowStamp()
         val real = lines.filter { it.qty > 0 }.map { if (it.lineId.isBlank()) it.copy(lineId = java.util.UUID.randomUUID().toString().take(8)) else it }
+        // الرقم القصير بيتخصص من عدّاد مشترك مع الموبايل: الطلب العادي وقت إنشائه، والمسودة أول ما تتبعت
+        val num = if (draft) "" else backup.allocatePoNumber().toString()
         val o = PurchaseOrder(db.nextOrder, sp.id, sp.name, sp.phone, today(), real, if (draft) "draft" else "pending",
-            uuid = java.util.UUID.randomUUID().toString(), number = poNumber(), note = note.trim(), rev = 1, updatedAt = now, sentAt = if (draft) "" else now)
+            uuid = java.util.UUID.randomUUID().toString(), number = num, note = note.trim(), rev = 1, updatedAt = now, sentAt = if (draft) "" else now)
         mutate { d -> d.copy(orders = d.orders + o, nextOrder = d.nextOrder + 1) }
         return o
     }
-    /** مسودة اتبعتت للمورد */
-    fun markOrderSent(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.status == "draft") it.copy(status = "pending", sentAt = nowStamp(), rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
+    /** مسودة اتبعتت للمورد — هنا بيتحصل على رقمها القصير لو لسه معندهاش */
+    fun markOrderSent(id: Long) {
+        val cur = db.orders.firstOrNull { it.id == id } ?: return
+        if (cur.status != "draft") return
+        val num = cur.number.ifBlank { backup.allocatePoNumber().toString() }
+        mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.status == "draft") it.copy(status = "pending", sentAt = nowStamp(), number = num, rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
+    }
+    /** رقم الطلب الفعلي للـ PDF/واتساب: الموجود، أو رقم جديد من العدّاد لو الطلب لسه من غير رقم */
+    fun ensurePoNumber(o: PurchaseOrder): String {
+        if (o.number.isNotBlank()) return o.number
+        val num = backup.allocatePoNumber().toString()
+        mutate { d -> d.copy(orders = d.orders.map { if (it.id == o.id && it.number.isBlank()) it.copy(number = num, rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
+        return num
+    }
     fun cancelOrder(id: Long) = mutate { d -> d.copy(orders = d.orders.map { if (it.id == id && it.open) it.copy(status = "canceled", rev = it.rev + 1, updatedAt = nowStamp()) else it }) }
 
     /** استلام: got = الكمية اللي وصلت المرة دي (بوحدة السطر)، و whNow = جزء كل سطر رايح للمخزن من الاستلام ده. الطلب بيبقى partial لحد ما كل سطر يكمل. المخزون بيزيد بالفرق بس (applied) */

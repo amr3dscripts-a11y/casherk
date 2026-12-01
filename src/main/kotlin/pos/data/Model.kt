@@ -398,7 +398,7 @@ data class PurchaseOrder(
     val receivedDate: String = "",
     val place: String = "shop",
     val uuid: String = "",           // رقم ثابت للطلب (بيتزامن مع الموبايل)
-    val number: String = "",         // رقم العرض: PO-yyyymmdd-hhmm-xx
+    val number: String = "",         // رقم العرض: قصير متسلسل (1, 2, 3...)؛ الطلبات القديمة بتحتفظ بصيغتها الطويلة PO-…
     val note: String = "",
     val createdBy: String = "windows",
     val rev: Int = 0,

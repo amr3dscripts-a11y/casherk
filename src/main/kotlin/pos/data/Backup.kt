@@ -27,6 +27,7 @@ import javax.crypto.spec.SecretKeySpec
  * مفيش مكتبات خارجية: OAuth (loopback + PKCE) وطلبات Drive REST بـ java.net.http.
  */
 class Backup(private val store: Store, private val dir: File = store.dir) {
+    private val PO_COUNTER_FILE = "casherk-po-counter.json"
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build()
     private val cfgFile = File(dir, "google.json")
 
@@ -254,6 +255,32 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             upload(token, findByName(token, Summary.FILE), Summary.FILE, json, "application/json")
             lastSummary = nowStamp(); lastSummaryError = ""
         } catch (t: Throwable) { lastSummaryError = friendly(t) }
+    }
+
+    /** رقم طلب توريد قصير متسلسل من عدّاد مشترك مع الموبايل: casherk-po-counter.json
+     *  القاعدة زي ملفات الطلبات: قراءة كاملة قبل الكتابة → خد next → اكتب next+1 (rev discipline).
+     *  أوفلاين (درايف مش متاح): نطاق الويندوز المحلي 8001+ (الموبايل أوفلاين بيستخدم 9001+، ومفيش إعادة ترقيم بعدها). */
+    @Synchronized fun allocatePoNumber(): Int {
+        if (signedIn && hasClient) {
+            try {
+                val token = accessToken()
+                val remote = findByName(token, PO_COUNTER_FILE)
+                val root = remote?.let { try { Json.parseToJsonElement(downloadText(token, it.id)).jsonObject } catch (_: Throwable) { null } }
+                val next = root?.get("next")?.jsonPrimitive?.intOrNull ?: 1
+                val rev = (root?.get("rev")?.jsonPrimitive?.intOrNull ?: 0) + 1
+                uploadJson(token, remote, PO_COUNTER_FILE, "{\"schemaVersion\":1,\"next\":${next + 1},\"rev\":$rev}")
+                return next
+            } catch (_: Throwable) { /* أوفلاين → الرقم المحلي */ }
+        }
+        return localPoCounter()
+    }
+
+    /** عدّاد محلي احتياطي لما درايف مش متاح: بيتخزن جنب shop.json ونطاقه 8001+ بعيد عن الموبايل. */
+    private fun localPoCounter(): Int {
+        val f = File(store.dir, "po-counter-local.json")
+        val n = try { Json.parseToJsonElement(f.readText()).jsonObject["next"]?.jsonPrimitive?.intOrNull ?: 8001 } catch (_: Throwable) { 8001 }
+        try { f.writeText("{\"next\":${n + 1}}") } catch (_: Throwable) {}
+        return n
     }
 
     /** رفع الملخص لوحده فورًا (من غير ما نستنى دورة النسخ الاحتياطي). */

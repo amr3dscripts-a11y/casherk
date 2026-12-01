@@ -32,17 +32,21 @@ internal fun waNumber(p: String): String {
 
 private fun openFile(f: File) { try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {} }
 
-private fun exportPdf(store: Store, o: PurchaseOrder, toast: (String) -> Unit, prices: Boolean = false) {
+private fun exportPdf(store: Store, o0: PurchaseOrder, toast: (String) -> Unit, prices: Boolean = false) {
     try {
+        store.ensurePoNumber(o0)
+        val o = store.db.orders.firstOrNull { it.id == o0.id } ?: o0
         val f = OrderPdf.save(o, store.db.settings.shopName, File(store.dir, "orders"), prices)
-        toast("اتحفظ PDF الطلب ${o.number.ifBlank { "#" + o.id }}")
+        toast("اتحفظ PDF الطلب ${o.number}")
         openFile(f)
     } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
 }
 
-private fun whatsapp(store: Store, o: PurchaseOrder, toast: (String) -> Unit, askPhone: (PurchaseOrder) -> Unit) {
+private fun whatsapp(store: Store, o0: PurchaseOrder, toast: (String) -> Unit, askPhone: (PurchaseOrder) -> Unit) {
+    store.ensurePoNumber(o0)
+    val o = store.db.orders.firstOrNull { it.id == o0.id } ?: o0
     val body = buildString {
-        append("طلب توريد ${o.number.ifBlank { o.id.toString() }} من ${store.db.settings.shopName}\n")
+        append("طلب توريد ${o.number} من ${store.db.settings.shopName}\n")
         o.lines.forEach { append("- ${it.name}: ${it.qtyText()}\n") }
     }
     val num = waNumber(o.supplierPhone)
@@ -74,8 +78,15 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     var paying by remember { mutableStateOf<Supplier?>(null) }
     var statement by remember { mutableStateOf<Supplier?>(null) }
     var phoneAsk by remember { mutableStateOf<PurchaseOrder?>(null) }
-    val pending = store.openOrders()
-    val done = store.doneOrders()
+    var poQ by remember { mutableStateOf("") }
+    // بحث برقم الطلب: بيتجاهل حروف وشرط (PO-2026-011 = 2026011)
+    fun poKey(s: String) = s.filter { it.isDigit() }
+    fun poMatch(o: PurchaseOrder): Boolean {
+        val q = poKey(poQ)
+        return q.isEmpty() || poKey(o.number).contains(q) || o.id.toString().contains(q)
+    }
+    val pending = store.openOrders().filter { poMatch(it) }
+    val done = store.doneOrders().filter { poMatch(it) }
     var detail by remember { mutableStateOf<Long?>(null) }
 
     if (returningAny || returning != null) SupplierReturnDialog(store, user, returning, onClose = { returning = null; returningAny = false }, toast = toast)
@@ -101,6 +112,8 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
                     Chip("المفتوحة", view == "pending", { view = "pending" }, badge = pending.size.toString())
                     Chip("المستلمة والملغية", view == "done", { view = "done" }, badge = done.size.toString())
                 }
+                Spacer(Modifier.height(dp(8)))
+                BigField(poQ, { poQ = it }, "ابحث برقم الطلب (مثلًا 2026-011)…", Modifier.fillMaxWidth(), height = 52)
             }
         } else {
             ScreenHeader("الموردين", "أسماء وتليفونات الموردين وأرصدتهم، ومرتجع البضاعة لهم") {
@@ -268,7 +281,7 @@ private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, o
     CardBox(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${o.supplierName.ifBlank { "بدون مورد" }} · طلب ${o.number.ifBlank { "#" + o.id }}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("${o.supplierName.ifBlank { "بدون مورد" }} · طلب ${o.number.ifBlank { if (o.status == "draft") "مسودة" else "#" + o.id }}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Text("${fmtDate(o.date)} · ${o.lines.size} صنف" + (if (o.total > 0) " · الإجمالي المتوقع ${money(o.total)} ج.م" else "") + (if (o.createdBy == "android") " · من الموبايل" else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             }
             val (t, c, bg) = statusPill(o)
@@ -397,7 +410,7 @@ private fun ColumnScope.NewOrder(store: Store, toast: (String) -> Unit, onDone: 
         }, Modifier.weight(1.4f), color = Pal.tealBtn, enabled = ok)
         GhostBtn("حفظ كمسودة", {
             val o = store.createOrder(sup!!, lines.toList(), true, note)
-            toast("اتحفظت المسودة ${o.number}"); onDone()
+            toast("اتحفظت المسودة"); onDone()
         }, Modifier.weight(1f), enabled = ok)
         GhostBtn("رجوع", onCancel, Modifier.width(dp(150)))
     }

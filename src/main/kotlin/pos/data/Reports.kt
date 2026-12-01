@@ -47,15 +47,15 @@ fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
     }
     val gross = salesTotal - retTotal - cogs
     val byM = (Pay.all + Pay.CREDIT).mapNotNull { m ->
-        val l = sales.filter { it.payMethod == m }
-        if (l.isEmpty()) null else Triple(m, l.size, l.sumOf { it.total })
+        val l = if (m == Pay.CREDIT) sales.filter { it.onCredit > 0.004 } else sales.filter { it.payMethod == m || it.viaMethod(m) > 0.004 }
+        if (l.isEmpty()) null else Triple(m, l.size, if (m == Pay.CREDIT) l.sumOf { it.onCredit } else l.sumOf { it.viaMethod(m) })
     }
     val lineAgg = sales.flatMap { it.lines }.groupBy { it.itemId to it.name }
     val top = lineAgg.map { (k, v) -> Triple(k.second + (v.first().let { if (it.scale > 1) " (" + it.unitWord + ")" else "" }), v.sumOf { it.pieces } / (v.first().scale), v.sumOf { it.total }) }.sortedByDescending { it.third }.take(5)
     val sell = sales.groupBy { it.sellerName.ifBlank { "—" } }.map { Triple(it.key, it.value.size, it.value.sumOf { i -> i.total }) }.sortedByDescending { it.third }
     val sh = d.shifts.filter { it.closed && inR(it.endTs) }
     return Report(from, to, salesTotal, sales.size, retTotal, salesTotal - retTotal, cogs, gross, purchases, exps, expTotal, gross - expTotal - wasteTotal,
-        byM, sales.filter { it.payMethod == Pay.CREDIT }.sumOf { it.total },
+        byM, sales.sumOf { it.onCredit },
         d.collections.filter { inR(it.ts.ifBlank { it.date }) }.sumOf { it.amount }, top, sell, sh, sh.filterNot { it.auto }.sumOf { it.variance }, wasteBy, wasteTotal, flags,
         sales.count { it.delivery && !failedDelivery(it.id) }, sales.filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee },
         rets.count { it.failedDelivery }, rets.filter { it.failedDelivery }.sumOf { it.deliveryLoss })

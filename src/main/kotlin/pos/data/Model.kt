@@ -87,10 +87,20 @@ data class Invoice(
     val delivery: Boolean = false,   // فاتورة توصيل
     val deliveryFee: Double = 0.0,   // سعر التوصيل: بيروح للمندوب، مش من مبيعات المحل ولا من الدرج
     val deliveryPhone: String = "",  // رقم العميل
-    val deliveryName: String = ""    // اسم العميل
+    val deliveryName: String = "",   // اسم العميل
+    val owed: Double = 0.0,          // جزء من الفاتورة اتسجل آجل على العميل (دفع جزء والباقي عليه)
+    val parts: List<PayPart> = emptyList() // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
 ) {
-    /** اللي العميل بيدفعه فعليًا: الفاتورة + عمولة التحويل */
-    val chargeTotal: Double get() = total + commission
+    /** اللي اتدفع بالطريقة دي (بعد التقسيم) */
+    fun viaMethod(m: String): Double = if (parts.isEmpty()) (if (payMethod == m) paidNow else 0.0) else parts.filter { it.method == m }.sumOf { it.amount }
+    fun commVia(m: String): Double = if (parts.isEmpty()) (if (payMethod == m) commission else 0.0) else parts.filter { it.method == m }.sumOf { it.commission }
+    val isSplit: Boolean get() = parts.size > 1
+    /** اللي دخل فعلًا (كاش/تحويل) من الفاتورة: الآجل الكامل = 0، والجزئي = الإجمالي ناقص الباقي */
+    val paidNow: Double get() = if (parts.isNotEmpty()) parts.sumOf { it.amount } else if (payMethod == "credit") 0.0 else (total - owed).coerceAtLeast(0.0)
+    /** اللي على العميل من الفاتورة دي */
+    val onCredit: Double get() = if (payMethod == "credit") total else owed
+    /** اللي العميل بيدفعه فعليًا: اللي اتدفع + عمولة التحويل */
+    val chargeTotal: Double get() = paidNow + commission
 }
 
 /**
@@ -376,6 +386,9 @@ object Pay {
         else -> "تحويل"
     }
 }
+
+@Serializable
+data class PayPart(val method: String, val amount: Double, val commission: Double = 0.0)
 
 data class MethodTotal(val method: String, val count: Int, val total: Double, val commission: Double = 0.0)
 

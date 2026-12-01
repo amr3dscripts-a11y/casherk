@@ -97,7 +97,10 @@ object Receipt {
         y += 30
         rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false)); y += 28
         if (inv.sellerName.isNotBlank()) { rightText("البائع: ${inv.sellerName}", y, f(23f, false)); y += 28 }
-        rightText("طريقة الدفع: ${Pay.label(inv.payMethod)}", y, f(23f, false)); y += 28
+        if (inv.parts.size > 1) {
+            rightText("طريقة الدفع: مقسّم", y, f(23f, false)); y += 28
+            inv.parts.forEach { p -> rightText("  " + Pay.label(p.method), y, f(22f, false)); leftText(money(p.amount), y, f(22f, false)); y += 26 }
+        } else { rightText("طريقة الدفع: ${Pay.label(inv.payMethod)}", y, f(23f, false)); y += 28 }
         y += 4
         dashed(y); y += 30
 
@@ -141,10 +144,13 @@ object Receipt {
             rightText("عمولة التحويل", y, f(23f, false)); leftText(money(inv.commission), y, f(23f, false)); y += 28
             rightText("المبلغ المحوّل", y, f(27f, true)); leftText(money(inv.chargeTotal), y, f(27f, true)); y += 36
         }
-        if (Pay.isCash(inv.payMethod) && inv.paid > 0) {
+        if (!inv.isSplit && Pay.isCash(inv.payMethod) && inv.paid > 0) {
             rightText("المدفوع", y, f(23f, false)); leftText(money(inv.paid), y, f(23f, false)); y += 28
-            val change = inv.paid - inv.total
+            val change = inv.paid - (inv.total - inv.owed) - inv.deliveryFee
             rightText("الباقي", y, f(23f, false)); leftText(money(if (change > 0) change else 0.0), y, f(23f, false)); y += 28
+        }
+        if (inv.owed > 0.004) {
+            rightText("آجل على " + inv.customerName, y, f(25f, true), maxW = 380); leftText(money(inv.owed), y, f(25f, true)); y += 34
         }
         y += 4
         dashed(y); y += 34

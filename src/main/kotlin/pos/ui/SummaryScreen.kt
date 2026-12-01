@@ -61,7 +61,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                 HLine()
                 KeyRow("فواتير الكاش", "$cashCount")
                 KeyRow("خصومات على فواتير الكاش", money(sales.filter { Pay.isCash(it.payMethod) }.sumOf { it.discount }))
-                KeyRow("مرتجعات كاش", "${returns.count { Pay.isCash(it.payMethod) }}")
+                KeyRow("مرتجعات كاش", "${store.returnRecs().count { it.refundMethod == Pay.CASH && it.refund > 0 }}")
             }
             Spacer(Modifier.width(dp(12)))
             CardBox(Modifier.weight(1f)) {

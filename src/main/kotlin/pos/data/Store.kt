@@ -205,8 +205,8 @@ class Store(val dir: File = dataDir()) {
         val sales = salesOf(date)
         val on = enabledMethods()
         return Pay.all.filter { m -> on.contains(m) || sales.any { it.payMethod == m } }.map { m ->
-            val invs = sales.filter { it.payMethod == m }
-            MethodTotal(m, invs.size, invs.sumOf { it.total } - returnRecs(date).filter { it.origMethod == m }.sumOf { it.amount }, invs.sumOf { it.commission })
+            val invs = sales.filter { it.payMethod == m || it.viaMethod(m) > 0.004 }
+            MethodTotal(m, invs.size, invs.sumOf { it.viaMethod(m) } - returnRecs(date).filter { it.refundMethod == m }.sumOf { it.refund }, invs.sumOf { it.commVia(m) })
         }
     }
 
@@ -215,7 +215,7 @@ class Store(val dir: File = dataDir()) {
 
     /** المبلغ اللي المفروض يبان في المحفظة/البنك = التحويلات + العمولات */
     fun transfersTotal(date: String = today()): Double =
-        salesOf(date).filterNot { Pay.isCash(it.payMethod) }.sumOf { it.chargeTotal }
+        salesOf(date).sumOf { it.paidNow - it.viaMethod(Pay.CASH) + it.commission }
 
     fun setCommDefault(method: String, value: Double) = mutate { d ->
         d.copy(settings = d.settings.copy(commDefault = d.settings.commDefault + (method to value)))
@@ -230,14 +230,14 @@ class Store(val dir: File = dataDir()) {
                 name = name,
                 count = invs.size,
                 total = invs.sumOf { it.total },
-                cash = invs.filter { Pay.isCash(it.payMethod) }.sumOf { it.total },
-                transfers = invs.filterNot { Pay.isCash(it.payMethod) || it.payMethod == Pay.CREDIT }.sumOf { it.total },
+                cash = invs.sumOf { it.viaMethod(Pay.CASH) },
+                transfers = invs.sumOf { it.paidNow - it.viaMethod(Pay.CASH) },
                 commission = invs.sumOf { it.commission }
             )
         }.sortedByDescending { it.total }
 
     fun methodTotal(method: String, date: String = today()): Double =
-        salesOf(date).filter { it.payMethod == method }.sumOf { it.total }
+        salesOf(date).sumOf { if (method == Pay.CREDIT) it.onCredit else it.viaMethod(method) }
 
     fun upsertUser(u: User) = mutate { d ->
         val exists = d.users.any { it.id == u.id }
@@ -461,7 +461,7 @@ class Store(val dir: File = dataDir()) {
     // ---------- عملاء آجل ----------
     fun customerById(id: String): Customer? = db.customers.firstOrNull { it.id == id }
     fun balanceOf(customerId: String): Double =
-        db.invoices.filter { it.customerId == customerId && it.payMethod == Pay.CREDIT && it.status == "sale" }.sumOf { it.total } -
+        db.invoices.filter { it.customerId == customerId && it.status == "sale" }.sumOf { it.onCredit } -
             db.collections.filter { it.customerId == customerId }.sumOf { it.amount } -
             db.returns.filter { it.customerId == customerId }.sumOf { it.creditReduced }
     fun totalOwed(): Double = db.customers.sumOf { balanceOf(it.id).coerceAtLeast(0.0) }
@@ -491,10 +491,10 @@ class Store(val dir: File = dataDir()) {
             nextCollection = d.nextCollection + 1) }
         return null
     }
-    fun creditSalesOf(date: String = today()): List<Invoice> = salesOf(date).filter { it.payMethod == Pay.CREDIT }
+    fun creditSalesOf(date: String = today()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
     fun collectionsOf(date: String = today()): List<DebtPayment> = db.collections.filter { it.date == date }
     fun collectedVia(method: String, date: String = today()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
-    fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.payMethod == Pay.CREDIT && it.status == "sale" }.sortedByDescending { it.id }
+    fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.onCredit > 0.004 && it.status == "sale" }.sortedByDescending { it.id }
 
     // ---------- جرد ----------
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
@@ -515,8 +515,8 @@ class Store(val dir: File = dataDir()) {
     fun shiftFigures(start: String, end: String = nowStamp(), openFloat: Double): Shift {
         fun inW(ts: String) = ts.isNotBlank() && ts >= start && ts <= end
         val sales = db.invoices.filter { it.status == "sale" && inW(it.ts) }
-        val byM = Pay.all.associateWith { m -> sales.filter { it.payMethod == m }.sumOf { it.total } }.filterValues { it != 0.0 }
-        val cashSales = sales.filter { Pay.isCash(it.payMethod) }.sumOf { it.total }
+        val byM = Pay.all.associateWith { m -> sales.sumOf { it.viaMethod(m) } }.filterValues { it != 0.0 }
+        val cashSales = sales.sumOf { it.viaMethod(Pay.CASH) }
         val refunds = db.returns.filter { inW(it.ts) && it.refundMethod == Pay.CASH }.sumOf { it.refund }
         val coll = db.collections.filter { inW(it.ts) && it.method == Pay.CASH }.sumOf { it.amount }
         val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH }.sumOf { it.amount }
@@ -814,8 +814,25 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = ""): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList()): Long {
         if (lines.isEmpty()) return 0
+        // حماية: مفيش بيع كاش بمبلغ أقل من الفاتورة (الفرق بيبقى آجل، مش كاش ناقص)
+        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines)
+        val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0) }
+        val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
+        if (splits.isNotEmpty()) {
+            // دفع مقسّم: كل سطر طريقة معروفة (مش آجل)، ومجموع الأسطر + الآجل = الفاتورة بالظبط
+            if (sp.isEmpty() || sp.any { it.method == Pay.CREDIT || it.method !in Pay.all }) return 0
+            if (Math.abs(sp.sumOf { it.amount } + owedIn - needAmt) > 0.011) return 0
+            if (owedIn > 0.004 && customerById(customerId) == null) return 0
+        } else if (owedIn > 0.004) {
+            // دفع جزء والباقي آجل: لازم عميل موجود، والباقي مش أكتر من الفاتورة، واللي اتدفع يغطي الباقي من الفاتورة
+            if (customerById(customerId) == null) return 0
+            if (owedIn > needAmt + 0.005) return 0
+            if (paid + 0.005 < needAmt - owedIn + (if (delivery) deliveryFee else 0.0)) return 0
+        } else if (Pay.isCash(method) && paid > 0) {
+            if (paid + 0.005 < needAmt + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)) return 0
+        }
         var invoiceId = 0L
         mutate { d ->
             val id = d.nextInvoice
@@ -824,9 +841,10 @@ class Store(val dir: File = dataDir()) {
             val gross = lines.sumOf { it.total }
             val discount = discountFor(offer, lines)
             val total = gross - discount
-            val credit = method == Pay.CREDIT
-            val cust = if (credit) d.customers.firstOrNull { it.id == customerId } else null
-            val comm = if (Pay.isCash(method) || credit) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
+            val mEff = if (sp.isNotEmpty()) sp.maxByOrNull { it.amount }!!.method else method
+            val credit = mEff == Pay.CREDIT
+            val cust = if (credit || owedIn > 0.004) d.customers.firstOrNull { it.id == customerId } else null
+            val comm = if (sp.isNotEmpty()) sp.sumOf { it.commission } else if (Pay.isCash(method) || credit) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
             val pcs = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             val autoW = ArrayList<Waste>()
             val items = d.items.map { item ->
@@ -841,19 +859,23 @@ class Store(val dir: File = dataDir()) {
             d.copy(
                 wastes = d.wastes + autoW,
                 nextInvoice = id + 1,
-                nextTxn = d.nextTxn + 1,
+                nextTxn = d.nextTxn + (if (sp.isNotEmpty()) sp.size else 1),
                 items = items,
                 invoices = d.invoices + Invoice(
                     id = id, ts = nowStamp(), lines = lines, total = total,
                     sellerName = seller?.name ?: "", offerName = offer?.name ?: "", discount = discount,
-                    payMethod = method, paid = if (credit) 0.0 else paid, commission = comm,
+                    payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), parts = sp,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
-                    deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else ""
+                    deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
                 ),
-                txns = if (credit) d.txns else d.txns + Txn(
-                    id = d.nextTxn, ts = nowStamp(), invoiceId = id, kind = "payment", method = method,
-                    amount = total, commission = comm, total = total + comm,
+                txns = if (sp.isNotEmpty()) d.txns + sp.mapIndexed { i, p -> Txn(
+                    id = d.nextTxn + i, ts = nowStamp(), invoiceId = id, kind = "payment", method = p.method,
+                    amount = p.amount, commission = p.commission, total = p.amount + p.commission,
+                    seller = seller?.name ?: "", lines = 1) }
+                else if (credit || total - minOf(owedIn, total) <= 0.004) d.txns else d.txns + Txn(
+                    id = d.nextTxn, ts = nowStamp(), invoiceId = id, kind = "payment", method = mEff,
+                    amount = total - minOf(owedIn, total), commission = comm, total = total - minOf(owedIn, total) + comm,
                     seller = seller?.name ?: "", lines = 1
                 )
             )
@@ -940,8 +962,10 @@ class Store(val dir: File = dataDir()) {
     }
     /** فاتورة آجل: المرتجع بيقلل اللي على العميل (مش أقل من صفر)، والباقي يتردّ. بيرجع (اتخصم من الدين، يتردّ) */
     fun creditSplit(inv: Invoice, amount: Double): Pair<Double, Double> {
-        if (inv.payMethod != Pay.CREDIT || inv.customerId.isBlank()) return 0.0 to amount
-        val red = minOf(amount, balanceOf(inv.customerId).coerceAtLeast(0.0))
+        if (inv.customerId.isBlank()) return 0.0 to amount
+        if (inv.payMethod != Pay.CREDIT && inv.owed <= 0.004) return 0.0 to amount
+        val cap = if (inv.payMethod == Pay.CREDIT) Double.MAX_VALUE else (inv.owed - db.returns.filter { it.invoiceId == inv.id }.sumOf { it.creditReduced }).coerceAtLeast(0.0)
+        val red = minOf(amount, cap, balanceOf(inv.customerId).coerceAtLeast(0.0))
         val r = Math.round(red * 100.0) / 100.0
         return r to Math.round((amount - r) * 100.0) / 100.0
     }
@@ -1015,7 +1039,7 @@ class Store(val dir: File = dataDir()) {
         sb.appendLine("عدد الفواتير: ${sales.size}")
         sb.appendLine("إجمالي المبيعات: ${money(revenueOf())} ج.م")
         sb.appendLine("الربح التقديري: ${money(profitOf())} ج.م")
-        sb.appendLine("مرتجعات: ${returns.size}")
+        sb.appendLine("مرتجعات: ${returnCount()}" + (if (returnRecs().isNotEmpty()) " (${money(returnRecs().sumOf { it.amount })} ج.م)" else ""))
         if (deliveryCountOf() > 0) sb.appendLine("توصيل: ${deliveryCountOf()} فاتورة، رسوم ${money(deliveryFeesOf())} ج.م للمندوب (خارج المبيعات)")
         failedDeliveriesOf().forEach { sb.appendLine("توصيل فاشل: فاتورة #${it.invoiceId} — مصروف ${money(it.deliveryLoss)} ج.م للمندوب") }
         val disc = sales.sumOf { it.discount }
@@ -1033,7 +1057,6 @@ class Store(val dir: File = dataDir()) {
         sb.appendLine(" - عدد الفواتير: $cashCount")
         sb.appendLine(" - الإجمالي: ${money(cashInDrawer)} ج.م")
         val dref = drawerRefunds()
-        cashInDrawer = cashInDrawer + returnedOrig(Pay.CASH) - dref
         if (returnRecs().isNotEmpty()) sb.appendLine(" - مرتجعات اتردّ كاش من الدرج: ${money(dref)} ج.م")
         sb.appendLine(" - الكاش اللي في الدرج: ${money(cashInDrawer)} ج.م")
         val colls = collectionsOf()
@@ -1053,8 +1076,8 @@ class Store(val dir: File = dataDir()) {
         if (cs.isNotEmpty() || colls.isNotEmpty()) {
             sb.appendLine()
             sb.appendLine("الآجل:")
-            if (cs.isNotEmpty()) sb.appendLine(" - مبيعات آجل: ${money(cs.sumOf { it.total })} ج.م (${cs.size} فاتورة)")
-            cs.forEach { sb.appendLine("    · ${it.customerName}: ${money(it.total)} ج.م") }
+            if (cs.isNotEmpty()) sb.appendLine(" - مبيعات آجل: ${money(cs.sumOf { it.onCredit })} ج.م (${cs.size} فاتورة)")
+            cs.forEach { sb.appendLine("    · ${it.customerName}: ${money(it.onCredit)} ج.م${if (it.owed > 0) " (جزء من فاتورة #${it.id})" else ""}") }
             colls.forEach { sb.appendLine(" - تحصيل من ${it.customerName}: ${money(it.amount)} ج.م (${if (it.method == Pay.CASH) "الدرج" else Pay.label(it.method)})") }
             sb.appendLine(" - إجمالي اللي على العملاء دلوقتي: ${money(totalOwed())} ج.م")
         }

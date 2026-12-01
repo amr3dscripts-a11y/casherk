@@ -26,11 +26,11 @@ object Summary {
             val sl = store.salesOf(ds)
             sales += sl.sumOf { it.total }
             returns += store.returnRecs(ds).sumOf { it.amount }
-            sl.forEach { i -> when {
-                Pay.isCash(i.payMethod) -> cash += i.total
-                i.payMethod == Pay.CREDIT -> credit += i.total
-                else -> card += i.total
-            } }
+            sl.forEach { i ->
+                credit += i.onCredit
+                cash += i.viaMethod(Pay.CASH)
+                card += i.paidNow - i.viaMethod(Pay.CASH)
+            }
             inv += sl.size
             profit += store.profitOf(ds)
             d = d.plusDays(1)
@@ -112,7 +112,7 @@ object Summary {
                     add(buildJsonObject {
                         put("invoiceNo", i.id.toString()); put("date", iso(i.ts)); put("total", r2(i.total))
                         put("payment", when { Pay.isCash(i.payMethod) -> "cash"; i.payMethod == Pay.CREDIT -> "credit"; else -> "card" })
-                        put("method", i.payMethod); put("employee", i.sellerName); put("delivery", i.delivery)
+                        put("method", i.payMethod); put("owed", i.owed); put("employee", i.sellerName); put("delivery", i.delivery)
                         put("lines", buildJsonArray { i.lines.forEach { l ->
                             add(buildJsonObject { put("name", l.name); put("qty", if (l.scale > 1) l.qty / l.scale.toDouble() else l.qty.toDouble()); put("unit", if (l.unit > 1) "pack" else if (l.scale > 1) l.unitWord else "piece"); put("price", r2(l.price)) })
                         } })

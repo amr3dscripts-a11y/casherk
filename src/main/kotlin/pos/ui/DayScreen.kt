@@ -102,7 +102,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
             val owed = store.totalOwed()
             if (cs.isNotEmpty() || store.collectionsOf().isNotEmpty() || owed > 0) {
                 Spacer(Modifier.height(dp(10)))
-                Text("آجل النهاردة ${money(cs.sumOf { it.total })} ج.م (${cs.size} فاتورة) · تحصيل ديون ${money(store.collectionsOf().sumOf { it.amount })} ج.م · إجمالي اللي على العملاء ${money(owed)} ج.م",
+                Text("آجل النهاردة ${money(cs.sumOf { it.onCredit })} ج.م (${cs.size} فاتورة) · تحصيل ديون ${money(store.collectionsOf().sumOf { it.amount })} ج.م · إجمالي اللي على العملاء ${money(owed)} ج.م",
                     color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }

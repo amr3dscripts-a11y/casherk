@@ -272,7 +272,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showPay) {
-        PayDialog(store, total, cart.toList(), user.role == "manager", onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv ->
+        PayDialog(store, total, cart.toList(), user.role == "manager", onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed ->
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
@@ -283,13 +283,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name)
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed)
+            if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             cart.clear()
             showPay = false
-            val change = received - finalTotal
+            val change = received - (finalTotal - owed) - (if (dv.on) dv.fee else 0.0)
             toast(
                 when {
+                    owed > 0 -> "تمت الفاتورة #$id — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
                     Pay.isCash(method) && change > 0 -> "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
                     method == Pay.CREDIT -> "تمت الفاتورة #$id — آجل على ${store.customerById(customerId)?.name ?: ""}"
                     dv.on -> "تمت فاتورة التوصيل #$id — توصيل ${money(dv.fee)} ج.م للمندوب"
@@ -297,6 +299,22 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     else -> "تمت الفاتورة #$id — ${Pay.label(method)}"
                 }
             )
+        }, onSplit = { parts, owedS, offer, customerId, overrideBy, dv ->
+            val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
+            if (over != null) {
+                showPay = false
+                toast("المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
+                return@PayDialog
+            }
+            val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts)
+            if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة."); return@PayDialog }
+            parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
+            cart.clear()
+            showPay = false
+            toast("تمت الفاتورة #$id — " + parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) } +
+                (if (owedS > 0) " + آجل ${money(owedS)} على ${store.customerById(customerId)?.name ?: ""}" else "") +
+                (if (dv.on) " · توصيل ${money(dv.fee)} للمندوب كاش" else ""))
         })
     }
 
@@ -400,7 +418,8 @@ class DeliveryInfo(val on: Boolean = false, val fee: Double = 0.0, val phone: St
 
 @Composable
 private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, onDismiss: () -> Unit,
-                      onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo) -> Unit) {
+                      onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo, Double) -> Unit,
+                      onSplit: (List<PayPart>, Double, Offer?, String, String, DeliveryInfo) -> Unit) {
     var dOn by remember { mutableStateOf(false) }
     var dFee by remember { mutableStateOf("") }
     var dPhone by remember { mutableStateOf("") }
@@ -412,6 +431,10 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var newCust by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var newPhone by remember { mutableStateOf("") }
+    var askCredit by remember { mutableStateOf<Boolean?>(null) }
+    var splitOn by remember { mutableStateOf(false) }
+    val partRaw = remember { mutableStateMapOf<String, String>() }
+    val partComm = remember { mutableStateMapOf<String, String>() }
     var receivedRaw by remember { mutableStateOf<String?>(null) }
     var commRaw by remember { mutableStateOf<String?>(null) }
     val methods = store.enabledMethods()
@@ -424,9 +447,12 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     val finalTotal = total - discount
     val belowCost = store.offerBelowCost(offer, lines)
     val eligible = if (offer != null) store.eligibleTotal(offer, lines) else 0.0
-    val cash = Pay.isCash(method)
-    val credit = method == Pay.CREDIT
-    val defaultReceived = if (finalTotal % 1.0 == 0.0) finalTotal.toInt().toString() else finalTotal.toString()
+    val cash = Pay.isCash(method) && !splitOn
+    val credit = method == Pay.CREDIT && !splitOn
+    val feeVal = Math.round((dFee.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
+    /** الكاش المطلوب من العميل: الفاتورة + التوصيل (التوصيل بيتسلّم للمندوب، مش بيدخل الدرج) */
+    val due = finalTotal + if (dOn && cash) feeVal else 0.0
+    val defaultReceived = if (due % 1.0 == 0.0) due.toInt().toString() else due.toString()
     val received = receivedRaw ?: defaultReceived
     val lastComm = store.commDefault(method)
     val commDefault = if (lastComm > 0) (if (lastComm % 1.0 == 0.0) lastComm.toInt().toString() else lastComm.toString()) else ""
@@ -435,111 +461,29 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     LaunchedEffect(offer?.id) { receivedRaw = null }
     LaunchedEffect(method) { commRaw = null }
     val r = if (cash) (received.toDoubleOrNull() ?: 0.0) else finalTotal
-    val change = r - finalTotal
-    val feeVal = Math.round((dFee.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
+    val change = r - due
+    /** ناقص كام من المطلوب: الكاش لازم يغطي الفاتورة كاملة، مفيش بيع بكاش ناقص */
+    val short = if (cash && change < -0.005) Math.round(-change * 100.0) / 100.0 else 0.0
+    val partial = cash && short > 0 && r > 0.004
+    val partialBad = partial && short > finalTotal + 0.005
+    fun commOf(m: String): Double {
+        val t = partComm[m] ?: store.commDefault(m).let { if (it > 0) it.toString() else "" }
+        return Math.round((t.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
+    }
+    val splitParts = methods.mapNotNull { m ->
+        val a = Math.round((partRaw[m]?.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+        if (a > 0.004) PayPart(m, a, if (Pay.isCash(m)) 0.0 else commOf(m)) else null
+    }
+    val splitRem = Math.round((finalTotal - splitParts.sumOf { it.amount }) * 100.0) / 100.0
+    val splitOwed = if (splitOn && splitRem > 0.004) splitRem else 0.0
+    val splitOver = splitOn && splitRem < -0.004
+    val needCust = if (splitOn) splitOwed > 0.004 else credit || (partial && askCredit == true)
+    val owedAmt = if (splitOn) splitOwed else if (credit) finalTotal else if (partial) short else 0.0
+    val overL = needCust && customerId.isNotBlank() && store.overLimit(customerId, owedAmt)
+    LaunchedEffect(short > 0) { if (short <= 0) askCredit = null }
     val dBad = dOn && (dFee.isBlank() || dName.isBlank() || dPhone.filter { it.isDigit() }.length < 7)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Pal.white,
-        titleContentColor = Pal.ink,
-        textContentColor = Pal.ink,
-        confirmButton = {
-            val blocked = dBad || credit && (customerId.isBlank() || (!isManager && store.overLimit(customerId, finalTotal) && mgrOk == null))
-            TextButton(tip = "تم البيع", enabled = !blocked, onClick = { onConfirm(r, offer, method, commission, customerId, if (credit && !isManager && store.overLimit(customerId, finalTotal)) mgrOk?.name ?: "" else "", DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim())) }) {
-                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked) Pal.ink2 else Pal.tealDeep)
-            }
-        },
-        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("دفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
-        text = {
-            ScrollCol(Modifier.width(dp(460)).heightIn(max = dp(540))) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text("الإجمالي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                    Spacer(Modifier.weight(1f))
-                    Text("${money(total)} ج.م", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                }
-                Spacer(Modifier.height(dp(8)))
-                Row(Modifier.fillMaxWidth().clickable { dOn = !dOn }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
-                    androidx.compose.material3.Checkbox(checked = dOn, onCheckedChange = { dOn = it }, modifier = Modifier.graphicsLayer(scaleX = 1.4f, scaleY = 1.4f))
-                    Text("توصيل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
-                }
-                if (dOn) {
-                    Text("سعر التوصيل (ج.م)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(4)))
-                    BigField(dFee, { dFee = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
-                    Spacer(Modifier.height(dp(8)))
-                    Text("اسم العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(4)))
-                    BigField(dName, { dName = it.take(40) }, "اسم العميل", Modifier.fillMaxWidth(), height = 56)
-                    Spacer(Modifier.height(dp(8)))
-                    Text("رقم العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(4)))
-                    BigField(dPhone, { dPhone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "01xxxxxxxxx", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
-                    if (dBad) Text("اكتب سعر التوصيل واسم العميل ورقمه", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    else Text("العميل هيدفع ${money(finalTotal + feeVal)} ج.م (الفاتورة ${money(finalTotal)} + توصيل ${money(feeVal)}). التوصيل بيروح للمندوب، مش من مبيعات المحل.",
-                        color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                }
-                Spacer(Modifier.height(dp(10)))
-                Text("طريقة الدفع", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                (methods + Pay.CREDIT).chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        row.forEach { m ->
-                            Chip(Pay.label(m), method == m, { method = m }, Modifier.weight(1f))
-                        }
-                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                    Spacer(Modifier.height(dp(8)))
-                }
-                Spacer(Modifier.height(dp(4)))
-                if (matched.isNotEmpty()) {
-                    Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
-                            .background(if (removed) Pal.sand else Pal.tealSoft)
-                            .padding(horizontal = dp(14), vertical = dp(12))
-                    ) {
-                        Column {
-                            if (offer != null) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text((if (isManager) "عرض متطبّق: ${offer.name}" else "خصم من المدير: ${offer.name}"), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-                                    Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
-                                }
-                                if (isManager && matched.size > 1) {
-                                    Text("فيه عروض تانية منطبقة، اتطبق الأكبر خصم للعميل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                                }
-                                if (isManager && belowCost) {
-                                    Text("تحذير: الخصم ده هيخلي الفاتورة تحت تكلفة الشراء", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                }
-                            } else {
-                                Text("الخصم اتشال من الفاتورة دي (المدير)", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            }
-                            if (isManager) {
-                                Spacer(Modifier.height(dp(6)))
-                                Text(if (removed) "رجّع الخصم" else "شيل الخصم", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
-                                    modifier = Modifier.clickable { removed = !removed })
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(dp(12)))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text("المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                    Spacer(Modifier.weight(1f))
-                    Text("${money(finalTotal)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-                }
-                if (cash) {
-                    Spacer(Modifier.height(dp(12)))
-                    Text("المستلم من العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(6)))
-                    BigField(received, { receivedRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
-                    Spacer(Modifier.height(dp(14)))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Text("الباقي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                        Spacer(Modifier.weight(1f))
-                        Text("${money(if (change > 0) change else 0.0)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold,
-                            fontFamily = Head, color = if (change > 0) Pal.tealDeep else Pal.ink)
-                    }
-                } else if (credit) {
+    @Composable
+    fun CustBlock(owedAmt: Double) {
                     Spacer(Modifier.height(dp(12)))
                     Text("العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
@@ -573,9 +517,9 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     if (customerId.isNotBlank()) {
                         val bal = store.balanceOf(customerId)
                         val c = store.customerById(customerId)
-                        val over = store.overLimit(customerId, finalTotal)
+                        val over = store.overLimit(customerId, owedAmt)
                         Spacer(Modifier.height(dp(10)))
-                        if (isManager) Text("عليه دلوقتي ${money(bal)} ج.م، بعد الفاتورة ${money(bal + finalTotal)} ج.م" + (if (c != null && c.limit > 0) " (الحد ${money(c.limit)})" else ""),
+                        if (isManager) Text("عليه دلوقتي ${money(bal)} ج.م، بعد الفاتورة ${money(bal + owedAmt)} ج.م" + (if (c != null && c.limit > 0) " (الحد ${money(c.limit)})" else ""),
                             color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                         val avail = store.creditAvailable(customerId)
                         if (avail != null) Text("المتاح للعميل ${money(avail)} ج.م", color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -587,6 +531,179 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                             else if (mgrCode.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
                         }
                     }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.white,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver)) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
+                (needCust && (customerId.isBlank() || (!isManager && overL && mgrOk == null)))
+            val ovBy = if (needCust && !isManager && overL) mgrOk?.name ?: "" else ""
+            val dInfo = DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim())
+            TextButton(tip = "تم البيع", enabled = !blocked, onClick = {
+                if (splitOn) onSplit(splitParts, splitOwed, offer, if (splitOwed > 0.004) customerId else "", ovBy, dInfo)
+                else onConfirm(r, offer, method, commission, if (needCust) customerId else "", ovBy, dInfo, if (partial && askCredit == true) short else 0.0)
+            }) {                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked) Pal.ink2 else Pal.tealDeep)
+            }
+        },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("دفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            ScrollCol(Modifier.width(dp(600)).heightIn(max = dp(600))) {
+                if (discount > 0) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text("الإجمالي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.weight(1f))
+                    Text("${money(total)} ج.م", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(Modifier.fillMaxWidth().clickable { dOn = !dOn }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                    androidx.compose.material3.Checkbox(checked = dOn, onCheckedChange = { dOn = it }, modifier = Modifier.graphicsLayer(scaleX = 1.4f, scaleY = 1.4f))
+                    Text("توصيل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                if (dOn) {
+                    Text("سعر التوصيل (ج.م)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(4)))
+                    BigField(dFee, { dFee = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                    Spacer(Modifier.height(dp(8)))
+                    Text("اسم العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(4)))
+                    BigField(dName, { dName = it.take(40) }, "اسم العميل", Modifier.fillMaxWidth(), height = 56)
+                    Spacer(Modifier.height(dp(8)))
+                    Text("رقم العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(4)))
+                    BigField(dPhone, { dPhone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "01xxxxxxxxx", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                    if (dBad) Text("اكتب سعر التوصيل واسم العميل ورقمه", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    else Text("العميل هيدفع ${money(finalTotal + feeVal)} ج.م (الفاتورة ${money(finalTotal)} + توصيل ${money(feeVal)}). التوصيل بيروح للمندوب، مش من مبيعات المحل.",
+                        color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(10)))
+                Text("طريقة الدفع", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                (methods + Pay.CREDIT + "split").chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        row.forEach { m ->
+                            if (m == "split") Chip("مقسّم", splitOn, { splitOn = true }, Modifier.weight(1f))
+                            else Chip(Pay.label(m), method == m && !splitOn, { method = m; splitOn = false }, Modifier.weight(1f))
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(dp(6)))
+                }
+                if (matched.isNotEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
+                            .background(if (removed) Pal.sand else Pal.tealSoft)
+                            .padding(horizontal = dp(14), vertical = dp(12))
+                    ) {
+                        Column {
+                            if (offer != null) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text((if (isManager) "عرض متطبّق: ${offer.name}" else "خصم من المدير: ${offer.name}"), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                                    Text("− ${money(discount)} ج.م", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.tealDeep)
+                                }
+                                if (isManager && matched.size > 1) {
+                                    Text("فيه عروض تانية منطبقة، اتطبق الأكبر خصم للعميل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                }
+                                if (isManager && belowCost) {
+                                    Text("تحذير: الخصم ده هيخلي الفاتورة تحت تكلفة الشراء", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
+                            } else {
+                                Text("الخصم اتشال من الفاتورة دي (المدير)", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
+                            if (isManager) {
+                                Spacer(Modifier.height(dp(6)))
+                                Text(if (removed) "رجّع الخصم" else "شيل الخصم", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                    modifier = Modifier.clickable { removed = !removed })
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(dp(12)))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text(if (cash && dOn) "المطلوب (فاتورة + توصيل)" else "المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.weight(1f))
+                    Text("${money(if (cash) due else finalTotal)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                if (splitOn) {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("قسّم الفاتورة على الطرق (اكتب المبلغ قدام كل طريقة)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    methods.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                            pair.forEach { m ->
+                                Column(Modifier.weight(1f)) {
+                                    Text(Pay.label(m), fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    BigField(partRaw[m] ?: "", { partRaw[m] = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
+                                    if (!Pay.isCash(m) && (partRaw[m]?.toDoubleOrNull() ?: 0.0) > 0) {
+                                        Spacer(Modifier.height(dp(3)))
+                                        BigField(partComm[m] ?: (store.commDefault(m).let { if (it > 0) (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) else "" }),
+                                            { partComm[m] = it.filter { c -> c.isDigit() || c == '.' } }, "عمولة", Modifier.fillMaxWidth(), height = 42, keyboardNumbers = true)
+                                    }
+                                }
+                            }
+                            repeat(2 - pair.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Text("اتدفع", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        Spacer(Modifier.weight(1f))
+                        Text("${money(splitParts.sumOf { it.amount })} ج.م", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                    if (splitOver) Text("المجموع أكبر من الفاتورة بـ ${money(-splitRem)} ج.م. صحّح.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    else if (splitRem > 0.004) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            Text("الباقي آجل على العميل", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.weight(1f))
+                            Text("${money(splitRem)} ج.م", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.amber)
+                        }
+                        CustBlock(splitRem)
+                    } else if (splitParts.isNotEmpty()) Text("المجموع بيساوي الفاتورة بالظبط", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (dOn) Text("رسوم التوصيل ${money(feeVal)} ج.م بيدفعها العميل للمندوب كاش، خارج الأسطر دي.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                } else if (cash) {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("المستلم من العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    BigField(received, { receivedRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+                    Spacer(Modifier.height(dp(14)))
+                    if (short > 0) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            Text("ناقص من المطلوب", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.weight(1f))
+                            Text("${money(short)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head, color = Pal.red)
+                        }
+                        Spacer(Modifier.height(dp(4)))
+                        if (r <= 0.004) Text("اكتب المبلغ المستلم، أو اختار «آجل» لو العميل ما دفعش حاجة.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                        else if (partialBad) Text("المستلم أقل من رسوم التوصيل. صحّح المبلغ.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                        else {
+                            Spacer(Modifier.height(dp(8)))
+                            Text("هل العميل آجل؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Spacer(Modifier.height(dp(6)))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                Chip("أيوه، الباقي آجل", askCredit == true, { askCredit = true }, Modifier.weight(1f))
+                                Chip("لا، هصحّح المبلغ", askCredit == false, { askCredit = false }, Modifier.weight(1f))
+                            }
+                            if (askCredit == false) Text("صحّح المبلغ المستلم لحد ما يغطي المطلوب.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                            if (askCredit == true) {
+                                Spacer(Modifier.height(dp(6)))
+                                Text("هيدخل الدرج ${money(r - (if (dOn) feeVal else 0.0))} ج.م والباقي ${money(short)} ج.م آجل على العميل.", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                CustBlock(short)
+                            }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            Text("الباقي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                            Spacer(Modifier.weight(1f))
+                            Text("${money(if (change > 0) change else 0.0)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold,
+                                fontFamily = Head, color = if (change > 0) Pal.tealDeep else Pal.ink)
+                        }
+                    }
+                } else if (credit) {
+                    CustBlock(finalTotal)
                 } else {
                     Spacer(Modifier.height(dp(12)))
                     Text("عمولة التحويل (لو العميل دفعها)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

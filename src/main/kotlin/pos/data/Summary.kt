@@ -118,13 +118,36 @@ object Summary {
                 }
             })
             put("invoices", buildJsonArray {
-                db.invoices.filter { it.status == "sale" }.sortedByDescending { it.id }.take(200).forEach { i ->
+                // آخر 30 يوم بس (قرار عمرو 42780749)؛ الأقدم بيفضل متخزن على الويندوز نفسه
+                val invCut = today.minusDays(30).toString()
+                // المتبقي من الآجل لكل فاتورة: تحصيلات العميل (ومرتجعاته) بتقفل فواتيره من الأقدم للأحدث
+                val creditPool = HashMap<String, Double>()
+                db.customers.forEach { c ->
+                    creditPool[c.id] = db.collections.filter { it.customerId == c.id }.sumOf { it.amount } +
+                        db.returns.filter { it.customerId == c.id }.sumOf { it.creditReduced }
+                }
+                val invRemaining = HashMap<Long, Double>()
+                db.invoices.filter { it.status == "sale" && it.customerId.isNotBlank() }.sortedBy { it.id }.forEach { i ->
+                    val pool = creditPool[i.customerId] ?: 0.0
+                    val use = minOf(i.onCredit, pool)
+                    invRemaining[i.id] = i.onCredit - use
+                    creditPool[i.customerId] = pool - use
+                }
+                db.invoices.filter { it.status == "sale" && it.ts.take(10) >= invCut }.sortedByDescending { it.id }.forEach { i ->
                     add(buildJsonObject {
                         put("invoiceNo", i.id.toString()); put("date", iso(i.ts)); put("total", r2(i.total))
                         put("payment", when { Pay.isCash(i.payMethod) -> "cash"; i.payMethod == Pay.CREDIT -> "credit"; else -> "card" })
                         put("method", i.payMethod); put("owed", i.owed); put("employee", i.sellerName); put("delivery", i.delivery)
+                        put("discount", r2(i.discount)); put("paid", r2(i.paid)); put("deliveryFee", r2(i.deliveryFee))
+                        put("offerName", i.offerName); put("deliveryName", i.deliveryName); put("deliveryPhone", i.deliveryPhone); put("commission", r2(i.commission))
+                        put("customer", i.customerName.ifBlank { i.deliveryName })
+                        if (i.onCredit > 0.004) {
+                            val rem = invRemaining[i.id] ?: i.onCredit
+                            put("settled", rem <= 0.004); put("remaining", r2(rem))
+                        }
                         put("lines", buildJsonArray { i.lines.forEach { l ->
-                            add(buildJsonObject { put("name", l.name); put("qty", if (l.scale > 1) l.qty / l.scale.toDouble() else l.qty.toDouble()); put("unit", if (l.unit > 1) "pack" else if (l.scale > 1) l.unitWord else "piece"); put("price", r2(l.price)) })
+                            add(buildJsonObject { put("name", l.name); put("qty", if (l.scale > 1) l.qty / l.scale.toDouble() else l.qty.toDouble()); put("unit", if (l.unit > 1) "pack" else if (l.scale > 1) l.unitWord else "piece"); put("price", r2(l.price))
+                                put("unitKind", if (l.unit > 1) "pack" else if (l.scale > 1) "scale" else "piece"); put("unitWord", l.unitWord) })
                         } })
                     })
                 }

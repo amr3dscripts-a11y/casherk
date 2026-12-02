@@ -192,7 +192,8 @@ data class Settings(
     val payVisa: Boolean = true,
     val groups: List<String> = listOf("أخرى"),
     val commDefault: Map<String, Double> = emptyMap(),   // آخر عمولة مستخدمة لكل طريقة دفع
-    val returnPinLimit: Double = 500.0    // مرتجع موظف فوق المبلغ ده محتاج كود المدير
+    val returnPinLimit: Double = 500.0,   // مرتجع موظف فوق المبلغ ده محتاج كود المدير
+    val businessType: String = ""         // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
@@ -311,6 +312,9 @@ data class Db(
     val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
     val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO
     val nextLayer: Long = 1,
+    val voids: List<VoidRec> = emptyList(),          // فواتير اتلغت (تصحيح مسجّل)
+    val receipts: List<ReceiptRec> = emptyList(),    // استلامات طلبات التوريد (عشان التراجع عن استلام غلط)
+    val nextReceipt: Long = 1,
     val layersSeeded: Boolean = false   // أول تشغيل بعد التحديث بيبني طبقات من المخزون الحالي بسعر الشراء
 )
 
@@ -337,12 +341,12 @@ data class MobileCount(val uuid: String, val number: String = "", val name: Stri
 
 /** عميل آجل. limit = أقصى دين مسموح للموظف (0 = من غير حد) */
 @Serializable
-data class Customer(val id: String, val name: String, val phone: String = "", val limit: Double = 0.0)
+data class Customer(val id: String, val name: String, val phone: String = "", val limit: Double = 0.0, val barcode: String = "")
 
 /** تحصيل من عميل: بيدخل الدرج (cash) أو طريقة تحويل */
 @Serializable
 data class DebtPayment(val id: Long, val customerId: String, val customerName: String, val ts: String, val date: String,
-                      val amount: Double, val method: String = "cash", val by: String = "")
+                      val amount: Double, val method: String = "cash", val by: String = "", val kind: String = "collect", val note: String = "")   // kind: collect تحصيل | advance دفعة مقدمة | change باقي محتفظ بيه رصيد
 
 /** جرد شغال: لكل صنف اللي اتعد فعلًا واللي كان في النظام وقت العد */
 @Serializable
@@ -477,3 +481,16 @@ data class Shift(
     val closedBy: String = "",   // اسم المدير لو هو اللي قفل الشيفت بدل الموظف
     val openDiff: Double = 0.0   // الفرق بين أول الدرج وآخر عدّ مؤكد وقت البداية (موجب = زيادة، سالب = عجز افتتاحي)
 )
+
+
+/** إلغاء فاتورة بيع غلط: تصحيح مسجّل باسم المدير (الفاتورة نفسها بتفضل في السجل). التفاصيل المالية في ReturnRec المرتبط. */
+@Serializable
+data class VoidRec(val id: Long, val ts: String, val invoiceId: Long, val byName: String, val reason: String, val amount: Double, val returnId: Long = 0)
+
+/** استلام طلب توريد: اللي اتضاف فعلًا (طبقات + مخزون + فاتورة شراء) عشان نقدر نتراجع عنه لو اتسجل غلط */
+@Serializable
+data class ReceiptRec(val id: Long, val orderId: Long, val ts: String, val items: List<ReceiptItem>, val layerIds: List<Long>, val purchaseId: Long = 0,
+                      val reversed: Boolean = false, val reversedAt: String = "", val reversedBy: String = "", val reason: String = "")
+
+@Serializable
+data class ReceiptItem(val itemId: String, val name: String, val units: Int, val unit: Int, val shopPcs: Int, val whPcs: Int)

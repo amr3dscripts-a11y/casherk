@@ -645,6 +645,7 @@ class Store(val dir: File = dataDir()) {
     }
     fun deleteCustomer(id: String): String? {
         if (balanceOf(id) > 0.009) return "عليه فلوس، حصّلها الأول"
+        if (balanceOf(id) < -0.009) return "له رصيد عندنا، استخدمه أو صفّيه الأول"
         mutate { d -> d.copy(customers = d.customers.filterNot { it.id == id }) }; return null
     }
     /** هل الفاتورة دي هتعدي حد العميل؟ (الحد 0 = من غير حد) */
@@ -655,7 +656,7 @@ class Store(val dir: File = dataDir()) {
     fun collect(customerId: String, amount: Double, method: String, by: User?): String? {
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (amount <= 0) return "اكتب مبلغ"
-        if (amount > balanceOf(customerId) + 0.009) return "المبلغ أكبر من اللي عليه"
+        // الزيادة عن الدين بتتحول لرصيد للعميل (balanceOf بيبقى سالب)
         mutate { d -> d.copy(
             collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), amount, method, by?.name ?: ""),
             nextCollection = d.nextCollection + 1) }
@@ -1161,6 +1162,7 @@ class Store(val dir: File = dataDir()) {
         val st = if (all || closeAnyway) "received" else if (lines.any { it.receivedQty > 0 }) "partial" else o.status
         // طبقات التكلفة للكميات اللي اتطبقت دلوقتي
         var layers = d.layers; var nextL = d.nextLayer
+        val newLayerIds = ArrayList<Long>(); val recItems = ArrayList<ReceiptItem>()
         lines0.forEach { l ->
             val diff = l.receivedQty - l.applied
             if (diff > 0) {
@@ -1168,8 +1170,9 @@ class Store(val dir: File = dataDir()) {
                 val whU = (whNow[l.itemId] ?: if (place == "wh") diff else 0).coerceIn(0, diff)
                 val perUnit = newBuy[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)
                 val shopPcs = (diff - whU) * u; val whPcs = whU * u
-                if (shopPcs > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), shopPcs, shopPcs, perUnit, "shop"); nextL++ }
-                if (whPcs > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), whPcs, whPcs, perUnit, "wh"); nextL++ }
+                if (shopPcs > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), shopPcs, shopPcs, perUnit, "shop"); newLayerIds += nextL; nextL++ }
+                if (whPcs > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), whPcs, whPcs, perUnit, "wh"); newLayerIds += nextL; nextL++ }
+                recItems += ReceiptItem(l.itemId, l.name, diff, u, shopPcs, whPcs)
             }
         }
         val items = d.items.map { i ->
@@ -1180,6 +1183,7 @@ class Store(val dir: File = dataDir()) {
         }
         // دين المورد: اللي وصل دلوقتي بيتسجل فاتورة شراء آجل كاملة على المورد (السداد بعدين من سداد المورد)
         var purchases = d.purchases
+        var recPurchaseId = 0L
         val payable = lines0.filter { it.receivedQty - it.applied > 0 }
         if (o.supplierId.isNotBlank() && payable.isNotEmpty()) {
             val tot = payable.sumOf { l -> (l.receivedQty - l.applied) * (if (l.actualPrice > 0) l.actualPrice else l.price) }
@@ -1188,10 +1192,12 @@ class Store(val dir: File = dataDir()) {
                 val desc = payable.map { l -> l.name + " × " + (l.receivedQty - l.applied) + (if (l.unit > 1) " علبة" else "") + " (" + money(if (l.actualPrice > 0) l.actualPrice else l.price) + ")" } +
                     listOf("طلب شراء ${o.id}", "آجل للمورد ${money(tot2)}")
                 val eff = if (addShop.values.sum() == 0) "wh" else if (addWh.values.sum() == 0) "shop" else "split"
-                purchases = purchases + Purchase((purchases.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), eff, o.supplierName, desc, tot2, "", "", supplierId = o.supplierId, paidNow = 0.0)
+                recPurchaseId = (purchases.maxOfOrNull { it.id } ?: 0L) + 1
+                purchases = purchases + Purchase(recPurchaseId, nowStamp(), today(), eff, o.supplierName, desc, tot2, "", "", supplierId = o.supplierId, paidNow = 0.0)
             }
         }
-        return d.copy(items = items, layers = layers, nextLayer = nextL, purchases = purchases, orders = d.orders.map {
+        val receipts = if (recItems.isEmpty()) d.receipts else d.receipts + ReceiptRec(d.nextReceipt, o.id, nowStamp(), recItems, newLayerIds, recPurchaseId)
+        return d.copy(items = items, layers = layers, nextLayer = nextL, purchases = purchases, receipts = receipts, nextReceipt = if (recItems.isEmpty()) d.nextReceipt else d.nextReceipt + 1, orders = d.orders.map {
             if (it.id == o.id) it.copy(status = st, lines = lines, receivedDate = if (st == "received") today() else it.receivedDate, place = place, rev = it.rev + 1, updatedAt = nowStamp()) else it
         })
     }
@@ -1318,6 +1324,128 @@ class Store(val dir: File = dataDir()) {
             )
         }
         return invoiceId
+    }
+
+
+    // ---------- رصيد العميل: balanceOf الصافي، موجب = عليه، سالب = له رصيد ----------
+    fun custCredit(customerId: String): Double = (-balanceOf(customerId)).coerceAtLeast(0.0).let { Math.round(it * 100.0) / 100.0 }
+    /** إضافة رصيد لعميل (دفعة مقدمة من المدير، أو باقي فاتورة العميل سابه). الفلوس النقدية بتدخل الدرج في يومها (تحصيل) والرصيد التزام مش إيراد. */
+    fun addAdvance(customerId: String, amount0: Double, method: String, by: User?, kind: String = "advance", note: String = ""): String? {
+        val c = customerById(customerId) ?: return "العميل مش موجود"
+        if (kind == "advance" && by != null && by.role != "manager") return "إضافة رصيد للمدير بس"
+        val amount = Math.round(amount0 * 100.0) / 100.0
+        if (amount <= 0.004) return "اكتب مبلغ"
+        if (amount > 1_000_000) return "المبلغ كبير بشكل غريب"
+        mutate { d -> d.copy(
+            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), amount, method, by?.name ?: "", kind, note),
+            nextCollection = d.nextCollection + 1) }
+        return null
+    }
+    /** تسوية رصيد (خصم) بحركة عكسية: المدير بس، بسبب. مابتدخلش ولا بتطلّع من الدرج. */
+    fun adjustCredit(customerId: String, amount0: Double, by: User?, reason: String): String? {
+        val c = customerById(customerId) ?: return "العميل مش موجود"
+        if (by == null || by.role != "manager") return "التسوية للمدير بس"
+        if (reason.isBlank()) return "اكتب السبب"
+        val amount = Math.round(amount0 * 100.0) / 100.0
+        if (amount <= 0.004 || amount > custCredit(customerId) + 0.009) return "المبلغ أكبر من رصيد العميل"
+        // تسوية = رصيد بيتشال من غير حركة فلوس: بنسجلها كمرتجع رصيد سالب؟ لا. بنسجل صرف الرصيد نقدًا من الدرج (العميل خد فلوسه).
+        mutate { d -> d.copy(
+            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), -amount, Pay.CASH, by.name, "refund", reason.trim()),
+            nextCollection = d.nextCollection + 1) }
+        return null
+    }
+    /** كشف حساب العميل: كل الحركات بالترتيب مع الرصيد الجاري (موجب عليه، سالب له) */
+    data class StmtLine(val ts: String, val text: String, val amount: Double, val running: Double)
+    fun statement(customerId: String): List<StmtLine> {
+        val ev = ArrayList<Triple<String, String, Double>>()
+        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.forEach { ev += Triple(it.ts, "فاتورة #${it.id} (آجل)", it.onCredit) }
+        db.collections.filter { it.customerId == customerId }.forEach {
+            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "change" -> "باقي فاتورة محتفظ بيه"; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); else -> "تحصيل" }, -it.amount)
+        }
+        db.returns.filter { it.customerId == customerId && it.creditReduced > 0.004 }.forEach { ev += Triple(it.ts, "مرتجع فاتورة #${it.invoiceId}", -it.creditReduced) }
+        var run = 0.0
+        return ev.sortedBy { it.first }.map { run += it.third; StmtLine(it.first, it.second, it.third, Math.round(run * 100.0) / 100.0) }
+    }
+    // باركود العميل: 8 أرقام تبدأ بـ99، مش مكرر مع عميل ولا صنف
+    fun customerByBarcode(code: String): Customer? = if (code.isBlank()) null else db.customers.firstOrNull { it.barcode == code.trim() }
+    fun ensureCustomerBarcode(customerId: String): String {
+        val c = customerById(customerId) ?: return ""
+        if (c.barcode.isNotBlank()) return c.barcode
+        synchronized(lock) {
+            var code: String
+            do { code = "99" + (100000 + java.util.Random().nextInt(900000)).toString() } while (db.customers.any { it.barcode == code } || barcodeTaken(code))
+            upsertCustomer(c.copy(barcode = code))
+            return code
+        }
+    }
+
+    // ---------- إلغاء فاتورة بيع (تصحيح مسجّل، مش مسح) ----------
+    fun voidOf(invId: Long): VoidRec? = db.voids.firstOrNull { it.invoiceId == invId }
+    /** إلغاء كامل للفاتورة: بيرجّع الكميات للمخزون (بطبقات التكلفة الأصلية) ويعكس الفلوس بنفس طريقة الدفع، ويسجل «ملغية» باسم المدير مع السبب. المدير بس. */
+    fun voidInvoice(invId: Long, by: User?, reason: String): String? = synchronized(lock) {
+        if (by == null || by.role != "manager") return "إلغاء الفاتورة للمدير بس"
+        if (reason.isBlank()) return "اكتب سبب الإلغاء"
+        val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
+        if (voidOf(invId) != null) return "الفاتورة دي اتلغت قبل كده"
+        if (failedDelivery(invId)) return "الفاتورة دي فشل توصيل ومتسجلة قبل كده"
+        val picks = inv.lines.mapNotNull { l -> val q = returnableQty(inv, l); if (q > 0) l.copy(qty = q) else null }
+        if (picks.isEmpty()) return "الفاتورة دي اترجعت كلها قبل كده"
+        val refundM = when {
+            inv.parts.isNotEmpty() -> inv.parts.maxByOrNull { it.amount }!!.method
+            inv.payMethod == Pay.CREDIT -> Pay.CASH
+            else -> inv.payMethod
+        }
+        val before = db.returns.size
+        val err = returnItems(invId, picks, refundM, by, reason = "إلغاء فاتورة: ${reason.trim()}")
+        if (err != null) return err
+        val rid = db.returns.lastOrNull { it.invoiceId == invId }?.id ?: 0L
+        val amt = db.returns.drop(before).sumOf { it.amount }
+        mutate { d -> d.copy(voids = d.voids + VoidRec((d.voids.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), invId, by.name, reason.trim(), Math.round(amt * 100.0) / 100.0, rid)) }
+        null
+    }
+
+    // ---------- التراجع عن استلام توريد غلط ----------
+    /** آخر استلام لطلب لسه ما اتراجعش عنه */
+    fun lastReceiptOf(orderId: Long): ReceiptRec? = db.receipts.lastOrNull { it.orderId == orderId && !it.reversed }
+    /** بيرجع null لو ينفع، أو سبب المنع (اتباع منه، اتدفع للمورد...) */
+    fun canReverseReceipt(rec: ReceiptRec): String? {
+        if (rec.reversed) return "الاستلام ده اتراجع عنه قبل كده"
+        for (id in rec.layerIds) {
+            val l = db.layers.firstOrNull { it.id == id } ?: return "جزء من الكمية اتباع أو اتنقل، مش هينفع التراجع. اعمل مرتجع للمورد."
+            if (l.qtyLeft != l.qtyInit) return "جزء من الكمية اتباع أو اتخصم (هالك/مرتجع/نقل)، مش هينفع التراجع. اعمل مرتجع للمورد."
+        }
+        val p = db.purchases.firstOrNull { it.id == rec.purchaseId }
+        if (p != null && ((p.paidNow ?: 0.0) > 0.004 || paidOf(p.id) > 0.004)) return "اتدفع للمورد من الفاتورة دي، مش هينفع التراجع. اعمل مرتجع للمورد."
+        for (it in rec.items) {
+            val item = db.items.firstOrNull { x -> x.id == it.itemId } ?: return "الصنف ${it.name} اتمسح"
+            if (item.qty < it.shopPcs || item.wqty < it.whPcs) return "مخزون ${it.name} أقل من اللي اتسجل في الاستلام (اتباع أو اتعدّل)، مش هينفع التراجع."
+        }
+        return null
+    }
+    /** تراجع مسجّل باسم المدير: بينقص المخزون والطبقات، بيلغي دين المورد من الاستلام ده، وبيرجّع الطلب لمرحلة قبل الاستلام. */
+    fun reverseReceipt(receiptId: Long, by: User?, reason: String): String? = synchronized(lock) {
+        if (by == null || by.role != "manager") return "التراجع عن الاستلام للمدير بس"
+        if (reason.isBlank()) return "اكتب السبب"
+        val rec = db.receipts.firstOrNull { it.id == receiptId } ?: return "الاستلام مش موجود"
+        canReverseReceipt(rec)?.let { return it }
+        mutate { d ->
+            val items = d.items.map { i -> val r = rec.items.firstOrNull { it.itemId == i.id }; if (r == null) i else i.copy(qty = i.qty - r.shopPcs, wqty = i.wqty - r.whPcs) }
+            val layers = d.layers.filterNot { it.id in rec.layerIds }
+            val purchases = d.purchases.map { if (it.id == rec.purchaseId && rec.purchaseId != 0L) it.copy(kind = "reversed", total = 0.0, lines = it.lines + "تراجع عن الاستلام بواسطة ${by.name}: ${reason.trim()}") else it }
+            val orders = d.orders.map { o ->
+                if (o.id != rec.orderId) o else {
+                    val lines = o.lines.map { l ->
+                        val r = rec.items.firstOrNull { it.itemId == l.itemId && it.unit == l.unit.coerceAtLeast(1) }
+                        if (r == null) l else l.copy(receivedQty = (l.receivedQty - r.units).coerceAtLeast(0), applied = (l.applied - r.units).coerceAtLeast(0))
+                    }
+                    val st = if (lines.any { it.receivedQty > 0 }) "partial" else "pending"
+                    o.copy(lines = lines, status = st, receivedDate = "", rev = o.rev + 1, updatedAt = nowStamp())
+                }
+            }
+            d.copy(items = items, layers = layers, purchases = purchases, orders = orders,
+                receipts = d.receipts.map { if (it.id == receiptId) it.copy(reversed = true, reversedAt = nowStamp(), reversedBy = by.name, reason = reason.trim()) else it })
+        }
+        null
     }
 
     fun hold(lines: List<SaleLine>) {

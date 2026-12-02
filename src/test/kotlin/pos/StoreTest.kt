@@ -213,4 +213,77 @@ class StoreTest {
         assertEquals(0, n)
         assertEquals(97, s.qtyAt(s.db.items.first { it.id == item.id }, "shop"))
     }
+
+    // إلغاء فاتورة: تصحيح مسجّل، المخزون والفلوس بيرجعوا، ومينفعش مرتين ولا لموظف
+    @Test fun voidInvoiceRestoresStockAndMoney() {
+        val s = newStore(); val m = manager(s); val e = employee(s)
+        val item = s.addItem("سكر", "بقالة", 50.0, 10.0, "2026-01-01", 0, 1)
+        s.receiveGoods(listOf(GoodsLine(item.id, 10, 1, 10.0)), "shop", "", Pay.CASH, m)
+        val id = s.sell(listOf(SaleLine(item.id, item.name, 50.0, 4)), m, null, Pay.CASH, 200.0)
+        assertTrue(id > 0)
+        assertEquals(6, s.db.items.first { it.id == item.id }.qty)
+        assertNotNull(s.voidInvoice(id, e, "غلط"))
+        assertNotNull(s.voidInvoice(id, m, " "))
+        assertNull(s.voidInvoice(id, m, "اتسجلت غلط"))
+        assertEquals(10, s.db.items.first { it.id == item.id }.qty)
+        assertEquals(10, layersOf(s, item.id, "shop"))
+        assertEquals(1, s.db.voids.size)
+        assertEquals("مدير", s.db.voids[0].byName)
+        assertEquals(200.0, s.db.voids[0].amount, 0.001)
+        assertNotNull(s.voidInvoice(id, m, "تاني"))
+        assertEquals(10, s.db.items.first { it.id == item.id }.qty)
+    }
+
+    // التراجع عن استلام: بيرجّع المخزون والطبقات، ويتمنع لو اتباع حاجة منه
+    @Test fun reverseReceiptRulesAndEffects() {
+        val s = newStore(); val m = manager(s); val e = employee(s)
+        val item = s.addItem("سكر", "بقالة", 50.0, 10.0, "2026-01-01", 0, 1)
+        val sp = Supplier("s1", "مورد"); s.upsertSupplier(sp)
+        val o = s.createOrder(sp, listOf(OrderLine(item.id, item.name, 10, price = 10.0)))
+        s.receiveOrder(o.id, mapOf(item.id to 10))
+        val rec = s.lastReceiptOf(o.id); assertNotNull(rec)
+        assertEquals(10, s.db.items.first { it.id == item.id }.qty)
+        assertNotNull(s.reverseReceipt(rec!!.id, e, "غلط"))
+        assertNull(s.reverseReceipt(rec.id, m, "اتسجل غلط"))
+        assertEquals(0, s.db.items.first { it.id == item.id }.qty)
+        assertEquals(0, layersOf(s, item.id, "shop"))
+        assertNull(s.lastReceiptOf(o.id))
+        assertNotNull(s.reverseReceipt(rec.id, m, "تاني"))
+        // استلام تاني واتباع منه: التراجع ممنوع
+        s.receiveOrder(o.id, mapOf(item.id to 10))
+        val rec2 = s.lastReceiptOf(o.id)!!
+        assertTrue(s.sell(listOf(SaleLine(item.id, item.name, 50.0, 1)), m, null, Pay.CASH, 50.0) > 0)
+        assertNotNull(s.canReverseReceipt(rec2))
+        assertEquals(9, s.db.items.first { it.id == item.id }.qty)
+    }
+
+    // رصيد العميل: زيادة التحصيل بتبقى رصيد، وباركود العميل 99xxxxxx وفريد
+    @Test fun customerCreditAndBarcode() {
+        val s = newStore(); val m = manager(s); val e = employee(s)
+        s.upsertCustomer(Customer("c1", "أحمد")); s.upsertCustomer(Customer("c2", "سعيد"))
+        assertNotNull(s.addAdvance("c1", 100.0, Pay.CASH, e))
+        assertNull(s.addAdvance("c1", 100.0, Pay.CASH, m))
+        assertEquals(100.0, s.custCredit("c1"), 0.001)
+        assertEquals(-100.0, s.balanceOf("c1"), 0.001)
+        assertNull(s.adjustCredit("c1", 30.0, m, "صرف"))
+        assertEquals(70.0, s.custCredit("c1"), 0.001)
+        assertNotNull(s.adjustCredit("c1", 500.0, m, "x"))
+        val a = s.ensureCustomerBarcode("c1"); val b = s.ensureCustomerBarcode("c2")
+        assertTrue(a.length == 8 && a.startsWith("99") && a != b)
+        assertEquals(a, s.ensureCustomerBarcode("c1"))
+        assertEquals("c1", s.customerByBarcode(a)?.id)
+        assertEquals(2, s.statement("c1").size)
+    }
+
+    @Test fun customerBarcodeImageIsValidCode128() {
+        val p = CustomerBarcode.patterns("99123456")
+        assertEquals(7, p.size)                               // start + 4 أزواج + checksum + stop
+
+        val img = CustomerBarcode.render("أحمد", "99123456", "محل")
+        assertEquals(1080, img.width)
+        // الباركود أسود/أبيض بس في صف المنتصف، والهامش على الجوانب أبيض
+        assertEquals(0xFFFFFF, img.getRGB(5, 200) and 0xFFFFFF)
+        var dark = 0; for (x in 0 until img.width) if ((img.getRGB(x, 250) and 0xFFFFFF) == 0) dark++
+        assertTrue(dark > 200)
+    }
 }

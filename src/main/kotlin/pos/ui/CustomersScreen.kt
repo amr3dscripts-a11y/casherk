@@ -33,9 +33,10 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var collecting by remember { mutableStateOf<Customer?>(null) }
     val all = store.db.customers
-    val list = all.filter { (!onlyOwing || store.balanceOf(it.id) > 0.009) && (q.isBlank() || it.name.contains(q.trim()) || it.phone.contains(q.trim())) }
+    val list = all.filter { (!onlyOwing || Math.abs(store.balanceOf(it.id)) > 0.009) && (q.isBlank() || it.name.contains(q.trim()) || it.phone.contains(q.trim())) }
         .sortedByDescending { store.balanceOf(it.id) }
     val owingCount = all.count { store.balanceOf(it.id) > 0.009 }
+    val shownCount = all.count { Math.abs(store.balanceOf(it.id)) > 0.009 }
 
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
         ScreenHeader("العملاء (الآجل)", "اللي بيشتروا بالآجل وبيسدّدوا بعدين") {
@@ -47,7 +48,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
             BigField(q, { q = it }, "ابحث بالاسم أو التليفون…", Modifier.weight(1f), height = 56)
-            Chip("عليهم فلوس", onlyOwing, { onlyOwing = true }, badge = owingCount.toString())
+            Chip("عليهم فلوس", onlyOwing, { onlyOwing = true }, badge = shownCount.toString())
             Chip("كل العملاء", !onlyOwing, { onlyOwing = false }, badge = all.size.toString())
         }
         ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -66,11 +67,20 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                         val sub = listOf(c.phone, if (c.limit > 0) "الحد ${money(c.limit)}" else "").filter { it.isNotBlank() }.joinToString(" · ")
                         if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     }
-                    Text(if (bal > 0.009) "${money(bal)} ج.م" else "مفيش", color = if (bal > 0.009) Pal.amber else Pal.ink2, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(if (bal > 0.009) "${money(bal)} ج.م" else if (bal < -0.009) "له ${money(-bal)} ج.م" else "مفيش", color = if (bal > 0.009) Pal.amber else if (bal < -0.009) Pal.tealDeep else Pal.ink2, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     if (bal > 0.009) {
                         PrimaryBtn("تحصيل", { collecting = c }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 48)
                         if (c.phone.isNotBlank()) GhostBtn("تذكير واتساب", { remind(store, c, toast) }, Modifier.width(dp(150)), height = 48)
                     }
+                    if (user.role == "manager") GhostBtn("باركود", {
+                        val code = store.ensureCustomerBarcode(c.id)
+                        try {
+                            val dir = java.io.File(System.getProperty("user.home"), "Documents/Casherk")
+                            val f = CustomerBarcode.save(CustomerBarcode.render(c.name, code, store.db.settings.shopName), dir, "barcode-${code}.png")
+                            toast("اتحفظت صورة الباركود $code في ${dir.path}")
+                            try { java.awt.Desktop.getDesktop().open(dir) } catch (_: Throwable) {}
+                        } catch (_: Throwable) { toast("معرفتش أحفظ صورة الباركود") }
+                    }, Modifier.width(dp(110)), height = 48)
                     GhostBtn("تعديل", { edit = c }, Modifier.width(dp(96)), height = 48)
                 }
             }
@@ -141,6 +151,7 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
                     Text("${money(bal)} ج.م", color = Pal.amber, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
                 BigField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9); err = "" }, "المبلغ اللي دفعه", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                if (amt > bal + 0.009 && amt > 0) Text("الزيادة ${money(amt - bal.coerceAtLeast(0.0))} ج.م هتتحفظ رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
                 if (amt > 0 && amt <= bal) Text("هيفضل عليه ${money(bal - amt)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {

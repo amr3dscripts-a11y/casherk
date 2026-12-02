@@ -74,6 +74,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     var supEdit by remember { mutableStateOf<Supplier?>(null) }
     var supNew by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf<PurchaseOrder?>(null) }
+    var reversing by remember { mutableStateOf<PurchaseOrder?>(null) }
     var cancelling by remember { mutableStateOf<PurchaseOrder?>(null) }
     var paying by remember { mutableStateOf<Supplier?>(null) }
     var statement by remember { mutableStateOf<Supplier?>(null) }
@@ -164,13 +165,42 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
                     if (poQ.isNotBlank()) EmptyNote("مفيش نتائج", "مفيش طلب رقمه يطابق «${poQ.trim()}». جرّب جزء من الرقم من غير حروف أو شرط.")
                     else EmptyNote(if (view == "done") "مفيش طلبات قديمة" else "مفيش طلبات مفتوحة", if (view == "done") "الطلبات المستلمة والملغية بتظهر هنا." else "اضغط «+ طلب توريد جديد» عشان تطلب بضاعة من مورد.")
                 }
-                list.forEach { o -> OrderCard(store, o, toast, onReceive = { receiving = o }, onCancel = { cancelling = o }, onAskPhone = { phoneAsk = it }) }
+                list.forEach { o ->
+                    OrderCard(store, o, toast, onReceive = { receiving = o }, onCancel = { cancelling = o }, onAskPhone = { phoneAsk = it })
+                    if (user.role == "manager" && store.lastReceiptOf(o.id) != null) GhostBtn("تراجع عن آخر استلام (لو اتسجل غلط)", { reversing = o }, Modifier.width(dp(380)), height = 44)
+                }
             }
         }
     }
 
     if (supNew || supEdit != null) SupplierDialog(store, supEdit, { supNew = false; supEdit = null }, toast)
     receiving?.let { o -> ReceiveDialog(store, o, { receiving = null }, toast) }
+    reversing?.let { o ->
+        val rec = store.lastReceiptOf(o.id)
+        if (rec == null) { reversing = null } else {
+            var reason by remember(rec.id) { mutableStateOf("") }
+            var err by remember(rec.id) { mutableStateOf(store.canReverseReceipt(rec) ?: "") }
+            AlertDialog(
+                onDismissRequest = { reversing = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+                confirmButton = {
+                    TextButton(tip = "تراجع", onClick = {
+                        val e = store.reverseReceipt(rec.id, user, reason)
+                        if (e != null) err = e else { reversing = null; toast("اتراجع عن الاستلام، والمخزون نقص ورجع الطلب لمرحلته") }
+                    }, enabled = reason.isNotBlank()) { Text("تراجع عن الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (reason.isNotBlank()) Pal.red else Pal.ink2) }
+                },
+                dismissButton = { TextButton(tip = "رجوع", onClick = { reversing = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+                title = { Text("تراجع عن استلام ${o.number.ifBlank { o.id.toString() }}؟", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+                text = {
+                    Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                        rec.items.forEach { Text("${it.name}: -${it.shopPcs + it.whPcs} قطعة", color = Pal.ink, fontSize = fs(17), fontFamily = Body) }
+                        Text("هينقص المخزون بالكميات دي ويتلغي دين المورد بتاعها. بيتمنع لو اتباع منها حاجة أو اتدفع للمورد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        BigField(reason, { reason = it.take(120); err = "" }, "السبب (إجباري)", Modifier.fillMaxWidth(), height = 58)
+                        if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
+            )
+        }
+    }
     paying?.let { s -> PaySupplierDialog(store, s, user, { paying = null }, toast) }
     statement?.let { s -> StatementDialog(store, s) { statement = null } }
     phoneAsk?.let { o ->

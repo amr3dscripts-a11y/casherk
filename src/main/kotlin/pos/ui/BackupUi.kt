@@ -75,6 +75,9 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(10)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                 GhostBtn(if (working == "backup") "بيرفع..." else "انسخ دلوقتي", { run("backup") { b.backupNow() } }, Modifier.width(dp(200)), height = 54)
+                GhostBtn(if (working == "sync") "بيزامن..." else "زامن دلوقتي", { run("sync") {
+                    val errs = listOfNotNull(b.syncOrders(), b.syncCounts(), b.syncNewItems()); b.publishSummaryNow(); errs.firstOrNull()
+                } }, Modifier.width(dp(200)), height = 54)
                 GhostBtn("استرجاع آخر نسخة", { confirmRestore = true }, Modifier.width(dp(230)), height = 54)
                 GhostBtn("فصل الحساب", { b.signOut(); tick++ }, Modifier.width(dp(170)), height = 54)
             }

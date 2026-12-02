@@ -3,7 +3,9 @@ package pos.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
         .sortedByDescending { it.id }
     var detail by remember { mutableStateOf<Invoice?>(null) }
     var retInv by remember { mutableStateOf<Invoice?>(null) }
+    var voidInv by remember { mutableStateOf<Invoice?>(null) }
 
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("الفواتير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
@@ -93,6 +96,10 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                             }
                             Spacer(Modifier.width(dp(12)))
                             GhostBtn("إرجاع", { retInv = inv }, Modifier.width(dp(110)), height = 46)
+                            if (user.role == "manager" && store.voidOf(inv.id) == null) {
+                                Spacer(Modifier.width(dp(8)))
+                                GhostBtn("إلغاء الفاتورة", { voidInv = inv }, Modifier.width(dp(150)), height = 46)
+                            }
                         }
                         HLine()
                     }
@@ -101,6 +108,28 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
     }
     detail?.let { inv -> ReceiptDialog(inv, store, onDismiss = { detail = null }, toast = toast) }
+    voidInv?.let { inv ->
+        var reason by remember(inv.id) { mutableStateOf("") }
+        var err by remember(inv.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { voidInv = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "إلغاء الفاتورة", onClick = {
+                    val e = store.voidInvoice(inv.id, user, reason)
+                    if (e != null) err = e else { voidInv = null; toast("اتلغت فاتورة #${inv.id} ورجع المخزون والفلوس") }
+                }, enabled = reason.isNotBlank()) { Text("إلغاء الفاتورة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (reason.isNotBlank()) Pal.red else Pal.ink2) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { voidInv = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("إلغاء فاتورة #${inv.id}؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(480)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("الفاتورة هتفضل في السجل متعلّم عليها «ملغية» باسمك، والبضاعة هترجع للمخزون والفلوس هترجع بنفس طريقة الدفع (${money(inv.total)} ج.م).", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    BigField(reason, { reason = it.take(120); err = "" }, "سبب الإلغاء (إجباري)", Modifier.fillMaxWidth(), height = 60)
+                    if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            }
+        )
+    }
     retInv?.let { inv ->
         ReturnDialog(store, user, preselect = inv, onDismiss = { retInv = null }, onDone = { msg -> retInv = null; toast(msg) })
     }

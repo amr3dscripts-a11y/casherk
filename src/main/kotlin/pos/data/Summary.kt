@@ -81,6 +81,15 @@ object Summary {
                 }
             })
             // أرصدة الموردين: owed = لهم علينا (مستحق)، credit = رصيدنا عندهم
+            put("customers", buildJsonArray {   // إضافة (schema 1): balance صافي، موجب = عليه، سالب = له رصيد
+                db.customers.forEach { c ->
+                    val b = store.balanceOf(c.id)
+                    add(buildJsonObject {
+                        put("id", c.id); put("name", c.name); put("phone", c.phone); put("barcode", c.barcode)
+                        put("balance", r2(b)); put("debt", r2(b.coerceAtLeast(0.0))); put("credit", r2((-b).coerceAtLeast(0.0)))
+                    })
+                }
+            })
             put("suppliers", buildJsonArray {
                 db.suppliers.forEach { s ->
                     add(buildJsonObject {

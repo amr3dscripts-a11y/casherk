@@ -42,7 +42,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var retInv by remember { mutableStateOf<Invoice?>(null) }
     var voidInv by remember { mutableStateOf<Invoice?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    ScrollCol(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("الفواتير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
         Spacer(Modifier.height(dp(10)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -61,7 +61,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(10)))
         Text("${filtered.size} فاتورة — إجمالي ${money(filtered.sumOf { it.total })} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
         Spacer(Modifier.height(dp(8)))
-        CardBox(Modifier.weight(1f).fillMaxWidth()) {
+        CardBox(Modifier.height(dp(540)).fillMaxWidth()) {
             if (filtered.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("مفيش فواتير في الفترة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)

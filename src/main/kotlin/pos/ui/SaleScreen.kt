@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package pos.ui
 
 import androidx.compose.foundation.background
@@ -650,16 +651,13 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 Spacer(Modifier.height(dp(10)))
                 Text("طريقة الدفع", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                (methods + Pay.CREDIT + "split").chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        row.forEach { m ->
-                            if (m == "split") Chip("مقسّم", splitOn, { splitOn = true }, Modifier.weight(1f))
-                            else Chip(Pay.label(m), method == m && !splitOn, { method = m; splitOn = false }, Modifier.weight(1f))
-                        }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    (methods + Pay.CREDIT + "split").forEach { m ->
+                        if (m == "split") Chip("مقسّم", splitOn, { splitOn = true })
+                        else Chip(Pay.label(m), method == m && !splitOn, { method = m; splitOn = false })
                     }
-                    Spacer(Modifier.height(dp(6)))
                 }
+                Spacer(Modifier.height(dp(6)))
                 // رصيد العميل: سكان باركود العميل أو اختيار من اللي له رصيد
                 run {
                     val withCredit = store.db.customers.filter { store.custCredit(it.id) > 0.004 }.take(6)
@@ -668,7 +666,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         BigField(scanRaw, { v ->
                             scanRaw = v.filter { ch -> ch.isDigit() }.take(8)
                             if (scanRaw.length == 8) store.customerByBarcode(scanRaw)?.let { customerId = it.id; scanRaw = "" }
-                        }, "باركود العميل (اسكان) أو اختار من اللي له رصيد", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
+                        }, "باركود العميل أو اختاره", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
                         Spacer(Modifier.height(dp(6)))
                         withCredit.chunked(3).forEach { row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {

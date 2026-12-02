@@ -45,24 +45,23 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
         ScreenHeader("العملاء (الآجل)", "اللي بيشتروا بالآجل وبيسدّدوا بعدين") {
             PrimaryBtn("+ عميل جديد", { adding = true }, Modifier.width(dp(190)), height = 56)
         }
-        // ملخص مضغوط في سطر واحد عشان قايمة العملاء تاخد معظم الشاشة (على 1280×767 كانت بتظهر صف واحد بس)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(18), vertical = dp(10)),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(24))) {
-            Column(Modifier.weight(1f)) {
-                Text("إجمالي اللي على العملاء", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                Text("${money(store.totalOwed())} ج.م · $owingCount عميل", color = if (owingCount > 0) Pal.amber else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("اتحصّل النهاردة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                Text("${money(store.collectionsOf().sumOf { it.amount })} ج.م · ${store.collectionsOf().size} عملية", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-            }
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
             BigField(q, { q = it }, "ابحث بالاسم أو التليفون…", Modifier.weight(1f), height = 56)
             Chip("عليهم فلوس", onlyOwing, { onlyOwing = true }, badge = shownCount.toString())
             Chip("كل العملاء", !onlyOwing, { onlyOwing = false }, badge = all.size.toString())
         }
         ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(18), vertical = dp(10)),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(24))) {
+                Column(Modifier.weight(1f)) {
+                    Text("إجمالي اللي على العملاء", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Text("${money(store.totalOwed())} ج.م · $owingCount عميل", color = if (owingCount > 0) Pal.amber else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("اتحصّل النهاردة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Text("${money(store.collectionsOf().sumOf { it.amount })} ج.م · ${store.collectionsOf().size} عملية", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
             if (list.isEmpty()) {
                 Text(if (all.isEmpty()) "مفيش عملاء لسه. اضغط «+ عميل جديد» أو ضيفه وقت البيع الآجل." else "مفيش حد عليه فلوس.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             }
@@ -240,13 +239,13 @@ private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
                                 Text(l.text, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text(l.ts.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                             }
-                            Text((if (l.amount > 0) "+" else "") + money(l.amount), color = if (l.amount > 0) Pal.amber else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Text((if (l.amount > 0) "عليه " else "له ") + money(Math.abs(l.amount)), color = if (l.amount > 0) Pal.amber else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
                             Spacer(Modifier.width(dp(12)))
-                            Text(money(l.running), color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(90)))
+                            Text((if (l.running > 0.009) "عليه " else if (l.running < -0.009) "له " else "") + money(Math.abs(l.running)), color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(110)))
                         }
                     }
                 }
-                Text("(+ عليه · − له) والعمود التاني الرصيد الجاري", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                Text("العمود الأخير هو الرصيد بعد كل حركة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
             }
         }
     )

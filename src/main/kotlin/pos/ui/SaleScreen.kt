@@ -36,6 +36,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDropId by remember { mutableStateOf(0L) }
     var receiving by remember { mutableStateOf(false) }
+    var showLow by remember { mutableStateOf(false) }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showHeld || looseFor != null || confirmClear || receiving
@@ -69,20 +70,23 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         return false
     }
 
-    fun addMilli(item: Item, q: Int) {
-        if (q <= 0) return
+    /** بترجع true لو اتضاف فعلًا للفاتورة، عشان السكانر مايقولش «اتضاف» وهو مضافش */
+    fun addMilli(item: Item, q: Int): Boolean {
+        if (q <= 0) return false
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == 1 }
-        if (!canTake(item.id, item.name, inCart(item.id) + q)) return
+        if (!canTake(item.id, item.name, inCart(item.id) + q)) return false
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + q)
         else cart.add(SaleLine(item.id, item.name, item.salePrice, q, 1, item.scale, item.unitWord))
+        return true
     }
-    fun add(item: Item, unit: Int = 1) {
-        if (item.loose) { looseTxt = ""; looseFor = item; return }
+    fun add(item: Item, unit: Int = 1): Boolean {
+        if (item.loose) { looseTxt = ""; looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u }
-        if (!canTake(item.id, item.name, inCart(item.id) + u)) return
+        if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
         else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else item.salePrice, 1, u))
+        return true
     }
 
     fun toPacks(itemId: String) {
@@ -121,6 +125,25 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
         )
     }
+    if (showLow) {
+        val lowItems = items.filter { it.low }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLow = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = { TextButton(tip = "تمام", onClick = { showLow = false }) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            title = { Text("أصناف قربت تخلص", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column {
+                    lowItems.forEach { i ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                            Text("باقي ${i.stockText(stockOf(i.id))}", color = Pal.red, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.weight(1f))
+                            Text(i.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                    }
+                }
+            }
+        )
+    }
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader("البيع", dateAr()) {
@@ -138,7 +161,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
             val low = items.count { it.low }
             if (low > 0) {
-                Pill("$low صنف قرب يخلص", Pal.red, Pal.redSoft)
+                Pill("$low صنف قرب يخلص", Pal.red, Pal.redSoft, Modifier.clickable { showLow = true })
             }
         }
         Spacer(Modifier.height(dp(20)))
@@ -221,9 +244,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 BigField(query, { query = it }, "ابحث بالاسم أو اقرا الباركود", Modifier.fillMaxWidth(), height = 72,
                     onEnter = {
                         val scaleHit = store.parseScale(query)
-                        if (scaleHit != null) { addMilli(scaleHit.first, scaleHit.second); query = ""; toast("اتضاف: ${scaleHit.first.name} ${fmtQ(scaleHit.second, scaleHit.first.scale)} ${scaleHit.first.unitWord} (من الميزان)"); return@BigField }
+                        if (scaleHit != null) { val ok = addMilli(scaleHit.first, scaleHit.second); query = ""; if (ok) toast("اتضاف: ${scaleHit.first.name} ${fmtQ(scaleHit.second, scaleHit.first.scale)} ${scaleHit.first.unitWord} (من الميزان)"); return@BigField }
                         val sc = store.scan(query)
-                        if (sc != null) { val hit = sc.first; val isPack = sc.second && hit.hasPack; add(hit, if (isPack) 2 else 1); query = ""; toast("اتضاف: ${hit.name}" + (if (isPack) " (علبة)" else if (hit.hasPack) " (قطعة)" else "")) }
+                        if (sc != null) { val hit = sc.first; val isPack = sc.second && hit.hasPack; val ok = add(hit, if (isPack) 2 else 1); query = ""; if (ok) toast("اتضاف: ${hit.name}" + (if (isPack) " (علبة)" else if (hit.hasPack) " (قطعة)" else "")) }
                         else if (query.isNotBlank() && query.trim().all { it.isDigit() } && query.trim().length >= 6) toast("الباركود ده مش مسجل على أي صنف")
                     }, focusRequester = searchFocus)
                 Spacer(Modifier.height(dp(16)))

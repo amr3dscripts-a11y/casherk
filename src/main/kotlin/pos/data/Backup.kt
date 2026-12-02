@@ -377,6 +377,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
 
     /** ملف اتنزّل قبل كده وماتغيّرش من ساعتها؟ (نسجّل modifiedTime بعد المعالجة الناجحة بس) */
     private fun unchanged(f: Remote): Boolean = seen[f.id] == f.modified
+    private val countMiss = HashMap<String, Int>()   // أوراق جرد غايبة من درايف: عدّاد دورات الغياب (مسح من الموبايل)
 
     /**
      * مزامنة الطلبات: اللي أحدث (rev أكبر) بيكسب. اللي جاي من الموبايل بيتقرأ ويتطبق على المخزون
@@ -446,6 +447,8 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             val cutoff = java.time.LocalDateTime.now().minusDays(30).toString()
             for ((uuid, f) in remote) {
                 if (uuid.isBlank()) continue
+                // ورقة اتمسحت من السجل عندنا: نرمي ملفها من درايف ونكمل
+                if (uuid in store.db.deletedCounts) { deleteRemote(token, f.id); seen.remove(f.id); continue }
                 val local = store.db.mobileCounts.firstOrNull { it.uuid == uuid }
                 // ملف متقفول عندنا وقديم: نمسحه من درايف (النتيجة محفوظة عندنا وعلى الموبايل بـ rev الأعلى)
                 if (local != null && local.status != "submitted" && local.reviewedAt.isNotBlank() && local.reviewedAt < cutoff) {
@@ -464,6 +467,14 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                 }
                 seen[f.id] = f.modified
             }
+            // ورقة اتمسحت من الموبايل (الملف غايب من درايف دورتين ورا بعض): نسقطها من السجل — إلا لو إحنا اللي رميناها بالتنضيف التلقائي (الأقدم من 25 يوم)
+            val missCut = java.time.LocalDateTime.now().minusDays(25).toString()
+            for (c in store.db.mobileCounts) {
+                if (remote.containsKey(c.uuid)) { countMiss.remove(c.uuid); continue }
+                if (c.reviewedAt.isNotBlank() && c.reviewedAt < missCut) { countMiss.remove(c.uuid); continue }
+                val n = (countMiss[c.uuid] ?: 0) + 1
+                if (n >= 2) { store.deleteMobileCount(c.uuid); countMiss.remove(c.uuid) } else countMiss[c.uuid] = n
+            }
             saveSeen()
             // طلبات اعتماد الجرد الجاية من الموبايل: نطبق على المخزون (idempotent)، نرجّع ملف الجرد بحالة applied، ونمسح ملف الطلب
             for (f in listPo(token, CountMap.APPLY_PREFIX)) {
@@ -477,8 +488,8 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                     val apply = CountMap.applyMapOf(root)
                     val local = store.db.mobileCounts.firstOrNull { it.uuid == countId }
                     when {
-                        // الجرد لسه ماوصلناش (هيتستورد من ملفه): نسيب الطلب للدورة الجاية
-                        local == null -> continue
+                        // الجرد اتمسح من السجل: الطلب ملوش لازمة، نمسحه. (الجرد اللي لسه ماوصلناش بنسيب طلبه للدورة الجاية)
+                        local == null -> { if (countId in store.db.deletedCounts) deleteRemote(token, f.id) }
                         // اتقفل قبل كده (اتطبق أو اتجاهل): مفيش تاني مرة، نمسح الطلب
                         local.status != "submitted" -> deleteRemote(token, f.id)
                         apply.isEmpty() -> deleteRemote(token, f.id)
@@ -502,6 +513,19 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             lastCountError = m
             m
         }
+    }
+
+    /** مسح ورقة جرد: بيشيلها من السجل المحلي ويرمي ملفها (وأي طلب اعتماد مرتبط بيها) من درايف */
+    @Synchronized fun deleteCount(uuid: String): String? {
+        store.deleteMobileCount(uuid)
+        if (!signedIn || !hasClient) return null
+        return try {
+            val token = accessToken()
+            listPo(token, CountMap.PREFIX).firstOrNull { CountMap.uuidOf(it.name) == uuid }?.let { deleteRemote(token, it.id); seen.remove(it.id) }
+            listPo(token, CountMap.APPLY_PREFIX).filter { CountMap.uuidOfApply(it.name) == uuid }.forEach { deleteRemote(token, it.id) }
+            saveSeen()
+            null
+        } catch (t: Throwable) { friendly(t) }
     }
 
     /** مزامنة طلبات الأصناف الجديدة من الموبايل: pending بيتستورد، وقرارات المدير (approved/dismissed) بترجع لنفس الملف.

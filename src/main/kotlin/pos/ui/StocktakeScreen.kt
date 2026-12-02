@@ -130,6 +130,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
 @Composable
 private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onReview: (String) -> Unit, onSpot: () -> Unit) {
     val groups = store.allGroups
+    var delUuid by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
         ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {}
         val pend = store.db.mobileCounts.filter { it.status == "submitted" }
@@ -141,6 +142,23 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                         Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }} · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)} · ${c.lines.size} صنف", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     }
                     PrimaryBtn("راجع الفروقات", { onReview(c.uuid) }, Modifier.width(dp(190)), color = Pal.tealBtn, height = 54)
+                    Spacer(Modifier.width(dp(8)))
+                    PrimaryBtn("حذف", { delUuid = c.uuid }, Modifier.width(dp(110)), color = Pal.red, height = 54)
+                }
+            }
+        }
+        val history = store.db.mobileCounts.filter { it.status != "submitted" }.takeLast(10).reversed()
+        if (history.isNotEmpty()) {
+            Text("سجل أوراق الجرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            history.forEach { c ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))).padding(horizontal = dp(14), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("جرد من الموبايل" + (if (c.number.isNotBlank()) " · ${c.number}" else "") + (if (c.kind.isNotBlank()) " · ${countKindLabel(c.kind)}" else ""), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }} · ${fmtDate(c.createdAt.take(10))} · ${c.lines.size} صنف" + (if (c.appliedBy.isNotBlank()) " · ${c.appliedBy}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    Text(if (c.status == "applied") "اتطبق" else "اتجاهل", color = if (c.status == "applied") Pal.tealDeep else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.width(dp(10)))
+                    PrimaryBtn("حذف", { delUuid = c.uuid }, Modifier.width(dp(100)), color = Pal.red, height = 46)
                 }
             }
         }
@@ -203,6 +221,19 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                 }
             }
         }
+    }
+    if (delUuid != null) {
+        val dc = store.db.mobileCounts.firstOrNull { it.uuid == delUuid }
+        AlertDialog(
+            onDismissRequest = { delUuid = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "تأكيد المسح", onClick = { delUuid?.let { store.backup.deleteCount(it) }; delUuid = null; toast("اتمسحت ورقة الجرد من السجل") }) {
+                    Text("مسح نهائي", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { delUuid = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("مسح ورقة الجرد؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = { Text("هتتمسح الورقة من السجل ومن جوجل درايف نهائيًا." + (if (dc?.status == "applied") " تعديلات المخزون اللي اتعملت بيها هتفضل زي ما هي." else " المخزون مابيتأثرش خالص."), color = Pal.ink, fontSize = fs(18), fontFamily = Body) }
+        )
     }
 }
 

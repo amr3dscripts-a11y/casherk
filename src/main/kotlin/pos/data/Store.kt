@@ -928,6 +928,12 @@ class Store(val dir: File = dataDir()) {
         d.copy(mobileCounts = d.mobileCounts.toMutableList().also { it[i] = c.copy(status = "discarded", reviewedAt = nowStamp(), rev = c.rev + 1,
             resMatched = c.lines.count { matchCountLine(it) != null }, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = 0) })
     }.also { countsDirty = true }
+    /** مسح ورقة جرد من السجل نهائيًا (مستنية أو مطبقة أو متجاهلة): مابيأثرش على المخزون خالص. بنفتكر الـ uuid عشان مترجعش من درايف ولا يتنفذ ليها اعتماد متأخر */
+    fun deleteMobileCount(uuid: String) = mutate { d ->
+        if (d.mobileCounts.none { it.uuid == uuid }) return@mutate d
+        d.copy(mobileCounts = d.mobileCounts.filterNot { it.uuid == uuid },
+            deletedCounts = (d.deletedCounts + uuid).takeLast(200))
+    }.also { countsDirty = true }
     /** الفرق = العدّ الفعلي - اللي كان في النظام وقت العد */
     fun countDiff(e: CountEntry): Int = e.counted - e.sysAtCount
     /** تأكيد الجرد: بنزوّد/ننقّص الفرق على الكمية الحالية، فالمبيعات اللي حصلت بعد العدّ تفضل محسوبة */

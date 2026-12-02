@@ -96,6 +96,12 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     val isManager = user.role == "manager"
     var ending by remember { mutableStateOf(false) }
+    // أرقام التنبيه فوق أزرار التنقل (للمدير بس): نواقص + جرد مستني + طلبات توريد مفتوحة
+    val navBadges: Map<String, Int> = if (isManager) buildMap {
+        store.liveItems.count { it.low }.takeIf { it > 0 }?.let { put("المخزون", it) }
+        store.db.mobileCounts.count { it.status == "submitted" }.takeIf { it > 0 }?.let { put("stocktake", it) }
+        store.openOrders().size.takeIf { it > 0 }?.let { put("التوريد", it) }
+    } else emptyMap()
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),
@@ -119,7 +125,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
             Column(Modifier.fillMaxSize().background(Pal.sand)) {
-                TopNav(tab, groups, user, scale, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
+                TopNav(tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
@@ -219,7 +225,7 @@ private fun RoleBar(user: User, scale: Float, onScale: (Float) -> Unit, onDark: 
 
 @Composable
 private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
-                   scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
+                   scale: Float, badges: Map<String, Int>, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
                    onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit) {
     val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
     Column(Modifier.fillMaxWidth()) {
@@ -236,6 +242,7 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
                 groups.forEach { g ->
                     val on = g === cur
                     Tip(g.first, below = 92) {
+                    Box {
                     Box(
                         Modifier.clip(RoundedCornerShape(dp(12)))
                             .background(if (on) Pal.sidebarSoft else Color.Transparent)
@@ -245,6 +252,8 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
                     ) {
                         Text(g.first, color = if (on) Pal.onAccent else Pal.sidebarText, fontSize = fs(21),
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+                    }
+                    NumBadge(badges[g.first] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(4), y = dp(-6)))
                     }
                     }
                 }
@@ -278,7 +287,8 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                 if (cur.second.size > 1) cur.second.forEach { (key, label) ->
                     val on = key == tab
-                    Tip(label.substringBefore(" (")) { Box(
+                    Tip(label.substringBefore(" (")) { Box {
+                    Box(
                         Modifier.clip(RoundedCornerShape(dp(10)))
                             .background(if (on) Pal.ink else Pal.white)
                             .border(BorderStroke(dp(1.5f), if (on) Pal.ink else Pal.hair), RoundedCornerShape(dp(10)))
@@ -286,6 +296,8 @@ private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, Stri
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, color = if (on) Pal.white else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                    NumBadge(badges[key] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(4), y = dp(-8)))
                     } }
                 } else Text("نسخة ${AppInfo.VERSION}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
             }

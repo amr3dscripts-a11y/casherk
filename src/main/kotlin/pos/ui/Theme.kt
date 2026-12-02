@@ -217,6 +217,18 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
 }
 
 @Composable
+fun NumBadge(n: Int, modifier: Modifier = Modifier) {
+    if (n <= 0) return
+    Box(
+        modifier.clip(RoundedCornerShape(dp(50))).background(Pal.red)
+            .padding(horizontal = dp(7), vertical = dp(2)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(if (n > 99) "99+" else n.toString(), color = Pal.white, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+    }
+}
+
+@Composable
 fun Pill(text: String, color: Color, bg: Color, modifier: Modifier = Modifier) {
     Box(
         modifier

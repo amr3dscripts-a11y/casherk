@@ -1,6 +1,12 @@
 package pos.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,11 +22,18 @@ fun BusinessTypeChooser(store: Store, toast: (String) -> Unit, firstRun: Boolean
     var pending by remember { mutableStateOf<BizType?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
         BusinessTypes.all.forEach { t ->
-            Chip(t.label + (if (t.id == "general") "" else ""), cur == t.id && store.db.settings.businessType.isNotBlank(), {
-                if (store.db.settings.businessType == t.id) return@Chip
-                if (firstRun && t.id == "general") { store.setBusinessType("general", false); toast("اتحفظ: عام"); onDone() } else pending = t
-            }, Modifier.fillMaxWidth())
-            Text(t.hint, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            val on = cur == t.id && store.db.settings.businessType.isNotBlank()
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(if (on) Pal.tealSoft else Pal.white)
+                    .border(BorderStroke(dp(if (on) 2.4f else 1.2f), if (on) Pal.tealDeep else Pal.hair), RoundedCornerShape(dp(12)))
+                    .clickable {
+                        if (store.db.settings.businessType == t.id) return@clickable
+                        if (firstRun && t.id == "general") { store.setBusinessType("general", false); toast("اتحفظ: عام"); onDone() } else pending = t
+                    }.padding(horizontal = dp(16), vertical = dp(10))
+            ) {
+                Text(t.label, color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text(t.hint, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
         }
     }
     pending?.let { t ->
@@ -56,6 +69,6 @@ fun BusinessTypeFirstRun(store: Store, toast: (String) -> Unit) {
         confirmButton = {},
         dismissButton = { TextButton(tip = "اختار بعدين", onClick = { store.setBusinessType("general", false); later = true }) { Text("اختار بعدين", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("نشاط المحل إيه؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
-        text = { Column(Modifier.width(dp(520))) { BusinessTypeChooser(store, toast, firstRun = true, onDone = { later = true }) } }
+        text = { ScrollCol(Modifier.width(dp(520)).heightIn(max = dp(430))) { BusinessTypeChooser(store, toast, firstRun = true, onDone = { later = true }) } }
     )
 }

@@ -213,8 +213,11 @@ object Receipt {
             val change = inv.paid - (inv.total - inv.owed) - inv.deliveryFee
             rightText("الباقي", y, f(23f, false)); leftText(money(if (change > 0) change else 0.0), y, f(23f, false)); y += 28
         }
-        if (inv.owed > 0.004) {
-            rightText("آجل على " + inv.customerName, y, f(25f, true), maxW = 380); leftText(money(inv.owed), y, f(25f, true)); y += 34
+        if (inv.balanceUsed > 0.004) {
+            rightText("من رصيد " + inv.customerName, y, f(25f, true), maxW = 380); leftText(money(inv.balanceUsed), y, f(25f, true)); y += 34
+        }
+        if (inv.owed - inv.balanceUsed > 0.004) {
+            rightText("آجل على " + inv.customerName, y, f(25f, true), maxW = 380); leftText(money(inv.owed - inv.balanceUsed), y, f(25f, true)); y += 34
         }
         y += 4
         y += 6

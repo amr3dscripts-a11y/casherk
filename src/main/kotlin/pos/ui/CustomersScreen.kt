@@ -25,6 +25,7 @@ private fun remind(store: Store, c: Customer, toast: (String) -> Unit) {
     try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://wa.me/$num?text=$enc")) } catch (_: Throwable) { toast("معرفتش أفتح واتساب") }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
@@ -44,9 +45,17 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
         ScreenHeader("العملاء (الآجل)", "اللي بيشتروا بالآجل وبيسدّدوا بعدين") {
             PrimaryBtn("+ عميل جديد", { adding = true }, Modifier.width(dp(190)), height = 56)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("إجمالي اللي على العملاء", "${money(store.totalOwed())} ج.م", "$owingCount عميل عليهم فلوس", Modifier.weight(1f), if (owingCount > 0) Pal.amber else Pal.ink)
-            StatCard("اتحصّل النهاردة", "${money(store.collectionsOf().sumOf { it.amount })} ج.م", "${store.collectionsOf().size} عملية", Modifier.weight(1f), Pal.tealDeep)
+        // ملخص مضغوط في سطر واحد عشان قايمة العملاء تاخد معظم الشاشة (على 1280×767 كانت بتظهر صف واحد بس)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(18), vertical = dp(10)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(24))) {
+            Column(Modifier.weight(1f)) {
+                Text("إجمالي اللي على العملاء", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text("${money(store.totalOwed())} ج.م · $owingCount عميل", color = if (owingCount > 0) Pal.amber else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("اتحصّل النهاردة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text("${money(store.collectionsOf().sumOf { it.amount })} ج.م · ${store.collectionsOf().size} عملية", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
             BigField(q, { q = it }, "ابحث بالاسم أو التليفون…", Modifier.weight(1f), height = 56)
@@ -59,17 +68,20 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
             list.forEach { c ->
                 val bal = store.balanceOf(c.id)
-                Row(
+                Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(14)),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))
+                    verticalArrangement = Arrangement.spacedBy(dp(10))
                 ) {
+                  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     Column(Modifier.weight(1f)) {
                         Text(c.name, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
                         val sub = listOf(c.phone, if (c.limit > 0) "الحد ${money(c.limit)}" else "").filter { it.isNotBlank() }.joinToString(" · ")
                         if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     }
                     Text(if (bal > 0.009) "${money(bal)} ج.م" else if (bal < -0.009) "له ${money(-bal)} ج.م" else "مفيش", color = if (bal > 0.009) Pal.amber else if (bal < -0.009) Pal.tealDeep else Pal.ink2, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                  }
+                  FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     if (bal > 0.009) {
                         PrimaryBtn("تحصيل", { collecting = c }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 48)
                         if (c.phone.isNotBlank()) GhostBtn("تذكير واتساب", { remind(store, c, toast) }, Modifier.width(dp(150)), height = 48)
@@ -87,6 +99,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                         } catch (_: Throwable) { toast("معرفتش أحفظ صورة الباركود") }
                     }, Modifier.width(dp(110)), height = 48)
                     GhostBtn("تعديل", { edit = c }, Modifier.width(dp(96)), height = 48)
+                  }
                 }
             }
         }

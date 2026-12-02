@@ -180,10 +180,12 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         else -> SaleScreen(store, cart, user) { toast = it }
                     }
                     if (toast.isNotEmpty()) {
+                        val alert = toast.startsWith("⚠️")
                         Box(
                             Modifier.align(Alignment.TopCenter).padding(top = dp(14))
                                 .clip(RoundedCornerShape(dp(12)))
-                                .background(Pal.tealBtn)
+                                .background(if (alert) Color(0xFFD41F2D) else Pal.tealBtn)
+                                .border(BorderStroke(dp(2), if (alert) Color(0xFF9F1220) else Color.Transparent), RoundedCornerShape(dp(12)))
                                 .padding(horizontal = dp(20), vertical = dp(12))
                         ) {
                             Text(toast, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)

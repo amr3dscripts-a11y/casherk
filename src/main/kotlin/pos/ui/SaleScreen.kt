@@ -66,7 +66,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val it = itemOf(id)
         val res = store.reserved(id)
         val tail = if (res > 0) " (فيه ${it?.stockText(res) ?: res} محجوز في فواتير معلقة)" else ""
-        toast((if (have <= 0) "«$name» خلص من المخزون" else "المتاح من «$name» ${it?.stockText(have) ?: have} بس") + tail)
+        toast((if (have <= 0) "⚠️ «$name» خلص من المخزون" else "⚠️ المتاح من «$name» ${it?.stockText(have) ?: have} بس") + tail)
         return false
     }
 
@@ -320,7 +320,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
-                toast("المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
+                toast("⚠️ المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
                 return@PayDialog
             }
             val linesNow = cart.toList()
@@ -347,7 +347,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
-                toast("المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
+                toast("⚠️ المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
                 return@PayDialog
             }
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,

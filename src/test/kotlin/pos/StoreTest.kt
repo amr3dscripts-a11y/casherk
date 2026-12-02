@@ -132,6 +132,34 @@ class StoreTest {
         assertEquals(0, s.applyMobileCount("c1", m, mapOf("l1" to 7)))
     }
 
+    // 2ب) اعتماد الجرد من الموبايل: بينفذ باسم اللي اعتمد، ومابيتطبقش مرتين، والحالة الفارغة/المتقفولة مابتعملش حاجة
+    @Test fun mobileCountApplyRequestFromPhone() {
+        val s = newStore()
+        val item = s.addItem("كفر", "كفرات", 100.0, 60.0, "2026-01-01", 10, 1, "555")
+        val c = MobileCount(uuid = "c9", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 4.0)))
+        s.importMobileCount(c)
+        val applyJson = kotlinx.serialization.json.buildJsonObject {
+            put("schemaVersion", kotlinx.serialization.json.JsonPrimitive(1))
+            put("countId", kotlinx.serialization.json.JsonPrimitive("c9"))
+            put("appliedBy", kotlinx.serialization.json.JsonPrimitive("أحمد"))
+            put("apply", kotlinx.serialization.json.buildJsonObject { put("l1", kotlinx.serialization.json.JsonPrimitive(4)) })
+        }
+        val map = CountMap.applyMapOf(applyJson)
+        assertEquals(mapOf("l1" to 4), map)
+        val n = s.applyMobileCount("c9", null, map, byName = "أحمد")
+        assertEquals(1, n)
+        val done = s.db.mobileCounts.first { it.uuid == "c9" }
+        assertEquals("applied", done.status)
+        assertEquals("أحمد", done.appliedBy)
+        assertEquals(4, s.db.items.first { it.id == item.id }.qty)
+        // idempotent: نفس الطلب تاني مابيغيرش حاجة
+        assertEquals(0, s.applyMobileCount("c9", null, map, byName = "أحمد"))
+        assertEquals(4, s.db.items.first { it.id == item.id }.qty)
+        // ملف جرد جاي من الموبايل بحالة submitted بيقرأ submitted (إصلاح الاستيراد)
+        val cntJson = CountMap.toJson(MobileCount(uuid = "c10", createdAt = nowStamp(), lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 1.0))))
+        assertEquals("submitted", CountMap.fromJson(cntJson)?.status)
+    }
+
     // 5ج) زرار + بيضيف طبقة تكلفة
     @Test fun restockAddsLayer() {
         val s = newStore()

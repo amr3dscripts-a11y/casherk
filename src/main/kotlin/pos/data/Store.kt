@@ -886,7 +886,7 @@ class Store(val dir: File = dataDir()) {
      * تطبيق جرد موبايل: بيخلي رصيد كل صنف متضمن = عدّه الفعلي (الفروقات اتراجعت قدام المدير).
      * apply: lineId → الكمية النهائية بالوحدة الأساسية؛ اللي مش فيها مش بيتغير. بتتنفذ مرة واحدة بس (idempotent).
      */
-    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>): Int {
+    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>, byName: String = ""): Int {
         var n = 0
         mutate { d ->
             val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
@@ -903,7 +903,7 @@ class Store(val dir: File = dataDir()) {
                     val cur = qtyAt(item, c.place)
                     val nq = apply[l.lineId] ?: cur
                     if (nq == cur) item else {
-                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: "", d.nextCount, c.place))
+                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: byName, d.nextCount, c.place))
                         val rc = fifoReconcile(layers, nextL, item.id, c.place, cur, nq, item.buyPrice)
                         layers = rc.first; nextL = rc.second
                         withQty(item, c.place, nq)
@@ -913,7 +913,7 @@ class Store(val dir: File = dataDir()) {
             n = adj.size
             val ts = nowStamp()
             d.copy(items = items, layers = layers, nextLayer = nextL, adjustments = d.adjustments + adj,
-                mobileCounts = d.mobileCounts.toMutableList().also { it[i] = c.copy(status = "applied", reviewedAt = ts, appliedAt = ts, appliedBy = by?.name ?: "", rev = c.rev + 1,
+                mobileCounts = d.mobileCounts.toMutableList().also { it[i] = c.copy(status = "applied", reviewedAt = ts, appliedAt = ts, appliedBy = by?.name ?: byName, rev = c.rev + 1,
                     resMatched = matched, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = adj.size) },
                 nextCount = d.nextCount + 1)
         }

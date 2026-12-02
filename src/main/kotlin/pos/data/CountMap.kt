@@ -14,8 +14,21 @@ import kotlinx.serialization.json.*
  */
 object CountMap {
     const val PREFIX = "casherk-count-"
+    /** طلب اعتماد جرد من الموبايل: ملف منفصل بيكتبه الأندرويد مرة واحدة، وويندوز ينفذه على المخزون ويمسحه.
+     *  الحالة النهائية بترجع في ملف الجرد نفسه (rev أعلى). البيلدات القديمة من الطرفين بتتجاهل البادئة دي. */
+    const val APPLY_PREFIX = "casherk-countapply-"
     fun fileName(uuid: String) = "$PREFIX$uuid.json"
     fun uuidOf(name: String) = name.removePrefix(PREFIX).removeSuffix(".json")
+    fun uuidOfApply(name: String) = name.removePrefix(APPLY_PREFIX).removeSuffix(".json")
+
+    /** قايمة الاعتماد الجاية من الموبايل: lineId → الرصيد النهائي بالوحدة الأساسية. فاضية = مفيش تطبيق */
+    fun applyMapOf(root: JsonObject): Map<String, Int> {
+        val a = root["apply"] as? JsonObject ?: return emptyMap()
+        return a.entries.mapNotNull { (k, v) ->
+            val q = (v as? JsonPrimitive)?.intOrNull
+            if (k.isBlank() || q == null || q < 0) null else k to q
+        }.toMap()
+    }
 
     private fun JsonObject.str(k: String) = this[k]?.let { if (it is JsonPrimitive) it.contentOrNull else null } ?: ""
     private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull ?: 0

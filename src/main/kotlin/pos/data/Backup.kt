@@ -457,11 +457,41 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                 if (ver > 1) continue
                 val incoming = CountMap.fromJson(root) ?: continue
                 if (local == null) {
-                    if (incoming.status == "pending") store.importMobileCount(incoming)
+                    // الجرد الجديد من الموبايل بيتكتب submitted (لينك سبيك) — pending محطوط لأي كلاينت قديم
+                    if (incoming.status == "submitted" || incoming.status == "pending") store.importMobileCount(incoming.copy(status = "submitted"))
                 } else if (local.rev > incoming.rev) {
                     uploadJson(token, f, f.name, CountMap.toJson(local, root).toString())
                 }
                 seen[f.id] = f.modified
+            }
+            saveSeen()
+            // طلبات اعتماد الجرد الجاية من الموبايل: نطبق على المخزون (idempotent)، نرجّع ملف الجرد بحالة applied، ونمسح ملف الطلب
+            for (f in listPo(token, CountMap.APPLY_PREFIX)) {
+                try {
+                    val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
+                    val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+                    if (ver > 1) continue
+                    val countId = (root["countId"]?.jsonPrimitive?.contentOrNull ?: "").ifBlank { CountMap.uuidOfApply(f.name) }
+                    if (countId.isBlank()) { deleteRemote(token, f.id); continue }
+                    val appliedBy = root["appliedBy"]?.jsonPrimitive?.contentOrNull ?: ""
+                    val apply = CountMap.applyMapOf(root)
+                    val local = store.db.mobileCounts.firstOrNull { it.uuid == countId }
+                    when {
+                        // الجرد لسه ماوصلناش (هيتستورد من ملفه): نسيب الطلب للدورة الجاية
+                        local == null -> continue
+                        // اتقفل قبل كده (اتطبق أو اتجاهل): مفيش تاني مرة، نمسح الطلب
+                        local.status != "submitted" -> deleteRemote(token, f.id)
+                        apply.isEmpty() -> deleteRemote(token, f.id)
+                        else -> {
+                            store.applyMobileCount(countId, null, apply, byName = appliedBy)
+                            val after = store.db.mobileCounts.firstOrNull { it.uuid == countId }
+                            if (after != null && after.status == "applied") {
+                                uploadJson(token, remote[countId], CountMap.fileName(countId), CountMap.toJson(after, null).toString())
+                                deleteRemote(token, f.id)
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {}
             }
             saveSeen()
             store.countsDirty = false

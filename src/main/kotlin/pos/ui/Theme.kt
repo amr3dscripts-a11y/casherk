@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 /** الوضع الداكن/الفاتح: القيمة بتتغير فكل الشاشات بتتحدّث لوحدها */
 object ThemeState {
     var dark by mutableStateOf(false)
+    var type by mutableStateOf("general")   // نوع النشاط: بيغيّر لون التمييز بس (هادي، ومقروء في الوضعين)
 }
 
 object Pal {
@@ -53,16 +54,18 @@ object Pal {
     val white get() = c(0xFFFFFFFF, 0xFF2A2427)      // سطح الكروت والحقول
     val sand get() = c(0xFFECE3DC, 0xFF1A1618)       // خلفية الشاشة
     val hair get() = c(0xFFC9BFB8, 0xFF5B5157)
-    val teal get() = c(0xFF73A89A, 0xFF73A89A)
-    val tealDeep get() = c(0xFF3E6B60, 0xFF84D4BF)   // للنص والحدود
-    val tealSoft get() = c(0xFFE3EFEB, 0xFF21403A)
+    val teal get() = when (ThemeState.type) { "super" -> Color(0xFF77A97F); "mobile" -> Color(0xFF76A0C6); "wholesale" -> Color(0xFFB59868); else -> Color(0xFF73A89A) }
+    val tealDeep get() = when (ThemeState.type) {   // للنص والحدود
+        "super" -> c(0xFF2F6B3A, 0xFF8FD69B); "mobile" -> c(0xFF2F5F8F, 0xFF8DBDF0); "wholesale" -> c(0xFF7A5A2E, 0xFFE0BC85); else -> c(0xFF3E6B60, 0xFF84D4BF) }
+    val tealSoft get() = when (ThemeState.type) {
+        "super" -> c(0xFFE2F0E4, 0xFF1F3F25); "mobile" -> c(0xFFE1ECF6, 0xFF1F3550); "wholesale" -> c(0xFFF2EADD, 0xFF40331F); else -> c(0xFFE3EFEB, 0xFF21403A) }
     val red get() = c(0xFFD41F2D, 0xFFFF7B84)
     val redSoft get() = c(0xFFFCE9EA, 0xFF4D2427)
     val amber get() = c(0xFF8F5A05, 0xFFF2B655)
     val amberSoft get() = c(0xFFFBF0DC, 0xFF4A3A18)
     val onInk get() = c(0xFFFFFFFF, 0xFF1A1618)      // نص فوق زر لونه ink
     // ثابتة في الوضعين
-    val tealBtn = Color(0xFF3E6B60)
+    val tealBtn get() = when (ThemeState.type) { "super" -> Color(0xFF2F6B3A); "mobile" -> Color(0xFF2F5F8F); "wholesale" -> Color(0xFF7A5A2E); else -> Color(0xFF3E6B60) }
     val amberBtn = Color(0xFF9A6208)
     val onAccent = Color(0xFFFFFFFF)
     val sidebar get() = c(0xFF251F21, 0xFF100D0E)

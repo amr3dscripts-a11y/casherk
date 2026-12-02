@@ -43,6 +43,7 @@ fun App(store: Store) {
     var userId by remember { mutableStateOf<String?>(null) }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
     remember { ThemeState.dark = store.db.settings.darkMode; 0 }
+    ThemeState.type = pos.data.BusinessTypes.effective(store.db.settings)
     val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
     val uid = userId
@@ -126,6 +127,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         AppTheme(scale) {
             Column(Modifier.fillMaxSize().background(Pal.sand)) {
                 TopNav(tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
+                if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }

@@ -670,6 +670,21 @@ class Store(val dir: File = dataDir()) {
     // ---------- جرد ----------
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
     fun qtyAt(i: Item, place: String): Int = if (place == "wh") i.wqty else i.qty
+    /** كام صنف بالوزن/اللتر هيتخفوا لو النوع الجديد من غير وزن */
+    fun looseCountHiddenBy(type: String): Int = if (BusinessTypes.of(type).loose == false) liveItems.count { it.loose } else 0
+    /** تغيير نوع النشاط: بيحفظ النوع، ولو applyDefaults بيطبق افتراضيات النوع (الوزن/اللتر + المجموعات الناقصة). الأصناف نفسها مابتتمسحش. */
+    fun setBusinessType(type: String, applyDefaults: Boolean) {
+        val t = BusinessTypes.of(type)
+        mutate { d ->
+            var st = d.settings.copy(businessType = t.id)
+            if (applyDefaults) {
+                t.loose?.let { st = st.copy(looseItems = it) }
+                val cur = st.groups
+                st = st.copy(groups = cur + t.groups.filter { it !in cur })
+            }
+            d.copy(settings = st)
+        }
+    }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
@@ -1098,6 +1113,16 @@ class Store(val dir: File = dataDir()) {
     fun upsertSupplier(sp: Supplier) = mutate { d ->
         val ex = d.suppliers.any { it.id == sp.id }
         d.copy(suppliers = if (ex) d.suppliers.map { if (it.id == sp.id) sp else it } else d.suppliers + sp)
+    }
+    /** استيراد مورد جديد من الموبايل: idempotent بالـ uuid، ولو فيه مورد بنفس الاسم والتليفون بيتربط من غير تكرار. بيرجع id المورد. */
+    @Synchronized fun importNewSupplier(uuid: String, name: String, phone: String, note: String): String? {
+        if (uuid.isBlank() || name.isBlank()) return null
+        db.importedSuppliers[uuid]?.let { return it }
+        val ph = phone.filter { it.isDigit() }
+        val ex = db.suppliers.firstOrNull { it.name.trim() == name.trim() && it.phone.filter { c -> c.isDigit() } == ph }
+        val id = ex?.id ?: newSupplier(name, phone, note).id
+        mutate { d -> d.copy(importedSuppliers = d.importedSuppliers + (uuid to id)) }
+        return id
     }
     fun newSupplier(name: String, phone: String, notes: String): Supplier {
         val sp = Supplier(UUID.randomUUID().toString().substring(0, 8), name.trim(), phone.trim(), notes.trim())

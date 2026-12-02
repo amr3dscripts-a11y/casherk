@@ -310,4 +310,19 @@ class StoreTest {
         assertEquals(0.0, s.drawerRefunds(), 0.001)
         assertEquals(100.0, s.custCredit("c1"), 0.001)   // الرصيد 80 المستخدم + الـ20 كاش اللي كانوا مدفوعين، الفاتورة كلها اتحوّلت رصيد
     }
+
+    @Test fun businessTypeAndSupplierImport() {
+        val s = newStore()
+        assertEquals("general", BusinessTypes.effective(s.db.settings))
+        s.setBusinessType("mobile", true)
+        assertEquals("mobile", s.db.settings.businessType); assertFalse(s.db.settings.looseItems)
+        assertTrue(s.allGroups.contains("موبايلات"))
+        s.setBusinessType("super", true)
+        assertTrue(s.db.settings.looseItems)
+        val a = s.importNewSupplier("u1", "مورد جديد", "01012345678", "")
+        assertNotNull(a)
+        assertEquals(a, s.importNewSupplier("u1", "مورد جديد", "01012345678", ""))          // نفس الـ uuid: مفيش تكرار
+        assertEquals(a, s.importNewSupplier("u2", "مورد جديد", "0101 234 5678", ""))        // نفس الاسم والتليفون: بيتربط
+        assertEquals(1, s.db.suppliers.count { it.name == "مورد جديد" })
+    }
 }

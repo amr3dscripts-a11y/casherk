@@ -43,6 +43,14 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         ScreenHeader("الإعدادات", "ظبط المحل مرة واحدة — طرق الدفع والحسابات")
         Spacer(Modifier.height(dp(18)))
         CardBox(Modifier.fillMaxWidth()) {
+            Text("نوع النشاط", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("بيظبط الألوان والمجموعات والأصناف بالوزن. اللي مش بتاع النوع بيختفي من الشاشات.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            BusinessTypeChooser(store, toast)
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text("كيبورد على الشاشة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("لوحة أرقام كبيرة وحروف عربي بتظهر لما تضغط على أي خانة، علشان تشتغل بالماوس أو اللمس بس. الإعداد ده على الجهاز ده بس.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
@@ -62,7 +70,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
-        CardBox(Modifier.fillMaxWidth()) {
+        if (s.businessType != "mobile") CardBox(Modifier.fillMaxWidth()) {
             Text("أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)

@@ -560,6 +560,38 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } catch (t: Throwable) { friendly(t) }
     }
 
+    /** طلبات مورد جديد من الموبايل (casherk-newsupplier-<uuid>.json): بتتستورد مرة واحدة، وبعدها ويندوز بيكتب status=added + supplierId في نفس الملف. */
+    @Synchronized fun syncNewSuppliers(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        return try {
+            val token = accessToken()
+            val cutoff = java.time.LocalDateTime.now().minusDays(30).toString()
+            var changed = false
+            for (f in listPo(token, "casherk-newsupplier-")) {
+                if (unchanged(f)) continue
+                val root = try { Json.parseToJsonElement(downloadText(token, f.id)).jsonObject } catch (_: Throwable) { continue }
+                val ver = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+                if (ver > 1) continue
+                fun str(k: String) = root[k]?.let { if (it is JsonPrimitive) it.contentOrNull else null } ?: ""
+                val uuid = str("id").ifBlank { f.name.removePrefix("casherk-newsupplier-").removeSuffix(".json") }
+                val st = str("status")
+                if (st == "added") {
+                    if (str("decidedAt").let { it.isNotBlank() && it < cutoff }) { deleteRemote(token, f.id); seen.remove(f.id); continue }
+                    seen[f.id] = f.modified; continue
+                }
+                val sid = store.importNewSupplier(uuid, str("name"), str("phone"), str("note")) ?: continue
+                val m = LinkedHashMap<String, JsonElement>(); root.forEach { (k, v) -> m[k] = v }
+                m["status"] = JsonPrimitive("added"); m["decidedAt"] = JsonPrimitive(nowStamp()); m["supplierId"] = JsonPrimitive(sid)
+                uploadJson(token, f, f.name, JsonObject(m).toString())
+                seen[f.id] = f.modified
+                changed = true
+            }
+            saveSeen()
+            if (changed) publishSummaryNow()
+            null
+        } catch (t: Throwable) { friendly(t) }
+    }
+
     // ---------- تلقائي ----------
     private var started = false
     /**
@@ -586,6 +618,9 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                     if (signedIn && hasClient && (store.newItemsDirty || tick % 2 == 0)) syncNewItems()
                 } catch (_: Throwable) {}
                 try {
+                    if (signedIn && hasClient && tick % 2 == 0) syncNewSuppliers()
+                } catch (_: Throwable) {}
+                try {
                     if (dirty && signedIn && hasClient && tick % 2 == 0) backupNow()
                 } catch (_: Throwable) {}
             }
@@ -599,6 +634,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                 try { syncOrders() } catch (_: Throwable) {}
                 try { syncCounts() } catch (_: Throwable) {}
                 try { syncNewItems() } catch (_: Throwable) {}
+                try { syncNewSuppliers() } catch (_: Throwable) {}
                 try { publishSummaryNow() } catch (_: Throwable) {}
             }
         }.also { it.isDaemon = true; it.name = "casherk-fast-sync" }.start()

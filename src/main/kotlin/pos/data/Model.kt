@@ -100,6 +100,7 @@ data class Invoice(
     val deliveryFee: Double = 0.0,   // سعر التوصيل: بيروح للمندوب، مش من مبيعات المحل ولا من الدرج
     val deliveryPhone: String = "",  // رقم العميل
     val deliveryName: String = "",   // اسم العميل
+    val balanceUsed: Double = 0.0,   // جزء اتدفع من رصيد العميل (جوه owed، وبيتقفل بحركة applied)
     val owed: Double = 0.0,          // جزء من الفاتورة اتسجل آجل على العميل (دفع جزء والباقي عليه)
     val parts: List<PayPart> = emptyList() // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
 ) {

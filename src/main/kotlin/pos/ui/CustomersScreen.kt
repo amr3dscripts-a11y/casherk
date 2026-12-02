@@ -32,6 +32,8 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var edit by remember { mutableStateOf<Customer?>(null) }
     var adding by remember { mutableStateOf(false) }
     var collecting by remember { mutableStateOf<Customer?>(null) }
+    var advancing by remember { mutableStateOf<Pair<Customer, String>?>(null) }
+    var stmt by remember { mutableStateOf<Customer?>(null) }
     val all = store.db.customers
     val list = all.filter { (!onlyOwing || Math.abs(store.balanceOf(it.id)) > 0.009) && (q.isBlank() || it.name.contains(q.trim()) || it.phone.contains(q.trim())) }
         .sortedByDescending { store.balanceOf(it.id) }
@@ -72,6 +74,9 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                         PrimaryBtn("تحصيل", { collecting = c }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 48)
                         if (c.phone.isNotBlank()) GhostBtn("تذكير واتساب", { remind(store, c, toast) }, Modifier.width(dp(150)), height = 48)
                     }
+                    GhostBtn("كشف", { stmt = c }, Modifier.width(dp(84)), height = 48)
+                    if (user.role == "manager") GhostBtn("رصيد +", { advancing = c to "add" }, Modifier.width(dp(104)), height = 48)
+                    if (user.role == "manager" && bal < -0.009) GhostBtn("صرف رصيد", { advancing = c to "refund" }, Modifier.width(dp(130)), height = 48)
                     if (user.role == "manager") GhostBtn("باركود", {
                         val code = store.ensureCustomerBarcode(c.id)
                         try {
@@ -88,6 +93,8 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
     if (adding || edit != null) CustomerDialog(store, edit, { adding = false; edit = null }, toast)
     collecting?.let { c -> CollectDialog(store, c, user, { collecting = null }, toast) }
+    advancing?.let { (c, mode) -> AdvanceDialog(store, c, user, mode, { advancing = null }, toast) }
+    stmt?.let { c -> StatementDialog(store, c) { stmt = null } }
 }
 
 @Composable
@@ -159,6 +166,74 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
                     store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
                 }
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+    )
+}
+
+
+@Composable
+private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, onDismiss: () -> Unit, toast: (String) -> Unit) {
+    val refund = mode == "refund"
+    var amount by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(Pay.CASH) }
+    var note by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    val amt = amount.toDoubleOrNull() ?: 0.0
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "تأكيد", onClick = {
+                val e = if (refund) store.adjustCredit(c.id, amt, user, note) else store.addAdvance(c.id, amt, method, user)
+                if (e != null) err = e else { toast(if (refund) "اتصرف ${money(amt)} ج.م من رصيد ${c.name}" else "اتضاف ${money(amt)} ج.م رصيد لـ${c.name}"); onDismiss() }
+            }, enabled = amt > 0 && (!refund || note.isNotBlank())) { Text("تأكيد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (amt > 0) Pal.tealDeep else Pal.ink2) }
+        },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text(if (refund) "صرف رصيد ${c.name} (فلوس بتخرج من الدرج)" else "إضافة رصيد لـ${c.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("رصيده دلوقتي ${money(store.custCredit(c.id))} ج.م", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                BigField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9); err = "" }, "المبلغ", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                if (refund) BigField(note, { note = it.take(80); err = "" }, "السبب (إجباري)", Modifier.fillMaxWidth(), height = 58)
+                else {
+                    Text("اتدفع إزاي؟ (الكاش بيدخل الدرج النهاردة، وبيتحسب التزام مش إيراد)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("الدرج (كاش)", method == Pay.CASH, { method = Pay.CASH })
+                        store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
+                    }
+                }
+                if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+    )
+}
+
+@Composable
+private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
+    val lines = store.statement(c.id)
+    val bal = store.balanceOf(c.id)
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "تمام", onClick = onDismiss) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text("كشف حساب ${c.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                Text(if (bal > 0.009) "عليه ${money(bal)} ج.م" else if (bal < -0.009) "له رصيد ${money(-bal)} ج.م" else "الحساب صفر", color = if (bal < -0.009) Pal.tealDeep else Pal.amber, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                ScrollCol(Modifier.heightIn(max = dp(380)), verticalArrangement = Arrangement.spacedBy(dp(4))) {
+                    if (lines.isEmpty()) Text("مفيش حركات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    lines.asReversed().forEach { l ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(l.text, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text(l.ts.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                            }
+                            Text((if (l.amount > 0) "+" else "") + money(l.amount), color = if (l.amount > 0) Pal.amber else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Spacer(Modifier.width(dp(12)))
+                            Text(money(l.running), color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(90)))
+                        }
+                    }
+                }
+                Text("(+ عليه · − له) والعمود التاني الرصيد الجاري", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
             }
         }
     )

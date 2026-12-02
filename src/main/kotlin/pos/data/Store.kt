@@ -663,7 +663,7 @@ class Store(val dir: File = dataDir()) {
         return null
     }
     fun creditSalesOf(date: String = today()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
-    fun collectionsOf(date: String = today()): List<DebtPayment> = db.collections.filter { it.date == date }
+    fun collectionsOf(date: String = today()): List<DebtPayment> = db.collections.filter { it.date == date && it.kind != "applied" && it.kind != "returncredit" }
     fun collectedVia(method: String, date: String = today()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
     fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.onCredit > 0.004 && it.status == "sale" }.sortedByDescending { it.id }
 
@@ -1238,8 +1238,14 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList()): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0): Long {
         if (lines.isEmpty()) return 0
+        val balUse = Math.round(balanceUsed.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (balUse > 0.004) {
+            // الرصيد بيتخصم من رصيد العميل الحقيقي بس، وجوه الآجل المسجّل على الفاتورة (مش فوقه)، ومع كاش أو دفع مقسّم بس
+            if (customerById(customerId) == null || balUse > custCredit(customerId) + 0.005 || owed + 0.005 < balUse) return 0
+            if (splits.isEmpty() && !Pay.isCash(method)) return 0
+        }
         // حماية: مفيش بيع كاش بمبلغ أقل من الفاتورة (الفرق بيبقى آجل، مش كاش ناقص)
         val needAmt = lines.sumOf { it.total } - discountFor(offer, lines)
         val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0) }
@@ -1298,6 +1304,7 @@ class Store(val dir: File = dataDir()) {
                     item.copy(qty = item.qty - n - w, soldCount = item.soldCount + n)
                 }
             }
+            val balApplied = if (credit) 0.0 else minOf(balUse, owedIn, total)   // الرصيد بيتخصم تلقائي لأنه جوه owed: صافي الحساب (balanceOf) بيقل بنفس المبلغ
             d.copy(
                 layers = layers,
                 wastes = d.wastes + autoW,
@@ -1307,7 +1314,7 @@ class Store(val dir: File = dataDir()) {
                 invoices = d.invoices + Invoice(
                     id = id, ts = nowStamp(), lines = lines, total = total,
                     sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount,
-                    payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), parts = sp,
+                    payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
@@ -1358,9 +1365,9 @@ class Store(val dir: File = dataDir()) {
     data class StmtLine(val ts: String, val text: String, val amount: Double, val running: Double)
     fun statement(customerId: String): List<StmtLine> {
         val ev = ArrayList<Triple<String, String, Double>>()
-        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.forEach { ev += Triple(it.ts, "فاتورة #${it.id} (آجل)", it.onCredit) }
+        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.forEach { ev += Triple(it.ts, "فاتورة #${it.id} " + (if (it.balanceUsed > 0.004) "(منها ${money(it.balanceUsed)} من الرصيد)" else "(آجل)"), it.onCredit) }
         db.collections.filter { it.customerId == customerId }.forEach {
-            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "change" -> "باقي فاتورة محتفظ بيه"; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); else -> "تحصيل" }, -it.amount)
+            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "applied" -> "استخدام رصيد ${it.note}"; "returncredit" -> "رصيد من ${it.note}"; "change" -> "باقي فاتورة محتفظ بيه"; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); else -> "تحصيل" }, -it.amount)
         }
         db.returns.filter { it.customerId == customerId && it.creditReduced > 0.004 }.forEach { ev += Triple(it.ts, "مرتجع فاتورة #${it.invoiceId}", -it.creditReduced) }
         var run = 0.0
@@ -1532,7 +1539,7 @@ class Store(val dir: File = dataDir()) {
         if (inv.customerId.isBlank()) return 0.0 to amount
         if (inv.payMethod != Pay.CREDIT && inv.owed <= 0.004) return 0.0 to amount
         val cap = if (inv.payMethod == Pay.CREDIT) Double.MAX_VALUE else (inv.owed - db.returns.filter { it.invoiceId == inv.id }.sumOf { it.creditReduced }).coerceAtLeast(0.0)
-        val red = minOf(amount, cap, balanceOf(inv.customerId).coerceAtLeast(0.0))
+        val red = minOf(amount, cap, balanceOf(inv.customerId).coerceAtLeast(0.0) + inv.balanceUsed)
         val r = Math.round(red * 100.0) / 100.0
         return r to Math.round((amount - r) * 100.0) / 100.0
     }
@@ -1568,6 +1575,9 @@ class Store(val dir: File = dataDir()) {
         }
         val amount = Math.round((overrideAmount ?: Math.min(returnValue(inv, real), remaining)) * 100.0) / 100.0
         val (red, refund) = creditSplit(inv, amount)
+        // مرتجع كرصيد: الفلوس مابتخرجش من الدرج، بتتحفظ رصيد للعميل (لازم الفاتورة تكون على عميل)
+        val toBalance = refundMethod == "balance" && refund > 0.004
+        if (refundMethod == "balance" && inv.customerId.isBlank()) return "الفاتورة مش على عميل، مينفعش رصيد"
         // ضوابط الموظف: سبب إجباري، والمرتجعات التراكمية في الشيفت فوق حد معين محتاجة موافقة مدير
         if (isEmp(by) && !failedDelivery) {
             if (reason.isBlank()) return "اكتب سبب المرتجع الأول"
@@ -1593,10 +1603,11 @@ class Store(val dir: File = dataDir()) {
             val loss = if (failedDelivery) Math.round(deliveryLoss * 100.0) / 100.0 else 0.0
             val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy)
             val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة #${inv.id}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L)) else emptyList()
-            d.copy(items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
+            val balColl = if (toBalance) listOf(DebtPayment(d.nextCollection, inv.customerId, inv.customerName, nowStamp(), today(), Math.round(refund * 100.0) / 100.0, "balance", by?.name ?: "", "returncredit", "مرتجع فاتورة #${inv.id}")) else emptyList()
+            d.copy(collections = d.collections + balColl, nextCollection = d.nextCollection + balColl.size, items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
                 layers = layers, nextLayer = nextL,
                 wastes = d.wastes + wasteAdd,
-                txns = if (refund <= 0) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
+                txns = if (refund <= 0 || toBalance) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
                     amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1))
         }
         return null

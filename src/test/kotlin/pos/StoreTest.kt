@@ -286,4 +286,28 @@ class StoreTest {
         var dark = 0; for (x in 0 until img.width) if ((img.getRGB(x, 250) and 0xFFFFFF) == 0) dark++
         assertTrue(dark > 200)
     }
+
+    // استخدام الرصيد وقت البيع: مابيدخلش الدرج، بيتخصم من رصيد العميل، والمرتجع بيرجّعه
+    @Test fun spendBalanceAtSaleAndReturnAsCredit() {
+        val s = newStore(); val m = manager(s)
+        val item = s.addItem("سكر", "بقالة", 50.0, 10.0, "2026-01-01", 0, 1)
+        s.receiveGoods(listOf(GoodsLine(item.id, 20, 1, 10.0)), "shop", "", Pay.CASH, m)
+        s.upsertCustomer(Customer("c1", "أحمد"))
+        assertNull(s.addAdvance("c1", 80.0, Pay.CASH, m))
+        // أكتر من الرصيد: مرفوض
+        assertEquals(0L, s.sell(listOf(SaleLine(item.id, item.name, 50.0, 4)), m, null, Pay.CASH, 0.0, customerId = "c1", owed = 200.0, balanceUsed = 200.0))
+        // رصيد 80 + كاش 20 على فاتورة 100
+        val id = s.sell(listOf(SaleLine(item.id, item.name, 50.0, 2)), m, null, Pay.CASH, 20.0, customerId = "c1", owed = 80.0, balanceUsed = 80.0)
+        assertTrue(id > 0)
+        val inv = s.db.invoices.first { it.id == id }
+        assertEquals(80.0, inv.balanceUsed, 0.001)
+        assertEquals(0.0, s.custCredit("c1"), 0.001)
+        assertEquals(0.0, s.balanceOf("c1"), 0.001)
+        assertEquals(20.0, s.db.txns.filter { it.invoiceId == id }.sumOf { it.amount }, 0.001)   // الكاش الداخل للدرج 20 بس
+        assertEquals(80.0, s.collectedVia(Pay.CASH), 0.001)                                       // التحصيل النقدي = الدفعة المقدمة بس، الرصيد المستخدم مش داخل الدرج
+        // مرتجع كرصيد: مفيش حاجة بتخرج من الدرج والرصيد يرجع
+        assertNull(s.returnItems(id, listOf(SaleLine(item.id, item.name, 50.0, 2)), "balance", m))
+        assertEquals(0.0, s.drawerRefunds(), 0.001)
+        assertEquals(100.0, s.custCredit("c1"), 0.001)   // الرصيد 80 المستخدم + الـ20 كاش اللي كانوا مدفوعين، الفاتورة كلها اتحوّلت رصيد
+    }
 }

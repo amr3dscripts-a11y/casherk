@@ -56,7 +56,7 @@ fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
     val sh = d.shifts.filter { it.closed && inR(it.endTs) }
     return Report(from, to, salesTotal, sales.size, retTotal, salesTotal - retTotal, cogs, gross, purchases, exps, expTotal, gross - expTotal - wasteTotal,
         byM, sales.sumOf { it.onCredit },
-        d.collections.filter { inR(it.ts.ifBlank { it.date }) }.sumOf { it.amount }, top, sell, sh, sh.filterNot { it.auto }.sumOf { it.variance }, wasteBy, wasteTotal, flags,
+        d.collections.filter { it.kind != "applied" && it.kind != "returncredit" && inR(it.ts.ifBlank { it.date }) }.sumOf { it.amount }, top, sell, sh, sh.filterNot { it.auto }.sumOf { it.variance }, wasteBy, wasteTotal, flags,
         sales.count { it.delivery && !failedDelivery(it.id) }, sales.filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee },
         rets.count { it.failedDelivery }, rets.filter { it.failedDelivery }.sumOf { it.deliveryLoss })
 }

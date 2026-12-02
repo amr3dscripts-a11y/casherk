@@ -327,7 +327,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed)
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             cart.clear()
@@ -335,6 +335,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val change = received - (finalTotal - owed) - (if (dv.on) dv.fee else 0.0)
             toast(
                 when {
+                    dv.bal > 0 && owed - dv.bal < 0.005 -> "تمت الفاتورة #$id — اتخصم ${money(dv.bal)} ج.م من رصيد ${store.customerById(customerId)?.name ?: ""}"
                     owed > 0 -> "تمت الفاتورة #$id — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
                     Pay.isCash(method) && change > 0 -> "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
                     method == Pay.CREDIT -> "تمت الفاتورة #$id — آجل على ${store.customerById(customerId)?.name ?: ""}"
@@ -351,7 +352,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 return@PayDialog
             }
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts)
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة."); return@PayDialog }
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
             cart.clear()
@@ -461,7 +462,7 @@ private fun ResultRow(item: Item, onClick: (Int) -> Unit) {
     }
 }
 
-class DeliveryInfo(val on: Boolean = false, val fee: Double = 0.0, val phone: String = "", val name: String = "")
+class DeliveryInfo(val on: Boolean = false, val fee: Double = 0.0, val phone: String = "", val name: String = "", val bal: Double = 0.0)
 
 @Composable
 private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, onDismiss: () -> Unit,
@@ -504,7 +505,12 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     val credit = method == Pay.CREDIT && !splitOn
     val feeVal = Math.round((dFee.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) * 100.0) / 100.0
     /** الكاش المطلوب من العميل: الفاتورة + التوصيل (التوصيل بيتسلّم للمندوب، مش بيدخل الدرج) */
-    val due = finalTotal + if (dOn && cash) feeVal else 0.0
+    // رصيد العميل (لو له رصيد): بيتخصم من المطلوب مع الكاش أو الدفع المقسّم، ومابيدخلش الدرج
+    var scanRaw by remember { mutableStateOf("") }
+    var useBal by remember { mutableStateOf(true) }
+    val credAvail = if (customerId.isNotBlank()) store.custCredit(customerId) else 0.0
+    val balApplied = if (useBal && !credit && (cash || splitOn)) Math.round(Math.min(credAvail, finalTotal) * 100.0) / 100.0 else 0.0
+    val due = finalTotal - balApplied + if (dOn && cash) feeVal else 0.0
     val defaultReceived = if (due % 1.0 == 0.0) due.toInt().toString() else due.toString()
     val received = receivedRaw ?: defaultReceived
     val lastComm = store.commDefault(method)
@@ -527,7 +533,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         val a = Math.round((partRaw[m]?.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
         if (a > 0.004) PayPart(m, a, if (Pay.isCash(m)) 0.0 else commOf(m)) else null
     }
-    val splitRem = Math.round((finalTotal - splitParts.sumOf { it.amount }) * 100.0) / 100.0
+    val splitRem = Math.round((finalTotal - balApplied - splitParts.sumOf { it.amount }) * 100.0) / 100.0
     val splitOwed = if (splitOn && splitRem > 0.004) splitRem else 0.0
     val splitOver = splitOn && splitRem < -0.004
     val needCust = if (splitOn) splitOwed > 0.004 else credit || (partial && askCredit == true)
@@ -595,17 +601,17 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver)) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
+            val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver || (balApplied > 0.004 && splitParts.isEmpty()))) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
                 (needCust && (customerId.isBlank() || (!isManager && overL && mgrOk == null)))
             val ovBy = if (needCust && !isManager && overL) mgrOk?.name ?: "" else ""
-            val dInfo = DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim())
+            val dInfo = DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim(), balApplied)
             // قفل بعد أول ضغطة: ضغطتين ورا بعض على بطيء ما يسجلوش فاتورتين
             var busy by remember { mutableStateOf(false) }
             TextButton(tip = "تم البيع", enabled = !blocked && !busy, onClick = {
                 if (busy) return@TextButton
                 busy = true
-                if (splitOn) onSplit(splitParts, splitOwed, offer, if (splitOwed > 0.004) customerId else "", ovBy, dInfo)
-                else onConfirm(r, offer, method, commission, if (needCust) customerId else "", ovBy, dInfo, if (partial && askCredit == true) short else 0.0)
+                if (splitOn) onSplit(splitParts, splitOwed + balApplied, offer, if (splitOwed > 0.004 || balApplied > 0.004) customerId else "", ovBy, dInfo)
+                else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied)
             }) {                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked || busy) Pal.ink2 else Pal.tealDeep)
             }
         },
@@ -653,6 +659,36 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                     Spacer(Modifier.height(dp(6)))
+                }
+                // رصيد العميل: سكان باركود العميل أو اختيار من اللي له رصيد
+                run {
+                    val withCredit = store.db.customers.filter { store.custCredit(it.id) > 0.004 }.take(6)
+                    if (withCredit.isNotEmpty() || customerId.isNotBlank()) {
+                        Spacer(Modifier.height(dp(8)))
+                        BigField(scanRaw, { v ->
+                            scanRaw = v.filter { ch -> ch.isDigit() }.take(8)
+                            if (scanRaw.length == 8) store.customerByBarcode(scanRaw)?.let { customerId = it.id; scanRaw = "" }
+                        }, "باركود العميل (اسكان) أو اختار من اللي له رصيد", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
+                        Spacer(Modifier.height(dp(6)))
+                        withCredit.chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                row.forEach { c -> Chip(c.name, customerId == c.id, { customerId = if (customerId == c.id) "" else c.id }, Modifier.weight(1f), badge = "له " + money(store.custCredit(c.id))) }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                            Spacer(Modifier.height(dp(6)))
+                        }
+                        if (customerId.isNotBlank()) {
+                            val cn = store.customerById(customerId)?.name ?: ""
+                            if (credAvail > 0.004) {
+                                Row(Modifier.fillMaxWidth().clickable { useBal = !useBal }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                                    androidx.compose.material3.Checkbox(checked = useBal, onCheckedChange = { useBal = it }, modifier = Modifier.graphicsLayer(scaleX = 1.4f, scaleY = 1.4f))
+                                    Text("$cn له رصيد ${money(credAvail)} ج.م — استخدمه في الفاتورة", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+                                }
+                                if (balApplied > 0.004) Text("هيتخصم ${money(balApplied)} ج.م من رصيده ويفضل ${money(credAvail - balApplied)} ج.م" + (if (!cash && !splitOn) "" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                                else if (useBal && !credit && !cash && !splitOn) Text("الرصيد بيتستخدم مع الكاش أو «مقسّم» بس", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            } else Text("$cn: مفيش رصيد", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                    }
                 }
                 if (matched.isNotEmpty()) {
                     Box(
@@ -1018,6 +1054,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             Chip("كاش من الدرج", method == Pay.CASH, { method = Pay.CASH })
                             store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
+                            if (inv != null && inv.customerId.isNotBlank()) Chip("رصيد للعميل", method == "balance", { method = "balance" })
                         }
                     }
                     if (!isManager && !failed && refund + priorRefunds > retLimit) {

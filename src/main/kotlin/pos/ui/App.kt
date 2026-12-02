@@ -99,8 +99,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     var ending by remember { mutableStateOf(false) }
     // أرقام التنبيه فوق أزرار التنقل (للمدير بس): نواقص + جرد مستني + طلبات توريد مفتوحة
     val navBadges: Map<String, Int> = if (isManager) buildMap {
-        store.liveItems.count { it.low }.takeIf { it > 0 }?.let { put("المخزون", it) }
-        store.db.mobileCounts.count { it.status == "submitted" }.takeIf { it > 0 }?.let { put("stocktake", it) }
+        val pendingCounts = store.db.mobileCounts.count { it.status == "submitted" }
+        // التبويب الرئيسي "المخزون" = النواقص + الجرد المستني، عشان الجرد يبان من أي شاشة
+        (store.liveItems.count { it.low } + pendingCounts).takeIf { it > 0 }?.let { put("المخزون", it) }
+        pendingCounts.takeIf { it > 0 }?.let { put("stocktake", it) }
         store.openOrders().size.takeIf { it > 0 }?.let { put("التوريد", it) }
     } else emptyMap()
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }

@@ -580,6 +580,48 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     @Volatile var lastNewSupplierError: String = ""
     @Volatile var lastNewSupplierSync: String = ""
     /** طلبات مورد جديد من الموبايل (casherk-newsupplier-<uuid>.json): بتتستورد مرة واحدة، وبعدها ويندوز بيكتب status=added + supplierId في نفس الملف. */
+    @Volatile var lastCmdError: String = ""
+    /** أوامر الأندرويد (cmd.v1): casherk-cmd-*.json — تحقق HMAC/replay، تنفيذ، رد casherk-reply-*.json، ومسح الأمر */
+    @Synchronized fun syncCmds(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        return try {
+            val token = accessToken()
+            for (f in listPo(token, CmdMap.PREFIX)) {
+                try {
+                    if (unchanged(f)) continue
+                    val root = CmdMap.parse(downloadText(token, f.id))
+                    if (root == null) { deleteRemote(token, f.id); seen[f.id] = f.modified; continue }
+                    val cmdId = (root["cmdId"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null } ?: f.name.removePrefix(CmdMap.PREFIX).removeSuffix(".json")
+                    val type = (root["type"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    val by = (root["by"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    val err = CmdMap.verify(root, store.db.settings.pairKey, store.db.processedCmds.keys)
+                    val res = err ?: store.applyCmd(cmdId, type, CmdMap.bodyOf(root), by)
+                    val status = if (res == "applied") "applied" else "rejected"
+                    val reason = if (res == "applied") "" else res.removePrefix("rejected: ")
+                    val rName = "${CmdMap.REPLY_PREFIX}$cmdId.json"
+                    val rExisting = listPo(token, CmdMap.REPLY_PREFIX).firstOrNull { it.name == rName }
+                    uploadJson(token, rExisting, rName, CmdMap.reply(root, status, reason, store.db.settings.pairKey).toString())
+                    deleteRemote(token, f.id); seen[f.id] = f.modified
+                } catch (_: Throwable) {}
+            }
+            saveSeen(); lastCmdError = ""; null
+        } catch (t: Throwable) { lastCmdError = friendly(t); lastCmdError }
+    }
+
+    /** نبضة ويندوز للموبايل: casherk-heartbeat.json (نسخة + قدرات مدعومة) كل دورة مزامنة */
+    @Synchronized fun syncHeartbeat(): String? {
+        if (!signedIn || !hasClient) return "مش مربوط بجوجل"
+        return try {
+            val token = accessToken()
+            val existing = listPo(token, "casherk-heartbeat").firstOrNull { it.name == "casherk-heartbeat.json" }
+            uploadJson(token, existing, "casherk-heartbeat.json", buildJsonObject {
+                put("schemaVersion", "1"); put("ts", java.time.OffsetDateTime.now().toString()); put("version", pos.AppInfo.VERSION)
+                put("caps", buildJsonArray { add("scale.v1"); if (store.db.settings.pairKey.isNotBlank()) add("cmd.v1") })
+            }.toString())
+            null
+        } catch (t: Throwable) { friendly(t) }
+    }
+
     @Synchronized fun syncNewSuppliers(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
         return try {
@@ -639,6 +681,12 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                 } catch (_: Throwable) {}
                 try {
                     if (signedIn && hasClient && tick % 2 == 0) syncNewSuppliers()
+                } catch (_: Throwable) {}
+                try {
+                    if (signedIn && hasClient && store.db.settings.pairKey.isNotBlank()) syncCmds()
+                } catch (_: Throwable) {}
+                try {
+                    if (signedIn && hasClient && tick % 2 == 0) syncHeartbeat()
                 } catch (_: Throwable) {}
                 try {
                     if (dirty && signedIn && hasClient && tick % 2 == 0) backupNow()

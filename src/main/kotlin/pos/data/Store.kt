@@ -526,6 +526,60 @@ class Store(val dir: File = dataDir()) {
         d.copy(items = items)
     }
 
+    /** تدوير مفتاح اقتران الموبايل (إعدادات المدير): بيلغي القديم فورًا. يرجع الكود المعروض (base32 مجموعات 4) */
+    fun rotatePairKey(): String { val k = CmdMap.newPairKey(); mutate { d -> d.copy(settings = d.settings.copy(pairKey = k)) }; return CmdMap.pairCode(k) }
+    fun revokePairKey() = mutate { d -> d.copy(settings = d.settings.copy(pairKey = "")) }
+
+    /** تنفيذ أمر موبايل (cmd.v1): item.upsert | price.set — body كلها strings. يرجع "applied" أو "rejected: السبب" */
+    fun applyCmd(cmdId: String, type: String, body: Map<String, String>, by: String): String {
+        if (cmdId in db.processedCmds) return "rejected: متنفذ قبل كده"
+        val res = when (type) {
+            "item.upsert" -> {
+                val bc = body["barcode"]?.trim().orEmpty(); val name = body["name"]?.trim().orEmpty()
+                val ex = db.items.firstOrNull { it.id.isNotBlank() && it.id == body["id"].orEmpty() && !it.archived }
+                    ?: db.items.firstOrNull { bc.isNotBlank() && it.barcode == bc && !it.archived }
+                if (ex != null) {
+                    upsertItem(ex.copy(name = name.ifBlank { ex.name },
+                        salePrice = body["sellPrice"]?.toDoubleOrNull() ?: ex.salePrice,
+                        buyPrice = body["buyPrice"]?.toDoubleOrNull() ?: ex.buyPrice,
+                        perPack = body["perPack"]?.toIntOrNull()?.coerceAtLeast(1) ?: ex.perPack))
+                    "applied"
+                } else if (name.isBlank() || bc.isBlank()) "rejected: باركود أو اسم ناقص"
+                else {
+                    val ut = when (body["unitWord"]?.trim()) { "كيلو" -> "kg"; "لتر" -> "l"; "متر" -> "m"; else -> "piece" }
+                    val itm = addItem(name, body["group"]?.trim()?.ifBlank { "أخرى" } ?: "أخرى",
+                        body["sellPrice"]?.toDoubleOrNull() ?: 0.0, body["buyPrice"]?.toDoubleOrNull() ?: 0.0,
+                        today(), 0, 2, bc, body["perPack"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1)
+                    if (ut != "piece") upsertItem(itm.copy(unitType = ut))
+                    val openQty = body["qty"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    if (openQty > 0) mutate { d ->   // رصيد افتتاحي بطبقة استلام في المحل
+                        val cost = d.items.first { it.id == itm.id }.buyPrice
+                        d.copy(items = d.items.map { if (it.id == itm.id) it.copy(qty = it.qty + openQty) else it },
+                            layers = d.layers + CostLayer(d.nextLayer, itm.id, nowStamp(), openQty, openQty, cost, "shop"), nextLayer = d.nextLayer + 1)
+                    }
+                    "applied"
+                }
+            }
+            "price.set" -> {
+                val bc = body["barcode"]?.trim().orEmpty()
+                val ex = db.items.firstOrNull { it.id.isNotBlank() && it.id == body["id"].orEmpty() && !it.archived }
+                    ?: db.items.firstOrNull { bc.isNotBlank() && it.barcode == bc && !it.archived }
+                if (ex == null) "rejected: صنف مش موجود"
+                else {
+                    val sp = body["sellPrice"]?.toDoubleOrNull(); val bp = body["buyPrice"]?.toDoubleOrNull()
+                    if (sp == null && bp == null) "rejected: مفيش سعر"
+                    else { upsertItem(ex.copy(salePrice = sp ?: ex.salePrice, buyPrice = bp ?: ex.buyPrice)); "applied" }
+                }
+            }
+            else -> "rejected: نوع مش معروف"
+        }
+        if (res == "applied") mutate { d ->
+            val cut = LocalDateTime.now().minusDays(30).toString()
+            d.copy(processedCmds = d.processedCmds.filterValues { it >= cut } + (cmdId to nowStamp()))
+        }
+        return res
+    }
+
     /** الأصناف الشغالة (من غير المؤرشفة) */
     val liveItems: List<Item> get() = db.items.filter { !it.archived }
 

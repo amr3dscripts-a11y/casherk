@@ -1,6 +1,7 @@
 package pos
 
 import pos.data.*
+import kotlinx.serialization.json.*
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -398,6 +399,54 @@ class StoreTest {
     }
 
     // وحدة المتر: التخزين بالسنتيمتر (scale=100)، والبيع الكسري 2.5 م = 250 سم بينقص المخزون صح وإجماليه صح
+    @Test fun cmdVerifyAndApply() {
+        // نفس قواعد canonical المتفق عليها مع الأندرويد + فيكتور الاختبار المنشور
+        val key = "Y2FzaGVyay1kZW1vLXBhaXIta2V5"   // base64("casherk-demo-pair-key")
+        val v1 = kotlinx.serialization.json.buildJsonObject {
+            put("schemaVersion", "1"); put("cmdId", "cmd-001"); put("type", "price.set")
+            put("ts", "2026-12-03T04:00:00+02:00"); put("by", "محمود")
+            put("body", kotlinx.serialization.json.buildJsonObject { put("barcode", "6221001234567"); put("sellPrice", "12.50") })
+            put("sig", "x")
+        }
+        val canon = CmdMap.canonical(v1)
+        assertEquals("{\"body\":{\"barcode\":\"6221001234567\",\"sellPrice\":\"12.50\"},\"by\":\"محمود\",\"cmdId\":\"cmd-001\",\"schemaVersion\":\"1\",\"ts\":\"2026-12-03T04:00:00+02:00\",\"type\":\"price.set\"}", canon)
+        assertEquals("2a413a1525a927373a69fd73b05215c14f028fe3d618d41c3211c2e476ebe298", CmdMap.hmacHex(key, canon))
+
+        val s = newStore()
+        s.rotatePairKey(); val pk = s.db.settings.pairKey; assertTrue(pk.isNotBlank())
+        val now = java.time.OffsetDateTime.now()
+        fun cmd(id: String, type: String, body: kotlinx.serialization.json.JsonObject, sigKey: String = pk, ts: String = now.toString()) = kotlinx.serialization.json.buildJsonObject {
+            put("schemaVersion", "1"); put("cmdId", id); put("type", type); put("ts", ts); put("by", "أحمد"); put("body", body)
+            put("sig", CmdMap.hmacHex(sigKey, CmdMap.canonical(kotlinx.serialization.json.buildJsonObject {
+                put("schemaVersion", "1"); put("cmdId", id); put("type", type); put("ts", ts); put("by", "أحمد"); put("body", body)
+            })))
+        }
+        val upsert = cmd("c-1", "item.upsert", kotlinx.serialization.json.buildJsonObject {
+            put("barcode", "555"); put("name", "قماش قطن"); put("unitWord", "متر"); put("qty", "250"); put("sellPrice", "30"); put("buyPrice", "20")
+        })
+        assertEquals(null, CmdMap.verify(upsert, pk, emptySet(), now))
+        assertEquals("applied", s.applyCmd("c-1", "item.upsert", CmdMap.bodyOf(upsert), "أحمد"))
+        val it = s.db.items.first { x -> x.barcode == "555" }
+        assertEquals("m", it.unitType); assertEquals(100, it.scale); assertEquals(250, it.qty); assertEquals(30.0, it.salePrice)
+        // replay: نفس cmdId مرفوض ومابيتنفذش مرتين
+        assertEquals("rejected: متنفذ قبل كده", s.applyCmd("c-1", "item.upsert", CmdMap.bodyOf(upsert), "أحمد"))
+        assertEquals("متنفذ قبل كده", CmdMap.verify(upsert, pk, s.db.processedCmds.keys, now))
+        // توقيع غلط مرفوع
+        assertEquals("توقيع غلط", CmdMap.verify(cmd("c-2", "price.set", kotlinx.serialization.json.buildJsonObject { put("barcode", "555"); put("sellPrice", "35.00") }, sigKey = CmdMap.newPairKey()), pk, emptySet(), now))
+        // ts قديم مرفوض
+        assertEquals("توقيت قديم أو قدام", CmdMap.verify(cmd("c-3", "price.set", kotlinx.serialization.json.buildJsonObject { put("barcode", "555") }, ts = now.minusMinutes(11).toString()), pk, emptySet(), now))
+        // price.set على صنف موجود (qty بتتجاهل في upsert للموجود)
+        val ps = cmd("c-4", "price.set", kotlinx.serialization.json.buildJsonObject { put("barcode", "555"); put("sellPrice", "35.00") })
+        assertEquals(null, CmdMap.verify(ps, pk, s.db.processedCmds.keys, now))
+        assertEquals("applied", s.applyCmd("c-4", "price.set", CmdMap.bodyOf(ps), "أحمد"))
+        assertEquals(35.0, s.db.items.first { x -> x.id == it.id }.salePrice)
+        assertEquals("applied", s.applyCmd("c-5", "item.upsert", mapOf("barcode" to "555", "name" to "قماش", "qty" to "999"), "أحمد"))
+        assertEquals(250, s.db.items.first { x -> x.id == it.id }.qty)   // qty للموجود مابتتطبقش
+        // من غير اقتران: مرفوض
+        s.revokePairKey()
+        assertEquals("مفيش اقتران", CmdMap.verify(ps, "", emptySet(), now))
+    }
+
     @Test fun asOfCountApply() {
         val s = newStore(); val m = manager(s)
         val it = s.addItem("كفر", "كفرات", 100.0, 60.0, "2026-01-01", 100, 1, "555")

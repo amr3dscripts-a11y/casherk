@@ -192,6 +192,7 @@ data class Settings(
     val payInstapay: Boolean = true,
     val payVisa: Boolean = true,
     val groups: List<String> = listOf("أخرى"),
+    val pairKey: String = "",   // مفتاح اقتران الموبايل (base64 لـ 32 بايت) — بيتولد من إعدادات المدير، فاضي = مفيش اقتران
     val commDefault: Map<String, Double> = emptyMap(),   // آخر عمولة مستخدمة لكل طريقة دفع
     val returnPinLimit: Double = 500.0,   // مرتجع موظف فوق المبلغ ده محتاج كود المدير
     val brandMode: String = "both",       // شكل الهوية على الشاشة والفاتورة وتابلت الأسعار: both (صورة واسم) | image (صورة بس) | name (اسم بس)
@@ -317,6 +318,7 @@ data class Db(
     val mobileCounts: List<MobileCount> = emptyList(),   // جرد وصل من الموبايل مستني مراجعة المدير
     val deletedCounts: List<String> = emptyList(),   // أوراق جرد اتمسحت من السجل: منع رجوعها أو تنفيذ اعتماد متأخر ليها
     val importedSuppliers: Map<String, String> = emptyMap(),   // uuid طلب مورد جديد من الموبايل -> id المورد اللي اتعمل (عشان الاستيراد مايتكررش)
+    val processedCmds: Map<String, String> = emptyMap(),   // cmdId -> وقت التنفيذ (منع إعادة التنفيذ، بيتنضف بعد 30 يوم)
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)
     val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
     val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO

@@ -76,7 +76,7 @@ object CountMap {
             if (name.isBlank() && l.str("barcode").isBlank()) return@mapNotNull null
             MobileCountLine(
                 lineId = l.str("lineId"), itemId = l.str("itemId"), name = name, barcode = l.str("barcode"),
-                countedQty = l.dbl("countedQty"), perPack = l.int("perPack").coerceAtLeast(1), note = l.str("note")
+                countedQty = l.dbl("countedQty"), perPack = l.int("perPack").coerceAtLeast(1), note = l.str("note"), countedAt = l.str("countedAt")
             )
         } ?: emptyList()
         val st = root.str("status")

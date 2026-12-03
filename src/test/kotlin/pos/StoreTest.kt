@@ -380,6 +380,25 @@ class StoreTest {
     }
 
     // وحدة المتر: التخزين بالسنتيمتر (scale=100)، والبيع الكسري 2.5 م = 250 سم بينقص المخزون صح وإجماليه صح
+    @Test fun asOfCountApply() {
+        val s = newStore(); val m = manager(s)
+        val it = s.addItem("كفر", "كفرات", 100.0, 60.0, "2026-01-01", 100, 1, "555")
+        s.sell(listOf(SaleLine(it.id, it.name, 100.0, 4)), m, null, Pay.CASH, 400.0)
+        assertEquals(96, s.db.items.first { i -> i.id == it.id }.qty)
+        // عدّ 100 قبل البيع بساعة → الرصيد الجديد = 100 + صافي الحركة بعد وقت العدّ (-4) = 96 (من غير فرق زائف)
+        val past = java.time.LocalDateTime.now().minusHours(1).toString()
+        val c = MobileCount(uuid = "c-asof", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 100.0, countedAt = past)))
+        s.importMobileCount(c)
+        assertEquals(0, s.applyMobileCount("c-asof", m, mapOf("l1" to 100)))
+        assertEquals(96, s.db.items.first { i -> i.id == it.id }.qty)
+        assertEquals("applied", s.db.mobileCounts.first { x -> x.uuid == "c-asof" }.status)
+        // countedAt فاضي = الرقم المطلق (السلوك القديم)
+        val c2 = MobileCount(uuid = "c-abs", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l2", name = "كفر", barcode = "555", countedQty = 100.0)))
+        s.importMobileCount(c2)
+        assertEquals(1, s.applyMobileCount("c-abs", m, mapOf("l2" to 100)))
+        assertEquals(100, s.db.items.first { i -> i.id == it.id }.qty)
+    }
+
     @Test fun meterUnitsScaleAndFractionalSale() {
         val s = newStore(); val m = manager(s)
         val base = s.addItem("قماش", "أقمشة", 50.0, 30.0, "2026-01-01", 1000, 1)

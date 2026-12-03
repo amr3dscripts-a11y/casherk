@@ -895,6 +895,21 @@ class Store(val dir: File = dataDir()) {
         return intArrayOf(sold, recv, mov, wast)
     }
 
+    /** صافي حركة صنف في مكان (محل/مخزن) بعد وقت معين: استلام + مرتجع عميل للمحل + نقل داخل − بيع − هالك − نقل خارج ± تعديلات جرد */
+    fun netMovesSince(itemId: String, place: String, ts: String): Int {
+        if (ts.isBlank()) return 0
+        val t0 = normTs(ts).take(19); val d = db
+        fun after(t: String) = normTs(t).take(19) > t0
+        val sold = if (place == "shop") d.invoices.filter { it.status == "sale" && after(it.ts) }.sumOf { inv -> inv.lines.filter { it.itemId == itemId }.sumOf { it.pieces } } else 0
+        val rets = if (place == "shop") d.returns.filter { after(it.ts) }.sumOf { r -> r.lines.filter { it.itemId == itemId }.sumOf { it.pieces } } else 0
+        val recv = d.layers.filter { it.itemId == itemId && it.place == place && after(it.ts) }.sumOf { it.qtyInit }
+        val wast = if (place == "shop") d.wastes.filter { it.itemId == itemId && after(it.ts) }.sumOf { it.qty } else 0
+        val tin = d.transfers.filter { it.itemId == itemId && it.to == place && after(it.ts) }.sumOf { Math.abs(it.qty) }
+        val tout = d.transfers.filter { it.itemId == itemId && it.from == place && after(it.ts) }.sumOf { Math.abs(it.qty) }
+        val adj = d.adjustments.filter { it.itemId == itemId && it.place == place && after(it.ts) }.sumOf { it.newQty - it.oldQty }
+        return recv + rets + tin - sold - wast - tout + adj
+    }
+
     /** العدّ بالوحدة الأساسية للصنف (جرام/مللي للموزون) */
     fun countedInt(item: Item, l: MobileCountLine): Int = Math.round(l.countedQty).toInt()
 
@@ -917,7 +932,8 @@ class Store(val dir: File = dataDir()) {
                 if (l == null) item else {
                     matched++
                     val cur = qtyAt(item, c.place)
-                    val nq = apply[l.lineId] ?: cur
+                    // as-of: الرصيد الجديد = عدّ وقت الجرد + صافي حركة الصنف في المكان بعد وقت العدّ (countedAt فاضي = سلوك قديم: الرقم المطلق)
+                    val nq = (apply[l.lineId] ?: cur) + netMovesSince(item.id, c.place, l.countedAt)
                     if (nq == cur) item else {
                         adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: byName, d.nextCount, c.place))
                         val rc = fifoReconcile(layers, nextL, item.id, c.place, cur, nq, item.buyPrice)

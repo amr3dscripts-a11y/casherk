@@ -398,6 +398,24 @@ class StoreTest {
         assertNull(s2.cartDraftOf(e.id))
     }
 
+    // استلام إيراد: سحب المدير من الدرج بيتسجل وبينقص المتوقع في الشيفت
+    @Test fun cashTakeRecordedAndAffectsDrawer() {
+        val s = newStore(); val m = manager(s)
+        s.startShift(m, 100.0)
+        assertNotNull(s.addCashTake(-5.0, "", m))           // مبلغ سالب مرفوض
+        assertNull(s.addCashTake(40.0, "إيصال 12", m))
+        val takes = s.cashTakesOf()
+        assertEquals(1, takes.size)
+        assertEquals(m.name, takes[0].byName)               // مسجّلة بمين
+        assertTrue(takes[0].ts.isNotBlank())                // وامتى
+        assertEquals(40.0, s.drawerCashTakes())
+        val f = s.shiftFigures(s.openShiftOf(m)!!.startTs, nowStamp(), 100.0)
+        assertEquals(60.0, f.expected)                      // بينقص من المتوقع في الدرج
+        val closed = s.closeShift(m, 60.0)!!
+        assertEquals(40.0, closed.cashTakes)
+        assertEquals(0.0, closed.variance)
+    }
+
     // وحدة المتر: التخزين بالسنتيمتر (scale=100)، والبيع الكسري 2.5 م = 250 سم بينقص المخزون صح وإجماليه صح
     @Test fun exitBlockedOnlyForEmployeeShift() {
         val s = newStore(); val m = manager(s)

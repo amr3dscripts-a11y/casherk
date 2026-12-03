@@ -122,6 +122,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
                     if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
                     if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
+                    if (x.cashTakes > 0) Line("− إيراد سحبه المدير", "${money(x.cashTakes)} ج.م")
                     if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                     HLine()
                     Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)

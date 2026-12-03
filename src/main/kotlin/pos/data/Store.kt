@@ -776,16 +776,17 @@ class Store(val dir: File = dataDir()) {
         val refunds = db.returns.filter { inW(it.ts) && it.refundMethod == Pay.CASH }.sumOf { it.refund }
         val coll = db.collections.filter { inW(it.ts) && it.method == Pay.CASH }.sumOf { it.amount }
         val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH }.sumOf { it.amount }
-        val expected = openFloat + cashSales - refunds + coll - exp
+        val takes = db.cashTakes.filter { inW(it.ts) }.sumOf { it.amount }
+        val expected = openFloat + cashSales - refunds + coll - exp - takes
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
-        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl)
+        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl, cashTakes = takes)
     }
     fun closeShift(u: User, counted: Double, closer: User? = null, note: String = ""): Shift? {
         val sh = openShiftOf(u) ?: return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
-            closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim())
+            closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
         return done
     }
@@ -1092,6 +1093,14 @@ class Store(val dir: File = dataDir()) {
     fun expensesTotal(date: String = today()): Double = expensesOf(date).sumOf { it.amount }
     /** المصروفات اللي طالعة من الدرج بس */
     fun drawerExpenses(date: String = today()): Double = expensesOf(date).filter { it.paidFrom == Pay.CASH }.sumOf { it.amount }
+    /** سحوبات الإيراد من الدرج (المدير) */
+    fun addCashTake(amount: Double, note: String, by: User): String? {
+        if (amount <= 0.0) return "اكتب مبلغ صحيح أكبر من صفر"
+        mutate { d -> d.copy(cashTakes = d.cashTakes + CashTake(d.nextCashTake, nowStamp(), amount, note.trim(), by.id, by.name), nextCashTake = d.nextCashTake + 1) }
+        return null
+    }
+    fun cashTakesOf(date: String = today()): List<CashTake> = db.cashTakes.filter { it.ts.startsWith(date) }.sortedByDescending { it.id }
+    fun drawerCashTakes(date: String = today()): Double = cashTakesOf(date).sumOf { it.amount }
     /** الكاش المفروض يكون في الدرج دلوقتي: آخر عدّة مؤكدة + حركة الكاش من ساعتها */
     fun drawerNow(): Double {
         val last = db.shifts.lastOrNull { it.closed && !it.auto }

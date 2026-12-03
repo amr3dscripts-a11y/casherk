@@ -298,6 +298,8 @@ data class Db(
     val orders: List<PurchaseOrder> = emptyList(),
     val nextOrder: Long = 1,
     val expenses: List<Expense> = emptyList(),
+    val cashTakes: List<CashTake> = emptyList(),   // سحوبات الإيراد من الدرج (المدير)
+    val nextCashTake: Long = 1,
     val nextExpense: Long = 1,
     val expSeen: Map<String, Long> = emptyMap(),   // آخر مصروف شافه كل مدير (للإشعار جوه البرنامج)
     val customers: List<Customer> = emptyList(),
@@ -387,6 +389,13 @@ data class Expense(
     val paidTo: String = "",         // اتدفعت لمين (كلام حر)
     val byId: String = "", val ts: String = "",   // بيانات الحدث: تصلح لإشعار موبايل بعدين
     val purchaseId: Long = 0                      // لو المصروف ده دفع مشتريات بضاعة، بيظهر في المشتريات مش المصروفات
+)
+
+/** سحب إيراد من الدرج: المدير بياخد فلوس من الدرج كإيراد المحل (مش مصروف). مسجّلة بمين وامتى. */
+@Serializable
+data class CashTake(
+    val id: Long, val ts: String, val amount: Double, val note: String = "",
+    val byId: String = "", val byName: String = ""
 )
 
 /** مورد: اسم + تليفون + بيجيب إيه */
@@ -493,7 +502,8 @@ data class Shift(
     val deliveryLoss: Double = 0.0,   // توصيل فاشل دفعه المحل من الدرج (جزء من drawerExp)
     val closedBy: String = "",   // اسم المدير لو هو اللي قفل الشيفت بدل الموظف
     val openDiff: Double = 0.0,   // الفرق بين أول الدرج وآخر عدّ مؤكد وقت البداية (موجب = زيادة، سالب = عجز افتتاحي)
-    val note: String = ""   // ملحوظة اختيارية من الموظف وقت عدّ الكاش في آخر الشيفت
+    val note: String = "",   // ملحوظة اختيارية من الموظف وقت عدّ الكاش في آخر الشيفت
+    val cashTakes: Double = 0.0   // إيراد سحبه المدير من الدرج جوه الشيفت (جزء من المتوقع)
 )
 
 

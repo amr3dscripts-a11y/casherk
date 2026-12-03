@@ -35,9 +35,14 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
     val low = store.liveItems.filter { it.low }
     var receiptInv by remember { mutableStateOf<Invoice?>(null) }
     var showLog by remember { mutableStateOf(false) }
+    var showCashTake by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(dp(26))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
+            if (isManager) {
+                GhostBtn("استلام إيراد", { showCashTake = true }, Modifier.width(dp(190)), height = 56)
+                Spacer(Modifier.width(dp(10)))
+            }
             GhostBtn("سجل العمليات (${store.txnsOf().size})", { showLog = true }, Modifier.width(dp(210)), height = 56)
             Spacer(Modifier.width(dp(10)))
             GhostBtn("حفظ تقرير اليوم", {
@@ -64,7 +69,8 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Text("التحصيل حسب طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.weight(1f))
                 val expToday = store.drawerExpenses()
-                Text("الكاش اللي في الدرج ${money(cashTotal - expToday)} ج.م" + (if (expToday > 0) " (بعد مصروفات الدرج ${money(expToday)})" else "") + " · التحويلات والماكينة ${money(transferTotal)} ج.م" +
+                val takesToday = store.drawerCashTakes()
+                Text("الكاش اللي في الدرج ${money(cashTotal - expToday - takesToday)} ج.م" + (if (expToday > 0) " (بعد مصروفات الدرج ${money(expToday)})" else "") + (if (takesToday > 0) " (بعد سحب إيراد ${money(takesToday)})" else "") + " · التحويلات والماكينة ${money(transferTotal)} ج.م" +
                         (if (commTotal > 0) " · عمولات ${money(commTotal)} ج.م" else ""),
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
@@ -184,6 +190,47 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 
     if (showLog) TxnDialog(store, onDismiss = { showLog = false })
+    if (showCashTake) CashTakeDialog(store, user, toast, onDismiss = { showCashTake = false })
+}
+
+/** استلام إيراد: المدير بيسحب فلوس من الدرج كإيراد المحل. بيتسجل بمين وامتى وملحوظة اختيارية. */
+@Composable
+private fun CashTakeDialog(store: Store, user: User, toast: (String) -> Unit, onDismiss: () -> Unit) {
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val takes = store.cashTakesOf()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.white,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                val a = amount.toDoubleOrNull()
+                val err = if (a == null) "اكتب المبلغ اللي خدته من الدرج." else store.addCashTake(a, note, user)
+                if (err != null) toast(err) else { toast("اتسجل سحب إيراد ${money(a!!)} ج.م"); onDismiss() }
+            }) { Text("تسجيل السحب", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(tip = "رجوع", onClick = onDismiss) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("استلام إيراد من الدرج", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(520))) {
+                Text("رصيد الدرج دلوقتي: ${money(store.drawerNow())} ج.م", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(12)))
+                BigField(amount, { v -> amount = v.filter { c -> c.isDigit() || c == '.' } }, "المبلغ اللي خدته", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(8)))
+                BigField(note, { v -> note = v.take(120) }, "ملحوظة (اختياري)", Modifier.fillMaxWidth(), height = 52)
+                if (takes.isNotEmpty()) {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("سحوبات النهاردة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    takes.forEach { t ->
+                        Text("${fmtTime(t.ts)} · ${money(t.amount)} ج.م · ${t.byName}" + (if (t.note.isNotBlank()) " · ${t.note}" else ""),
+                            color = Pal.ink, fontSize = fs(15), fontFamily = Body)
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable

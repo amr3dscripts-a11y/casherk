@@ -49,7 +49,8 @@ object Update {
     fun download(latest: Latest, dir: File, onProgress: (Int) -> Unit): Pair<File?, String?> {
         return try {
             dir.mkdirs()
-            val f = File(dir, "Casherk-setup-${latest.version}.exe")
+            // اسم ملف مختلف كل محاولة: لو ملف قديم مسكوك (انتي فيروس/محاولة شغالة) التنزيل مابيفشلش
+            val f = File(dir, "Casherk-setup-${latest.version}-${System.currentTimeMillis()}.exe")
             val req = HttpRequest.newBuilder(URI.create(latest.url)).timeout(Duration.ofMinutes(10)).GET().build()
             val resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream())
             if (resp.statusCode() != 200) return null to "التنزيل فشل (${resp.statusCode()})"
@@ -74,7 +75,7 @@ object Update {
     fun installAndExit(installer: File) {
         try {
             val appExe = ProcessHandle.current().info().command().orElse((System.getenv("LOCALAPPDATA") ?: "") + "\\Casherk\\Casherk.exe")
-            val bat = File(installer.parentFile, "run-update.bat")
+            val bat = File(installer.parentFile, "run-update-${installer.nameWithoutExtension}.bat")
             bat.writeText(
                 "@echo off\r\n" +
                     "timeout /t 2 /nobreak >nul\r\n" +

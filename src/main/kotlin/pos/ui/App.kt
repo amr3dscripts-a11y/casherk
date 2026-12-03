@@ -543,7 +543,7 @@ private fun RecoveryScreen(store: Store) {
 
 /** حوار التحديث: نسخة أحدث منشورة — عرض الجديد + تنزيل وتثبيت بضغطة (النسخة القديمة بتتبدل بالكامل) */
 @Composable
-private fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
+fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
     var progress by remember { mutableStateOf(-1) }   // -1 لسه، 0..99 بينزّل، 100 بيثبّت
     var error by remember { mutableStateOf("") }
     AlertDialog(

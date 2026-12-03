@@ -53,6 +53,7 @@ object Summary {
             put("generatedAt", now.withNano(0).toOffsetDateTime().toString())
             put("shopName", db.settings.shopName)
             put("logoMode", db.settings.brandMode)   // both | image | name. الصورة نفسها في ملف casherk-shop-logo.png
+            put("caps", buildJsonArray { add("scale.v1") })   // الأصناف الموزونة: unitWord عربي + scale int + الكميات بالوحدة الكبيرة في الملخص، وبالوحدة الأساسية في الأوامر/الجرد
             put("appVersion", version)
             put("today", dayFigures(store, today, today))
             put("period", buildJsonObject {
@@ -74,6 +75,7 @@ object Summary {
                         put("id", i.id); put("name", i.name); put("barcode", i.barcode); put("packBarcode", i.packBarcode)
                         put("qty", qtyOf(i, i.qty + i.wqty)); put("shopQty", qtyOf(i, i.qty)); put("warehouseQty", qtyOf(i, i.wqty))
                         put("unit", if (i.loose) i.unitType else if (i.perPack > 1) "pack" else "piece")
+                        put("unitWord", if (i.loose) i.unitWord else if (i.perPack > 1) "علبة" else "قطعة")
                         put("scale", i.scale)   // scale.v1: الوحدة الأساسية للأوامر والجرد (جرام/مللي/سم) — integer فقط هناك
                         put("perPack", i.perPack.coerceAtLeast(1))
                         put("minQty", qtyOf(i, i.lowAt)); put("lowStock", i.qty + i.wqty <= i.lowAt)

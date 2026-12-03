@@ -172,8 +172,10 @@ class StoreTest {
         assertEquals(listOf("l-frac", "l-neg").sorted(), ((CountMap.toJson(rej, null)["result"] as kotlinx.serialization.json.JsonObject)["rejectedLines"] as kotlinx.serialization.json.JsonArray).map { it.toString().trim('"') }.sorted())
 
         // ملف جرد جاي من الموبايل بحالة submitted بيقرأ submitted (إصلاح الاستيراد)
-        val cntJson = CountMap.toJson(MobileCount(uuid = "c10", createdAt = nowStamp(), lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 1.0))))
+        val cntJson = CountMap.toJson(MobileCount(uuid = "c10", createdAt = nowStamp(), lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 1.0, countedAt = "2026-12-03T14:02:11+02:00", unitWord = "متر", scale = 100, countedBase = 250.0))))
         assertEquals("submitted", CountMap.fromJson(cntJson)?.status)
+        val rt = CountMap.fromJson(cntJson)!!.lines[0]
+        assertEquals("2026-12-03T14:02:11+02:00", rt.countedAt); assertEquals("متر", rt.unitWord); assertEquals(100, rt.scale); assertEquals(250.0, rt.countedBase)
     }
 
     // 5ج) زرار + بيضيف طبقة تكلفة

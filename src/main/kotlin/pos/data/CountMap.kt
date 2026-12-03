@@ -66,6 +66,10 @@ object CountMap {
                 if (l.itemId.isBlank()) put("itemId", JsonNull) else put("itemId", l.itemId)
                 put("name", l.name); put("barcode", l.barcode)
                 put("countedQty", l.countedQty); put("perPack", l.perPack); put("note", l.note)
+                if (l.countedAt.isNotBlank()) put("countedAt", l.countedAt)
+                if (l.unitWord.isNotBlank()) put("unitWord", l.unitWord)
+                if (l.scale > 1) put("scale", l.scale)
+                if (l.countedBase != 0.0) put("countedBase", l.countedBase)
             }
         })
         m["reviewedAt"] = JsonPrimitive(c.reviewedAt.ifBlank { null as String? })
@@ -86,7 +90,8 @@ object CountMap {
             if (name.isBlank() && l.str("barcode").isBlank()) return@mapNotNull null
             MobileCountLine(
                 lineId = l.str("lineId"), itemId = l.str("itemId"), name = name, barcode = l.str("barcode"),
-                countedQty = l.dbl("countedQty"), perPack = l.int("perPack").coerceAtLeast(1), note = l.str("note"), countedAt = l.str("countedAt")
+                countedQty = l.dbl("countedQty"), perPack = l.int("perPack").coerceAtLeast(1), note = l.str("note"), countedAt = l.str("countedAt"),
+                unitWord = l.str("unitWord"), scale = l.int("scale").coerceAtLeast(1), countedBase = l.dbl("countedBase")
             )
         } ?: emptyList()
         val st = root.str("status")

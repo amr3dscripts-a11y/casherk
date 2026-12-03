@@ -336,7 +336,8 @@ data class NewItemDraft(val uuid: String, val name: String, val barcode: String 
 /** سطر جرد جاي من الموبايل: countedQty بالقطع (كسور بالألف للكيلو/اللتر). itemId فاضي = صنف مش متعرف عليه */
 @Serializable
 data class MobileCountLine(val lineId: String = "", val itemId: String = "", val name: String, val barcode: String = "",
-                           val countedQty: Double = 0.0, val perPack: Int = 1, val note: String = "", val countedAt: String = "")
+                           val countedQty: Double = 0.0, val perPack: Int = 1, val note: String = "", val countedAt: String = "",
+                           val unitWord: String = "", val scale: Int = 1, val countedBase: Double = 0.0)
 
 /** جرد خلص على الأندرويد ووصل عن طريق درايف: المدير يراجع الفروقات ويقرر (الحالة: submitted | applied | discarded) */
 @Serializable

@@ -1118,9 +1118,17 @@ class Store(val dir: File = dataDir()) {
     @Synchronized fun importNewSupplier(uuid: String, name: String, phone: String, note: String): String? {
         if (uuid.isBlank() || name.isBlank()) return null
         db.importedSuppliers[uuid]?.let { return it }
+        // مورد اتعمل من طلب توريد وصل قبل ملف المورد (id = uuid بتاع الموبايل): بيتربط من غير تكرار
+        db.suppliers.firstOrNull { it.id == uuid }?.let { found ->
+            mutate { d -> d.copy(importedSuppliers = d.importedSuppliers + (uuid to found.id)) }
+            return found.id
+        }
         val ph = phone.filter { it.isDigit() }
         val ex = db.suppliers.firstOrNull { it.name.trim() == name.trim() && it.phone.filter { c -> c.isDigit() } == ph }
-        val id = ex?.id ?: newSupplier(name, phone, note).id
+        val id = ex?.id ?: run {
+            val sp = Supplier(uuid, name.trim(), phone.trim(), note.trim())
+            upsertSupplier(sp); sp.id
+        }
         mutate { d -> d.copy(importedSuppliers = d.importedSuppliers + (uuid to id)) }
         return id
     }
@@ -1248,8 +1256,13 @@ class Store(val dir: File = dataDir()) {
     fun importOrder(remote: PurchaseOrder) = mutate { d ->
         val ex = d.orders.firstOrNull { it.uuid == remote.uuid }
         if (ex == null) {
-            val o = remote.copy(id = d.nextOrder, lines = remote.lines.map { it.copy(applied = 0) })
-            val d2 = d.copy(orders = d.orders + o, nextOrder = d.nextOrder + 1)
+            // المورد مش موجود محليًا واسمه جاي في الطلب: بنعمله بنفس id بتاع الموبايل عشان الطلب يتربط
+            val supKnown = remote.supplierId.isNotBlank() && d.suppliers.any { it.id == remote.supplierId }
+            val d0 = if (!supKnown && remote.supplierName.isNotBlank())
+                d.copy(suppliers = d.suppliers + Supplier(remote.supplierId.ifBlank { java.util.UUID.randomUUID().toString().substring(0, 8) }, remote.supplierName.trim(), remote.supplierPhone.trim()))
+            else d
+            val o = remote.copy(id = d0.nextOrder, lines = remote.lines.map { it.copy(applied = 0) }, supplierId = if (!supKnown && remote.supplierName.isNotBlank() && remote.supplierId.isBlank()) d0.suppliers.last().id else remote.supplierId)
+            val d2 = d0.copy(orders = d0.orders + o, nextOrder = d0.nextOrder + 1)
             // المسودة مش طلب حقيقي: مفيش مخزون يتلمس
             if (o.status != "draft" && o.lines.any { it.receivedQty > 0 }) applyReceipt(d2, o, o.lines, "shop", o.status == "received") else d2
         } else {

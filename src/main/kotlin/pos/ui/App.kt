@@ -105,7 +105,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         (store.liveItems.count { it.low } + pendingCounts).takeIf { it > 0 }?.let { put("المخزون", it) }
         pendingCounts.takeIf { it > 0 }?.let { put("stocktake", it) }
         store.openOrders().size.takeIf { it > 0 }?.let { put("التوريد", it) }
-    } else emptyMap()
+    } else buildMap {
+        // للموظف اللي ليه صلاحية استلام: رقم فوق تاب «استلام الموردين» بعدد الطلبات المستنية استلام
+        if (user.canReceive) store.openOrders().filter { it.status != "draft" }.size.takeIf { it > 0 }?.let { put("استلام الموردين", it); put("receive", it) }
+    }
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),

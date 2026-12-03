@@ -577,6 +577,8 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         } catch (t: Throwable) { friendly(t) }
     }
 
+    @Volatile var lastNewSupplierError: String = ""
+    @Volatile var lastNewSupplierSync: String = ""
     /** طلبات مورد جديد من الموبايل (casherk-newsupplier-<uuid>.json): بتتستورد مرة واحدة، وبعدها ويندوز بيكتب status=added + supplierId في نفس الملف. */
     @Synchronized fun syncNewSuppliers(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
@@ -604,9 +606,10 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                 changed = true
             }
             saveSeen()
+            lastNewSupplierSync = nowStamp(); lastNewSupplierError = ""
             if (changed) publishSummaryNow()
             null
-        } catch (t: Throwable) { friendly(t) }
+        } catch (t: Throwable) { lastNewSupplierError = friendly(t); lastNewSupplierError }
     }
 
     // ---------- تلقائي ----------

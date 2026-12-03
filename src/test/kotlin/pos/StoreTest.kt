@@ -325,4 +325,20 @@ class StoreTest {
         assertEquals(a, s.importNewSupplier("u2", "مورد جديد", "0101 234 5678", ""))        // نفس الاسم والتليفون: بيتربط
         assertEquals(1, s.db.suppliers.count { it.name == "مورد جديد" })
     }
+
+    @Test fun supplierFromPoThenNewSupplierFileLinksNoDup() {
+        val s = newStore()
+        val uuid = java.util.UUID.randomUUID().toString()
+        // طلب وصل من الموبايل بمورد مش موجود محليًا: المورد بيتعمل بنفس uuid بتاع الموبايل
+        val po = PurchaseOrder(id = 0, supplierId = uuid, supplierName = "انس حسن", supplierPhone = "01014389922",
+            date = "2026-12-03", lines = emptyList(), status = "pending", uuid = "po-$uuid")
+        s.importOrder(po)
+        assertEquals(1, s.db.suppliers.count { it.id == uuid && it.name == "انس حسن" })
+        assertEquals(uuid, s.db.orders.first().supplierId)
+        // ملف المورد بيوصل بعدها بنفس الـ uuid: بيتربط بالموجود، مفيش تكرار
+        val id = s.importNewSupplier(uuid, "انس حسن", "01014389922", "")
+        assertEquals(uuid, id)
+        assertEquals(1, s.db.suppliers.count { it.name == "انس حسن" })
+        assertEquals(1, s.db.suppliers.size)
+    }
 }

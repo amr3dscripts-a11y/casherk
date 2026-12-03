@@ -71,6 +71,8 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
             if (b.lastSummaryError.isNotBlank()) Text("ملخص الموبايل فشل: ${b.lastSummaryError}", color = Pal.red, fontSize = fs(15), fontFamily = Body)
             Text(if (b.lastPo.isBlank()) "طلبات التوريد: لسه ما اتزامنتش" else "طلبات التوريد: " + b.lastPo.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             if (b.lastPoError.isNotBlank()) Text("مزامنة الطلبات فشلت: ${b.lastPoError}", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+            if (b.lastNewSupplierError.isNotBlank()) Text("مزامنة الموردين الجداد فشلت: ${b.lastNewSupplierError}", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+            if (b.lastNewSupplierSync.isNotBlank()) Text("آخر فحص لموردين الموبايل: ${b.lastNewSupplierSync}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             if (b.cfg.lastError.isNotBlank()) Text("آخر محاولة فشلت: ${b.cfg.lastError} (هيحاول تاني لوحده)", color = Pal.red, fontSize = fs(15), fontFamily = Body)
             Spacer(Modifier.height(dp(10)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {

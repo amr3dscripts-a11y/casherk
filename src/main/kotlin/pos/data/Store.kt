@@ -1053,6 +1053,19 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    /** سداد مورد من شاشة المصروفات: لازم مورد حقيقي من القايمة. بيتسجل دفعة سداد على حسابه (بينقص المستحق) + مصروف عشان الدرج يفضل مظبوط. متاح للموظف زي تسجيل المصروف نفسه. */
+    fun paySupplierExpense(s: Supplier, amount0: Double, note: String, method: String, by: User?): String? {
+        val amount = Math.round(amount0 * 100.0) / 100.0
+        if (amount <= 0.004) return "اكتب مبلغ صحيح"
+        val max = owedTo(s.id)
+        if (amount > max + 0.005) return "المبلغ أكبر من المستحق لـ ${s.name} (${money(max)} ج.م)"
+        mutate { d ->
+            val pay = SupPayment((d.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, 0L, amount, method, by?.name ?: "", by?.id ?: "")
+            val exp = Expense(d.nextExpense, today(), "سداد مورد", amount, note.trim().ifBlank { "دفعة لـ ${s.name} (على الحساب)" }, by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            d.copy(supPayments = d.supPayments + pay, expenses = d.expenses + exp, nextExpense = d.nextExpense + 1)
+        }
+        return null
+    }
     fun openExchanges(supplierId: String): List<SupplierReturn> = db.supplierReturns.filter { it.supplierId == supplierId && it.settle == "exchange" && it.status == "open" }
     fun closeExchange(id: Long) = mutate { d -> d.copy(supplierReturns = d.supplierReturns.map { if (it.id == id && it.status == "open") it.copy(status = "done") else it }) }
     fun returnOf(id: Long): SupplierReturn? = db.supplierReturns.firstOrNull { it.id == id }

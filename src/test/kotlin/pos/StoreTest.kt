@@ -341,4 +341,27 @@ class StoreTest {
         assertEquals(1, s.db.suppliers.count { it.name == "انس حسن" })
         assertEquals(1, s.db.suppliers.size)
     }
+
+    // سداد مورد من شاشة المصروفات: لازم مورد حقيقي، الدفعة بتنقص المستحق وبتتسجل في كشف حسابه + مصروف، وأكبر من المستحق مرفوض
+    @Test fun supplierPaymentFromExpensesLowersOwed() {
+        val s = newStore(); val m = manager(s); val e = employee(s)
+        val item = s.addItem("سكر", "بقالة", 100.0, 80.0, "2026-01-01", 0, 1)
+        val sup = s.newSupplier("مورد السكر", "0100", "")
+        // استلام آجل كامل: المستحق = 800
+        assertNull(s.receiveGoods(listOf(GoodsLine(item.id, 10, 1, 80.0)), "shop", sup.name, Pay.CASH, m, sup.id, 0.0, 0L, 0.0))
+        assertEquals(800.0, s.owedTo(sup.id), 0.0001)
+        // الموظف يسدد جزء من شاشة المصروفات: دفعة سداد + مصروف بنفس المبلغ، والمستحق بينقص
+        assertNull(s.paySupplierExpense(sup, 300.0, "", Pay.CASH, e))
+        assertEquals(500.0, s.owedTo(sup.id), 0.0001)
+        assertEquals(1, s.db.supPayments.size)
+        val exp = s.db.expenses.last()
+        assertEquals("سداد مورد", exp.type); assertEquals(sup.name, exp.paidTo); assertEquals(300.0, exp.amount, 0.0001)
+        // أكبر من المستحق: مرفوض ومفيش أي تغيير
+        assertNotNull(s.paySupplierExpense(sup, 600.0, "", Pay.CASH, e))
+        assertEquals(500.0, s.owedTo(sup.id), 0.0001)
+        assertEquals(1, s.db.supPayments.size)
+        // تسديد الباقي كامل بطريقة تحويل
+        assertNull(s.paySupplierExpense(sup, 500.0, "", Pay.VODAFONE, e))
+        assertEquals(0.0, s.owedTo(sup.id), 0.0001)
+    }
 }

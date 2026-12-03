@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -21,8 +22,11 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var paidTo by remember { mutableStateOf("") }
+    var supPay by remember { mutableStateOf<Supplier?>(null) }
     var from by remember { mutableStateOf(Pay.CASH) }
     LaunchedEffect(store.db.expenses.size) { store.markExpensesSeen(user.id) }
+    val isSupPay = type.trim() == "سداد مورد"
+    LaunchedEffect(isSupPay) { if (!isSupPay) supPay = null }
     val list = store.expensesOnly()
     val total = list.sumOf { it.amount }
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -39,16 +43,54 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                 BigField(type, { type = it }, "نوع المصروف", Modifier.weight(1.3f), height = 58)
                 BigField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "المبلغ", Modifier.weight(0.8f), height = 58, keyboardNumbers = true)
-                BigField(paidTo, { paidTo = it }, "اتدفعت لمين؟", Modifier.weight(1.3f), height = 58)
+                if (isSupPay) {
+                    // سداد مورد: الاختيار من قايمة الموردين بس — ممنوع كتابة اسم حر عشان الدفعة تتسجل على حسابه
+                    Box(
+                        Modifier.weight(1.3f).height(dp(58)).clip(RoundedCornerShape(dp(12))).background(Pal.tealSoft)
+                            .border(BorderStroke(dp(1.2f), if (supPay != null) Pal.teal else Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(16)),
+                        contentAlignment = Alignment.Center
+                    ) { Text(supPay?.let { "سداد لـ ${it.name}" } ?: "اختار المورد من القايمة تحت", color = if (supPay != null) Pal.tealDeep else Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                } else BigField(paidTo, { paidTo = it }, "اتدفعت لمين؟", Modifier.weight(1.3f), height = 58)
+            }
+            if (isSupPay) {
+                Spacer(Modifier.height(dp(10)))
+                if (store.db.suppliers.isEmpty()) {
+                    Text("مفيش موردين متسجلين — ضيف المورد من صفحة استلام الموردين الأول.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                } else {
+                    Text("المورد (من القايمة بس):", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        store.db.suppliers.forEach { s ->
+                            val owed = store.owedTo(s.id)
+                            Chip(s.name + " · عليه ${money(owed)} ج.م", supPay?.id == s.id, { supPay = s })
+                        }
+                    }
+                    supPay?.let { s ->
+                        val owed = store.owedTo(s.id)
+                        Spacer(Modifier.height(dp(6)))
+                        Text(
+                            if (owed <= 0.004) "مفيش مستحقات مسجلة على ${s.name}."
+                            else if (amt > owed + 0.005) "المبلغ أكبر من المستحق (${money(owed)} ج.م) — قلل المبلغ."
+                            else "الباقي على ${s.name} بعد السداد: ${money(Math.round((owed - amt) * 100.0) / 100.0)} ج.م",
+                            color = if (owed <= 0.004 || amt > owed + 0.005) Pal.red else Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
             }
             Spacer(Modifier.height(dp(10)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                 BigField(note, { note = it }, "ملاحظة (اختياري)", Modifier.weight(1f), height = 58)
                 PrimaryBtn("سجّل", {
-                    store.addExpense(type, amt, note, user, from, paidTo)
-                    toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}")
-                    type = ""; amount = ""; note = ""; paidTo = ""
-                }, Modifier.width(dp(150)), color = Pal.tealBtn, height = 58, enabled = type.isNotBlank() && amt > 0)
+                    if (isSupPay) {
+                        val s = supPay ?: return@PrimaryBtn
+                        val err = store.paySupplierExpense(s, amt, note, from, user)
+                        if (err != null) toast(err)
+                        else { toast("اتسجل سداد ${money(amt)} ج.م لـ ${s.name} · الباقي عليه ${money(store.owedTo(s.id))} ج.م"); type = ""; amount = ""; note = ""; supPay = null }
+                    } else {
+                        store.addExpense(type, amt, note, user, from, paidTo)
+                        toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}")
+                        type = ""; amount = ""; note = ""; paidTo = ""
+                    }
+                }, Modifier.width(dp(150)), color = Pal.tealBtn, height = 58, enabled = type.isNotBlank() && amt > 0 && (!isSupPay || supPay != null))
             }
             Spacer(Modifier.height(dp(12)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -72,7 +114,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Spacer(Modifier.height(dp(8)))
                 Text("نوع جديد: «${type.trim()}» هيتحفظ للمرة الجاية", color = Pal.tealDeep, fontSize = fs(15), fontFamily = Body)
             }
-            val payeeHits = store.expensePayees.filter { paidTo.isBlank() || (it.contains(paidTo.trim()) && it != paidTo.trim()) }.take(6)
+            val payeeHits = if (isSupPay) emptyList() else store.expensePayees.filter { paidTo.isBlank() || (it.contains(paidTo.trim()) && it != paidTo.trim()) }.take(6)
             if (payeeHits.isNotEmpty()) {
                 Spacer(Modifier.height(dp(8)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {

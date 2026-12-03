@@ -181,7 +181,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(u.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text(
-                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع" + (if (u.canReceive) " + استلام" else "") + (if (u.canSupReturn) " + مرتجع مورد" else "") + (if (u.canExpense) " + مصروف" else "")) + " · اسم الدخول ${u.username} · الكود ${u.pin}",
+                                    (if (u.role == "manager") "مدير — صلاحيات كاملة" else "موظف — بيع وإرجاع" + (if (u.canReceive) " + استلام" else "") + (if (u.canSupReturn) " + مرتجع مورد" else "") + (if (u.canExpense) " + مصروف" else "")) + " · اسم الدخول ${u.username} · الكود محفوظ مشفرًا",
                                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body
                                 )
                             }
@@ -241,7 +241,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
 private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     var name by remember { mutableStateOf(user?.name ?: "") }
     var username by remember { mutableStateOf(user?.username ?: "") }
-    var pin by remember { mutableStateOf(user?.pin ?: "") }
+    var pin by remember { mutableStateOf("") }   // فاضي في التعديل = الكود زي ما هو
     var role by remember { mutableStateOf(user?.role ?: "employee") }
     var pRecv by remember { mutableStateOf(user?.canReceive ?: false) }
     var pSup by remember { mutableStateOf(user?.canSupReturn ?: user?.canReceive ?: false) }
@@ -256,13 +256,14 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
         val un = username.trim()
         if (un.isBlank() || un.any { it.isWhitespace() }) { error = "اكتب اسم دخول من غير مسافات"; return }
         if (store.usernameTaken(un, user?.id ?: "")) { error = "اسم الدخول ده مستخدم مع حساب تاني"; return }
-        if (pin.length != 4 || pin.any { !it.isDigit() }) { error = "الكود لازم 4 أرقام"; return }
-        if (store.pinTaken(pin, user?.id ?: "")) { error = "الكود ده مستخدم مع حساب تاني"; return }
+        val keepPin = user != null && pin.isBlank()
+        if (!keepPin && (pin.length != 4 || pin.any { !it.isDigit() })) { error = if (user == null) "الكود لازم 4 أرقام" else "سيب الكود فاضي لو مش هتغيره، أو اكتب 4 أرقام"; return }
+        if (!keepPin && store.pinTaken(pin, user?.id ?: "")) { error = "الكود ده مستخدم مع حساب تاني"; return }
         if (user != null && user.role == "manager" && role != "manager" && store.managersCount() <= 1) {
             error = "لازم يفضل مدير واحد على الأقل"; return
         }
         val id = user?.id ?: "u-" + UUID.randomUUID().toString().substring(0, 6)
-        store.upsertUser(User(id = id, name = n, role = role, pin = pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk))
+        store.upsertUser(User(id = id, name = n, role = role, pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk))
         onSaved(n)
     }
 
@@ -290,7 +291,7 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
                 Spacer(Modifier.height(dp(12)))
                 Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true, password = true)
+                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, if (user == null) "••••" else "سيبه فاضي لو مش هتغير الكود", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true, password = true)
                 Spacer(Modifier.height(dp(12)))
                 Text("الصلاحية", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))

@@ -15,6 +15,19 @@ import java.util.UUID
 
 val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
+/** أكواد الدخول: SHA-256 بملح عشوائي لكل حساب. الصيغة s$<salt16>$<hash64>؛ أي قيمة تانية = نص قديم بيترحّل عند التحميل */
+object Pins {
+    private val re = Regex("^s\\$([0-9a-f]{16})\\$([0-9a-f]{64})$")
+    fun isHashed(p: String) = re.matches(p)
+    fun new(pin: String): String { val salt = java.util.UUID.randomUUID().toString().replace("-", "").take(16); return "s\$$salt\$${sha256("$salt:$pin")}" }
+    fun verify(pin: String, stored: String): Boolean {
+        val m = re.matchEntire(stored) ?: return pin == stored
+        return sha256("${m.groupValues[1]}:$pin") == m.groupValues[2]
+    }
+    private fun sha256(s: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+}
+
 fun dataDir(): File {
     val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")
     return File(base, "MobileShopPOS").also { it.mkdirs() }
@@ -59,13 +72,17 @@ class Store(val dir: File = dataDir()) {
     var db: Db by mutableStateOf(load())
         private set
 
+    private fun hashUser(u: User) = if (u.pin.isBlank() || Pins.isHashed(u.pin)) u else u.copy(pin = Pins.new(u.pin))
+
     private fun load(): Db {
         // 3 محاولات: ممكن الملف مقفول لحظيًا (أنتي فيروس مثلًا)
         repeat(3) {
             try {
                 val d = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
                 loadFailed = false
-                return withLayers(withUsernames(d))
+                val migrated = withLayers(withUsernames(d)).let { dd -> dd.copy(users = dd.users.map { hashUser(it) }) }
+                if (migrated.users != d.users) save(migrated)   // ترحيل الأكواد النصية: يتحفظ مجزّأ فورًا (الملف والنسخ الاحتياطية)
+                return migrated
             } catch (_: Throwable) {
                 try { Thread.sleep(250) } catch (_: Throwable) {}
             }
@@ -288,7 +305,7 @@ class Store(val dir: File = dataDir()) {
     fun completeSetup(shopName: String, managerName: String, username: String, pin: String) = mutate { d ->
         d.copy(
             settings = d.settings.copy(shopName = shopName.trim()),
-            users = listOf(User(id = "u-" + UUID.randomUUID().toString().substring(0, 6), name = managerName.trim(), role = "manager", pin = pin, username = username.trim()))
+            users = listOf(hashUser(User(id = "u-" + UUID.randomUUID().toString().substring(0, 6), name = managerName.trim(), role = "manager", pin = pin, username = username.trim())))
         )
     }
 
@@ -297,12 +314,12 @@ class Store(val dir: File = dataDir()) {
 
     /** دخول بالاسم والكود. نفس النتيجة (null) لو الاسم أو الكود غلط */
     fun login(username: String, pin: String): User? =
-        db.users.firstOrNull { it.username.trim().lowercase() == username.trim().lowercase() && it.pin == pin && username.isNotBlank() }
+        db.users.firstOrNull { it.username.trim().lowercase() == username.trim().lowercase() && Pins.verify(pin, it.pin) && username.isNotBlank() }
 
     private fun defaultUsers(): List<User> = listOf(
-        User(id = "u-mgr", name = "أحمد", role = "manager", pin = "1111", username = "manager"),
-        User(id = "u-mgr-emp", name = "أحمد (موظف)", role = "employee", pin = "2222", username = "ahmed"),
-        User(id = "u-emp", name = "محمود", role = "employee", pin = "3333", username = "mahmoud")
+        hashUser(User(id = "u-mgr", name = "أحمد", role = "manager", pin = "1111", username = "manager")),
+        hashUser(User(id = "u-mgr-emp", name = "أحمد (موظف)", role = "employee", pin = "2222", username = "ahmed")),
+        hashUser(User(id = "u-emp", name = "محمود", role = "employee", pin = "3333", username = "mahmoud"))
     )
 
     private fun defaultOffers(): List<Offer> = listOf(
@@ -385,17 +402,18 @@ class Store(val dir: File = dataDir()) {
         salesOf(date).sumOf { if (method == Pay.CREDIT) it.onCredit else it.viaMethod(method) }
 
     fun upsertUser(u: User) = mutate { d ->
-        val exists = d.users.any { it.id == u.id }
-        d.copy(users = if (exists) d.users.map { if (it.id == u.id) u else it } else d.users + u)
+        val uu = hashUser(u)
+        val exists = d.users.any { it.id == uu.id }
+        d.copy(users = if (exists) d.users.map { if (it.id == uu.id) uu else it } else d.users + uu)
     }
 
     fun pinTaken(pin: String, exceptUserId: String = ""): Boolean =
-        db.users.any { it.pin == pin && it.id != exceptUserId }
+        db.users.any { Pins.verify(pin, it.pin) && it.id != exceptUserId }
 
     fun managersCount(): Int = db.users.count { it.role == "manager" }
 
     /** كود مدير صح؟ بيرجع اسم المدير أو null. للفحص بس (من غير عدّ محاولات) — لإدخال الكود استخدم tryManagerPin */
-    fun managerByPin(pin: String): User? = if (pin.isBlank()) null else db.users.firstOrNull { it.role == "manager" && it.pin == pin }
+    fun managerByPin(pin: String): User? = if (pin.isBlank()) null else db.users.firstOrNull { it.role == "manager" && Pins.verify(pin, it.pin) }
 
     // قفل مركزي لتخمين كود المدير: 5 محاولات غلط = دقيقة قفل، ساري على التطبيق كله (دفع/مرتجع/استلام) ومابيتصفّرش بقفل البرنامج (محفوظ على القرص)
     private var pinFails = 0
@@ -423,7 +441,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun checkPin(userId: String, pin: String): Boolean =
-        db.users.firstOrNull { it.id == userId }?.pin == pin
+        db.users.firstOrNull { it.id == userId }?.let { Pins.verify(pin, it.pin) } == true
 
     fun activeOffers(date: String = today()): List<Offer> = db.offers.filter {
         it.active && (it.startDate.isBlank() || it.startDate <= date) && (it.endDate.isBlank() || it.endDate >= date)

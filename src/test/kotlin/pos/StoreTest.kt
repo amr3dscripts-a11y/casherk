@@ -416,6 +416,21 @@ class StoreTest {
         assertEquals(0.0, closed.variance)
     }
 
+    // الأكواد بتتحفظ مجزّأة (SHA-256 بملح)؛ ملف قديم بأكواد نصية بيترحّل عند التحميل والدخول يفضل شغال
+    @Test fun pinHashingMigrationAndLogin() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val legacy = Db(users = listOf(User(id = "u1", name = "مدير", role = "manager", pin = "ab12", username = "boss")))
+        java.io.File(dir, "shop.json").writeText(json.encodeToString(Db.serializer(), legacy))
+        val s = Store(dir)
+        assertNull(s.login("boss", "zz99"))                          // كود غلط مرفوض
+        assertNotNull(s.login("boss", "ab12"))                       // الكود القديم شغال بعد الترحيل
+        assertTrue(Pins.isHashed(s.db.users.first().pin))              // بقى مجزّأ في الذاكرة
+        assertFalse(java.io.File(dir, "shop.json").readText().contains("ab12"))   // والملف مفيهوش النص
+        val backup = java.io.File(dir, "backups").listFiles()?.firstOrNull { it.name.startsWith("shop-") }
+        assertNotNull(backup)                                          // النسخة الاحتياطية كمان
+        assertFalse(backup!!.readText().contains("ab12"))
+    }
+
     // وحدة المتر: التخزين بالسنتيمتر (scale=100)، والبيع الكسري 2.5 م = 250 سم بينقص المخزون صح وإجماليه صح
     @Test fun exitBlockedOnlyForEmployeeShift() {
         val s = newStore(); val m = manager(s)

@@ -47,7 +47,18 @@ fun App(store: Store) {
     ThemeState.type = pos.data.BusinessTypes.effective(store.db.settings)
     val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
+    // تحديث البرنامج: فحص مرة واحدة في الخلفية عند التشغيل + تنظيف بقايا التنزيلات المؤقتة
+    var updateInfo by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
+    LaunchedEffect(Unit) {
+        pos.update.Update.cleanupTemp()
+        Thread { updateInfo = pos.update.Update.check() }.start()
+    }
     val uid = userId
+    if (updateInfo != null) {
+        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(scale) { UpdateDialog(updateInfo!!) { updateInfo = null } }
+        }
+    }
     if (store.loadFailed) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) { RecoveryScreen(store) }
@@ -528,4 +539,40 @@ private fun RecoveryScreen(store: Store) {
             if (msg.isNotEmpty()) Text(msg, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
         }
     }
+}
+
+/** حوار التحديث: نسخة أحدث منشورة — عرض الجديد + تنزيل وتثبيت بضغطة (النسخة القديمة بتتبدل بالكامل) */
+@Composable
+private fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
+    var progress by remember { mutableStateOf(-1) }   // -1 لسه، 0..99 بينزّل، 100 بيثبّت
+    var error by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (progress < 0) onDismiss() },
+        containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            if (progress < 0) TextButton(onClick = {
+                progress = 0; error = ""
+                Thread {
+                    val (f, err) = pos.update.Update.download(latest, pos.update.Update.tempDir()) { progress = it }
+                    if (err != null || f == null) { progress = -1; error = err ?: "التنزيل فشل" }
+                    else { progress = 100; pos.update.Update.installAndExit(f) }
+                }.start()
+            }) { Text("حدّث دلوقتي", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.amberBtn) }
+        },
+        dismissButton = { if (progress < 0) TextButton(tip = "لاحقًا", onClick = onDismiss) { Text("لاحقًا", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("تحديث جديد: نسخة 1.0.${latest.version}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(480))) {
+                if (latest.notes.isNotBlank()) {
+                    Text(latest.notes, color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                }
+                Text(
+                    if (progress in 0..99) "بيتحمّل... $progress%" else if (progress >= 100) "التثبيت بيبدأ دلوقتي" else "التحديث بينزّل النسخة الجديدة ويثبّتها مكان القديمة. بياناتك وفواتيرك مابتتأثرش.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+                )
+                if (error.isNotBlank()) { Spacer(Modifier.height(dp(8))); Text(error, color = Pal.red, fontSize = fs(15), fontFamily = Body) }
+            }
+        }
+    )
 }

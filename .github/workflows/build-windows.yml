@@ -49,3 +49,33 @@ jobs:
           name: Casherk-1.0.${{ github.run_number }}
           path: build/compose/binaries/main/exe/*.exe
           retention-days: 3
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Casherk-1.0.${{ github.run_number }}
+          path: dist
+
+      - name: Publish release + latest.json (public releases repo)
+        shell: pwsh
+        env:
+          REL: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VER: 1.0.${{ github.run_number }}
+        run: |
+          if (-not $env:REL) { Write-Host "RELEASE_TOKEN secret not set, skipping publish"; exit 0 }
+          $exe = Get-ChildItem dist -Filter *.exe | Select-Object -First 1
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          $size = $exe.Length
+          $notes = (git log -1 --pretty=%B | Out-String).Trim()
+          git clone https://x-access-token:$env:REL@github.com/amr3dscripts-a11y/casherk-releases.git rel
+          gh release create "v$env:VER" $exe.FullName --repo amr3dscripts-a11y/casherk-releases --title "Casherk $env:VER" --notes "$notes" --latest
+          @{ version = ${{ github.run_number }}; url = "https://github.com/amr3dscripts-a11y/casherk-releases/releases/download/v$env:VER/$($exe.Name)"; sha256 = $sha; size = $size; notes = $notes } | ConvertTo-Json | Set-Content rel\latest.json -Encoding UTF8
+          cd rel
+          git config user.email "ci@casherk.local"; git config user.name "casherk-ci"
+          git add latest.json; git commit -m "v$env:VER" -q; git push -q

@@ -76,14 +76,21 @@ object Update {
         try {
             val appExe = ProcessHandle.current().info().command().orElse((System.getenv("LOCALAPPDATA") ?: "") + "\\Casherk\\Casherk.exe")
             val bat = File(installer.parentFile, "run-update-${installer.nameWithoutExtension}.bat")
+            val log = File(installer.parentFile, "update-log.txt")
+            val local = System.getenv("LOCALAPPDATA") ?: ""
+            // مثبّت jpackage (MSI داخل exe) بيفهم أعلام msiexec مش أعلام Inno
             bat.writeText(
                 "@echo off\r\n" +
-                    "timeout /t 2 /nobreak >nul\r\n" +
-                    "\"${installer.absolutePath}\" /VERYSILENT /NORESTART /SUPPRESSMSGBOXES\r\n" +
-                    "start \"\" \"$appExe\"\r\n" +
+                    "echo start %date% %time% > \"${log.absolutePath}\"\r\n" +
+                    "timeout /t 3 /nobreak >nul\r\n" +
+                    "start \"\" /wait \"${installer.absolutePath}\" /qn /norestart\r\n" +
+                    "echo installer-exit %errorlevel% >> \"${log.absolutePath}\"\r\n" +
+                    "timeout /t 3 /nobreak >nul\r\n" +
+                    "if exist \"$local\\Casherk\\Casherk.exe\" (start \"\" \"$local\\Casherk\\Casherk.exe\") else (start \"\" \"$appExe\")\r\n" +
+                    "echo relaunched >> \"${log.absolutePath}\"\r\n" +
                     "del \"%~f0\"\r\n"
             )
-            ProcessBuilder("cmd", "/c", "start", "/min", bat.absolutePath).directory(installer.parentFile).start()
+            ProcessBuilder("cmd", "/c", "start", "\"\"", "/min", "cmd", "/c", bat.absolutePath).directory(installer.parentFile).start()
         } catch (_: Throwable) { return }
         kotlin.system.exitProcess(0)
     }

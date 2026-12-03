@@ -30,6 +30,15 @@ object CountMap {
         }.toMap()
     }
 
+    /** سطور الاعتماد المرفوضة: قيمة مش رقم صحيح (كسر) أو سالبة — بتتسجل في نتيجة الجرد بدل التجاهل الصامت */
+    fun rejectedOf(root: JsonObject): List<String> {
+        val a = root["apply"] as? JsonObject ?: return emptyList()
+        return a.entries.mapNotNull { (k, v) ->
+            val q = (v as? JsonPrimitive)?.intOrNull
+            if (k.isBlank() || q == null || q < 0) k else null
+        }
+    }
+
     private fun JsonObject.str(k: String) = this[k]?.let { if (it is JsonPrimitive) it.contentOrNull else null } ?: ""
     private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull ?: 0
     private fun JsonObject.dbl(k: String) = this[k]?.jsonPrimitive?.doubleOrNull ?: 0.0
@@ -64,6 +73,7 @@ object CountMap {
         m["appliedBy"] = JsonPrimitive(c.appliedBy)
         m["result"] = buildJsonObject {
             put("matched", c.resMatched); put("unmatched", c.resUnmatched); put("diffLines", c.resDiff)
+            if (c.resRejected.isNotEmpty()) put("rejectedLines", buildJsonArray { c.resRejected.forEach { add(it) } })
         }
         return JsonObject(m)
     }
@@ -90,7 +100,8 @@ object CountMap {
             status = if (st == "applied" || st == "discarded") st else "submitted",
             lines = lines,
             reviewedAt = root.str("reviewedAt"), appliedAt = root.str("appliedAt"), appliedBy = root.str("appliedBy"),
-            resMatched = res?.int("matched") ?: 0, resUnmatched = res?.int("unmatched") ?: 0, resDiff = res?.int("diffLines") ?: 0
+            resMatched = res?.int("matched") ?: 0, resUnmatched = res?.int("unmatched") ?: 0, resDiff = res?.int("diffLines") ?: 0,
+            resRejected = (res?.get("rejectedLines") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
         )
     }
 }

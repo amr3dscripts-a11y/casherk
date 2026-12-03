@@ -155,6 +155,22 @@ class StoreTest {
         // idempotent: نفس الطلب تاني مابيغيرش حاجة
         assertEquals(0, s.applyMobileCount("c9", null, map, byName = "أحمد"))
         assertEquals(4, s.db.items.first { it.id == item.id }.qty)
+        // سطر بكسر مرفوض ومش بيتطبق، وبيتسجل في rejectedLines بدل التجاهل الصامت
+        val rejJson = kotlinx.serialization.json.buildJsonObject {
+            put("apply", kotlinx.serialization.json.buildJsonObject {
+                put("l-ok", kotlinx.serialization.json.JsonPrimitive(7))
+                put("l-frac", kotlinx.serialization.json.JsonPrimitive(2.5))
+                put("l-neg", kotlinx.serialization.json.JsonPrimitive(-1))
+            })
+        }
+        assertEquals(listOf("l-frac", "l-neg").sorted(), CountMap.rejectedOf(rejJson).sorted())
+        val c3 = MobileCount(uuid = "c-rej", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l-ok", name = "كفر", barcode = "555", countedQty = 7.0)))
+        s.importMobileCount(c3)
+        assertEquals(1, s.applyMobileCount("c-rej", null, CountMap.applyMapOf(rejJson), rejected = CountMap.rejectedOf(rejJson)))
+        val rej = s.db.mobileCounts.first { x -> x.uuid == "c-rej" }
+        assertEquals(listOf("l-frac", "l-neg").sorted(), rej.resRejected.sorted())
+        assertEquals(listOf("l-frac", "l-neg").sorted(), ((CountMap.toJson(rej, null)["result"] as kotlinx.serialization.json.JsonObject)["rejectedLines"] as kotlinx.serialization.json.JsonArray).map { it.toString().trim('"') }.sorted())
+
         // ملف جرد جاي من الموبايل بحالة submitted بيقرأ submitted (إصلاح الاستيراد)
         val cntJson = CountMap.toJson(MobileCount(uuid = "c10", createdAt = nowStamp(), lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 1.0))))
         assertEquals("submitted", CountMap.fromJson(cntJson)?.status)

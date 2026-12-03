@@ -511,7 +511,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
                         local.status != "submitted" -> deleteRemote(token, f.id)
                         apply.isEmpty() -> deleteRemote(token, f.id)
                         else -> {
-                            store.applyMobileCount(countId, null, apply, byName = appliedBy)
+                            store.applyMobileCount(countId, null, apply, byName = appliedBy, rejected = CountMap.rejectedOf(root))
                             val after = store.db.mobileCounts.firstOrNull { it.uuid == countId }
                             if (after != null && after.status == "applied") {
                                 uploadJson(token, remote[countId], CountMap.fileName(countId), CountMap.toJson(after, null).toString())

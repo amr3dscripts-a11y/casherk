@@ -346,7 +346,8 @@ data class MobileCount(val uuid: String, val number: String = "", val name: Stri
                        val rev: Int = 0, val status: String = "submitted",
                        val lines: List<MobileCountLine> = emptyList(),
                        val reviewedAt: String = "", val appliedAt: String = "", val appliedBy: String = "",
-                       val resMatched: Int = 0, val resUnmatched: Int = 0, val resDiff: Int = 0)
+                       val resMatched: Int = 0, val resUnmatched: Int = 0, val resDiff: Int = 0,
+                       val resRejected: List<String> = emptyList())
 
 /** عميل آجل. limit = أقصى دين مسموح للموظف (0 = من غير حد) */
 @Serializable

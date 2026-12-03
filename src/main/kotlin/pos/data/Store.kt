@@ -917,7 +917,7 @@ class Store(val dir: File = dataDir()) {
      * تطبيق جرد موبايل: بيخلي رصيد كل صنف متضمن = عدّه الفعلي (الفروقات اتراجعت قدام المدير).
      * apply: lineId → الكمية النهائية بالوحدة الأساسية؛ اللي مش فيها مش بيتغير. بتتنفذ مرة واحدة بس (idempotent).
      */
-    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>, byName: String = ""): Int {
+    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>, byName: String = "", rejected: List<String> = emptyList()): Int {
         var n = 0
         mutate { d ->
             val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
@@ -946,7 +946,7 @@ class Store(val dir: File = dataDir()) {
             val ts = nowStamp()
             d.copy(items = items, layers = layers, nextLayer = nextL, adjustments = d.adjustments + adj,
                 mobileCounts = d.mobileCounts.toMutableList().also { it[i] = c.copy(status = "applied", reviewedAt = ts, appliedAt = ts, appliedBy = by?.name ?: byName, rev = c.rev + 1,
-                    resMatched = matched, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = adj.size) },
+                    resMatched = matched, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = adj.size, resRejected = rejected) },
                 nextCount = d.nextCount + 1)
         }
         countsDirty = true

@@ -32,12 +32,12 @@ data class Item(
     val archived: Boolean = false,   // اتمسح من المخزون بس ليه فواتير قديمة
     val perPack: Int = 1,            // عدد القطع في العلبة (1 = مفيش علب)
     val packPrice: Double = 0.0,     // سعر العلبة (اختياري، لو صفر = سعر القطعة × العدد)
-    val unitType: String = "piece",  // piece | kg | l  (كيلو/لتر بيتخزنوا بالألف: 1.5 = 1500)
+    val unitType: String = "piece",  // piece | kg | l | m  (كيلو/لتر بيتخزنوا بالألف: 1.5 = 1500، متر بالمئة: 2.5 م = 250 سم)
     val wastePct: Double = 0.0       // نسبة الهالك المتوقعة % (اختياري)
 ) {
-    val loose: Boolean get() = unitType == "kg" || unitType == "l"
-    val scale: Int get() = if (loose) 1000 else 1
-    val unitWord: String get() = when (unitType) { "kg" -> "كيلو"; "l" -> "لتر"; else -> "قطعة" }
+    val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
+    val scale: Int get() = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }
+    val unitWord: String get() = when (unitType) { "kg" -> "كيلو"; "l" -> "لتر"; "m" -> "متر"; else -> "قطعة" }
     val hasPack: Boolean get() = perPack > 1 && !loose
     /** سعر العلبة أعلى من سعر القطعة × العدد (غلط غالبًا) */
     val badPack: Boolean get() = hasPack && packPrice > salePrice * perPack + 0.001
@@ -244,7 +244,8 @@ fun fmtQ(q: Int, scale: Int): String {
     if (scale <= 1) return q.toString()
     val neg = q < 0; val a = Math.abs(q)
     val w = a / scale; val f = a % scale
-    val s = if (f == 0) "$w" else "$w." + f.toString().padStart(3, '0').trimEnd('0')
+    val digits = (scale - 1).toString().length
+    val s = if (f == 0) "$w" else "$w." + f.toString().padStart(digits, '0').trimEnd('0')
     return (if (neg) "-" else "") + s
 }
 /** نص لكمية: "1.25" أو "1,25" -> 1250 */

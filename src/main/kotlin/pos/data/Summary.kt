@@ -74,6 +74,7 @@ object Summary {
                         put("id", i.id); put("name", i.name); put("barcode", i.barcode); put("packBarcode", i.packBarcode)
                         put("qty", qtyOf(i, i.qty + i.wqty)); put("shopQty", qtyOf(i, i.qty)); put("warehouseQty", qtyOf(i, i.wqty))
                         put("unit", if (i.loose) i.unitType else if (i.perPack > 1) "pack" else "piece")
+                        put("scale", i.scale)   // scale.v1: الوحدة الأساسية للأوامر والجرد (جرام/مللي/سم) — integer فقط هناك
                         put("perPack", i.perPack.coerceAtLeast(1))
                         put("minQty", qtyOf(i, i.lowAt)); put("lowStock", i.qty + i.wqty <= i.lowAt)
                         put("sellPrice", r2(i.salePrice))

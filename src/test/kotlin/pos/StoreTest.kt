@@ -378,4 +378,16 @@ class StoreTest {
         s2.saveCartDraft(e.id, e.name, emptyList())
         assertNull(s2.cartDraftOf(e.id))
     }
+
+    // وحدة المتر: التخزين بالسنتيمتر (scale=100)، والبيع الكسري 2.5 م = 250 سم بينقص المخزون صح وإجماليه صح
+    @Test fun meterUnitsScaleAndFractionalSale() {
+        val s = newStore(); val m = manager(s)
+        val base = s.addItem("قماش", "أقمشة", 50.0, 30.0, "2026-01-01", 1000, 1)
+        val it = base.copy(unitType = "m").also { x -> s.upsertItem(x) }
+        assertEquals(100, it.scale); assertEquals("متر", it.unitWord); assertTrue(it.loose)
+        assertEquals("2.5", fmtQ(250, 100)); assertEquals("10", fmtQ(1000, 100))
+        assertEquals(250, parseQ("2.5", 100)); assertEquals(50, parseQ("0.5", 100)); assertEquals(7, parseQ("0.07", 100))
+        assertTrue(s.sell(listOf(SaleLine(it.id, it.name, 50.0, 250, 1, 100, "متر")), m, null, Pay.CASH, 125.0) > 0)
+        assertEquals(750, s.db.items.first { i -> i.id == it.id }.qty)
+    }
 }

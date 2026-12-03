@@ -245,7 +245,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
     val looseOn = store.db.settings.looseItems
-    val isLoose = looseOn && (unitType == "kg" || unitType == "l")
+    val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
     val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
     fun finish(ni: Item): Item { if (looseOn) store.upsertItem(ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)); return ni }
@@ -365,6 +365,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         Chip("قطعة", unitType == "piece", { unitType = "piece" })
                         Chip("كيلو (وزن)", unitType == "kg", { unitType = "kg" })
                         Chip("لتر (سائل)", unitType == "l", { unitType = "l" })
+                        Chip("متر", unitType == "m", { unitType = "m" })
                     }
                 }
                 if (!isLoose) {

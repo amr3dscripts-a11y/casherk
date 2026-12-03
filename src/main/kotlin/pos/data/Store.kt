@@ -1756,6 +1756,7 @@ class Store(val dir: File = dataDir()) {
         return sb.toString()
     }
 
+    fun setLogo(b64: String) = mutate { d -> d.copy(settings = d.settings.copy(logoPng = b64)) }
     fun setDark(on: Boolean) = mutate { d -> d.copy(settings = d.settings.copy(darkMode = on)) }
 
     fun setScale(s: Float) = mutate { d -> d.copy(settings = d.settings.copy(uiScale = s)) }

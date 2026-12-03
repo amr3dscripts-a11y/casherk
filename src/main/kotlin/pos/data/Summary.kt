@@ -51,6 +51,7 @@ object Summary {
             put("schemaVersion", SCHEMA)
             put("generatedAt", now.withNano(0).toOffsetDateTime().toString())
             put("shopName", db.settings.shopName)
+            if (db.settings.logoPng.isNotBlank()) put("logoPng", db.settings.logoPng)   // إضافة: تطبيق الأندرويد القديم بيتجاهلها
             put("appVersion", version)
             put("today", dayFigures(store, today, today))
             put("period", buildJsonObject {

@@ -49,28 +49,33 @@ object ThemeState {
 
 object Pal {
     private fun c(light: Long, dark: Long) = Color(if (ThemeState.dark) dark else light)
-    val ink get() = c(0xFF251F21, 0xFFF4F0EE)
-    val ink2 get() = c(0xFF453F43, 0xFFC4BBBF)
-    val white get() = c(0xFFFFFFFF, 0xFF2A2427)      // سطح الكروت والحقول
-    val sand get() = c(0xFFECE3DC, 0xFF1A1618)       // خلفية الشاشة
-    val hair get() = c(0xFFC9BFB8, 0xFF5B5157)
-    val teal get() = when (ThemeState.type) { "super" -> Color(0xFF77A97F); "mobile" -> Color(0xFF76A0C6); "wholesale" -> Color(0xFFB59868); else -> Color(0xFF73A89A) }
-    val tealDeep get() = when (ThemeState.type) {   // للنص والحدود
-        "super" -> c(0xFF2F6B3A, 0xFF8FD69B); "mobile" -> c(0xFF2F5F8F, 0xFF8DBDF0); "wholesale" -> c(0xFF7A5A2E, 0xFFE0BC85); else -> c(0xFF3E6B60, 0xFF84D4BF) }
-    val tealSoft get() = when (ThemeState.type) {
-        "super" -> c(0xFFE2F0E4, 0xFF1F3F25); "mobile" -> c(0xFFE1ECF6, 0xFF1F3550); "wholesale" -> c(0xFFF2EADD, 0xFF40331F); else -> c(0xFFE3EFEB, 0xFF21403A) }
-    val red get() = c(0xFFD41F2D, 0xFFFF7B84)
+    // لوحة ألوان الأندرويد: خلفية #121417 وبرتقالي #F07B26 في الداكن، وكريمي #F6F3EF وبرتقالي #B44300 في الفاتح
+    val ink get() = c(0xFF1B1B1F, 0xFFEDEEF2)
+    val ink2 get() = c(0xFF5A5A63, 0xFFB0B5BF)
+    val white get() = c(0xFFFFFFFF, 0xFF1B1E22)      // سطح الكروت والحقول
+    val sand get() = c(0xFFF6F3EF, 0xFF121417)       // خلفية الشاشة
+    val hair get() = c(0xFFD3CBC1, 0xFF3A4048)
+    val header get() = c(0xFFFFFFFF, 0xFF222529)
+    val chipBg get() = c(0xFFF0EAE3, 0xFF24282D)
+    val accent get() = c(0xFFB44300, 0xFFF07B26)
+    val accentDeep get() = c(0xFF8A3300, 0xFFC4510A)
+    val onPrimary get() = c(0xFFFFFFFF, 0xFF2A1200)
+    val teal get() = c(0xFFB44300, 0xFFF07B26)
+    val tealDeep get() = c(0xFF8A3300, 0xFFFFDCC2)   // للنص والحدود
+    val tealSoft get() = c(0xFFFFE8D6, 0xFF3A2412)
+    val red get() = c(0xFFD41F2D, 0xFFF87171)
     val redSoft get() = c(0xFFFCE9EA, 0xFF4D2427)
-    val amber get() = c(0xFF8F5A05, 0xFFF2B655)
+    val amber get() = c(0xFF8F5A05, 0xFFF59E0B)
     val amberSoft get() = c(0xFFFBF0DC, 0xFF4A3A18)
-    val onInk get() = c(0xFFFFFFFF, 0xFF1A1618)      // نص فوق زر لونه ink
+    val green get() = c(0xFF1E8A66, 0xFF2FBF8F)
+    val onInk get() = c(0xFFFFFFFF, 0xFF121417)      // نص فوق زر لونه ink
     // ثابتة في الوضعين
-    val tealBtn get() = when (ThemeState.type) { "super" -> Color(0xFF2F6B3A); "mobile" -> Color(0xFF2F5F8F); "wholesale" -> Color(0xFF7A5A2E); else -> Color(0xFF3E6B60) }
+    val tealBtn get() = c(0xFFB44300, 0xFFC4510A)
     val amberBtn = Color(0xFF9A6208)
     val onAccent = Color(0xFFFFFFFF)
-    val sidebar get() = c(0xFF251F21, 0xFF100D0E)
-    val sidebarSoft get() = c(0xFF332C2F, 0xFF2A2427)
-    val sidebarText = Color(0xFFD9D2D4)
+    val sidebar get() = header
+    val sidebarSoft get() = chipBg
+    val sidebarText get() = ink2
 }
 
 private fun loadFont(path: String, weight: FontWeight) = try {
@@ -137,7 +142,7 @@ fun CardBox(
     modifier: Modifier = Modifier,
     color: Color = Pal.white,
     border: Color = Pal.hair,
-    radius: Int = 18,
+    radius: Int = 20,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -155,15 +160,16 @@ fun PrimaryBtn(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = Pal.ink,
-    textColor: Color = Pal.onInk,
+    color: Color = Pal.accent,
+    textColor: Color = Pal.onPrimary,
     height: Int = 62,
     enabled: Boolean = true
 ) {
+    val brush = if (enabled && color == Pal.accent) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep)) else androidx.compose.ui.graphics.SolidColor(if (enabled) color else Pal.hair)
     Tip(text, modifier.height(dp(height))) { Box(
         Modifier.fillMaxSize()
             .clip(RoundedCornerShape(dp(14)))
-            .background(if (enabled) color else Pal.hair)
+            .background(brush)
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -204,7 +210,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     Tip(text, modifier) { Row(
         Modifier
             .clip(RoundedCornerShape(dp(12)))
-            .background(if (selected) Pal.tealSoft else Pal.white)
+            .background(if (selected) Pal.tealSoft else Pal.chipBg)
             .border(BorderStroke(dp(1.5f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
             .clickable { onClick() }
             .padding(horizontal = dp(16), vertical = dp(12)),

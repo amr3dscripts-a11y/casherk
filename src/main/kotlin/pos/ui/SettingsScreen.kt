@@ -51,6 +51,21 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
+            Text("شعار المحل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("ارفع الشعار مرة واحدة: بيظهر فوق في الشاشة وعلى الفاتورة المطبوعة، وبيروح مع ملخص الأندرويد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(12)), verticalAlignment = Alignment.CenterVertically) {
+                if (store.db.settings.logoPng.isNotBlank()) LogoImage(store.db.settings.logoPng, 96)
+                PrimaryBtn(if (store.db.settings.logoPng.isBlank()) "اختار صورة الشعار" else "غيّر الشعار", {
+                    val b = Logo.pick()
+                    if (b != null) { store.setLogo(b); toast("الشعار اتحفظ") } else toast("⚠️ مقدرتش أقرا الصورة دي")
+                }, Modifier.width(dp(240)), height = 56)
+                if (store.db.settings.logoPng.isNotBlank()) GhostBtn("شيل الشعار", { store.setLogo(""); toast("الشعار اتشال") }, Modifier.width(dp(170)), height = 56)
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text("كيبورد على الشاشة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("لوحة أرقام كبيرة وحروف عربي بتظهر لما تضغط على أي خانة، علشان تشتغل بالماوس أو اللمس بس. الإعداد ده على الجهاز ده بس.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)

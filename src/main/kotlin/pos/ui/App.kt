@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import pos.AppInfo
+import androidx.compose.ui.graphics.drawscope.scale
 import pos.data.SaleLine
 import kotlinx.serialization.json.*
 import pos.data.Store
@@ -127,8 +128,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
-            Column(Modifier.fillMaxSize().background(Pal.sand)) {
-                TopNav(tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
+            Column(Modifier.fillMaxSize().background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
+                TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -197,6 +198,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     }
                 }
                 }
+                BottomDock(tab, groups, navBadges) { tab = it }
             }
         }
     }
@@ -229,85 +231,128 @@ private fun RoleBar(user: User, scale: Float, onScale: (Float) -> Unit, onDark: 
     }
 }
 
+private val NavIcons = mapOf(
+    "البيع" to "M2 3h3l2.5 12h11L21 7H6 M7.4 20a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M16.4 20a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0",
+    "المخزون" to "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10",
+    "التوريد" to "M12 3v12 M6 10l6 6 6-6 M4 20h16",
+    "استلام الموردين" to "M12 3v12 M6 10l6 6 6-6 M4 20h16",
+    "الفلوس" to "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 7v10 M9 9.5c0-1.5 6-1.5 6 0s-6 3-6 4.5 6 1.5 6 0",
+    "المصروفات" to "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 7v10 M9 9.5c0-1.5 6-1.5 6 0s-6 3-6 4.5 6 1.5 6 0",
+    "الفريق" to "M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6 M14.5 9a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 14c3 0 4.5 2 4.5 5",
+    "الإعدادات" to "M4 6h10 M18 6h2 M4 12h4 M12 12h8 M4 18h12 M20 18h0 M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"
+)
+
 @Composable
-private fun TopNav(tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
+fun NavIcon(label: String, color: Color, size: Int = 28) {
+    val path = remember(label) {
+        androidx.compose.ui.graphics.vector.PathParser().parsePathString(NavIcons[label] ?: NavIcons.getValue("المخزون")).toPath()
+    }
+    androidx.compose.foundation.Canvas(Modifier.size(dp(size))) {
+        val k = this.size.width / 24f
+        scale(k, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 2f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+    }
+}
+
+/** شريط التنقل العايم تحت: أيقونة فوق الاسم */
+@Composable
+private fun BottomDock(tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, badges: Map<String, Int>, onTab: (String) -> Unit) {
+    val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
+    Box(Modifier.fillMaxWidth().padding(horizontal = dp(16), vertical = dp(6)), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(RoundedCornerShape(dp(36))).background(Pal.header)
+                .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(36)))
+                .padding(dp(4)).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(dp(6))
+        ) {
+            groups.forEach { g ->
+                val on = g === cur
+                Tip(g.first, below = -90) { Box {
+                    Column(
+                        Modifier.clip(RoundedCornerShape(dp(30)))
+                            .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))) else Modifier)
+                            .clickable { onTab(if (on) tab else g.second.first().first) }
+                            .padding(horizontal = dp(22), vertical = dp(4)),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val col = if (on) (if (ThemeState.dark) Color(0xFFFFF3E8) else Color.White) else Pal.ink2
+                        NavIcon(g.first, col, 24)
+                        Text(g.first, color = col, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                    }
+                    NumBadge(badges[g.first] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(6), y = dp(-2)))
+                } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
                    scale: Float, badges: Map<String, Int>, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
                    onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit) {
     val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().background(Pal.sidebar).padding(horizontal = dp(18), vertical = dp(10)),
+            Modifier.fillMaxWidth().background(Pal.header).padding(horizontal = dp(18), vertical = dp(8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val logoB64 = store.db.settings.logoPng
+            if (logoB64.isNotBlank()) LogoImage(logoB64, 52)
+            else Box(
+                Modifier.size(dp(44)).clip(RoundedCornerShape(dp(13)))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF07B26), Color(0xFF8A3A0A)))),
+                contentAlignment = Alignment.Center
+            ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
+            Spacer(Modifier.width(dp(12)))
             Column {
-                Text(AppInfo.NAME, color = Pal.onAccent, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                Text(AppInfo.SUB, color = Pal.sidebarText, fontSize = fs(12), fontFamily = Body)
+                Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
             }
-            Spacer(Modifier.width(dp(22)))
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                groups.forEach { g ->
-                    val on = g === cur
-                    Tip(g.first, below = 92) {
-                    Box {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(dp(12)))
-                            .background(if (on) Pal.sidebarSoft else Color.Transparent)
-                            .clickable { onTab(if (on) tab else g.second.first().first) }
-                            .padding(horizontal = dp(18), vertical = dp(12)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(g.first, color = if (on) Pal.onAccent else Pal.sidebarText, fontSize = fs(21),
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
-                    }
-                    NumBadge(badges[g.first] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(4), y = dp(-6)))
-                    }
-                    }
-                }
-            }
-            Spacer(Modifier.width(dp(12)))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(user.name, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Spacer(Modifier.height(dp(3)))
-                RoleBadge(user)
-            }
-            Spacer(Modifier.width(dp(12)))
+            Spacer(Modifier.weight(1f))
+            DisplayControls(scale, onScale, onDark)
+            Spacer(Modifier.width(dp(16)))
+            Text(user.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.width(dp(10)))
+            RoleBadge(user)
+            Spacer(Modifier.width(dp(14)))
             if (user.role != "manager") {
                 Box(
-                    Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.amberBtn)
-                        .clickable { onEndShift() }.padding(horizontal = dp(14), vertical = dp(12)),
+                    Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.amberBtn)
+                        .clickable { onEndShift() }.padding(horizontal = dp(14), vertical = dp(10)),
                     contentAlignment = Alignment.Center
                 ) { Text("إنهاء الشيفت", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
                 Spacer(Modifier.width(dp(8)))
             }
             Box(
-                Modifier.clip(RoundedCornerShape(dp(10))).background(Color.White)
-                    .clickable { onLogout() }.padding(horizontal = dp(14), vertical = dp(12)),
+                Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
+                    .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
+                    .clickable { onLogout() }.padding(horizontal = dp(14), vertical = dp(10)),
                 contentAlignment = Alignment.Center
-            ) { Text("تسجيل خروج", color = Color(0xFFD41F2D), fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
-        val mgr = user.role == "manager"
-        Row(
-            Modifier.fillMaxWidth().background(if (mgr) Pal.tealSoft else Pal.amberSoft).padding(horizontal = dp(18), vertical = dp(8)),
+        if (cur.second.size > 1) Row(
+            Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                if (cur.second.size > 1) cur.second.forEach { (key, label) ->
+                cur.second.forEach { (key, label) ->
                     val on = key == tab
                     Tip(label.substringBefore(" (")) { Box {
                     Box(
-                        Modifier.clip(RoundedCornerShape(dp(10)))
-                            .background(if (on) Pal.ink else Pal.white)
-                            .border(BorderStroke(dp(1.5f), if (on) Pal.ink else Pal.hair), RoundedCornerShape(dp(10)))
+                        Modifier.clip(RoundedCornerShape(dp(14)))
+                            .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))) else Modifier.background(Pal.chipBg))
+                            .border(BorderStroke(dp(1.5f), if (on) Color.Transparent else Pal.hair), RoundedCornerShape(dp(14)))
                             .clickable { onTab(key) }.padding(horizontal = dp(18), vertical = dp(10)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (on) Pal.white else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(label, color = if (on) Pal.onPrimary else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                     NumBadge(badges[key] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(4), y = dp(-8)))
                     } }
-                } else Text("نسخة ${AppInfo.VERSION}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                }
             }
-            DisplayControls(scale, onScale, onDark)
         }
     }
 }
@@ -317,7 +362,7 @@ fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column {
             Text(title, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text(subtitle, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            if (subtitle.isNotBlank()) Text(subtitle, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
         }
         Spacer(Modifier.weight(1f))
         trailing()

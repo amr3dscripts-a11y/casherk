@@ -194,6 +194,7 @@ data class Settings(
     val groups: List<String> = listOf("أخرى"),
     val commDefault: Map<String, Double> = emptyMap(),   // آخر عمولة مستخدمة لكل طريقة دفع
     val returnPinLimit: Double = 500.0,   // مرتجع موظف فوق المبلغ ده محتاج كود المدير
+    val logoPng: String = "",             // شعار المحل: PNG صغير base64 (إضافة جديدة، النسخ القديمة بتتجاهله)
     val businessType: String = ""         // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
 )
 

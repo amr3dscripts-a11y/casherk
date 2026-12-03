@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -38,6 +39,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var confirmDropId by remember { mutableStateOf(0L) }
     var receiving by remember { mutableStateOf(false) }
     var showLow by remember { mutableStateOf(false) }
+    var undoLine by remember { mutableStateOf<SaleLine?>(null) }
+    var undoIdx by remember { mutableStateOf(0) }
+    LaunchedEffect(undoLine) { if (undoLine != null) { delay(8000); undoLine = null } }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showHeld || looseFor != null || confirmClear || receiving
@@ -147,7 +151,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     Column(Modifier.fillMaxSize().padding(dp(26))) {
-        ScreenHeader("البيع", dateAr()) {
+        val lowCnt = items.count { it.low }
+        if (user.role != "manager" || held.isNotEmpty() || lowCnt > 0) {
+        ScreenHeader("البيع", "") {
             if (user.role != "manager") {
                 GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 56)
                 Spacer(Modifier.width(dp(10)))
@@ -165,17 +171,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Pill("$low صنف قرب يخلص", Pal.red, Pal.redSoft, Modifier.clickable { showLow = true })
             }
         }
-        Spacer(Modifier.height(dp(20)))
+        Spacer(Modifier.height(dp(8)))
+        }
 
         Row(Modifier.weight(1f)) {
             // الفاتورة (يمين)
-            CardBox(Modifier.width(dp(420)).fillMaxHeight()) {
+            CardBox(Modifier.width(dp(600)).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("الفاتورة", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.weight(1f))
                     Text("${cart.sumOf { if (it.scale > 1) 1 else it.qty }} صنف", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }
-                Spacer(Modifier.height(dp(12)))
+                Spacer(Modifier.height(dp(6)))
                 HLine()
                 if (cart.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -184,29 +191,37 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 } else {
                     LazyCol(Modifier.weight(1f).fillMaxWidth()) {
                         items(cart.toList(), key = { it.itemId + "|" + it.unit }) { line ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = dp(12)), verticalAlignment = Alignment.CenterVertically) {
+                            val idx = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                            val stp = if (line.scale > 1) 250 else 1
+                            Row(Modifier.fillMaxWidth().padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(line.name + (if (line.isPack) " (علبة)" else if (itemOf(line.itemId)?.hasPack == true) " (قطعة)" else ""), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                    Text("الكمية ${line.qtyText} · ${money(line.price)} ج.م" + (if (line.scale > 1) " للـ${line.unitWord}" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                                    Text(line.name + (if (line.isPack) " (علبة)" else if (itemOf(line.itemId)?.hasPack == true) " (قطعة)" else ""), color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
+                                    Text("${money(line.price)} ج.م" + (if (line.scale > 1) " للـ${line.unitWord}" else " للواحد"), color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                    StepBtn("+") {
-                                        val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
-                                        val st = if (line.scale > 1) 250 else 1
-                                        if (i >= 0 && canTake(cart[i].itemId, cart[i].name, inCart(line.itemId) + line.unit * st)) cart[i] = cart[i].copy(qty = cart[i].qty + st)
-                                    }
-                                    Text(if (line.scale > 1) fmtQ(line.qty, line.scale) else "${line.qty}", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                    StepBtn("−") {
-                                        val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
-                                        if (i >= 0) {
-                                            val st = if (line.scale > 1) 250 else 1
-                                            if (cart[i].qty <= st) cart.removeAt(i) else cart[i] = cart[i].copy(qty = cart[i].qty - st)
-                                        }
+                                StepBtn("+") {
+                                    val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                                    if (i >= 0 && canTake(cart[i].itemId, cart[i].name, inCart(line.itemId) + line.unit * stp)) cart[i] = cart[i].copy(qty = cart[i].qty + stp)
+                                }
+                                Text(if (line.scale > 1) fmtQ(line.qty, line.scale) else "${line.qty}", color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head,
+                                    modifier = Modifier.widthIn(min = dp(44)), textAlign = TextAlign.Center)
+                                StepBtn("−") {
+                                    val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                                    if (i >= 0) {
+                                        if (cart[i].qty <= stp) { undoLine = cart[i]; undoIdx = i; cart.removeAt(i) } else cart[i] = cart[i].copy(qty = cart[i].qty - stp)
                                     }
                                 }
-                                Spacer(Modifier.width(dp(12)))
-                                Text(money(line.total), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold,
-                                    fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.End)
+                                Text(money(line.total), color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head,
+                                    modifier = Modifier.widthIn(min = dp(84)).padding(horizontal = dp(8)), textAlign = TextAlign.Center)
+                                // شيل الصنف كله: زرار واضح وكبير، من غير سؤال، والتراجع تحت
+                                Tip("شيل الصنف") { Box(
+                                    Modifier.size(dp(48)).clip(RoundedCornerShape(dp(14))).background(Pal.redSoft)
+                                        .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(14)))
+                                        .clickable {
+                                            val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                                            if (i >= 0) { undoLine = cart[i]; undoIdx = i; cart.removeAt(i) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) { Text("✕", color = Pal.red, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body) } }
                             }
                             val it0 = itemOf(line.itemId)
                             if (!line.isPack && it0 != null && it0.hasPack && line.qty >= it0.perPack && it0.packSale * (line.qty / it0.perPack) < line.price * it0.perPack * (line.qty / it0.perPack) - 0.001) {
@@ -220,23 +235,38 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                 }
+                undoLine?.let { ul ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = dp(8)).clip(RoundedCornerShape(dp(14))).background(Pal.tealSoft)
+                            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.teal), RoundedCornerShape(dp(14)))
+                            .clickable {
+                                val ex = cart.indexOfFirst { it.itemId == ul.itemId && it.unit == ul.unit }
+                                if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + ul.qty) else cart.add(undoIdx.coerceIn(0, cart.size), ul)
+                                undoLine = null
+                            }.padding(horizontal = dp(16), vertical = dp(12)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("اتشال: ${ul.name}", color = Pal.tealDeep, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text("تراجع ↩", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
                 Spacer(Modifier.height(dp(10)))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text("المطلوب", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("المطلوب", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.weight(1f))
-                    Text(money(total), color = Pal.ink, fontSize = fs(38), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(money(total), color = Pal.accent, fontSize = fs(48), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(6)))
                     Text("ج.م", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                 }
-                Spacer(Modifier.height(dp(14)))
-                PrimaryBtn("دفع", { if (cart.isNotEmpty()) showPay = true }, Modifier.fillMaxWidth(), height = 70, enabled = cart.isNotEmpty())
-                Spacer(Modifier.height(dp(10)))
+                Spacer(Modifier.height(dp(8)))
+                PrimaryBtn("دفع", { if (cart.isNotEmpty()) showPay = true }, Modifier.fillMaxWidth(), height = 62, enabled = cart.isNotEmpty())
+                Spacer(Modifier.height(dp(6)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     GhostBtn("تعليق", {
                         if (cart.isNotEmpty()) { store.hold(cart.toList()); cart.clear(); toast("الفاتورة اتحفظت في المعلقة") }
-                    }, Modifier.weight(1f), height = 54, enabled = cart.isNotEmpty())
-                    if (user.role == "manager" || user.canCustReturn) GhostBtn("إرجاع صنف", { showReturn = true }, Modifier.weight(1f), height = 54)
-                    GhostBtn("مسح", { confirmClear = true }, Modifier.weight(1f), height = 54, enabled = cart.isNotEmpty())
+                    }, Modifier.weight(1f), height = 46, enabled = cart.isNotEmpty())
+                    if (user.role == "manager" || user.canCustReturn) GhostBtn("إرجاع صنف", { showReturn = true }, Modifier.weight(1f), height = 46)
+                    GhostBtn("مسح", { confirmClear = true }, Modifier.weight(1f), height = 46, enabled = cart.isNotEmpty())
                 }
             }
             Spacer(Modifier.width(dp(20)))
@@ -413,10 +443,10 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
 @Composable
 private fun StepBtn(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(dp(34)).clip(RoundedCornerShape(dp(8))).background(Pal.sand).clickable { onClick() },
+        Modifier.padding(horizontal = dp(3)).size(dp(46)).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+        Text(label, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Body)
     }
 }
 

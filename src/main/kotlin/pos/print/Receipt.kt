@@ -43,22 +43,22 @@ object Receipt {
         return Font("SansSerif", style, 12)
     }
 
-    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null): BufferedImage {
+    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both"): BufferedImage {
         // مرّة قياس عشان نعرف الطول، ومرّة رسم على صورة بالطول المظبوط — مفيش قصّ مهما كانت الفاتورة طويلة
         val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
-        val h = draw(mg, inv, shopName, sub, logo).coerceAtLeast(120)
+        val h = draw(mg, inv, shopName, sub, logo, brandMode).coerceAtLeast(120)
         mg.dispose()
         val img = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.color = Color.WHITE
         g.fillRect(0, 0, WIDTH_PX, h)
-        draw(g, inv, shopName, sub, logo)
+        draw(g, inv, shopName, sub, logo, brandMode)
         g.dispose()
         return img
     }
 
     /** يرسم الإيصال ويرجع الطول المطلوب بالبكسل */
-    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null): Int {
+    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both"): Int {
         g.color = Color.BLACK
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -107,14 +107,16 @@ object Receipt {
         }
         doubleRule(y - 34); y += 4
         centerText("— برقية بيع —", y, f(22f, false)); y += 44
-        if (logo != null) {
+        val showLogo = logo != null && brandMode != "name"
+        val showName = !(showLogo && brandMode == "image")
+        if (showLogo && logo != null) {
             val k = minOf(150.0 / logo.height, (WIDTH_PX * 0.5) / logo.width, 1.0 * 2)
             val lw = (logo.width * k).toInt(); val lh = (logo.height * k).toInt()
             g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
             g.drawImage(logo, (WIDTH_PX - lw) / 2, y - 6, lw, lh, java.awt.Color.WHITE, null)
-            y += lh + 56
+            y += lh + (if (showName) 56 else 22)
         }
-        centerText(shopName, y, f(40f, true)); y += 40
+        if (showName) { centerText(shopName, y, f(40f, true)); y += 40 }
         centerText(sub, y, f(22f, false)); y += 24
         y += 10
         doubleRule(y); y += 38

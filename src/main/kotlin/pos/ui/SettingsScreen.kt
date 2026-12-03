@@ -53,7 +53,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("شعار المحل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
-            Text("ارفع الشعار مرة واحدة: بيظهر فوق في الشاشة وعلى الفاتورة المطبوعة، وبيروح مع ملخص الأندرويد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Text("ارفع الشعار مرة واحدة: بيظهر فوق في الشاشة وعلى الفاتورة المطبوعة، وبيتبعت لتابلت الأسعار على درايف.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             Spacer(Modifier.height(dp(10)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(12)), verticalAlignment = Alignment.CenterVertically) {
                 if (store.db.settings.logoPng.isNotBlank()) LogoImage(store.db.settings.logoPng, 96)
@@ -62,6 +62,18 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                     if (b != null) { store.setLogo(b); toast("الشعار اتحفظ") } else toast("⚠️ مقدرتش أقرا الصورة دي")
                 }, Modifier.width(dp(240)), height = 56)
                 if (store.db.settings.logoPng.isNotBlank()) GhostBtn("شيل الشعار", { store.setLogo(""); toast("الشعار اتشال") }, Modifier.width(dp(170)), height = 56)
+            }
+            Spacer(Modifier.height(dp(14)))
+            Text("الشكل اللي يظهر (على الشاشة والفاتورة وتابلت الأسعار)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                listOf("both" to "صورة واسم", "image" to "صورة بس", "name" to "اسم بس").forEach { (k, n) ->
+                    Chip(n, store.db.settings.brandMode == k, { store.setBrandMode(k); toast("اتغيّر: $n") })
+                }
+            }
+            if (store.db.settings.logoPng.isBlank() && store.db.settings.brandMode != "name") {
+                Spacer(Modifier.height(dp(6)))
+                Text("لسه مفيش صورة، فهيظهر الاسم لحد ما ترفع الشعار.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             }
         }
         Spacer(Modifier.height(dp(14)))

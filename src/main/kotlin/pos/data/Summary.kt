@@ -11,6 +11,7 @@ import java.time.ZonedDateTime
  */
 object Summary {
     const val FILE = "casherk-summary.json"
+    const val LOGO_FILE = "casherk-shop-logo.png"
     const val SCHEMA = 1
 
     private fun r2(d: Double) = Math.round(d * 100.0) / 100.0
@@ -51,7 +52,7 @@ object Summary {
             put("schemaVersion", SCHEMA)
             put("generatedAt", now.withNano(0).toOffsetDateTime().toString())
             put("shopName", db.settings.shopName)
-            if (db.settings.logoPng.isNotBlank()) put("logoPng", db.settings.logoPng)   // إضافة: تطبيق الأندرويد القديم بيتجاهلها
+            put("logoMode", db.settings.brandMode)   // both | image | name. الصورة نفسها في ملف casherk-shop-logo.png
             put("appVersion", version)
             put("today", dayFigures(store, today, today))
             put("period", buildJsonObject {

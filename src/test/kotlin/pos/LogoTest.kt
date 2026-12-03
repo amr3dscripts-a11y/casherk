@@ -25,4 +25,12 @@ class LogoTest {
         val with = Receipt.render(inv, "محل التجربة", logo = small)
         assertTrue(with.height > without.height)
     }
+
+    @Test fun summaryCarriesLogoMode() {
+        val st = pos.data.Store(java.nio.file.Files.createTempDirectory("postest").toFile())
+        st.setBrandMode("image")
+        val j = kotlinx.serialization.json.Json.parseToJsonElement(pos.data.Summary.build(st, "1.0.test")).let { it as kotlinx.serialization.json.JsonObject }
+        assertTrue(j["logoMode"].toString() == "\"image\"")
+        assertTrue(j.containsKey("shopName"))
+    }
 }

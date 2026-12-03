@@ -299,17 +299,22 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             verticalAlignment = Alignment.CenterVertically
         ) {
             val logoB64 = store.db.settings.logoPng
-            if (logoB64.isNotBlank()) LogoImage(logoB64, 52)
-            else Box(
+            val bm = store.db.settings.brandMode
+            val showLogo = logoB64.isNotBlank() && bm != "name"
+            val showName = !(showLogo && bm == "image")
+            if (showLogo) LogoImage(logoB64, if (showName) 52 else 64)
+            else if (bm != "name") Box(
                 Modifier.size(dp(44)).clip(RoundedCornerShape(dp(13)))
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF07B26), Color(0xFF8A3A0A)))),
                 contentAlignment = Alignment.Center
             ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
-            Spacer(Modifier.width(dp(12)))
-            Column {
-                Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
-            }
+            if (showName || !showLogo) {
+                if (showLogo || bm != "name") Spacer(Modifier.width(dp(12)))
+                Column {
+                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
+                }
+            } else Text("نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark)
             Spacer(Modifier.width(dp(16)))

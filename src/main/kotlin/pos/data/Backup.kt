@@ -255,6 +255,23 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             upload(token, findByName(token, Summary.FILE), Summary.FILE, json, "application/json")
             lastSummary = nowStamp(); lastSummaryError = ""
         } catch (t: Throwable) { lastSummaryError = friendly(t) }
+        publishBrand(token)
+    }
+
+    @Volatile private var lastBrandKey = ""
+
+    /** صورة الشعار لتابلت الأسعار: casherk-shop-logo.png جوه appDataFolder (الوضع logoMode والاسم shopName في الملخص). بتترفع لما تتغير بس. */
+    private fun publishBrand(token: String) {
+        try {
+            val st = store.db.settings
+            val key = "logo|" + st.logoPng.hashCode()
+            if (key == lastBrandKey) return
+            if (st.logoPng.isNotBlank()) {
+                val png = java.util.Base64.getDecoder().decode(st.logoPng)
+                upload(token, findByName(token, Summary.LOGO_FILE), Summary.LOGO_FILE, png, "image/png")
+            } else findByName(token, Summary.LOGO_FILE)?.let { deleteRemote(token, it.id) }
+            lastBrandKey = key
+        } catch (_: Throwable) { /* بيتعاد في الدورة الجاية */ }
     }
 
     private val poLock = java.util.concurrent.locks.ReentrantLock()

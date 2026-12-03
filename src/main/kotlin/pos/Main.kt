@@ -49,9 +49,10 @@ private fun run(wake: MutableState<Int>) = application {
         }
         if (askClose) androidx.compose.material3.AlertDialog(
             onDismissRequest = { askClose = false },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { askClose = false }) { androidx.compose.material3.Text("تمام، هرجع أقفل الوردية") } },
-            title = { androidx.compose.material3.Text("فيه وردية لسه مفتوحة") },
-            text = { androidx.compose.material3.Text("مينفعش تقفل البرنامج والوردية مفتوحة. اقفلها بعدّ الدرج الأول: من زرار «إنهاء الشيفت» لو انت صاحب الوردية، أو من شاشة «الورديات» لو انت المدير.") }
+            containerColor = pos.ui.Pal.white, titleContentColor = pos.ui.Pal.ink, textContentColor = pos.ui.Pal.ink,
+            confirmButton = { pos.ui.TextButton(onClick = { askClose = false }) { androidx.compose.material3.Text("تمام، هرجع أقفل الوردية", color = pos.ui.Pal.accent, fontSize = pos.ui.fs(19), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = pos.ui.Body) } },
+            title = { androidx.compose.material3.Text("فيه وردية مفتوحة", fontSize = pos.ui.fs(21), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = pos.ui.Head) },
+            text = { androidx.compose.material3.Text("مينفعش تقفل البرنامج دلوقتي. سجّل دخول واقفل الوردية بعد عدّ الدرج، وبعدها اقفل عادي.", fontSize = pos.ui.fs(17), fontFamily = pos.ui.Body) }
         )
         App(store)
     }

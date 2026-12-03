@@ -405,6 +405,7 @@ class StoreTest {
         assertFalse(s.hasOpenEmployeeShift())   // مفيش ورديات أصلًا
         s.startShift(m, 100.0)
         assertFalse(s.hasOpenEmployeeShift())   // وردية مدير مابتقفلش البرنامج
+        s.closeShift(m, 100.0)
         s.startShift(emp, 50.0)
         assertTrue(s.hasOpenEmployeeShift())    // وردية موظف بتقفل
         s.closeShift(emp, 50.0)

@@ -115,7 +115,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 } else {
                     (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                     HLine()
-                    Line("أول الدرج", "${money(sh.openFloat)} ج.م")
+                    Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
                     Line("+ مبيعات كاش", "${money(x.cashSales)} ج.م")
                     if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
                     if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
@@ -147,7 +147,7 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: ()
                 Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " (لسه شغال") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 (f.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                 HLine()
-                Line("أول الدرج", "${money(sh.openFloat)} ج.م")
+                Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
                 if (sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Line("+ مبيعات كاش", "${money(f.cashSales)} ج.م")
                 if (f.collected > 0) Line("+ تحصيل آجل كاش", "${money(f.collected)} ج.م")

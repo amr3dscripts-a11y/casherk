@@ -399,6 +399,22 @@ class StoreTest {
     }
 
     // وحدة المتر: التخزين بالسنتيمتر (scale=100)، والبيع الكسري 2.5 م = 250 سم بينقص المخزون صح وإجماليه صح
+    @Test fun exitBlockedOnlyForEmployeeShift() {
+        val s = newStore(); val m = manager(s)
+        val emp = User("e1", "محمود", "mahmoud", "3333", "employee").also { s.upsertUser(it) }
+        assertFalse(s.hasOpenEmployeeShift())   // مفيش ورديات أصلًا
+        s.startShift(m, 100.0)
+        assertFalse(s.hasOpenEmployeeShift())   // وردية مدير مابتقفلش البرنامج
+        s.startShift(emp, 50.0)
+        assertTrue(s.hasOpenEmployeeShift())    // وردية موظف بتقفل
+        s.closeShift(emp, 50.0)
+        assertFalse(s.hasOpenEmployeeShift())   // اتقفلت
+        // موظف اتمسح وورديته مفتوحة: تعتبر موظف (تقفل)
+        val ghost = User("e9", "سابق", "ghost", "9999", "employee")
+        s.startShift(ghost, 10.0)
+        assertTrue(s.hasOpenEmployeeShift())
+    }
+
     @Test fun cmdVerifyAndApply() {
         // نفس قواعد canonical المتفق عليها مع الأندرويد + فيكتور الاختبار المنشور
         val key = "Y2FzaGVyay1kZW1vLXBhaXIta2V5"   // base64("casherk-demo-pair-key")

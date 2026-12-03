@@ -35,8 +35,8 @@ private fun run(wake: MutableState<Int>) = application {
     val store = remember { Store().also { it.backup.startAuto() } }
     var askClose by remember { mutableStateOf(false) }
     Window(
-        // الخروج ممنوع وفيه وردية مفتوحة: لازم عدّ الدرج وقفل الوردية الأول (كهربا قطعت؟ الوردية بترجع زي ما هي عند التشغيل)
-        onCloseRequest = { if (store.db.shifts.any { !it.closed }) askClose = true else exitApplication() },
+        // الخروج ممنوع وفيه وردية مفتوحة لموظف: لازم عدّ الدرج وقفل الوردية الأول (المدير مش بيتقفل عليه)
+        onCloseRequest = { if (store.hasOpenEmployeeShift()) askClose = true else exitApplication() },
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",
         state = rememberWindowState(width = startSize().first, height = startSize().second)
     ) {
@@ -51,7 +51,7 @@ private fun run(wake: MutableState<Int>) = application {
             onDismissRequest = { askClose = false },
             containerColor = pos.ui.Pal.white, titleContentColor = pos.ui.Pal.ink, textContentColor = pos.ui.Pal.ink,
             confirmButton = { pos.ui.TextButton(onClick = { askClose = false }) { androidx.compose.material3.Text("تمام، هرجع أقفل الوردية", color = pos.ui.Pal.accent, fontSize = pos.ui.fs(19), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = pos.ui.Body) } },
-            title = { androidx.compose.material3.Text("فيه وردية مفتوحة", fontSize = pos.ui.fs(21), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = pos.ui.Head) },
+            title = { androidx.compose.material3.Text("فيه وردية مفتوحة لموظف", fontSize = pos.ui.fs(21), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = pos.ui.Head) },
             text = { androidx.compose.material3.Text("مينفعش تقفل البرنامج دلوقتي. سجّل دخول واقفل الوردية بعد عدّ الدرج، وبعدها اقفل عادي.", fontSize = pos.ui.fs(17), fontFamily = pos.ui.Body) }
         )
         App(store)

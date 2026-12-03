@@ -744,6 +744,12 @@ class Store(val dir: File = dataDir()) {
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
     // ---------- شيفت ----------
     fun openShiftOf(u: User): Shift? = db.shifts.lastOrNull { !it.closed && it.userId == u.id }
+
+    /** فيه وردية مفتوحة لموظف (مش مدير)؟ قفل البرنامج وقتها ممنوع — المدير مش بيتقفل عليه، بيدخل فلوس الدرج من الإعدادات */
+    fun hasOpenEmployeeShift(): Boolean {
+        val mgrs = db.users.filter { it.role == "manager" }.map { it.id }.toSet()
+        return db.shifts.any { !it.closed && it.userId !in mgrs }
+    }
     fun lastCounted(): Double = db.shifts.lastOrNull { it.closed && !it.auto }?.counted ?: 0.0
     /** بداية شيفت: بيرفض لو فيه وردية مفتوحة لموظف تاني (المدير يقفلها بعدّ الدرج من شاشة الورديات، مفيش قفل تلقائي من غير جرد).
      *  بيرجع null لو بدأ فعلًا، أو رسالة السبب. الفرق عن آخر عدّ بيتسجل في openDiff. */

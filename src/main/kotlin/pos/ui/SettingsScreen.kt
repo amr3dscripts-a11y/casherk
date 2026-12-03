@@ -78,6 +78,31 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
+            var pairPin by remember { mutableStateOf("") }
+            var pairOk by remember { mutableStateOf<User?>(null) }
+            var pairCode by remember { mutableStateOf("") }
+            val paired = store.db.settings.pairKey.isNotBlank()
+            Text("ربط موبايل المدير", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("الموبايل بيبعت أوامر (أسعار وأصناف) متوقعة بمفتاح خاص بالمحل. ولّد كود هنا واكتبه في الموبايل خلال 10 دقايق. الكود مابيتحفظش على درايف خالص.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            if (paired) Text("فيه موبايل مربوط دلوقتي. توليد كود جديد بيلغي القديم فورًا.", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+            if (pairCode.isNotBlank()) {
+                Spacer(Modifier.height(dp(8)))
+                Text(pairCode, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text("اكتب الكود ده في الموبايل خلال 10 دقايق — مش هيظهر تاني.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+            Spacer(Modifier.height(dp(8)))
+            BigField(pairPin, { v -> pairPin = v.filter { c -> c.isDigit() }.take(4); pairOk = store.tryManagerPin(pairPin) }, "كود المدير", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true, password = true)
+            if (pairPin.length >= 4 && pairOk == null) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                PrimaryBtn("ولّد كود ربط جديد", { pairCode = store.rotatePairKey(); toast("اتولد كود جديد — اكتبه في الموبايل خلال 10 دقايق") }, Modifier.width(dp(240)), height = 56, enabled = pairOk != null)
+                if (paired) GhostBtn("إلغاء الاقتران", { store.revokePairKey(); pairCode = ""; toast("الاتصال بالموبايل اتلغى") }, Modifier.width(dp(190)), height = 56, enabled = pairOk != null)
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text("كيبورد على الشاشة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("لوحة أرقام كبيرة وحروف عربي بتظهر لما تضغط على أي خانة، علشان تشتغل بالماوس أو اللمس بس. الإعداد ده على الجهاز ده بس.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)

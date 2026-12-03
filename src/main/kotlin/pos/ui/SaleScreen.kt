@@ -30,6 +30,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var zeroPriceFor by remember { mutableStateOf<Item?>(null) }
+    var zeroPriceTxt by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
     var showReturn by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
@@ -93,6 +95,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         return true
     }
     fun add(item: Item, unit: Int = 1): Boolean {
+        if (item.salePrice <= 0 && !item.loose) {
+            if (user.role == "manager") { zeroPriceTxt = ""; zeroPriceFor = item } else toast("الصنف ده لسه من غير سعر، اطلب من المدير يحدده")
+            return false
+        }
         if (item.loose) { looseTxt = ""; looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u }
@@ -115,6 +121,29 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         else cart.add(SaleLine(item.id, item.name, item.packSale, packs, item.perPack))
     }
 
+    zeroPriceFor?.let { zi ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { zeroPriceFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "حفظ السعر وإضافة", onClick = {
+                    val p = zeroPriceTxt.replace(",", "").toDoubleOrNull()
+                    if (p == null || p <= 0) { toast("اكتب سعر البيع"); return@TextButton }
+                    val fresh = store.db.items.firstOrNull { it.id == zi.id } ?: zi
+                    val upd = fresh.copy(salePrice = p, needsCompletion = false)
+                    store.upsertItem(upd); zeroPriceFor = null; add(upd)
+                }) { Text("حفظ السعر وإضافة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { zeroPriceFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+            title = { Text(zi.name, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column {
+                    Text("الصنف ده اتضاف من الموبايل ومالوش سعر لسه. اكتب سعر البيع هيتحفظ على الصنف.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    BigField(zeroPriceTxt, { zeroPriceTxt = it.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر البيع", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+                }
+            }
+        )
+    }
     looseFor?.let { li ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { looseFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,

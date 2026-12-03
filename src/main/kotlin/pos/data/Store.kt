@@ -925,9 +925,24 @@ class Store(val dir: File = dataDir()) {
     // ---------- طلبات أصناف جديدة من الموبايل ----------
     var newItemsDirty = false
     /** استيراد طلب صنف جديد من درايف (لو الـ uuid مش موجود عندنا) */
-    fun importNewItemDraft(x: NewItemDraft) = mutate { d ->
-        if (d.newItemDrafts.any { it.uuid == x.uuid }) d else d.copy(newItemDrafts = d.newItemDrafts + x)
+    fun importNewItemDraft(x: NewItemDraft) {
+        if (db.newItemDrafts.any { it.uuid == x.uuid }) return
+        if (x.status != "pending") { mutate { d -> d.copy(newItemDrafts = d.newItemDrafts + x) }; return }
+        mutate { d -> d.copy(newItemDrafts = d.newItemDrafts + x) }
+        autoCreateFromDraft(x)
     }
+    /** صنف جاي من الموبايل بيتعمل فورًا (سعر 0، كمية 0، مجموعة أخرى، «محتاج إكمال»). لو الباركود موجود عندنا بنربط بالصنف الموجود من غير تكرار. */
+    private fun autoCreateFromDraft(x: NewItemDraft) {
+        val bc = x.barcode.trim()
+        val existing = if (bc.isNotEmpty()) db.items.firstOrNull { !it.archived && (it.barcode == bc || it.packBarcode == bc) } else null
+        val id = existing?.id ?: addItem(x.name.ifBlank { "(صنف جديد)" }, "أخرى", 0.0, 0.0, today(), 0, 2, bc).let { n ->
+            upsertItem(n.copy(needsCompletion = true)); n.id
+        }
+        mutate { d -> d.copy(newItemDrafts = d.newItemDrafts.map { if (it.uuid == x.uuid && it.status == "pending") it.copy(status = "approved", decidedAt = nowStamp(), decidedBy = "تلقائي", createdItemId = id) else it }) }
+        newItemsDirty = true
+    }
+    /** أي طلبات لسه pending (من إصدارات قديمة) بتتحول لأصناف دلوقتي */
+    fun convertPendingDrafts() { db.newItemDrafts.filter { it.status == "pending" }.forEach { autoCreateFromDraft(it) } }
     /** اعتماد (بعد إنشاء الصنف) أو تجاهل. بيتكتب على درايف في المزامنة الجاية عشان الموبايل يعرف */
     fun markNewItemDraft(uuid: String, status: String, by: User?, createdItemId: String = "") {
         mutate { d -> d.copy(newItemDrafts = d.newItemDrafts.map { if (it.uuid == uuid && it.status == "pending") it.copy(status = status, decidedAt = nowStamp(), decidedBy = by?.name ?: "", createdItemId = createdItemId) else it }) }

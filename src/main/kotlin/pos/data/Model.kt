@@ -33,7 +33,8 @@ data class Item(
     val perPack: Int = 1,            // عدد القطع في العلبة (1 = مفيش علب)
     val packPrice: Double = 0.0,     // سعر العلبة (اختياري، لو صفر = سعر القطعة × العدد)
     val unitType: String = "piece",  // piece | kg | l | m  (كيلو/لتر بيتخزنوا بالألف: 1.5 = 1500، متر بالمئة: 2.5 م = 250 سم)
-    val wastePct: Double = 0.0       // نسبة الهالك المتوقعة % (اختياري)
+    val wastePct: Double = 0.0,      // نسبة الهالك المتوقعة % (اختياري)
+    val needsCompletion: Boolean = false   // اتضاف من الموبايل بسرعة (سعر 0): محتاج المدير يكمل السعر والتفاصيل
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     val scale: Int get() = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }

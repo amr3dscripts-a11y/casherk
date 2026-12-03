@@ -550,6 +550,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
     @Synchronized fun syncNewItems(): String? {
         if (!signedIn || !hasClient) return "مش مربوط بجوجل"
         return try {
+            store.convertPendingDrafts()
             val token = accessToken()
             val cutoff = java.time.LocalDateTime.now().minusDays(30).toString()
             for (f in listPo(token, NewItemMap.PREFIX)) {
@@ -697,12 +698,14 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         Thread {
             while (true) {
                 try { Thread.sleep(10_000) } catch (_: InterruptedException) { return@Thread }
-                if (!fastWanted || !signedIn || !hasClient) continue
+                if (!signedIn || !hasClient) continue
+                // الأصناف والموردين الجداد من الموبايل بتتفحص كل 10 ثواني دايمًا (اضافة فورية)
+                try { syncNewItems() } catch (_: Throwable) {}
+                try { syncNewSuppliers() } catch (_: Throwable) {}
+                if (!fastWanted) continue
                 fastWanted = false
                 try { syncOrders() } catch (_: Throwable) {}
                 try { syncCounts() } catch (_: Throwable) {}
-                try { syncNewItems() } catch (_: Throwable) {}
-                try { syncNewSuppliers() } catch (_: Throwable) {}
                 try { publishSummaryNow() } catch (_: Throwable) {}
             }
         }.also { it.isDaemon = true; it.name = "casherk-fast-sync" }.start()

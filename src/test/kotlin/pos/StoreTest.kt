@@ -532,4 +532,17 @@ class StoreTest {
         assertTrue(s.sell(listOf(SaleLine(it.id, it.name, 50.0, 250, 1, 100, "متر")), m, null, Pay.CASH, 125.0) > 0)
         assertEquals(750, s.db.items.first { i -> i.id == it.id }.qty)
     }
+
+    // صنف جاي من الموبايل بيتعمل فورًا، من غير تكرار بالباركود، والطلبات القديمة pending بتتحول
+    @Test fun phoneItemDraftAutoCreates() {
+        val s = newStore()
+        s.importNewItemDraft(NewItemDraft("u1", "شاحن", "6221"))
+        val it1 = s.db.items.first { it.barcode == "6221" }
+        assertTrue(it1.needsCompletion); assertEquals(0.0, it1.salePrice, 0.0); assertEquals("أخرى", it1.group)
+        assertEquals("approved", s.db.newItemDrafts.first { it.uuid == "u1" }.status)
+        assertEquals(it1.id, s.db.newItemDrafts.first { it.uuid == "u1" }.createdItemId)
+        s.importNewItemDraft(NewItemDraft("u2", "شاحن تاني", "6221"))   // نفس الباركود
+        assertEquals(1, s.db.items.count { it.barcode == "6221" })
+        assertEquals(it1.id, s.db.newItemDrafts.first { it.uuid == "u2" }.createdItemId)
+    }
 }

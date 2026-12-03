@@ -165,11 +165,18 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 exchs.forEach { e -> Chip("ده تبديل مرتجع #${e.id}: ${e.lines.joinToString("، ")}", exchId == e.id, { exchId = if (exchId == e.id) 0L else e.id }) }
                 if (toPay > 0) {
                     Text(if (creditUse > 0) "إجمالي ${money(total)} ج.م، خصم ${money(creditUse)} من الرصيد، المطلوب ${money(toPay)}." else "إجمالي ${money(total)} ج.م.", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    // تقسيم المبلغ واضح على طول: المدفوع دلوقتي + الباقي آجل على المورد
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Text("المدفوع دلوقتي", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        BigField(payNowRaw ?: (if (toPay % 1.0 == 0.0) toPay.toInt().toString() else toPay.toString()), { payNowRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.width(dp(130)), height = 48, keyboardNumbers = true)
-                        if (rest > 0.004) Text("والباقي ${money(rest)} ج.م آجل على المورد", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("المدفوع دلوقتي", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        BigField(payNowRaw ?: (if (toPay % 1.0 == 0.0) toPay.toInt().toString() else toPay.toString()), { payNowRaw = it.filter { c -> c.isDigit() || c == '.' } }, "0", Modifier.width(dp(130)), height = 52, keyboardNumbers = true)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("دفع كامل", rest <= 0.004, { payNowRaw = null })
+                        Chip("نص دلوقتي", false, { val h = Math.round(toPay / 2.0 * 100.0) / 100.0; payNowRaw = if (h % 1.0 == 0.0) h.toInt().toString() else h.toString() })
+                        Chip("بالآجل كله", rest > 0.004 && paidNow <= 0.004, { payNowRaw = "0" })
+                    }
+                    Text(if (rest > 0.004) "الباقي ${money(rest)} ج.م آجل على ${supObj?.name ?: "المورد"}" else "مفيش باقي — المبلغ متدفع كامل", color = if (rest > 0.004) Pal.amber else Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (rest > 0.004 && supObj == null) Text("اختار المورد من فوق عشان الآجل يتسجل عليه", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     if (paidNow > 0) {
                         Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {

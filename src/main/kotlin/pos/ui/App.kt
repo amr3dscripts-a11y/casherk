@@ -336,7 +336,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             Box(
                 Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
                     .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
-                    .clickable { onLogout() }.padding(horizontal = dp(14), vertical = dp(10)),
+                    .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(14), vertical = dp(10)),
                 contentAlignment = Alignment.Center
             ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
@@ -414,7 +414,7 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
             Spacer(Modifier.height(dp(12)))
             Text("الكود", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(dp(6)))
-            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "••••", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "••••", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true, password = true)
             if (locked) {
                 Spacer(Modifier.height(dp(8)))
                 Text("محاولات كتير غلط، استنى نص دقيقة وجرب تاني", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -477,10 +477,10 @@ private fun SetupScreen(store: Store) {
             BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: manager", Modifier.fillMaxWidth(), height = 48)
             Spacer(Modifier.height(dp(6)))
             lab("الكود (4 أرقام)")
-            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true, password = true)
             Spacer(Modifier.height(dp(6)))
             lab("أعد كتابة الكود")
-            BigField(pin2, { pin2 = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true)
+            BigField(pin2, { pin2 = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 48, keyboardNumbers = true, password = true)
             if (error.isNotEmpty()) {
                 Spacer(Modifier.height(dp(8)))
                 Text(error, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

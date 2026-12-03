@@ -266,6 +266,7 @@ fun BigField(
     val curChange by rememberUpdatedState(onValueChange)
     val curEnter by rememberUpdatedState(onEnter)
     val target = remember { KbTarget(kbId, placeholder, keyboardNumbers, password, { curValue }, { curChange(it) }, { curEnter?.invoke() }) }
+    var showPwd by remember { mutableStateOf(false) }
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
     Box(
         modifier
@@ -281,7 +282,7 @@ fun BigField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            visualTransformation = if (password && !showPwd) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             textStyle = TextStyle(
                 color = Pal.ink,
                 fontSize = fs(20),
@@ -303,6 +304,10 @@ fun BigField(
                 inner()
             }
         )
+        if (password) {
+            Text(if (showPwd) "إخفاء" else "إظهار", color = Pal.tealDeep, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body,
+                modifier = Modifier.clip(RoundedCornerShape(dp(8))).clickable { showPwd = !showPwd }.padding(horizontal = dp(8), vertical = dp(6)))
+        }
         if (Kb.enabled) {
             val on = Kb.active?.id == kbId
             Box(

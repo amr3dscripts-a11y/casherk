@@ -49,7 +49,7 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(6)))
             BigField(id, { id = it.trim() }, "Client ID", Modifier.fillMaxWidth(), height = 54)
             Spacer(Modifier.height(dp(6)))
-            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 54)
+            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 54, password = true)
             Spacer(Modifier.height(dp(8)))
             GhostBtn("حفظ", {
                 if (id.isBlank() || secret.isBlank()) toast("اكتب الاتنين") else { b.setClient(id, secret); secret = ""; showClient = false; tick++; toast("اتحفظ") }
@@ -132,7 +132,7 @@ fun RestoreFromGoogle(store: Store) {
         if (!b.hasClient) {
             BigField(id, { id = it.trim() }, "Client ID", Modifier.fillMaxWidth(), height = 52)
             Spacer(Modifier.height(dp(6)))
-            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 52)
+            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 52, password = true)
             Spacer(Modifier.height(dp(6)))
             GhostBtn("حفظ", { if (id.isNotBlank() && secret.isNotBlank()) { b.setClient(id, secret); tick++ } else msg = "اكتب الاتنين" }, Modifier.fillMaxWidth(), height = 46)
         } else if (fetched == null) {

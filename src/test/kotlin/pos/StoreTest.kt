@@ -356,13 +356,13 @@ class StoreTest {
         assertEquals(1, s.db.supPayments.size)
         val exp = s.db.expenses.last()
         assertEquals("سداد مورد", exp.type); assertEquals(sup.name, exp.paidTo); assertEquals(300.0, exp.amount, 0.0001)
-        // أكبر من المستحق: مرفوض ومفيش أي تغيير
-        assertNotNull(s.paySupplierExpense(sup, 600.0, "", Pay.CASH, e))
-        assertEquals(500.0, s.owedTo(sup.id), 0.0001)
-        assertEquals(1, s.db.supPayments.size)
-        // تسديد الباقي كامل بطريقة تحويل
-        assertNull(s.paySupplierExpense(sup, 500.0, "", Pay.VODAFONE, e))
+        // أكبر من المستحق: بيتقبل، المستحق يتسدد والزيادة تتسجل رصيد لنا عند المورد
+        assertNull(s.paySupplierExpense(sup, 600.0, "", Pay.CASH, e))
         assertEquals(0.0, s.owedTo(sup.id), 0.0001)
+        assertEquals(100.0, s.creditOf(sup.id), 0.0001)
+        assertEquals(2, s.db.supPayments.size)
+        // مبلغ صفر: مرفوض
+        assertNotNull(s.paySupplierExpense(sup, 0.0, "", Pay.VODAFONE, e))
     }
 
     // مسودة الفاتورة بتتحفظ على الديسك وبترجع بعد إعادة التشغيل (انقطاع كهربا)، وبتتمسح لما الفاتورة تتفرغ

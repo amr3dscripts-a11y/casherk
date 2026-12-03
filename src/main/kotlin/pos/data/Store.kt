@@ -1046,30 +1046,36 @@ class Store(val dir: File = dataDir()) {
         return (Math.round((tracked - onAccount) * 100.0) / 100.0).coerceAtLeast(0.0)
     }
 
-    /** سداد لمورد: كامل أو جزئي، على فاتورة معينة أو على الحساب. بيتسجل مصروف عشان الدرج يفضل مظبوط. المدير بس. */
+    /** سداد لمورد: كامل أو جزئي، على فاتورة معينة أو على الحساب. بيتسجل مصروف عشان الدرج يفضل مظبوط. المدير بس. الزيادة على المستحق بتتسجل رصيد لنا عند المورد. */
     fun paySupplier(s: Supplier, purchaseId: Long, amount0: Double, method: String, by: User?): String? {
         if (by != null && by.role != "manager") return "سداد المورد للمدير بس"
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
         val max = if (purchaseId > 0) owedOn(db.purchases.firstOrNull { it.id == purchaseId } ?: return "الفاتورة مش موجودة") else owedTo(s.id)
-        if (amount > max + 0.005) return "المبلغ أكبر من المستحق للمورد (${money(max)} ج.م)"
+        val settle = minOf(amount, max)
+        val extra = Math.round((amount - settle) * 100.0) / 100.0
         mutate { d ->
-            val pay = SupPayment((d.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, purchaseId, amount, method, by?.name ?: "", by?.id ?: "")
-            val exp = Expense(d.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء #$purchaseId" else " (على الحساب)"), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
-            d.copy(supPayments = d.supPayments + pay, expenses = d.expenses + exp, nextExpense = d.nextExpense + 1)
+            var dd = d
+            if (settle > 0.004) dd = dd.copy(supPayments = dd.supPayments + SupPayment((dd.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, purchaseId, settle, method, by?.name ?: "", by?.id ?: ""))
+            if (extra > 0.004) dd = dd.copy(supCredits = dd.supCredits + SupCredit((dd.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), s.id, extra, "زيادة سداد"))
+            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء #$purchaseId" else " (على الحساب)") + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
         return null
     }
-    /** سداد مورد من شاشة المصروفات: لازم مورد حقيقي من القايمة. بيتسجل دفعة سداد على حسابه (بينقص المستحق) + مصروف عشان الدرج يفضل مظبوط. متاح للموظف زي تسجيل المصروف نفسه. */
+    /** سداد مورد من شاشة المصروفات: لازم مورد حقيقي من القايمة. بيتسجل دفعة سداد على حسابه (بينقص المستحق) + مصروف عشان الدرج يفضل مظبوط. الزيادة على المستحق بتتسجل رصيد لنا عنده. متاح للموظف زي تسجيل المصروف نفسه. */
     fun paySupplierExpense(s: Supplier, amount0: Double, note: String, method: String, by: User?): String? {
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
-        val max = owedTo(s.id)
-        if (amount > max + 0.005) return "المبلغ أكبر من المستحق لـ ${s.name} (${money(max)} ج.م)"
+        val owed = owedTo(s.id)
+        val settle = minOf(amount, owed)
+        val extra = Math.round((amount - settle) * 100.0) / 100.0
         mutate { d ->
-            val pay = SupPayment((d.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, 0L, amount, method, by?.name ?: "", by?.id ?: "")
-            val exp = Expense(d.nextExpense, today(), "سداد مورد", amount, note.trim().ifBlank { "دفعة لـ ${s.name} (على الحساب)" }, by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
-            d.copy(supPayments = d.supPayments + pay, expenses = d.expenses + exp, nextExpense = d.nextExpense + 1)
+            var dd = d
+            if (settle > 0.004) dd = dd.copy(supPayments = dd.supPayments + SupPayment((dd.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, 0L, settle, method, by?.name ?: "", by?.id ?: ""))
+            if (extra > 0.004) dd = dd.copy(supCredits = dd.supCredits + SupCredit((dd.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), s.id, extra, "زيادة سداد من المصروفات"))
+            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, (note.trim().ifBlank { "دفعة لـ ${s.name} (على الحساب)" }) + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
         return null
     }

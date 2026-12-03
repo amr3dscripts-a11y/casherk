@@ -69,10 +69,9 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         val owed = store.owedTo(s.id)
                         Spacer(Modifier.height(dp(6)))
                         Text(
-                            if (owed <= 0.004) "مفيش مستحقات مسجلة على ${s.name}."
-                            else if (amt > owed + 0.005) "المبلغ أكبر من المستحق (${money(owed)} ج.م) — قلل المبلغ."
+                            if (amt > owed + 0.005) "المستحق ${money(owed)} ج.م — والزيادة ${money(Math.round((amt - owed) * 100.0) / 100.0)} ج.م هتتسجل رصيد ليك عنده"
                             else "الباقي على ${s.name} بعد السداد: ${money(Math.round((owed - amt) * 100.0) / 100.0)} ج.م",
-                            color = if (owed <= 0.004 || amt > owed + 0.005) Pal.red else Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            color = if (amt > owed + 0.005) Pal.amber else Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
             }

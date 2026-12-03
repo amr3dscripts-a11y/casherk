@@ -265,7 +265,7 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
                 Spacer(Modifier.height(dp(12)))
                 Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
+                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, "••••", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true, password = true)
                 Spacer(Modifier.height(dp(12)))
                 Text("الصلاحية", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))

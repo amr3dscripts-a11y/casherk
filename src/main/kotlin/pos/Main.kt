@@ -4,6 +4,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -31,8 +33,10 @@ private fun startSize(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.u
 
 private fun run(wake: MutableState<Int>) = application {
     val store = remember { Store().also { it.backup.startAuto() } }
+    var askClose by remember { mutableStateOf(false) }
     Window(
-        onCloseRequest = ::exitApplication,
+        // الخروج ممنوع وفيه وردية مفتوحة: لازم عدّ الدرج وقفل الوردية الأول (كهربا قطعت؟ الوردية بترجع زي ما هي عند التشغيل)
+        onCloseRequest = { if (store.db.shifts.any { !it.closed }) askClose = true else exitApplication() },
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",
         state = rememberWindowState(width = startSize().first, height = startSize().second)
     ) {
@@ -43,6 +47,12 @@ private fun run(wake: MutableState<Int>) = application {
                 window.requestFocus()
             }
         }
+        if (askClose) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askClose = false },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { askClose = false }) { androidx.compose.material3.Text("تمام، هرجع أقفل الوردية") } },
+            title = { androidx.compose.material3.Text("فيه وردية لسه مفتوحة") },
+            text = { androidx.compose.material3.Text("مينفعش تقفل البرنامج والوردية مفتوحة. اقفلها بعدّ الدرج الأول: من زرار «إنهاء الشيفت» لو انت صاحب الوردية، أو من شاشة «الورديات» لو انت المدير.") }
+        )
         App(store)
     }
 }

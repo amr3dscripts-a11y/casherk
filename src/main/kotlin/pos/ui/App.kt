@@ -116,19 +116,21 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         (store.liveItems.count { it.low } + pendingCounts).takeIf { it > 0 }?.let { put("المخزون", it) }
         pendingCounts.takeIf { it > 0 }?.let { put("stocktake", it) }
         store.openOrders().size.takeIf { it > 0 }?.let { put("التوريد", it) }
+        store.db.testings.size.takeIf { it > 0 && pos.data.BusinessTypes.isSpare(store.db.settings) }?.let { put("testing", it) }
     } else buildMap {
         // للموظف اللي ليه صلاحية استلام: رقم فوق تاب «استلام الموردين» بعدد الطلبات المستنية استلام
         if (user.canReceive) store.openOrders().filter { it.status != "draft" }.size.takeIf { it > 0 }?.let { put("استلام الموردين", it); put("receive", it) }
     }
+    val spare = pos.data.BusinessTypes.isSpare(store.db.settings)
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),
-        "المخزون" to listOf("stock" to "المخزون", "purchases" to "المشتريات", "stocktake" to "الجرد"),
+        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد")),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات")
-    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
+    ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (spare) listOf("بيتجرب" to listOf("testing" to "بيتجرب دلوقتي")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
         (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList())
     val tabs = groups.flatMap { it.second }
     if (tabs.none { it.first == tab }) tab = "sale"
@@ -181,6 +183,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "sale" -> SaleScreen(store, cart, user) { toast = it }
                         "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
                         "shifts" -> if (isManager) ShiftsScreen(store, user)
+                        "testing" -> if (spare) TestingScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "stock" -> if (isManager) StockScreen(store, user) { toast = it }
                         "suppliers" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "suppliers")
                         "orders" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "orders")

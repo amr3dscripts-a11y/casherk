@@ -34,7 +34,10 @@ data class Item(
     val packPrice: Double = 0.0,     // سعر العلبة (اختياري، لو صفر = سعر القطعة × العدد)
     val unitType: String = "piece",  // piece | kg | l | m  (كيلو/لتر بيتخزنوا بالألف: 1.5 = 1500، متر بالمئة: 2.5 م = 250 سم)
     val wastePct: Double = 0.0,      // نسبة الهالك المتوقعة % (اختياري)
-    val needsCompletion: Boolean = false   // اتضاف من الموبايل بسرعة (سعر 0): محتاج المدير يكمل السعر والتفاصيل
+    val needsCompletion: Boolean = false,  // اتضاف من الموبايل بسرعة (سعر 0): محتاج المدير يكمل السعر والتفاصيل
+    val models: List<String> = emptyList(),   // قطع الغيار: «يركب على» موديلات الموبايلات (إضافة جديدة، النسخ القديمة بتتجاهله)
+    val wholePrice: Double = 0.0,             // سعر الجملة للمحلات (0 = مفيش، بيتباع بسعر البيع)
+    val warrantyMonths: Int = 0               // ضمان بالشهور (0 = من غير ضمان)
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     val scale: Int get() = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }
@@ -330,8 +333,14 @@ data class Db(
     val voids: List<VoidRec> = emptyList(),          // فواتير اتلغت (تصحيح مسجّل)
     val receipts: List<ReceiptRec> = emptyList(),    // استلامات طلبات التوريد (عشان التراجع عن استلام غلط)
     val nextReceipt: Long = 1,
-    val layersSeeded: Boolean = false   // أول تشغيل بعد التحديث بيبني طبقات من المخزون الحالي بسعر الشراء
+    val layersSeeded: Boolean = false,   // أول تشغيل بعد التحديث بيبني طبقات من المخزون الحالي بسعر الشراء
+    val testings: List<TestOut> = emptyList(),   // قطع غيار بتتجرب عند محلات (لسه ما اتباعتش)
+    val nextTest: Long = 1
 )
+
+/** قطعة خرجت من الرف عند محل صيانة بتتجرب: مش اتباعت لسه ومش اتخصمت من المخزون. لو اشتغلت بتتحول لفاتورة آجل على حسابه بسعر الجملة */
+@Serializable
+data class TestOut(val id: Long, val itemId: String, val customerId: String, val ts: String, val price: Double, val by: String = "")
 
 /** طلب صنف جديد جاي من الموبايل: اسم + باركود بس. المدير يكمل التفاصيل (مجموعة/أسعار/علب) ويعتمد أو يتجاهل */
 @Serializable

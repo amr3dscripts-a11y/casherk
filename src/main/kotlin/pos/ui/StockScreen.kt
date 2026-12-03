@@ -119,7 +119,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Text(item.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)
                         }
-                        Text("${item.group} · ${item.code}" + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
+                        Text("${item.group} · ${item.code}" + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
@@ -247,11 +247,22 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var more by remember { mutableStateOf(false) }
     var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
+    val spare = BusinessTypes.isSpare(store.db.settings)
+    var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
+    var wholeP by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
+    var warr by remember { mutableStateOf(item?.warrantyMonths?.takeIf { it > 0 }?.toString() ?: "") }
+    fun modelList() = models.split("،", ",", "\n").map { it.trim() }.filter { it.isNotBlank() }
     val looseOn = store.db.settings.looseItems
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
     val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
-    fun finish(ni: Item): Item { if (looseOn) store.upsertItem(ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)); return ni }
+    fun finish(ni0: Item): Item {
+        var ni = ni0
+        if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
+        if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
+        if (ni != ni0) store.upsertItem(ni)
+        return ni
+    }
 
     val spNow = sale.replace(",", "").toDoubleOrNull() ?: 0.0
     val ppr = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0)
@@ -327,7 +338,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         buyDate = buyDate, qty = item.qty, lowAt = lowIn(lowAt, isLoose) ?: item.lowAt, barcode = barcode.trim(), packBarcode = if (packOn && !isLoose) packBarcode.trim() else "",
                         perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
                         unitType = if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
-                        needsCompletion = if (s > 0) false else item.needsCompletion))
+                        needsCompletion = if (s > 0) false else item.needsCompletion,
+models = if (spare) modelList() else item.models, wholePrice = if (spare) (wholeP.replace(",", "").toDoubleOrNull() ?: 0.0) else item.wholePrice, warrantyMonths = if (spare) (warr.toIntOrNull() ?: 0) else item.warrantyMonths))
                     toast("اتحفظ: $name")
                 }
                 onClose()
@@ -347,6 +359,22 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                 lbl("الاسم")
                 BigField(name, { name = it }, "اسم الصنف", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(16)))
+                if (spare) {
+                    lbl("يركب على (موديلات الموبايلات، افصل بينهم بفاصلة)")
+                    BigField(models, { models = it }, "مثلًا: سامسونج A15، سامسونج A15 5G", Modifier.fillMaxWidth(), height = 58)
+                    Spacer(Modifier.height(dp(10)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Column(Modifier.weight(1f)) {
+                            lbl("سعر الجملة للمحلات")
+                            BigField(wholeP, { wholeP = it.filter { c -> c.isDigit() || c == '.' } }, "مثلًا 1150", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            lbl("ضمان بالشهور (اختياري)")
+                            BigField(warr, { warr = it.filter { c -> c.isDigit() }.take(3) }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(16)))
+                }
                 lbl("المجموعة")
                 BigField(group, { group = it }, "ابحث عن مجموعة أو اكتب اسم جديد", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(8)))

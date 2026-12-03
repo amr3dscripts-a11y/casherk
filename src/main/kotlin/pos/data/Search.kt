@@ -55,6 +55,7 @@ fun searchItems(items: List<Item>, query: String, limit: Int = 12): List<Item> {
             n.split(" ").any { it.startsWith(qTokens.first()) } -> 2
             n.contains(q) -> 3
             qTokens.all { n.contains(it) } -> 4
+            item.models.any { norm(it).contains(q) } -> 3
             g.contains(q) -> 5
             !digitsOnly && fuzzy(n, q) -> 6
             else -> -1

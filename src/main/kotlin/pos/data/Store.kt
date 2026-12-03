@@ -780,12 +780,12 @@ class Store(val dir: File = dataDir()) {
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
         return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl)
     }
-    fun closeShift(u: User, counted: Double, closer: User? = null): Shift? {
+    fun closeShift(u: User, counted: Double, closer: User? = null, note: String = ""): Shift? {
         val sh = openShiftOf(u) ?: return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
-            closedBy = if (closer != null && closer.id != u.id) closer.name else "")
+            closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim())
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
         return done
     }

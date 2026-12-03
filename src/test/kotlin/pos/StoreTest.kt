@@ -410,6 +410,12 @@ class StoreTest {
         assertTrue(s.hasOpenEmployeeShift())    // وردية موظف بتقفل
         s.closeShift(emp, 50.0)
         assertFalse(s.hasOpenEmployeeShift())   // اتقفلت
+        // ملحوظة العدّ الاختيارية بتتحفظ على الوردية
+        s.startShift(emp, 50.0)
+        val closed = s.closeShift(emp, 50.0, note = " ناقص 20 جنيه من المشتريات ")
+        assertNotNull(closed)
+        assertEquals("ناقص 20 جنيه من المشتريات", closed!!.note)
+        assertEquals(closed.note, s.db.shifts.first { it.id == closed.id }.note)
         // موظف اتمسح وورديته مفتوحة: تعتبر موظف (تقفل)
         val ghost = User("e9", "سابق", "ghost", "9999", "employee")
         s.startShift(ghost, 10.0)

@@ -89,6 +89,7 @@ private fun Line(label: String, value: String, bold: Boolean = false, color: and
 fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
     val sh = remember { store.openShiftOf(user) }
     var counted by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Shift?>(null) }
     if (sh == null) { onCancel(); return }
     val r = result
@@ -99,7 +100,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
             TextButton(onClick = {
                 if (r != null) onDone() else {
                     val c = counted.toDoubleOrNull()
-                    if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.") else result = store.closeShift(user, c)
+                    if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.") else result = store.closeShift(user, c, note = note)
                 }
             }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -112,6 +113,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 if (r == null) {
                     // المتوقع وأرقام الكاش مخفيين لحد ما الموظف يعدّ ويكتب، عشان محدش يكتب الرقم المتوقع من غير عدّ
                     BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته في الدرج", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                    BigField(note, { v -> note = v.take(120) }, "ملحوظة (اختياري)", Modifier.fillMaxWidth(), height = 52)
                 } else {
                     (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                     HLine()
@@ -126,6 +128,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
                     val v = r.variance
                     Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                    if (r.note.isNotBlank()) Text("ملحوظتك: ${r.note}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     Text("اتسجل باسمك وبالوقت. الشيفت الجاي هيبدأ بالكاش ده.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
             }

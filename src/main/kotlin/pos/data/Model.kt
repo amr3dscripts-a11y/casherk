@@ -492,7 +492,8 @@ data class Shift(
     val byMethod: Map<String, Double> = emptyMap(), val salesCount: Int = 0,
     val deliveryLoss: Double = 0.0,   // توصيل فاشل دفعه المحل من الدرج (جزء من drawerExp)
     val closedBy: String = "",   // اسم المدير لو هو اللي قفل الشيفت بدل الموظف
-    val openDiff: Double = 0.0   // الفرق بين أول الدرج وآخر عدّ مؤكد وقت البداية (موجب = زيادة، سالب = عجز افتتاحي)
+    val openDiff: Double = 0.0,   // الفرق بين أول الدرج وآخر عدّ مؤكد وقت البداية (موجب = زيادة، سالب = عجز افتتاحي)
+    val note: String = ""   // ملحوظة اختيارية من الموظف وقت عدّ الكاش في آخر الشيفت
 )
 
 

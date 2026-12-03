@@ -568,7 +568,7 @@ fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(dp(10)))
                 }
                 Text(
-                    if (progress in 0..99) "بيتحمّل... $progress%" else if (progress >= 100) "التثبيت بيبدأ دلوقتي" else "التحديث بينزّل النسخة الجديدة ويثبّتها مكان القديمة. بياناتك وفواتيرك مابتتأثرش.",
+                    if (progress in 0..99) "بيتحمّل... $progress%" else if (progress >= 100) "التثبيت بيبدأ دلوقتي والبرنامج هيفتح تاني لوحده" else "التحديث بينزّل النسخة الجديدة ويثبّتها مكان القديمة من غير أي خطوات، والبرنامج هيفتح تاني لوحده. بياناتك وفواتيرك مابتتأثرش.",
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body
                 )
                 if (error.isNotBlank()) { Spacer(Modifier.height(dp(8))); Text(error, color = Pal.red, fontSize = fs(15), fontFamily = Body) }

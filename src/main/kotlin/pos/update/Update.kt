@@ -70,9 +70,20 @@ object Update {
         } catch (t: Throwable) { null to "التنزيل فشل: " + (t.message ?: t.javaClass.simpleName) }
     }
 
-    /** تشغيل المثبّت (بيستبدل النسخة الحالية) وبعدين قفل البرنامج */
+    /** تثبيت صامت تمامًا وإعادة تشغيل تلقائية: المثبّت بيشتغل من غير أي نافذة (VERYSILENT)، والبرنامج بيفتح تاني بعدها بنفسه */
     fun installAndExit(installer: File) {
-        try { ProcessBuilder(installer.absolutePath).start() } catch (_: Throwable) { return }
+        try {
+            val appExe = ProcessHandle.current().info().command().orElse((System.getenv("LOCALAPPDATA") ?: "") + "\\Casherk\\Casherk.exe")
+            val bat = File(installer.parentFile, "run-update.bat")
+            bat.writeText(
+                "@echo off\r\n" +
+                    "timeout /t 2 /nobreak >nul\r\n" +
+                    "\"${installer.absolutePath}\" /VERYSILENT /NORESTART /SUPPRESSMSGBOXES\r\n" +
+                    "start \"\" \"$appExe\"\r\n" +
+                    "del \"%~f0\"\r\n"
+            )
+            ProcessBuilder("cmd", "/c", "start", "/min", bat.absolutePath).directory(installer.parentFile).start()
+        } catch (_: Throwable) { return }
         kotlin.system.exitProcess(0)
     }
 

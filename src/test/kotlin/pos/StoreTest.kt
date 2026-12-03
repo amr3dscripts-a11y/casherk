@@ -364,4 +364,18 @@ class StoreTest {
         assertNull(s.paySupplierExpense(sup, 500.0, "", Pay.VODAFONE, e))
         assertEquals(0.0, s.owedTo(sup.id), 0.0001)
     }
+
+    // مسودة الفاتورة بتتحفظ على الديسك وبترجع بعد إعادة التشغيل (انقطاع كهربا)، وبتتمسح لما الفاتورة تتفرغ
+    @Test fun cartDraftSurvivesRestart() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val s = Store(dir)
+        val item = s.addItem("سكر", "بقالة", 30.0, 20.0, "2026-01-01", 10, 1)
+        val e = employee(s)
+        s.saveCartDraft(e.id, e.name, listOf(SaleLine(item.id, item.name, 30.0, 2)))
+        val s2 = Store(dir)
+        val d = s2.cartDraftOf(e.id)
+        assertNotNull(d); assertEquals(2, d!!.lines.sumOf { it.qty })
+        s2.saveCartDraft(e.id, e.name, emptyList())
+        assertNull(s2.cartDraftOf(e.id))
+    }
 }

@@ -1000,6 +1000,13 @@ class Store(val dir: File = dataDir()) {
         d.copy(items = d.items.map { if (it.id == itemId) withQty(it, place, counted) else it }, layers = rc.first, nextLayer = rc.second, adjustments = d.adjustments + adj, spotChecked = checked)
     }
 
+    // ---------- مسودة الفاتورة (حماية من انقطاع الكهربا: بتتحفظ مع كل تغيير وبتترجع عند فتح شاشة البيع) ----------
+    fun cartDraftOf(userId: String): CartDraft? = db.cartDrafts.firstOrNull { it.userId == userId }
+    fun saveCartDraft(userId: String, userName: String, lines: List<SaleLine>) = mutate { d ->
+        val rest = d.cartDrafts.filterNot { it.userId == userId }
+        d.copy(cartDrafts = if (lines.isEmpty()) rest else rest + CartDraft(userId, userName, nowStamp(), lines.map { it.copy() }))
+    }
+
     // ---------- مصروفات ----------
     fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = "") = mutate { d ->
         d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp()), nextExpense = d.nextExpense + 1)

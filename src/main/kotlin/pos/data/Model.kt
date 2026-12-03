@@ -278,6 +278,9 @@ data class ReturnRec(
 )
 
 @Serializable
+data class CartDraft(val userId: String, val userName: String = "", val ts: String = "", val lines: List<SaleLine> = emptyList())
+
+@Serializable
 data class Db(
     val version: Int = 1,
     val nextCode: Int = 1,
@@ -313,6 +316,7 @@ data class Db(
     val mobileCounts: List<MobileCount> = emptyList(),   // جرد وصل من الموبايل مستني مراجعة المدير
     val deletedCounts: List<String> = emptyList(),   // أوراق جرد اتمسحت من السجل: منع رجوعها أو تنفيذ اعتماد متأخر ليها
     val importedSuppliers: Map<String, String> = emptyMap(),   // uuid طلب مورد جديد من الموبايل -> id المورد اللي اتعمل (عشان الاستيراد مايتكررش)
+    val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)
     val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
     val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO
     val nextLayer: Long = 1,

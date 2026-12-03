@@ -41,6 +41,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showLow by remember { mutableStateOf(false) }
     var undoLine by remember { mutableStateOf<SaleLine?>(null) }
     var undoIdx by remember { mutableStateOf(0) }
+    // مسودة الفاتورة: بترجع لو البرنامج اتقفل (كهربا مثلًا) وبتتحفظ مع كل تغيير، وبتتمسح أول ما الفاتورة تتقفل أو تتفرغ
+    LaunchedEffect(Unit) {
+        if (cart.isEmpty()) {
+            val d = store.cartDraftOf(user.id)
+            if (d != null && d.lines.isNotEmpty()) { cart.addAll(d.lines); toast("رجّعنا الفاتورة اللي كانت مفتوحة قبل ما البرنامج يتقفل") }
+        }
+        snapshotFlow { cart.toList() }.collect { lines -> store.saveCartDraft(user.id, user.name, lines) }
+    }
     LaunchedEffect(undoLine) { if (undoLine != null) { delay(8000); undoLine = null } }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار

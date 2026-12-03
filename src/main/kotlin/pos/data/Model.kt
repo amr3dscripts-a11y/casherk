@@ -197,7 +197,8 @@ data class Settings(
     val returnPinLimit: Double = 500.0,   // مرتجع موظف فوق المبلغ ده محتاج كود المدير
     val brandMode: String = "both",       // شكل الهوية على الشاشة والفاتورة وتابلت الأسعار: both (صورة واسم) | image (صورة بس) | name (اسم بس)
     val logoPng: String = "",             // شعار المحل: PNG صغير base64 (إضافة جديدة، النسخ القديمة بتتجاهله)
-    val businessType: String = ""         // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
+    val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
+    val autoPrint: Boolean = true         // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */

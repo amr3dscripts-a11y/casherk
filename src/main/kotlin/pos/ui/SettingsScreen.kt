@@ -161,6 +161,8 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                 MethodRow("إنستاباي", "تحويل بنكي فوري على حساب المحل", s.payInstapay) { toggle(Pay.INSTAPAY, !s.payInstapay) }
                 HLine()
                 MethodRow("فيزا", "ماكينة الكارت — للمحلات اللي عندها ماكينة", s.payVisa) { toggle(Pay.VISA, !s.payVisa) }
+                HLine()
+                MethodRow("طباعة تلقائية بعد البيع", "الفاتورة بتتطبع على طابعة ويندوز الافتراضية بعد كل بيع ناجح", s.autoPrint) { store.updateSettings { it.copy(autoPrint = !it.autoPrint) } }
             }
             Spacer(Modifier.width(dp(16)))
             CardBox(Modifier.weight(1f)) {

@@ -368,6 +368,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
+            autoPrintReceipt(store, id, toast)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             cart.clear()
             showPay = false
@@ -393,6 +394,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة."); return@PayDialog }
+            autoPrintReceipt(store, id, toast)
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
             cart.clear()
             showPay = false
@@ -1123,4 +1125,14 @@ private fun PackBtns(item: Item, onClick: (Int) -> Unit) {
             Text("علبة ${money(item.packSale)}", color = Pal.white, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
         }
     }
+}
+
+/** طباعة تلقائية بعد البيع الناجح على طابعة ويندوز الافتراضية (لو شغالة من الإعدادات) */
+private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit) {
+    if (!store.db.settings.autoPrint) return
+    val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
+    Thread {
+        val err = pos.print.Receipt.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode))
+        if (err != null) toast(err)
+    }.start()
 }

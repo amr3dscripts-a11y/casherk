@@ -153,18 +153,18 @@ fun SaleLineRow(
             .clip(rowShape)
             .background(if (selected) Pal.tealSoft else androidx.compose.ui.graphics.Color.Transparent)
             .clickable { onSelect() }
-            .padding(horizontal = dp(8), vertical = dp(8)),
+            .padding(horizontal = dp(8), vertical = dp(4)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                line.name + nameSuffix, color = Pal.ink, fontSize = fs(19),
+                line.name + nameSuffix, color = Pal.ink, fontSize = fs(18),
                 fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "$qtyText × ${money(line.price)}" + (if (line.scale > 1) " / ${unitWord}" else "") + (if (line.mods.any { it.price > 0 }) " + إضافات" else ""),
-                color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
+                color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(dp(6)))

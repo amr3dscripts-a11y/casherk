@@ -335,7 +335,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                     KeyBtn("استعلام", "F9", { showInquiry = true }, Modifier.width(dp(132)), height = 42)
                 }
-                Spacer(Modifier.height(dp(8)))
+                Spacer(Modifier.height(dp(4)))
                 HLine()
                 if (cart.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -401,9 +401,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Text("تراجع ↩", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
-                Spacer(Modifier.height(dp(8)))
+                Spacer(Modifier.height(dp(4)))
                 TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc)
-                Spacer(Modifier.height(dp(8)))
+                Spacer(Modifier.height(dp(6)))
                 PayTotalBtn(total - discountNow + svc, cart.isNotEmpty()) { if (cart.isNotEmpty()) showPay = true }
                 Spacer(Modifier.height(dp(8)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -421,7 +421,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
             Spacer(Modifier.width(dp(2)))
 
-            Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dp(62))) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dp(8))) {
                 BigField(
                     query, { query = it },
                     if (superMode) "اقرا الباركود أو اكتب الاسم أو رقم الميزان" else "ابحث بالاسم أو اقرا الباركود",
@@ -441,11 +441,21 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 } else if (query.isBlank()) {
                     val groupsShown = store.allGroups.filter { g -> items.any { it.group == g } }
                     val loose = items.filter { it.loose }.sortedBy { it.name }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(9))) {
-                        if (superMode && loose.isNotEmpty()) SaleChip("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" })
-                        SaleChip("الأكثر مبيعًا", tab == "", { tab = "" })
-                        groupsShown.forEach { g -> SaleChip(g, tab == g, { tab = g }) }
-                        SaleChip("كل المجموعات", tab == "__all", { tab = "__all" })
+                    // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
+                    Box(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(9))) {
+                            if (superMode && loose.isNotEmpty()) SaleChip("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" })
+                            SaleChip("الأكثر مبيعًا", tab == "", { tab = "" })
+                            groupsShown.forEach { g -> SaleChip(g, tab == g, { tab = g }) }
+                            SaleChip("كل المجموعات", tab == "__all", { tab = "__all" })
+                        }
+                        Box(Modifier.matchParentSize()) {
+                            Box(
+                                Modifier.align(Alignment.CenterEnd).width(dp(84)).fillMaxHeight()
+                                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        0f to Pal.sand, 0.45f to Pal.sand.copy(alpha = 0.92f), 1f to androidx.compose.ui.graphics.Color.Transparent))
+                            )
+                        }
                     }
                     Spacer(Modifier.height(dp(12)))
                     val grid: List<Item> = when {
@@ -643,7 +653,7 @@ private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
     val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
     val payShape = cutShape(dp(30), dp(16), CutAt.TopLeft)
-    Tip("دفع", Modifier.fillMaxWidth().height(dp(78))) { Box(
+    Tip("دفع", Modifier.fillMaxWidth().height(dp(72))) { Box(
         Modifier.fillMaxSize().clip(payShape).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {

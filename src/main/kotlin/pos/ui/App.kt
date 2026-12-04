@@ -2,6 +2,13 @@ package pos.ui
 
 import pos.data.allows
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
@@ -107,6 +114,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     if (user == null) { LaunchedEffect(Unit) { onLogout() }; return }
     val cart = remember { mutableStateListOf<SaleLine>() }
     var toast by remember { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
 
     val isManager = user.role == "manager"
     var ending by remember { mutableStateOf(false) }
@@ -159,8 +167,13 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
-            Column(Modifier.fillMaxSize().background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
-                TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
+            Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()
+                .onPreviewKeyEvent { e ->
+                    if (menuOpen && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { menuOpen = false; true } else false
+                }
+                .background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
+                TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true })
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -231,7 +244,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     }
                 }
                 }
-                BottomDock(tab, groups, navBadges) { tab = it }
+            }
+                if (menuOpen) MenuOverlay(tab, groups, navBadges, onPick = { tab = it; menuOpen = false }, onClose = { menuOpen = false })
             }
         }
     }
@@ -324,13 +338,26 @@ private fun BottomDock(tab: String, groups: List<Pair<String, List<Pair<String, 
 @Composable
 private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
                    scale: Float, badges: Map<String, Int>, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
-                   onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit) {
+                   onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit, onMenu: () -> Unit = {}) {
     val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().background(Pal.header).padding(horizontal = dp(18), vertical = dp(8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                Modifier.clip(RoundedCornerShape(dp(13))).background(Pal.chipBg)
+                    .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(13)))
+                    .clickable { onMenu() }.padding(horizontal = dp(14), vertical = dp(10)),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("☰", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.width(dp(8)))
+                    Text("القائمة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            }
+            Spacer(Modifier.width(dp(14)))
             val logoB64 = store.db.settings.logoPng
             val bm = store.db.settings.brandMode
             val showLogo = logoB64.isNotBlank() && bm != "name"
@@ -598,4 +625,70 @@ fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/** القائمة الجانبية: كل الأقسام في مكان واحد، بتفتح من زرار «القائمة» فوق */
+@Composable
+private fun MenuOverlay(
+    tab: String,
+    groups: List<Pair<String, List<Pair<String, String>>>>,
+    badges: Map<String, Int>,
+    onPick: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Throwable) {} }
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color(0x66000000))
+            .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onClose() }
+            .focusRequester(focus).focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { onClose(); true } else false
+            }
+    ) {
+        val panelShape = cutShape(dp(34), dp(18), CutAt.BottomLeft)
+        Column(
+            Modifier.align(Alignment.CenterStart).fillMaxHeight().width(dp(400))
+                .clip(panelShape).background(Pal.white)
+                .border(BorderStroke(dp(1.5f), Pal.hair), panelShape)
+                .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { }
+                .padding(horizontal = dp(18), vertical = dp(16))
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("القائمة", color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.chipBg).clickable { onClose() }.padding(horizontal = dp(12), vertical = dp(8))
+                ) { Text("✕", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            }
+            Spacer(Modifier.height(dp(10)))
+            HLine()
+            ScrollCol(Modifier.weight(1f).fillMaxWidth()) {
+                groups.forEach { (groupName, tabs) ->
+                    Spacer(Modifier.height(dp(10)))
+                    Text(groupName, color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(4)))
+                    tabs.forEach { (key, label) ->
+                        val on = key == tab
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = dp(3))
+                                .clip(RoundedCornerShape(dp(12)))
+                                .background(if (on) Pal.tealSoft else Color.Transparent)
+                                .clickable { onPick(key) }
+                                .padding(horizontal = dp(12), vertical = dp(11)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NavIcon(groupName, if (on) Pal.tealDeep else Pal.ink2, 24)
+                            Spacer(Modifier.width(dp(12)))
+                            Text(label.substringBefore(" ("), color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                            Spacer(Modifier.weight(1f))
+                            if ((badges[key] ?: 0) > 0) Pill("${badges[key]}", Pal.red, Pal.redSoft)
+                            if (on) Text("✓", color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -19,8 +19,8 @@ private fun wideStyle() = LocalScrollbarStyle.current.copy(
     thickness = 18.dp,
     minimalHeight = 70.dp,
     shape = RoundedCornerShape(9.dp),
-    unhoverColor = Color(0xFF5F7BB0),
-    hoverColor = Color(0xFF2DA8E8)
+    unhoverColor = Color(0xFF96805C),
+    hoverColor = Color(0xFFE08A1E)
 )
 
 @Composable

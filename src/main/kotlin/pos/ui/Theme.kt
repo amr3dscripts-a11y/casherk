@@ -50,29 +50,29 @@ object ThemeState {
 
 object Pal {
     private fun c(light: Long, dark: Long) = Color(if (ThemeState.dark) dark else light)
-    // لوحة «2050»: كحلي فضائي ونيون سماوي/بنفسجي في الداكن، وأبيض جليدي وأزرق كهربي في الفاتح
-    val ink get() = c(0xFF0B1226, 0xFFEAF4FF)
-    val ink2 get() = c(0xFF46536E, 0xFFA3B6D4)
-    val white get() = c(0xFFFFFFFF, 0xFF0E172A)      // سطح الكروت والحقول
-    val sand get() = c(0xFFEBF0FA, 0xFF050914)       // خلفية الشاشة
-    val hair get() = c(0xFFC3D0E8, 0xFF243553)
-    val fieldLine get() = c(0xFF5F7099, 0xFF6F8AB8)   // حدود الخانات: واضحة
-    val header get() = c(0xFFFFFFFF, 0xFF0A1122)
-    val chipBg get() = c(0xFFE1E9F8, 0xFF141F37)
-    val accent get() = c(0xFF0A55D6, 0xFF2DE2FF)
-    val accentDeep get() = c(0xFF5B27C9, 0xFF8C9BFF)
-    val onPrimary get() = c(0xFFFFFFFF, 0xFF03101C)
-    val teal get() = c(0xFF0A55D6, 0xFF2DE2FF)
-    val tealDeep get() = c(0xFF083F9E, 0xFFC4F5FF)   // للنص والحدود
-    val tealSoft get() = c(0xFFDCE8FF, 0xFF0F2C49)
-    val red get() = c(0xFFC8143C, 0xFFFF6B8B)
-    val redSoft get() = c(0xFFFDE7EC, 0xFF3B1526)
-    val amber get() = c(0xFF855300, 0xFFFFC247)
-    val amberSoft get() = c(0xFFFCF0D8, 0xFF3A2C0E)
-    val green get() = c(0xFF08795A, 0xFF35F0B0)
-    val onInk get() = c(0xFFFFFFFF, 0xFF050914)      // نص فوق زر لونه ink
+    // لوحة «2050»: فحمي وبرتقالي ومرجاني وكريمي في الداكن، وكريمي وبرتقالي محروق في الفاتح
+    val ink get() = c(0xFF1F1D1B, 0xFFFBF3D9)
+    val ink2 get() = c(0xFF5C554C, 0xFFC2B8A3)
+    val white get() = c(0xFFFFFDF6, 0xFF222120)      // سطح الكروت والحقول
+    val sand get() = c(0xFFF5EFDC, 0xFF121211)       // خلفية الشاشة
+    val hair get() = c(0xFFDDD1B3, 0xFF3D3A35)
+    val fieldLine get() = c(0xFF7E725C, 0xFF968A73)   // حدود الخانات: واضحة
+    val header get() = c(0xFFFFFDF6, 0xFF1A1918)
+    val chipBg get() = c(0xFFEEE5CB, 0xFF2C2A27)
+    val accent get() = c(0xFFA64F00, 0xFFFFA22B)
+    val accentDeep get() = c(0xFFAE3520, 0xFFF47A52)
+    val onPrimary get() = c(0xFFFFFFFF, 0xFF1E1204)
+    val teal get() = c(0xFFA64F00, 0xFFFFA22B)
+    val tealDeep get() = c(0xFF843E00, 0xFFFFE3B8)   // للنص والحدود
+    val tealSoft get() = c(0xFFFFE7C2, 0xFF3D2A12)
+    val red get() = c(0xFFC41F2B, 0xFFFF7676)
+    val redSoft get() = c(0xFFFBE4E2, 0xFF45201F)
+    val amber get() = c(0xFF7D5A00, 0xFFFFD45C)
+    val amberSoft get() = c(0xFFFAEFC4, 0xFF3F340F)
+    val green get() = c(0xFF1D7A4E, 0xFF52D69A)
+    val onInk get() = c(0xFFFFFFFF, 0xFF121211)      // نص فوق زر لونه ink
     // ثابتة في الوضعين
-    val tealBtn get() = c(0xFF0A55D6, 0xFF1C55D9)
+    val tealBtn get() = c(0xFFA64F00, 0xFFB25506)
     val amberBtn = Color(0xFF8F5C00)
     val onAccent = Color(0xFFFFFFFF)
     val sidebar get() = header

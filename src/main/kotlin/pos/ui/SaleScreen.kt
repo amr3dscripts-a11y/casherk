@@ -144,7 +144,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     modsFor?.let { mi ->
         val chosen = mi.mods.filter { it.name in modsPick }
         val unitPrice = (if (modsUnit > 1) mi.packSale else mi.salePrice) + chosen.sumOf { it.price }
-        AlertDialog(
+        WideAlertDialog(width = 900, 
             onDismissRequest = { modsFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "إضافة للفاتورة", onClick = {
@@ -181,7 +181,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     zeroPriceFor?.let { zi ->
-        androidx.compose.material3.AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { zeroPriceFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "حفظ السعر وإضافة", onClick = {
@@ -208,7 +208,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     if (showLow) {
         val lowItems = items.filter { it.low }
-        androidx.compose.material3.AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { showLow = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = { TextButton(tip = "تمام", onClick = { showLow = false }) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text("أصناف قربت تخلص", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -414,7 +414,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (confirmClear) {
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { confirmClear = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "امسح", onClick = { cart.clear(); confirmClear = false }) { Text("امسح الفاتورة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
@@ -485,7 +485,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showHeld) {
-        AlertDialog(
+        WideAlertDialog(width = 900, 
             onDismissRequest = { showHeld = false },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
@@ -755,7 +755,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         }
                     }
     }
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -1073,7 +1073,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
     val lossVal = lossText.toDoubleOrNull() ?: 0.0
     val canFail = inv != null && inv.delivery && !store.failedDelivery(inv.id)
     val rMethod = if (failed && inv != null) (if (inv.payMethod == Pay.CREDIT) Pay.CASH else inv.payMethod) else method
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -1288,7 +1288,7 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
     val toIso = if (byDate) parseD(toD) else null
     fun inRange(st: List<Store.StmtLine>) = st.filter { l -> val d = l.ts.substringBefore('T'); (fromIso == null || d >= fromIso) && (toIso == null || d <= toIso) }
     val dateBad = byDate && ((fromD.isNotEmpty() && fromIso == null) || (toD.isNotEmpty() && toIso == null) || (fromIso != null && toIso != null && fromIso > toIso))
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             if (c != null) TextButton(tip = "اطبع التقرير", enabled = !dateBad, onClick = {

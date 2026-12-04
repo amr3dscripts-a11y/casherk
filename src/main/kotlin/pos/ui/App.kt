@@ -138,7 +138,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
             "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null)),
             "التوريد" to (if (user.allows("suppliers")) listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين", "purchases" to "المشتريات") else emptyList()),
             "الفلوس" to listOfNotNull(
-                if (user.allows("customers")) "customers" to "العملاء" else null,
+                if (user.allows("customers") || user.allows("collect")) "customers" to "العملاء" else null,
                 if (user.allows("invoices")) "invoices" to "الفواتير" else null,
                 if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
                 if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null),
@@ -202,14 +202,14 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "stock" -> if (user.allows("stock")) StockScreen(store, user) { toast = it }
                         "suppliers" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "suppliers")
                         "orders" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "orders")
-                        "customers" -> if (user.allows("customers")) CustomersScreen(store, user) { toast = it }
+                        "customers" -> if (user.allows("customers") || user.allows("collect")) CustomersScreen(store, user) { toast = it }
                         "stocktake" -> if (isManager || user.canStocktake) StocktakeScreen(store, user) { toast = it }
                         "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
                         "purchases" -> if (user.allows("suppliers")) PurchasesScreen(store, user) { toast = it }
                         "staff" -> if (user.allows("staff")) StaffScreen(store, user) { toast = it }
                         "offers" -> if (user.allows("offers")) OffersScreen(store) { toast = it }
                         "raise" -> if (user.allows("prices")) PriceRaiseScreen(store) { toast = it }
-                        "settings" -> if (user.allows("settings")) SettingsScreen(store) { toast = it }
+                        "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }
                         "perms" -> if (user.allows("settings")) PermissionsScreen(store) { toast = it }
                         "summary" -> if (user.allows("reports")) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "reports" -> if (user.allows("reports")) ReportsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
@@ -569,7 +569,7 @@ private fun RecoveryScreen(store: Store) {
 fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
     var progress by remember { mutableStateOf(-1) }   // -1 لسه، 0..99 بينزّل، 100 بيثبّت
     var error by remember { mutableStateOf("") }
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = { if (progress < 0) onDismiss() },
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {

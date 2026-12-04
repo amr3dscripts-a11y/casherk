@@ -32,6 +32,9 @@ jobs:
             Write-Host "Google client added"
           } else { Write-Host "No Google secrets set, skipping" }
 
+      - name: Run tests
+        run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}"
+
       - name: Build EXE installer
         run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}"
 

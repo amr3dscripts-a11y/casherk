@@ -35,6 +35,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var collecting by remember { mutableStateOf<Customer?>(null) }
     var advancing by remember { mutableStateOf<Pair<Customer, String>?>(null) }
     var stmt by remember { mutableStateOf<Customer?>(null) }
+    val full = user.allows("customers")   // كل حاجة. اللي معاه «استلام دفعات» بس بيشوف التحصيل والكشف
     val all = store.db.customers
     val list = all.filter { (!onlyOwing || Math.abs(store.balanceOf(it.id)) > 0.009) && (q.isBlank() || it.name.contains(q.trim()) || it.phone.contains(q.trim())) }
         .sortedByDescending { store.balanceOf(it.id) }
@@ -42,8 +43,8 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     val shownCount = all.count { Math.abs(store.balanceOf(it.id)) > 0.009 }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-        ScreenHeader("العملاء (الآجل)", "اللي بيشتروا بالآجل وبيسدّدوا بعدين") {
-            PrimaryBtn("+ عميل جديد", { adding = true }, Modifier.width(dp(190)), height = 56)
+        ScreenHeader("العملاء (الآجل)", if (full) "اللي بيشتروا بالآجل وبيسدّدوا بعدين" else "استلام دفعات من عملاء الآجل") {
+            if (full) PrimaryBtn("+ عميل جديد", { adding = true }, Modifier.width(dp(190)), height = 56)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
             BigField(q, { q = it }, "ابحث بالاسم أو التليفون…", Modifier.weight(1f), height = 56)
@@ -53,7 +54,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
         ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(18), vertical = dp(10)),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(24))) {
-                Column(Modifier.weight(1f)) {
+                if (full) Column(Modifier.weight(1f)) {
                     Text("إجمالي اللي على العملاء", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     Text("${money(store.totalOwed())} ج.م · $owingCount عميل", color = if (owingCount > 0) Pal.amber else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
@@ -83,12 +84,12 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                   FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     if (bal > 0.009) {
                         PrimaryBtn("تحصيل", { collecting = c }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 48)
-                        if (c.phone.isNotBlank()) GhostBtn("تذكير واتساب", { remind(store, c, toast) }, Modifier.width(dp(150)), height = 48)
+                        if (full && c.phone.isNotBlank()) GhostBtn("تذكير واتساب", { remind(store, c, toast) }, Modifier.width(dp(150)), height = 48)
                     }
                     GhostBtn("كشف", { stmt = c }, Modifier.width(dp(84)), height = 48)
-                    if (user.allows("customers")) GhostBtn("رصيد +", { advancing = c to "add" }, Modifier.width(dp(104)), height = 48)
-                    if (user.allows("customers") && bal < -0.009) GhostBtn("صرف رصيد", { advancing = c to "refund" }, Modifier.width(dp(130)), height = 48)
-                    if (user.allows("customers")) GhostBtn("باركود", {
+                    if (full) GhostBtn("رصيد +", { advancing = c to "add" }, Modifier.width(dp(104)), height = 48)
+                    if (full && bal < -0.009) GhostBtn("صرف رصيد", { advancing = c to "refund" }, Modifier.width(dp(130)), height = 48)
+                    if (full) GhostBtn("باركود", {
                         val code = store.ensureCustomerBarcode(c.id)
                         try {
                             val dir = java.io.File(System.getProperty("user.home"), "Documents/Casherk")
@@ -97,7 +98,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                             try { java.awt.Desktop.getDesktop().open(dir) } catch (_: Throwable) {}
                         } catch (_: Throwable) { toast("معرفتش أحفظ صورة الباركود") }
                     }, Modifier.width(dp(110)), height = 48)
-                    GhostBtn("تعديل", { edit = c }, Modifier.width(dp(96)), height = 48)
+                    if (full) GhostBtn("تعديل", { edit = c }, Modifier.width(dp(96)), height = 48)
                   }
                 }
             }
@@ -115,7 +116,7 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
     var phone by remember { mutableStateOf(c?.phone ?: "") }
     var limit by remember { mutableStateOf(c?.limit?.takeIf { it > 0 }?.let { money(it).replace(",", "") } ?: "") }
     var err by remember { mutableStateOf("") }
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "حفظ", onClick = {
@@ -155,7 +156,7 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
     val openInv = store.openInvoicesOf(c.id)
     val pickedDue = openInv.firstOrNull { it.first.id == invPick }?.second
     val amt = amount.toDoubleOrNull() ?: 0.0
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد التحصيل", onClick = {
@@ -201,7 +202,7 @@ private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, o
     var note by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     val amt = amount.toDoubleOrNull() ?: 0.0
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد", onClick = {
@@ -233,7 +234,7 @@ private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, o
 private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
     val lines = store.statement(c.id)
     val bal = store.balanceOf(c.id)
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onDismiss) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("كشف حساب ${c.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },

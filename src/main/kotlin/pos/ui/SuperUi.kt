@@ -168,7 +168,7 @@ fun LooseWeightDialog(item: Item, have: Int, onAdd: (Int) -> Unit, onDismiss: ()
     val milli = milliOf(weight)
     val total = if (milli > 0) price * milli / item.scale else 0.0
 
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "إضافة للفاتورة", onClick = {

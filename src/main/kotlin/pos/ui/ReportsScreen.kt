@@ -88,7 +88,7 @@ fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
     }
     shiftReport?.let { ShiftReportDialog(store, it, user) { shiftReport = null } }
-    if (deficitPick) AlertDialog(
+    if (deficitPick) WideAlertDialog(width = 900, 
         onDismissRequest = { deficitPick = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(onClick = { deficitPick = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("العجز من أنهي وردية؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },

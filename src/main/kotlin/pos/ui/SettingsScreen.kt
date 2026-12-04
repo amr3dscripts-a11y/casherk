@@ -23,7 +23,7 @@ import pos.data.User
 import java.util.UUID
 
 @Composable
-fun SettingsScreen(store: Store, toast: (String) -> Unit) {
+fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     val s = store.db.settings
     val users = store.db.users
     var edit by remember { mutableStateOf<User?>(null) }
@@ -284,6 +284,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
 
     if (edit != null || creating) {
         UserDialog(
+            canEditApproval = me.role == "manager",
             store = store,
             user = edit,
             onDismiss = { edit = null; creating = false },
@@ -297,7 +298,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
 }
 
 @Composable
-private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
+private fun UserDialog(store: Store, user: User?, canEditApproval: Boolean, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     var name by remember { mutableStateOf(user?.name ?: "") }
     var username by remember { mutableStateOf(user?.username ?: "") }
     var pin by remember { mutableStateOf("") }   // فاضي في التعديل = الكود زي ما هو
@@ -307,6 +308,8 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
     var pCust by remember { mutableStateOf(user?.canCustReturn ?: true) }
     var pExp by remember { mutableStateOf(user?.canExpense ?: false) }
     var pStk by remember { mutableStateOf(user?.canStocktake ?: false) }
+    var apPin by remember { mutableStateOf("") }
+    var clearAp by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
     fun save() {
@@ -318,15 +321,25 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
         val keepPin = user != null && pin.isBlank()
         if (!keepPin && (pin.length != 4 || pin.any { !it.isDigit() })) { error = if (user == null) "الكود لازم 4 أرقام" else "سيب الكود فاضي لو مش هتغيره، أو اكتب 4 أرقام"; return }
         if (!keepPin && store.pinTaken(pin, user?.id ?: "")) { error = "الكود ده مستخدم مع حساب تاني"; return }
+        if (role == "manager" && apPin.isNotBlank()) {
+            if (apPin.length != 4) { error = "كود الموافقة لازم 4 أرقام"; return }
+            if (store.approvalPinTaken(apPin, user?.id ?: "")) { error = "كود الموافقة ده مستخدم مع حساب تاني"; return }
+        }
         if (user != null && user.role == "manager" && role != "manager" && store.managersCount() <= 1) {
             error = "لازم يفضل مدير واحد على الأقل"; return
         }
         val id = user?.id ?: "u-" + UUID.randomUUID().toString().substring(0, 6)
-        store.upsertUser(User(id = id, name = n, role = role, perms = user?.perms ?: emptyList(), pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk))
+        val apNew = when {
+            role != "manager" -> ""
+            clearAp -> ""
+            apPin.isNotBlank() -> apPin
+            else -> user?.approvalPin ?: ""
+        }
+        store.upsertUser(User(id = id, name = n, role = role, perms = user?.perms ?: emptyList(), pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk, approvalPin = apNew))
         onSaved(n)
     }
 
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -339,56 +352,100 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (user == null) "حساب جديد" else "تعديل الحساب", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(420)).heightIn(max = dp(480))) {
-                Text("الاسم", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            ScrollCol(Modifier.width(dp(760)).heightIn(max = dp(600))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+                    Column(Modifier.weight(1f)) {
+                        Text("الاسم", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        BigField(name, { name = it; error = "" }, "مثال: محمود", Modifier.fillMaxWidth(), height = 56)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("اسم الدخول (بدون مسافات)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: mahmoud", Modifier.fillMaxWidth(), height = 56)
+                    }
+                }
+                Spacer(Modifier.height(dp(14)))
+                Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                BigField(name, { name = it; error = "" }, "مثال: محمود", Modifier.fillMaxWidth(), height = 52)
-                Spacer(Modifier.height(dp(12)))
-                Text("اسم الدخول (بدون مسافات)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                BigField(username, { username = it.filter { c -> !c.isWhitespace() }; error = "" }, "مثال: mahmoud", Modifier.fillMaxWidth(), height = 52)
-                Spacer(Modifier.height(dp(12)))
-                Text("الكود (4 أرقام)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, if (user == null) "••••" else "سيبه فاضي لو مش هتغير الكود", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true, password = true)
-                Spacer(Modifier.height(dp(12)))
-                Text("الصلاحية", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("مدير", role == "manager", { role = "manager"; error = "" }, Modifier.weight(1f))
-                    Chip("موظف", role == "employee", { role = "employee"; error = "" }, Modifier.weight(1f))
+                BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); error = "" }, if (user == null) "••••" else "سيبه فاضي لو مش هتغير الكود", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
+                if (role == "manager" && canEditApproval) {
+                    Spacer(Modifier.height(dp(16)))
+                    Text("كود موافقة المدير (4 أرقام)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    BigField(apPin, { apPin = it.filter { c -> c.isDigit() }.take(4); clearAp = false; error = "" },
+                        if (user?.approvalPin?.isNotBlank() == true && !clearAp) "متسجل — سيب الحقل فاضي لو مش هتغيره" else "فاضي = الموافقات هتستخدم كود الدخول",
+                        Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
+                    Spacer(Modifier.height(dp(8)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        Text("لو سيبته فاضي، كود الدخول هو اللي بيتكتب في الموافقات (دفع، مرتجع، استلام).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+                        if (user?.approvalPin?.isNotBlank() == true) Chip(if (clearAp) "✓ رجّع كود الدخول" else "امسح كود الموافقة", clearAp, { clearAp = !clearAp; apPin = ""; error = "" })
+                    }
+                }
+                Spacer(Modifier.height(dp(22)))
+                Text("الصلاحية", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(10)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                    PermCard("مدير", "كل الصلاحيات والتقارير", role == "manager", { role = "manager"; error = "" }, Modifier.weight(1f))
+                    PermCard("موظف", "بيع بس، والباقي اللي تفتحهوله", role == "employee", { role = "employee"; error = "" }, Modifier.weight(1f))
                 }
                 if (role == "employee") {
+                    Spacer(Modifier.height(dp(20)))
+                    Text("صلاحيات الموظف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.height(dp(10)))
+                    val cashierOnly = !pRecv && !pSup && pCust && !pExp && !pStk
+                    val withStock = pRecv && pSup && pCust && !pExp && !pStk
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        PermCard("كاشير فقط", "بيع ومرتجع عميل", cashierOnly, { pRecv = false; pSup = false; pCust = true; pExp = false; pStk = false }, Modifier.weight(1f))
+                        PermCard("كاشير + مخزن", "استلام ومرتجع مورد كمان", withStock, { pRecv = true; pSup = true; pCust = true; pExp = false; pStk = false }, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(dp(16)))
+                    Text("البيع متاح دايمًا. علّم على الباقي حسب الحاجة (الأسعار بتتاخد تلقائي من الصنف، وكله بيتسجل باسمه):", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        PermCard("استلام بضاعة", "", pRecv, { pRecv = !pRecv }, Modifier.weight(1f))
+                        PermCard("مرتجع لمورد", "", pSup, { pSup = !pSup }, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        PermCard("مرتجع عميل", "", pCust, { pCust = !pCust }, Modifier.weight(1f))
+                        PermCard("مصروف", "", pExp, { pExp = !pExp }, Modifier.weight(1f))
+                    }
                     Spacer(Modifier.height(dp(12)))
-                    Text("صلاحيات الموظف", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(6)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Chip("كاشير فقط", false, { pRecv = false; pSup = false; pCust = true; pExp = false; pStk = false }, Modifier.weight(1f))
-                        Chip("كاشير + مخزن", false, { pRecv = true; pSup = true; pCust = true; pExp = false; pStk = false }, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(dp(6)))
-                    Text("البيع متاح دايمًا. علّم على الباقي حسب الحاجة (الأسعار بتتاخد تلقائي من الصنف، وكله بيتسجل باسمه):", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                    Spacer(Modifier.height(dp(6)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Chip(if (pRecv) "استلام بضاعة" else "استلام بضاعة", pRecv, { pRecv = !pRecv }, Modifier.weight(1f))
-                        Chip(if (pSup) "مرتجع لمورد" else "مرتجع لمورد", pSup, { pSup = !pSup }, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(dp(6)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Chip(if (pCust) "مرتجع عميل" else "مرتجع عميل", pCust, { pCust = !pCust }, Modifier.weight(1f))
-                        Chip(if (pExp) "مصروف" else "مصروف", pExp, { pExp = !pExp }, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(dp(4)))
-                    Text("باقي الصلاحيات (الأسعار، التقارير، الإلغاء، الإعدادات...) من شاشة «الصلاحيات».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    Text("باقي الصلاحيات (الأسعار، التقارير، الإلغاء، الإعدادات...) من شاشة «الصلاحيات».", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
                 if (error.isNotEmpty()) {
-                    Spacer(Modifier.height(dp(10)))
-                    Text(error, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(12)))
+                    Text(error, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
             }
         }
     )
 }
+
+/** كارت صلاحية كبير: بيتقرأ من بعيد، والمختار ليه حدود وتكة واضحة */
+@Composable
+private fun PermCard(label: String, hint: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(dp(14)))
+            .background(if (selected) Pal.tealSoft else Pal.chipBg)
+            .border(BorderStroke(dp(2f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(14)))
+            .clickable { onClick() }
+            .padding(horizontal = dp(18), vertical = dp(16)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dp(10))
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+            if (hint.isNotBlank()) {
+                Spacer(Modifier.height(dp(3)))
+                Text(hint, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
+            }
+        }
+        if (selected) Text("✓", color = Pal.tealDeep, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body)
+    }
+}
+
 
 @Composable
 private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Unit) {

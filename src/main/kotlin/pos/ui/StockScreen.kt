@@ -182,7 +182,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
     var packs by remember { mutableStateOf(true) }
     val mult = if (canPack && packs) item.perPack else 1
     val n = if (item.loose) (parseQ(add, item.scale) ?: 0) else (add.toIntOrNull() ?: 0) * mult
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onClose,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -282,7 +282,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val packBelowCost = ppNow > 1 && ppr > 0 && (buy.replace(",", "").toDoubleOrNull() ?: 0.0) > 0 && ppr < (buy.replace(",", "").toDoubleOrNull() ?: 0.0) - 0.001
     val groups = store.allGroups
 
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onClose,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -530,7 +530,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
     )
 
     dup?.let { d ->
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { dup = null },
             containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             title = { Text(if (dupByCode) "الباركود ده مستخدم قبل كده" else "الصنف ده موجود بالفعل", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -557,7 +557,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
     if (showLabel) LabelDialog(store, name.trim(), sale.replace(",", "").toDoubleOrNull() ?: 0.0, barcode, onClose = { showLabel = false }, toast = toast)
 
     if (confirmDelete && item != null) {
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
@@ -580,7 +580,7 @@ fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose
     val img = remember(name, price, code) { pos.print.Label.render(name, price, code) }
     val bytes = remember(img) { pos.print.Receipt.toPngBytes(img) }
     val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onClose,
         containerColor = Pal.sand,
         titleContentColor = Pal.ink,
@@ -610,7 +610,7 @@ fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose
 private fun LayersDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
     var edits by remember { mutableStateOf(mapOf<Long, String>()) }
     val layers = store.layersOf(item.id)
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("طبقات التكلفة: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -643,7 +643,7 @@ private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Uni
     var packs by remember { mutableStateOf(item.hasPack) }
     val unit = if (packs && item.hasPack) item.perPack else 1
     val k = (n.toIntOrNull() ?: 0) * unit
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "انقل للمحل", onClick = {
@@ -678,7 +678,7 @@ private fun WasteDialog(store: Store, user: User?, item: Item, onClose: () -> Un
     var reason by remember { mutableStateOf("تلف") }
     val reasons = listOf("تلف", "انسكاب", "انتهاء صلاحية", "فرق وزن")
     val qv = if (item.loose) parseQ(q, item.scale) ?: 0 else (q.toIntOrNull() ?: 0)
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "سجّل الهالك", onClick = {

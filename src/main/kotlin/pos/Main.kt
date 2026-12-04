@@ -38,7 +38,7 @@ private fun run(wake: MutableState<Int>) = application {
         // الخروج ممنوع وفيه وردية مفتوحة لموظف: لازم عدّ الدرج وقفل الوردية الأول (المدير مش بيتقفل عليه)
         onCloseRequest = { if (store.hasOpenEmployeeShift()) askClose = true else exitApplication() },
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",
-        state = rememberWindowState(width = startSize().first, height = startSize().second)
+        state = rememberWindowState(placement = androidx.compose.ui.window.WindowPlacement.Maximized, width = startSize().first, height = startSize().second)
     ) {
         LaunchedEffect(wake.value) {
             if (wake.value > 0) {
@@ -54,6 +54,6 @@ private fun run(wake: MutableState<Int>) = application {
             title = { androidx.compose.material3.Text("فيه وردية مفتوحة لموظف", fontSize = pos.ui.fs(21), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = pos.ui.Head) },
             text = { androidx.compose.material3.Text("مينفعش تقفل البرنامج دلوقتي. سجّل دخول واقفل الوردية بعد عدّ الدرج، وبعدها اقفل عادي.", fontSize = pos.ui.fs(17), fontFamily = pos.ui.Body) }
         )
-        App(store)
+        pos.ui.ResponsiveRoot { App(store) }
     }
 }

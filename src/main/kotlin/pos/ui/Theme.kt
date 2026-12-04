@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -49,30 +50,30 @@ object ThemeState {
 
 object Pal {
     private fun c(light: Long, dark: Long) = Color(if (ThemeState.dark) dark else light)
-    // لوحة ألوان الأندرويد: خلفية #121417 وبرتقالي #F07B26 في الداكن، وكريمي #F6F3EF وبرتقالي #B44300 في الفاتح
-    val ink get() = c(0xFF1B1B1F, 0xFFEDEEF2)
-    val ink2 get() = c(0xFF5A5A63, 0xFFB0B5BF)
-    val white get() = c(0xFFFFFFFF, 0xFF1B1E22)      // سطح الكروت والحقول
-    val sand get() = c(0xFFF6F3EF, 0xFF121417)       // خلفية الشاشة
-    val hair get() = c(0xFFD3CBC1, 0xFF3A4048)
-    val fieldLine get() = c(0xFF7A6F64, 0xFF8A93A0)   // حدود الخانات: واضحة
-    val header get() = c(0xFFFFFFFF, 0xFF222529)
-    val chipBg get() = c(0xFFF0EAE3, 0xFF24282D)
-    val accent get() = c(0xFFB44300, 0xFFF07B26)
-    val accentDeep get() = c(0xFF8A3300, 0xFFC4510A)
-    val onPrimary get() = c(0xFFFFFFFF, 0xFF2A1200)
-    val teal get() = c(0xFFB44300, 0xFFF07B26)
-    val tealDeep get() = c(0xFF8A3300, 0xFFFFDCC2)   // للنص والحدود
-    val tealSoft get() = c(0xFFFFE8D6, 0xFF3A2412)
-    val red get() = c(0xFFD41F2D, 0xFFF87171)
-    val redSoft get() = c(0xFFFCE9EA, 0xFF4D2427)
-    val amber get() = c(0xFF8F5A05, 0xFFF59E0B)
-    val amberSoft get() = c(0xFFFBF0DC, 0xFF4A3A18)
-    val green get() = c(0xFF1E8A66, 0xFF2FBF8F)
-    val onInk get() = c(0xFFFFFFFF, 0xFF121417)      // نص فوق زر لونه ink
+    // لوحة «2050»: كحلي فضائي ونيون سماوي/بنفسجي في الداكن، وأبيض جليدي وأزرق كهربي في الفاتح
+    val ink get() = c(0xFF0B1226, 0xFFEAF4FF)
+    val ink2 get() = c(0xFF46536E, 0xFFA3B6D4)
+    val white get() = c(0xFFFFFFFF, 0xFF0E172A)      // سطح الكروت والحقول
+    val sand get() = c(0xFFEBF0FA, 0xFF050914)       // خلفية الشاشة
+    val hair get() = c(0xFFC3D0E8, 0xFF243553)
+    val fieldLine get() = c(0xFF5F7099, 0xFF6F8AB8)   // حدود الخانات: واضحة
+    val header get() = c(0xFFFFFFFF, 0xFF0A1122)
+    val chipBg get() = c(0xFFE1E9F8, 0xFF141F37)
+    val accent get() = c(0xFF0A55D6, 0xFF2DE2FF)
+    val accentDeep get() = c(0xFF5B27C9, 0xFF8C9BFF)
+    val onPrimary get() = c(0xFFFFFFFF, 0xFF03101C)
+    val teal get() = c(0xFF0A55D6, 0xFF2DE2FF)
+    val tealDeep get() = c(0xFF083F9E, 0xFFC4F5FF)   // للنص والحدود
+    val tealSoft get() = c(0xFFDCE8FF, 0xFF0F2C49)
+    val red get() = c(0xFFC8143C, 0xFFFF6B8B)
+    val redSoft get() = c(0xFFFDE7EC, 0xFF3B1526)
+    val amber get() = c(0xFF855300, 0xFFFFC247)
+    val amberSoft get() = c(0xFFFCF0D8, 0xFF3A2C0E)
+    val green get() = c(0xFF08795A, 0xFF35F0B0)
+    val onInk get() = c(0xFFFFFFFF, 0xFF050914)      // نص فوق زر لونه ink
     // ثابتة في الوضعين
-    val tealBtn get() = c(0xFFB44300, 0xFFC4510A)
-    val amberBtn = Color(0xFF9A6208)
+    val tealBtn get() = c(0xFF0A55D6, 0xFF1C55D9)
+    val amberBtn = Color(0xFF8F5C00)
     val onAccent = Color(0xFFFFFFFF)
     val sidebar get() = header
     val sidebarSoft get() = chipBg
@@ -149,9 +150,9 @@ fun CardBox(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(dp(radius)))
+            .clip(techShape(dp(radius)))
             .background(color)
-            .border(BorderStroke(dp(1.5f), border), RoundedCornerShape(dp(radius)))
+            .border(BorderStroke(dp(1.5f), if (border == Pal.hair) edgeBrush() else SolidColor(border)), techShape(dp(radius)))
             .padding(dp(pad)),
         content = content
     )
@@ -167,10 +168,10 @@ fun PrimaryBtn(
     height: Int = 62,
     enabled: Boolean = true
 ) {
-    val brush = if (enabled && color == Pal.accent) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep)) else androidx.compose.ui.graphics.SolidColor(if (enabled) color else Pal.hair)
+    val brush = if (enabled && color == Pal.accent) neonBrush() else SolidColor(if (enabled) color else Pal.hair)
     Tip(text, modifier.height(dp(height))) { Box(
         Modifier.fillMaxSize()
-            .clip(RoundedCornerShape(dp(14)))
+            .clip(techShape(dp(16)))
             .background(brush)
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
@@ -197,9 +198,9 @@ fun GhostBtn(
 ) {
     Tip(text, modifier.height(dp(height))) { Box(
         Modifier.fillMaxSize()
-            .clip(RoundedCornerShape(dp(14)))
+            .clip(techShape(dp(16)))
             .background(Pal.white)
-            .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
+            .border(BorderStroke(dp(1.5f), edgeBrush()), techShape(dp(16)))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -211,9 +212,9 @@ fun GhostBtn(
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, badge: String = "") {
     Tip(text, modifier) { Row(
         Modifier
-            .clip(RoundedCornerShape(dp(12)))
+            .clip(techShape(dp(12)))
             .background(if (selected) Pal.tealSoft else Pal.chipBg)
-            .border(BorderStroke(dp(1.5f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
+            .border(BorderStroke(dp(if (selected) 2f else 1.5f), if (selected) Pal.teal else Pal.hair), techShape(dp(12)))
             .clickable { onClick() }
             .padding(horizontal = dp(16), vertical = dp(12)),
         verticalAlignment = Alignment.CenterVertically,
@@ -275,9 +276,9 @@ fun BigField(
     Box(
         modifier
             .height(dp(height))
-            .clip(RoundedCornerShape(dp(14)))
+            .clip(techShape(dp(14)))
             .background(Pal.white)
-            .border(BorderStroke(dp(2f), Pal.fieldLine), RoundedCornerShape(dp(14)))
+            .border(BorderStroke(dp(2f), Pal.fieldLine), techShape(dp(14)))
             .padding(horizontal = dp(16)),
         contentAlignment = Alignment.CenterStart
     ) {

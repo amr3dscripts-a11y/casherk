@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +70,7 @@ fun App(store: Store) {
     if (store.needsSetup || uid == null) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) {
-                Box(Modifier.fillMaxSize().background(Pal.sand)) {
+                Box(Modifier.fillMaxSize().futureBackground()) {
                     if (store.needsSetup) SetupScreen(store) else LoginScreen(store) { userId = it.id }
                     Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
                 }
@@ -159,7 +160,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
-            Column(Modifier.fillMaxSize().background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
+            Column(Modifier.fillMaxSize().futureBackground()) {
                 TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true })
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
@@ -295,8 +296,8 @@ private fun BottomDock(tab: String, groups: List<Pair<String, List<Pair<String, 
     val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
     Box(Modifier.fillMaxWidth().padding(horizontal = dp(16), vertical = dp(6)), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clip(RoundedCornerShape(dp(36))).background(Pal.header)
-                .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(36)))
+            Modifier.clip(techShape(dp(26))).background(Pal.header)
+                .border(BorderStroke(dp(1.5f), edgeBrush()), techShape(dp(26)))
                 .padding(dp(4)).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(dp(6))
         ) {
@@ -304,13 +305,13 @@ private fun BottomDock(tab: String, groups: List<Pair<String, List<Pair<String, 
                 val on = g === cur
                 Tip(g.first, below = -90) { Box {
                     Column(
-                        Modifier.clip(RoundedCornerShape(dp(30)))
-                            .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))) else Modifier)
+                        Modifier.clip(techShape(dp(18)))
+                            .then(if (on) Modifier.background(neonBrush()) else Modifier)
                             .clickable { onTab(if (on) tab else g.second.first().first) }
                             .padding(horizontal = dp(22), vertical = dp(4)),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val col = if (on) (if (ThemeState.dark) Color(0xFFFFF3E8) else Color.White) else Pal.ink2
+                        val col = if (on) Pal.onPrimary else Pal.ink2
                         NavIcon(g.first, col, 24)
                         Text(g.first, color = col, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
                     }
@@ -337,10 +338,9 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             val showName = !(showLogo && bm == "image")
             if (showLogo) LogoImage(logoB64, if (showName) 52 else 64)
             else if (bm != "name") Box(
-                Modifier.size(dp(44)).clip(RoundedCornerShape(dp(13)))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF07B26), Color(0xFF8A3A0A)))),
+                Modifier.size(dp(44)).clip(techShape(dp(13))).background(neonBrush()),
                 contentAlignment = Alignment.Center
-            ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
+            ) { Text(AppInfo.NAME.take(1), color = Pal.onPrimary, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
             if (showName || !showLogo) {
                 if (showLogo || bm != "name") Spacer(Modifier.width(dp(12)))
                 Column {
@@ -370,6 +370,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 contentAlignment = Alignment.Center
             ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
+        Box(Modifier.fillMaxWidth().height(dp(2)).background(neonBrush()))
         if (cur.second.size > 1) Row(
             Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),
             verticalAlignment = Alignment.CenterVertically
@@ -379,9 +380,9 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     val on = key == tab
                     Tip(label.substringBefore(" (")) { Box {
                     Box(
-                        Modifier.clip(RoundedCornerShape(dp(14)))
-                            .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))) else Modifier.background(Pal.chipBg))
-                            .border(BorderStroke(dp(1.5f), if (on) Color.Transparent else Pal.hair), RoundedCornerShape(dp(14)))
+                        Modifier.clip(techShape(dp(14)))
+                            .then(if (on) Modifier.background(neonBrush()) else Modifier.background(Pal.chipBg))
+                            .border(BorderStroke(dp(1.5f), if (on) Color.Transparent else Pal.hair), techShape(dp(14)))
                             .clickable { onTab(key) }.padding(horizontal = dp(18), vertical = dp(10)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -432,9 +433,9 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
         wrong = true; pin = ""; fails++
         if (fails >= 5) { lockedUntil = System.currentTimeMillis() + 30_000; locked = true }
     }
-    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().futureBackground(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(dp(480)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            Modifier.width(dp(480)).clip(techShape(dp(28))).background(Pal.white).border(BorderStroke(dp(2), edgeBrush()), techShape(dp(28))).padding(dp(32)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -458,10 +459,10 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
             }
             Spacer(Modifier.height(dp(16)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(if (locked) Pal.ink2 else Pal.tealBtn)
+                Modifier.fillMaxWidth().clip(techShape(dp(16))).background(if (locked) SolidColor(Pal.ink2) else neonBrush())
                     .clickable { submit() }.padding(vertical = dp(16)),
                 contentAlignment = Alignment.Center
-            ) { Text("دخول", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("دخول", color = if (locked) Pal.white else Pal.onPrimary, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
     }
 }
@@ -485,9 +486,9 @@ private fun SetupScreen(store: Store) {
         }
         if (error.isEmpty()) store.completeSetup(shop, name, username, pin)
     }
-    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().futureBackground(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).verticalScroll(rememberScrollState()).padding(dp(22)),
+            Modifier.width(dp(520)).clip(techShape(dp(28))).background(Pal.white).border(BorderStroke(dp(2), edgeBrush()), techShape(dp(28))).verticalScroll(rememberScrollState()).padding(dp(22)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -521,10 +522,10 @@ private fun SetupScreen(store: Store) {
             }
             Spacer(Modifier.height(dp(16)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn)
+                Modifier.fillMaxWidth().clip(techShape(dp(16))).background(neonBrush())
                     .clickable { go() }.padding(vertical = dp(13)),
                 contentAlignment = Alignment.Center
-            ) { Text("ابدأ", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("ابدأ", color = Pal.onPrimary, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
             Spacer(Modifier.height(dp(14)))
             RestoreFromGoogle(store)
             Spacer(Modifier.height(dp(10)))
@@ -538,9 +539,9 @@ private fun SetupScreen(store: Store) {
 private fun RecoveryScreen(store: Store) {
     var msg by remember { mutableStateOf("") }
     var sure by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().futureBackground(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(dp(580)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            Modifier.width(dp(580)).clip(techShape(dp(28))).background(Pal.white).border(BorderStroke(dp(2), edgeBrush()), techShape(dp(28))).padding(dp(32)),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(12))
         ) {
             Text("مش قادر يفتح بيانات المحل", color = Pal.red, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)

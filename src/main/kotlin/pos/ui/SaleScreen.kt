@@ -529,10 +529,10 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
 /** زرار الدفع: المبلغ جواه بحجم كبير — الرقم اللي الكاشير بيقراه أكتر حاجة، من غير خانة زيادة فوقه */
 @Composable
 private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
-    val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
+    val brush = if (enabled) neonBrush()
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
     Tip("دفع", Modifier.fillMaxWidth().height(dp(78))) { Box(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(dp(16))).background(brush).clickable(enabled = enabled) { onClick() },
+        Modifier.fillMaxSize().clip(techShape(dp(22))).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -550,7 +550,7 @@ private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun StepBtn(label: String, size: Int = 46, fontSize: Int = 30, onClick: () -> Unit) {
     Box(
-        Modifier.padding(horizontal = dp(3)).size(dp(size)).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onClick() },
+        Modifier.padding(horizontal = dp(3)).size(dp(size)).clip(techShape(dp(12))).background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), techShape(dp(12))).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = Pal.ink, fontSize = fs(fontSize), fontWeight = FontWeight.Bold, fontFamily = Body)

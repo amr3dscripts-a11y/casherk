@@ -44,24 +44,8 @@ jobs:
             Get-Content $_.FullName
           }
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Casherk-1.0.${{ github.run_number }}
-          path: build/compose/binaries/main/exe/*.exe
-          retention-days: 3
-
-  publish:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: Casherk-1.0.${{ github.run_number }}
-          path: dist
-
       - name: Publish release + latest.json (public releases repo)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           REL: ${{ secrets.RELEASE_TOKEN }}
@@ -69,7 +53,7 @@ jobs:
           VER: 1.0.${{ github.run_number }}
         run: |
           if (-not $env:REL) { Write-Host "RELEASE_TOKEN secret not set, skipping publish"; exit 0 }
-          $exe = Get-ChildItem dist -Filter *.exe | Select-Object -First 1
+          $exe = Get-ChildItem build/compose/binaries/main/exe -Filter *.exe | Select-Object -First 1
           $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
           $size = $exe.Length
           cmd /c "git log -1 --pretty=%B > rel-notes.txt"

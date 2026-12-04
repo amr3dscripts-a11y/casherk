@@ -40,6 +40,18 @@ object Printers {
         return img
     }
 
+    /** اسم الطابعة الافتراضية في ويندوز، أو نص فاضي لو مفيش طابعة متسجلة */
+    fun defaultPrinterName(): String = try {
+        javax.print.PrintServiceLookup.lookupDefaultPrintService()?.name?.trim() ?: ""
+    } catch (t: Throwable) { "" }
+
+    /** درايفر نص بس (زي «Generic / Text Only») مش بيطبع صور، فالبون بيطلع منه فاضي */
+    fun looksTextOnly(name: String): Boolean {
+        val n = name.lowercase()
+        if (n.isBlank()) return false
+        return (n.contains("generic") && n.contains("text")) || n.contains("text only") || n.contains("text-only")
+    }
+
     private fun drawRtl(g: java.awt.Graphics2D, text: String, right: Int, baseline: Int) {
         val fm = g.fontMetrics
         g.drawString(text, right - fm.stringWidth(text), baseline)

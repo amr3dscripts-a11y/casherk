@@ -199,6 +199,7 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
             Text("الطباعة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            val defPrinter = remember { pos.print.Printers.defaultPrinterName() }
             Spacer(Modifier.height(dp(6)))
             Text("مخرج الطباعة: درايفر ويندوز زي الأول، أو شبكة على IP:9100، أو منفذ COM. الخام بيبعت نفس الصورة اللي في المعاينة، ومن غير أي حوار على الشاشة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             Spacer(Modifier.height(dp(10)))
@@ -206,6 +207,22 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                 Chip("درايفر ويندوز", s.printMode == "driver", { store.updateSettings { it.copy(printMode = "driver") } })
                 Chip("شبكة IP:9100", s.printMode == "net", { store.updateSettings { it.copy(printMode = "net") } })
                 Chip("منفذ COM", s.printMode == "com", { store.updateSettings { it.copy(printMode = "com") } })
+            }
+
+            if (s.printMode == "driver") {
+                Spacer(Modifier.height(dp(8)))
+                Text(if (defPrinter.isBlank()) "مفيش طابعة افتراضية متسجلة في ويندوز." else "الطابعة الافتراضية في ويندوز: $defPrinter", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (pos.print.Printers.looksTextOnly(defPrinter)) {
+                    Spacer(Modifier.height(dp(10)))
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.amberSoft)
+                        .border(BorderStroke(dp(1.6f), Pal.amber), RoundedCornerShape(dp(12))).padding(dp(14))) {
+                        Column {
+                            Text("الطابعة دي مش بتطبع صور", color = Pal.amber, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Spacer(Modifier.height(dp(6)))
+                            Text("«$defPrinter» درايفر نص بس، فالبون بيطلع منه فاضي. حوّل على «شبكة IP:9100» وحط آي بي الطابعة، أو ثبّت درايفر الطابعة الحقيقي في ويندوز.", color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+                        }
+                    }
+                }
             }
             val testPrint: () -> Unit = {
                 val st = store.db.settings

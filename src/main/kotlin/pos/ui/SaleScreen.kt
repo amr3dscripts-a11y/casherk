@@ -252,14 +252,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
         Row(Modifier.weight(1f)) {
             // الفاتورة (يمين)
-            CardBox(Modifier.width(dp(600)).fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("الفاتورة", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            CardBox(Modifier.weight(0.46f).fillMaxHeight(), radius = 26) {
+                // رأس الفاتورة: شريط متدرّج يفصلها عن الأصناف من أول نظرة
+                Row(Modifier.fillMaxWidth().clip(techShape(dp(14))).background(neonBrush()).padding(horizontal = dp(16), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    Text("الفاتورة", color = Pal.onPrimary, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.weight(1f))
-                    Text("${cart.sumOf { if (it.scale > 1) 1 else it.qty }} صنف", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("${cart.sumOf { if (it.scale > 1) 1 else it.qty }} صنف", color = Pal.onPrimary, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(6)))
-                HLine()
                 if (cart.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text("اضغط على صنف يتحط في الفاتورة", color = Pal.ink2, fontSize = fs(18), fontFamily = Body, textAlign = TextAlign.Center)
@@ -349,10 +349,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             Spacer(Modifier.width(dp(20)))
             // البحث والأصناف (شمال)
             if (superMode) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(0.54f).fillMaxHeight()) {
                     SuperPanel(store, items, query, { query = it }, { scanEnter() }, { i, u -> add(i, u) }, searchFocus)
                 }
-            } else Column(Modifier.weight(1f).fillMaxHeight()) {
+            } else Column(Modifier.weight(0.54f).fillMaxHeight()) {
                 BigField(query, { query = it }, "ابحث بالاسم أو اقرا الباركود", Modifier.fillMaxWidth(), height = 72,
                     onEnter = { scanEnter() }, focusRequester = searchFocus)
                 Spacer(Modifier.height(dp(16)))
@@ -531,7 +531,7 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
 private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
     val brush = if (enabled) neonBrush()
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
-    Tip("دفع", Modifier.fillMaxWidth().height(dp(78))) { Box(
+    Tip("دفع", Modifier.fillMaxWidth().height(dp(92))) { Box(
         Modifier.fillMaxSize().clip(techShape(dp(22))).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -539,7 +539,7 @@ private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
             Text("دفع", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body)
             if (total > 0.004) {
                 Spacer(Modifier.width(dp(14)))
-                Text(money(total), color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(38), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text(money(total), color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(46), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.width(dp(4)))
                 Text("ج.م", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(19), fontFamily = Body)
             }
@@ -578,18 +578,18 @@ private fun cartScale(n: Int): Float = when {
 private fun QuickTile(item: Item, modifier: Modifier = Modifier, onClick: (Int) -> Unit) {
     Column(
         modifier
-            .height(dp(96))
-            .clip(RoundedCornerShape(dp(14)))
+            .height(dp(116))
+            .clip(techShape(dp(18)))
             .background(Pal.white)
-            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), edgeBrush()), techShape(dp(18)))
             .clickable(enabled = !item.hasPack) { onClick(1) }
             .padding(horizontal = dp(14), vertical = dp(12)),
         verticalArrangement = Arrangement.Center
     ) {
-        Text(item.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+        Text(item.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
         Spacer(Modifier.height(dp(4)))
         if (item.hasPack) PackBtns(item, onClick)
-        else Text("${money(item.salePrice)} ج.م", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+        else Text("${money(item.salePrice)} ج.م", color = Pal.accent, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
     }
 }
 
@@ -597,9 +597,9 @@ private fun QuickTile(item: Item, modifier: Modifier = Modifier, onClick: (Int) 
 internal fun ResultRow(item: Item, onClick: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = dp(8))
-            .clip(RoundedCornerShape(dp(12)))
+            .clip(techShape(dp(12)))
             .background(Pal.white)
-            .border(androidx.compose.foundation.BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
+            .border(androidx.compose.foundation.BorderStroke(dp(1.2f), Pal.hair), techShape(dp(12)))
             .clickable(enabled = !item.hasPack) { onClick(1) }
             .padding(horizontal = dp(16), vertical = dp(13)),
         verticalAlignment = Alignment.CenterVertically

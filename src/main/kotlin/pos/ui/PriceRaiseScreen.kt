@@ -154,7 +154,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
     }
 
     if (confirm) {
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,

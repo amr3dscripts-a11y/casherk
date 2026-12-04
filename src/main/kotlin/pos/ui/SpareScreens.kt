@@ -135,7 +135,7 @@ private fun StatementDialog(store: Store, user: User, id: String, onClose: () ->
     var amt by remember { mutableStateOf("") }
     val lines = store.statement(id)
     val bal = store.balanceOf(id)
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تحصيل", onClick = {

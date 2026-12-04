@@ -211,20 +211,78 @@ fun GhostBtn(
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, badge: String = "") {
     Tip(text, modifier) { Row(
         Modifier
-            .clip(RoundedCornerShape(dp(12)))
+            .clip(RoundedCornerShape(dp(14)))
             .background(if (selected) Pal.tealSoft else Pal.chipBg)
-            .border(BorderStroke(dp(1.5f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
+            .border(BorderStroke(dp(2f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(14)))
             .clickable { onClick() }
-            .padding(horizontal = dp(16), vertical = dp(12)),
+            .padding(horizontal = dp(18), vertical = dp(15)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dp(8))
     ) {
-        Text(text, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
+        Text(text, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold,
             fontFamily = Body, maxLines = 1, softWrap = false)
         if (badge.isNotEmpty()) {
-            Text(badge, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Text(badge, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(16), fontFamily = Body)
         }
     } }
+}
+
+/** كارت اختيار كبير: عنوان واضح، شرح صغير تحته، وتكة وحدود تقيلة لما يكون مختار */
+@Composable
+fun ChoiceCard(label: String, hint: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(dp(14)))
+            .background(if (selected) Pal.tealSoft else Pal.chipBg)
+            .border(BorderStroke(dp(2f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(14)))
+            .clickable { onClick() }
+            .padding(horizontal = dp(18), vertical = dp(16)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dp(10))
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+            if (hint.isNotBlank()) {
+                Spacer(Modifier.height(dp(3)))
+                Text(hint, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
+            }
+        }
+        if (selected) Text("✓", color = Pal.tealDeep, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body)
+    }
+}
+
+/** نافذة واسعة: بتاخد عرض المحتوى اللي محتاجاه بدل ما تتزنق في عرض ثابت */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun BigDialog(
+    onDismiss: () -> Unit,
+    title: String,
+    width: Int = 900,
+    maxHeight: Int = 560,
+    confirmLabel: String = "حفظ",
+    onConfirm: (() -> Unit)? = null,
+    dismissLabel: String = "إلغاء",
+    content: @Composable () -> Unit
+) {
+    androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismiss) {
+        Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
+            Column(Modifier.width(dp(width))) {
+                Text(title, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(14)))
+                ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { content() }
+                Spacer(Modifier.height(dp(12)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    if (onConfirm != null) {
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn).clickable { onConfirm() }.padding(vertical = dp(15)), contentAlignment = Alignment.Center) {
+                            Text(confirmLabel, color = Pal.onAccent, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                    }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onDismiss() }.padding(vertical = dp(15)), contentAlignment = Alignment.Center) {
+                        Text(dismissLabel, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -263,7 +321,9 @@ fun BigField(
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     password: Boolean = false,
     textSize: Int = 20,
-    leading: (@Composable () -> Unit)? = null
+    leading: (@Composable () -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape? = null,
+    onFocus: ((Boolean) -> Unit)? = null
 ) {
     val kbId = remember { Any() }
     val curValue by rememberUpdatedState(value)
@@ -272,12 +332,13 @@ fun BigField(
     val target = remember { KbTarget(kbId, placeholder, keyboardNumbers, password, { curValue }, { curChange(it) }, { curEnter?.invoke() }) }
     var showPwd by remember { mutableStateOf(false) }
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
+    val fieldShape = shape ?: RoundedCornerShape(dp(14))
     Box(
         modifier
             .height(dp(height))
-            .clip(RoundedCornerShape(dp(14)))
+            .clip(fieldShape)
             .background(Pal.white)
-            .border(BorderStroke(dp(2f), Pal.fieldLine), RoundedCornerShape(dp(14)))
+            .border(BorderStroke(dp(2f), Pal.fieldLine), fieldShape)
             .padding(horizontal = dp(16)),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -301,6 +362,7 @@ fun BigField(
                     if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { Kb.lastFieldPress = System.nanoTime(); if (Kb.enabled && Kb.active != null) Kb.active = target }
                 } } }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (onFocus != null) Modifier.onFocusChanged { onFocus(it.isFocused) } else Modifier)
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {
                         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onEnter()
@@ -309,7 +371,7 @@ fun BigField(
                 } else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
-                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (textSize > 20) 20 else 19), fontFamily = Body)
+                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (textSize > 20) 20 else 19), fontFamily = Body, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 inner()
             }
@@ -352,3 +414,34 @@ fun StatCard(label: String, value: String, hint: String = "", modifier: Modifier
     }
 }
 
+/** بديل AlertDialog بعرض محتواه: نفس أزرار التأكيد والإلغاء، بس المودال بيوسّع بدل ما يزنق المحتوى */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun WideAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit = {},
+    dismissButton: @Composable () -> Unit = {},
+    title: @Composable () -> Unit = {},
+    text: @Composable () -> Unit = {},
+    width: Int = 760,
+    maxHeight: Int = 560,
+    containerColor: androidx.compose.ui.graphics.Color = Pal.white,
+    titleContentColor: androidx.compose.ui.graphics.Color = Pal.ink,
+    textContentColor: androidx.compose.ui.graphics.Color = Pal.ink
+) {
+    androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismissRequest) {
+        Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
+            Column(Modifier.width(dp(width))) {
+                title()
+                Spacer(Modifier.height(dp(14)))
+                ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { text() }
+                Spacer(Modifier.height(dp(10)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    dismissButton()
+                    Spacer(Modifier.weight(1f))
+                    confirmButton()
+                }
+            }
+        }
+    }
+}

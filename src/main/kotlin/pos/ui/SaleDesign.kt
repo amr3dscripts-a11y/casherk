@@ -1,0 +1,275 @@
+package pos.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import pos.data.Item
+import pos.data.SaleLine
+import pos.data.money
+
+/**
+ * شكل «الكارت المقصوص»: نفس الزوايا المدوّرة، لكن زاوية واحدة مقصوصة بخط مايل ٤٥°.
+ * الزاوية المقصوصة ثابتة في كل الشاشة: تحت-شمال في الكروت وخانة البحث والشرايط، وفوق-شمال في زرار الدفع.
+ */
+enum class CutAt { BottomLeft, TopLeft, BottomRight, TopRight }
+
+fun cutShape(cut: Dp, corner: Dp = 14.dp, at: CutAt = CutAt.BottomLeft): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: androidx.compose.ui.unit.Density): Outline {
+        val w = size.width
+        val h = size.height
+        val c = minOf(with(density) { corner.toPx() }, minOf(w, h) / 2f)
+        val k = minOf(with(density) { cut.toPx() }, minOf(w, h) / 2f)
+        val p = Path()
+        // بنلف على الحدود مع عقارب الساعة، والزاوية المقصوصة خط مستقيم بدل القوس
+        p.moveTo(c, 0f)
+        if (at == CutAt.TopRight) { p.lineTo(w - k, 0f); p.lineTo(w, k) } else { p.lineTo(w - c, 0f); p.quadraticTo(w, 0f, w, c) }
+        if (at == CutAt.BottomRight) { p.lineTo(w, h - k); p.lineTo(w - k, h) } else { p.lineTo(w, h - c); p.quadraticTo(w, h, w - c, h) }
+        if (at == CutAt.BottomLeft) { p.lineTo(k, h); p.lineTo(0f, h - k) } else { p.lineTo(c, h); p.quadraticTo(0f, h, 0f, h - c) }
+        if (at == CutAt.TopLeft) { p.lineTo(0f, k); p.lineTo(k, 0f) } else { p.lineTo(0f, c); p.quadraticTo(0f, 0f, c, 0f) }
+        p.close()
+        return Outline.Generic(p)
+    }
+}
+
+/** كارت صنف: اسم واضح، سعر كبير، والمخزون تحته (علامة حمرا واضحة لو قرب يخلص) */
+@Composable
+fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, onClick: (Int) -> Unit) {
+    val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
+    val have = item.qty
+    Column(
+        modifier
+            .height(dp(138))
+            .clip(shape)
+            .background(if (selected) Pal.tealSoft else Pal.white)
+            .border(androidx.compose.foundation.BorderStroke(dp(if (selected) 2.5f else 1.5f), if (selected) Pal.teal else Pal.hair), shape)
+            .clickable(enabled = !item.hasPack) { onClick(1) }
+            .padding(start = dp(16), end = dp(16), top = dp(12), bottom = dp(14)),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            item.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs(23)
+        )
+        if (item.hasPack) {
+            PackBtns(item, onClick)
+        } else {
+            Column {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(money(item.salePrice), color = Pal.accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.width(dp(5)))
+                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(3)))
+                if (item.low) {
+                    Text(
+                        if (have <= 0) "خلص من المخزون" else "باقي ${item.stockText(have)}",
+                        color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                    )
+                } else {
+                    Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** علامة الزرار اللي على الكيبورد: صغيرة وهاديـة، وبتتحط جنب اسم الزرار */
+@Composable
+fun KeyHint(key: String, onDark: Boolean = false) {
+    Box(
+        Modifier.clip(RoundedCornerShape(dp(7)))
+            .background(if (onDark) Pal.onPrimary.copy(alpha = 0.18f) else Pal.chipBg)
+            .padding(horizontal = dp(7), vertical = dp(3)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(key, color = if (onDark) Pal.onPrimary else Pal.ink2, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
+    }
+}
+
+/** المجموع / الخصم / الإجمالي — قبل زرار الدفع، بأرقام كبيرة تقراها من بعيد */
+@Composable
+fun TotalsBlock(subtotal: Double, discount: Double, total: Double) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = dp(4))) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("المجموع", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Spacer(Modifier.weight(1f))
+            Text("${money(subtotal)} ج.م", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+        }
+        Spacer(Modifier.height(dp(3)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("الخصم", color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (discount > 0.004) "− ${money(discount)} ج.م" else "0 ج.م",
+                color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head
+            )
+        }
+        Spacer(Modifier.height(dp(5)))
+        HLine()
+        Spacer(Modifier.height(dp(5)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("الإجمالي", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.weight(1f))
+            Text("${money(total)} ج.م", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+        }
+    }
+}
+
+/** سطر في الفاتورة: الاسم، الكمية × السعر مقروءة، الإجمالي، و − الكمية + والشيل — كله في سطر واحد */
+@Composable
+fun SaleLineRow(
+    line: SaleLine,
+    scale: Float,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onPlus: () -> Unit,
+    onMinus: () -> Unit,
+    onDelete: () -> Unit,
+    nameSuffix: String = "",
+    qtyText: String,
+    unitWord: String,
+    modsText: String = ""
+) {
+    val rowShape = RoundedCornerShape(dp(12))
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(rowShape)
+            .background(if (selected) Pal.tealSoft else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable { onSelect() }
+            .padding(horizontal = dp(8), vertical = dp(4)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                line.name + nameSuffix, color = Pal.ink, fontSize = fs(18),
+                fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "$qtyText × ${money(line.price)}" + (if (line.scale > 1) " / ${unitWord}" else "") + (if (line.mods.any { it.price > 0 }) " + إضافات" else ""),
+                color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(dp(6)))
+        Text(
+            money(line.total), color = Pal.ink, fontSize = fs(24),
+            fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1
+        )
+        Spacer(Modifier.width(dp(8)))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(5))) {
+            RoundStep("+", onPlus)
+            RoundStep("−", onMinus)
+            Box(
+                Modifier.size(dp(38)).clip(RoundedCornerShape(dp(10))).background(Pal.redSoft)
+                    .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(10)))
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center
+            ) { Text("✕", color = Pal.red, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        }
+    }
+}
+
+@Composable
+private fun RoundStep(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(dp(38)).clip(RoundedCornerShape(dp(10))).background(Pal.chipBg)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = Pal.ink, fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Body) }
+}
+
+/** كل الاختصارات في مكان واحد — يتفتح من شاشة البيع */
+@Composable
+fun ShortcutsDialog(onDismiss: () -> Unit) {
+    val rows = listOf(
+        "F1" to "يروح لخانة البحث والباركود",
+        "F2" to "دفع",
+        "F3" to "تعليق الفاتورة",
+        "F4" to "الخصم على الفاتورة",
+        "F8" to "مسح الفاتورة",
+        "F9" to "استعلام عن حساب عميل",
+        "Enter" to "في خانة البحث: يضيف أول نتيجة",
+        "↑ ↓" to "ينقل بين سطور الفاتورة (بعد ما تختار سطر)",
+        "+  −" to "يزوّد أو يقلل كمية السطر المختار",
+        "Delete" to "يشيل السطر المختار",
+        "Esc" to "يقفل النافذة المفتوحة، أو يرجّعك من البحث"
+    )
+    WideAlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "تمام", onClick = onDismiss) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text("اختصارات الكيبورد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(620))) {
+                Text("الاختصارات دي شغالة في شاشة البيع. لو بتكتب في خانة بحث، الحروف بتروح للكتابة والـ F والـ Esc بس اللي بيشتغل.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(14)))
+                rows.forEach { (k, d) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(dp(96)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg).padding(horizontal = dp(10), vertical = dp(7)), contentAlignment = Alignment.Center) {
+                            Text(k, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        }
+                        Spacer(Modifier.width(dp(12)))
+                        Text(d, color = Pal.ink, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    )
+}
+
+/** شريط المجموعة في شاشة البيع: المختار بيتقص كرفه زي الكروت */
+@Composable
+fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = if (selected) cutShape(dp(14), dp(13), CutAt.BottomLeft) else RoundedCornerShape(dp(13))
+    Row(
+        Modifier.clip(shape)
+            .background(if (selected) Pal.accent else Pal.chipBg)
+            .border(androidx.compose.foundation.BorderStroke(dp(if (selected) 0f else 1.5f), Pal.hair), shape)
+            .clickable { onClick() }
+            .padding(horizontal = dp(18), vertical = dp(13)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text, color = if (selected) Pal.onAccent else Pal.ink, fontSize = fs(18),
+            fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false
+        )
+    }
+}
+
+/** زرار بأمر مكتوب عليه اختصار الكيبورد */
+@Composable
+fun KeyBtn(text: String, key: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Int = 56, danger: Boolean = false) {
+    val shape = RoundedCornerShape(dp(13))
+    val col = if (!enabled) Pal.ink2 else if (danger) Pal.red else Pal.ink
+    Row(
+        modifier.height(dp(height)).clip(shape)
+            .background(if (danger && enabled) Pal.redSoft else Pal.chipBg)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), if (!enabled) Pal.hair else if (danger) Pal.red else Pal.hair), shape)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = dp(12)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(text, color = col, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+        Spacer(Modifier.width(dp(6)))
+        KeyHint(key)
+    }
+}

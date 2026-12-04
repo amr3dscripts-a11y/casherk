@@ -66,7 +66,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     val paidNow = if (payNowRaw == null) toPay else (payNowRaw!!.replace(",", "").toDoubleOrNull() ?: 0.0).coerceIn(0.0, toPay)
     val rest = Math.round((toPay - paidNow) * 100.0) / 100.0
 
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(onClick = {

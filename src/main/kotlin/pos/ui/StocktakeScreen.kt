@@ -59,7 +59,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
     val adjusted = remember(c.uuid) { mutableStateMapOf<String, Int>() }
     val applyCount = matched.count { included[it.l.lineId] == true && (it.diff != 0 || adjusted.containsKey(it.l.lineId)) }
     val ageH = try { java.time.Duration.between(java.time.LocalDateTime.parse(c.createdAt.take(19)), java.time.LocalDateTime.now()).toHours() } catch (_: Throwable) { -1L }
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تطبيق المحدد على المخزون", onClick = {
@@ -224,7 +224,7 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
     }
     if (delUuid != null) {
         val dc = store.db.mobileCounts.firstOrNull { it.uuid == delUuid }
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { delUuid = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "تأكيد المسح", onClick = { delUuid?.let { store.backup.deleteCount(it) }; delUuid = null; toast("اتمسحت ورقة الجرد من السجل") }) {
@@ -313,7 +313,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
     if (review) {
         val rows = scope.mapNotNull { i -> sc.entries[i.id]?.let { e -> Triple(i, e, store.countDiff(e)) } }.filter { it.third != 0 }
         val notCounted = scope.size - done
-        AlertDialog(
+        WideAlertDialog(width = 900, 
             onDismissRequest = { review = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "تأكيد وتعديل المخزون", onClick = {
@@ -342,7 +342,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
             }
         )
     }
-    if (cancelAsk) AlertDialog(
+    if (cancelAsk) WideAlertDialog(
         onDismissRequest = { cancelAsk = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "إلغاء الجرد", onClick = { store.cancelCount(); cancelAsk = false; toast("اتلغى الجرد") }) {
             Text("إلغاء الجرد", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },

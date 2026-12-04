@@ -103,7 +103,7 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
         val amt = amount.toDoubleOrNull() ?: 0.0
         val drawer = store.drawerNow()
         val overDrawer = from == Pay.CASH && amt > drawer + 0.004
-        if (!confirming) AlertDialog(
+        if (!confirming) WideAlertDialog(width = 900, 
             onDismissRequest = { bonusFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "متابعة", enabled = amt > 0 && !overDrawer, onClick = { confirming = true }) { Text("متابعة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
@@ -123,7 +123,7 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
                     Text("بتتسجل مصروف نوعه «مكافأة» واسم الموظف مكتوب كمستلم.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 }
             }
-        ) else AlertDialog(
+        ) else WideAlertDialog(width = 900, 
             onDismissRequest = { confirming = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "تأكيد المكافأة", onClick = {

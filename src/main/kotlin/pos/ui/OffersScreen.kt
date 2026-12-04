@@ -79,7 +79,7 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
     }
 
     confirmDelete?.let { o ->
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
@@ -214,7 +214,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
     val scopeOk = scope == "all" || (scope == "items" && pickedItems.isNotEmpty()) || (scope == "groups" && pickedGroups.isNotEmpty())
     val valid = name.isNotBlank() && v > 0 && (kind == "amount" || v <= 90) && scopeOk
 
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,

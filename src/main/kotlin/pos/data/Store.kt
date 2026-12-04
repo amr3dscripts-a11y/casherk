@@ -72,7 +72,10 @@ class Store(val dir: File = dataDir()) {
     var db: Db by mutableStateOf(load())
         private set
 
-    private fun hashUser(u: User) = if (u.pin.isBlank() || Pins.isHashed(u.pin)) u else u.copy(pin = Pins.new(u.pin))
+    private fun hashUser(u: User): User {
+        val withPin = if (u.pin.isBlank() || Pins.isHashed(u.pin)) u else u.copy(pin = Pins.new(u.pin))
+        return if (withPin.approvalPin.isBlank() || Pins.isHashed(withPin.approvalPin)) withPin else withPin.copy(approvalPin = Pins.new(withPin.approvalPin))
+    }
 
     private fun load(): Db {
         // 3 محاولات: ممكن الملف مقفول لحظيًا (أنتي فيروس مثلًا)
@@ -415,6 +418,17 @@ class Store(val dir: File = dataDir()) {
     /** كود مدير صح؟ بيرجع اسم المدير أو null. للفحص بس (من غير عدّ محاولات) — لإدخال الكود استخدم tryManagerPin */
     fun managerByPin(pin: String): User? = if (pin.isBlank()) null else db.users.firstOrNull { it.role == "manager" && Pins.verify(pin, it.pin) }
 
+    /** كود موافقة المدير: لو متسجل بيستخدمه، ولو فاضي بيرجع لكود الدخول */
+    fun managerByApprovalPin(pin: String): User? {
+        if (pin.isBlank()) return null
+        return db.users.firstOrNull { it.role == "manager" && it.approvalPin.isNotBlank() && Pins.verify(pin, it.approvalPin) }
+            ?: db.users.firstOrNull { it.role == "manager" && it.approvalPin.isBlank() && Pins.verify(pin, it.pin) }
+    }
+
+    /** كود الموافقة مش مستخدم مع مدير تاني ولا مع كود دخول حد */
+    fun approvalPinTaken(pin: String, exceptUserId: String = ""): Boolean =
+        db.users.any { it.id != exceptUserId && (Pins.verify(pin, it.pin) || (it.approvalPin.isNotBlank() && Pins.verify(pin, it.approvalPin))) }
+
     // قفل مركزي لتخمين كود المدير: 5 محاولات غلط = دقيقة قفل، ساري على التطبيق كله (دفع/مرتجع/استلام) ومابيتصفّرش بقفل البرنامج (محفوظ على القرص)
     private var pinFails = 0
     @Volatile private var pinLockUntil = 0L
@@ -429,7 +443,7 @@ class Store(val dir: File = dataDir()) {
     /** محاولة كود مدير واحدة — تتنادى لما الكود يكتمل (4 أرقام) بس، مش مع كل رقم. بيرجع المدير لو صح، null لو غلط أو مقفول */
     fun tryManagerPin(pin: String): User? {
         if (pinLockedSeconds() > 0) return null
-        val u = managerByPin(pin)
+        val u = managerByApprovalPin(pin)
         if (u != null) { pinFails = 0; saveLock(); return u }
         if (pin.length == 4) { pinFails++; if (pinFails >= 5) { pinLockUntil = System.currentTimeMillis() + 60_000; pinFails = 0 }; saveLock() }
         return null
@@ -741,6 +755,7 @@ class Store(val dir: File = dataDir()) {
             .map { it to invoiceDue(it) }.filter { it.second > 0.004 }
     /** تحصيل. لو invoiceId اتحدد: اللي لحد دين الفاتورة بيتسجل «تحصيل فاتورة»، والزيادة عليها بتتسجل «زيادة تحصيل فاتورة» (رصيد للعميل) على نفس الفاتورة. من غير فاتورة: زي ما كان. */
     fun collect(customerId: String, amount: Double, method: String, by: User?, invoiceId: Long = 0L): String? {
+        if (by == null || !(by.allows("customers") || by.allows("collect"))) return "مش مسموحلك تستلم دفعات من عملاء الآجل"
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (amount <= 0) return "اكتب مبلغ"
         val inv = if (invoiceId > 0) db.invoices.firstOrNull { it.id == invoiceId && it.customerId == customerId && it.status == "sale" } ?: return "الفاتورة دي مش على العميل ده" else null

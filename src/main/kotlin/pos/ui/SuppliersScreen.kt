@@ -180,7 +180,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
         if (rec == null) { reversing = null } else {
             var reason by remember(rec.id) { mutableStateOf("") }
             var err by remember(rec.id) { mutableStateOf(store.canReverseReceipt(rec) ?: "") }
-            AlertDialog(
+            WideAlertDialog(width = 900, 
                 onDismissRequest = { reversing = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
                 confirmButton = {
                     TextButton(tip = "تراجع", onClick = {
@@ -205,7 +205,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     statement?.let { s -> StatementDialog(store, s) { statement = null } }
     phoneAsk?.let { o ->
         var ph by remember { mutableStateOf("") }
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { phoneAsk = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = { TextButton(tip = "حفظ وإرسال", onClick = {
                 if (waNumber(ph).isBlank()) { toast("اكتب رقم واتساب صحيح (مثلًا 01xxxxxxxxx)"); return@TextButton }
@@ -225,7 +225,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
         )
     }
     cancelling?.let { o ->
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { cancelling = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = { TextButton(tip = "إلغاء الطلب", onClick = { store.cancelOrder(o.id); cancelling = null; toast("اتلغى الطلب ${o.number.ifBlank { o.id.toString() }}") }) {
                 Text("إلغاء الطلب", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
@@ -242,7 +242,7 @@ private fun PaySupplierDialog(store: Store, s: Supplier, user: User, onDismiss: 
     val owed = store.owedTo(s.id)
     var amount by remember { mutableStateOf(if (owed % 1.0 == 0.0) owed.toInt().toString() else owed.toString()) }
     var method by remember { mutableStateOf(Pay.CASH) }
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد السداد", onClick = {
@@ -272,7 +272,7 @@ private fun PaySupplierDialog(store: Store, s: Supplier, user: User, onDismiss: 
 private fun StatementDialog(store: Store, s: Supplier, onDismiss: () -> Unit) {
     val tracked = store.db.purchases.filter { it.supplierId == s.id && it.kind.isBlank() && it.paidNow != null }.sortedByDescending { it.id }
     val pays = store.db.supPayments.filter { it.supplierId == s.id }.sortedByDescending { it.id }
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) } },
         title = { Text("كشف حساب ${s.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -353,7 +353,7 @@ private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, o
             }
         }
     }
-    if (pickSupplier) AlertDialog(
+    if (pickSupplier) WideAlertDialog(width = 900, 
         onDismissRequest = { pickSupplier = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
         dismissButton = { TextButton(tip = "رجوع", onClick = { pickSupplier = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
@@ -465,7 +465,7 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
     var phone by remember { mutableStateOf(s?.phone ?: "") }
     var notes by remember { mutableStateOf(s?.notes ?: "") }
     var del by remember { mutableStateOf(false) }
-    AlertDialog(
+    WideAlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "حفظ", onClick = {
@@ -489,7 +489,7 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
             }
         }
     )
-    if (del && s != null) AlertDialog(
+    if (del && s != null) WideAlertDialog(width = 900, 
         onDismissRequest = { del = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "امسح", onClick = { store.deleteSupplier(s.id); toast("اتمسح: ${s.name}"); onDismiss() }) {
             Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
@@ -506,7 +506,7 @@ private fun ReceiveDialog(store: Store, o: PurchaseOrder, onDismiss: () -> Unit,
     val whNs = remember { mutableStateMapOf<String, String>() }   // جزء المخزن لو تقسيم
     val prices = remember { mutableStateMapOf<String, String>() } // سعر الشراء الفعلي لو المورد غيّر
     var closeAnyway by remember { mutableStateOf(false) }
-    AlertDialog(
+    WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد الاستلام", onClick = {

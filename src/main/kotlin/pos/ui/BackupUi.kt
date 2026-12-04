@@ -86,7 +86,7 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
         }
     }
     if (confirmRestore) {
-        AlertDialog(
+        WideAlertDialog(
             onDismissRequest = { confirmRestore = false },
             containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {

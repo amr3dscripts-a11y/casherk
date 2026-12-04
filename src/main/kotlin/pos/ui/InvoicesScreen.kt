@@ -42,7 +42,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var retInv by remember { mutableStateOf<Invoice?>(null) }
     var voidInv by remember { mutableStateOf<Invoice?>(null) }
 
-    ScrollCol(Modifier.fillMaxSize().padding(dp(26))) {
+    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("الفواتير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
         Spacer(Modifier.height(dp(10)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -82,7 +82,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                                     fmtDate(inv.ts.take(10)) + " " + fmtTime(inv.ts) +
                                         (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
                                         (if (inv.customerName.isNotBlank()) " — العميل: ${inv.customerName}" else "") +
-                                        " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qty}" },
+                                        " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qtyText}" },
                                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -96,7 +96,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                             }
                             Spacer(Modifier.width(dp(12)))
                             GhostBtn("إرجاع", { retInv = inv }, Modifier.width(dp(110)), height = 46)
-                            if (user.role == "manager" && store.voidOf(inv.id) == null) {
+                            if (user.allows("void") && store.voidOf(inv.id) == null) {
                                 Spacer(Modifier.width(dp(8)))
                                 GhostBtn("إلغاء الفاتورة", { voidInv = inv }, Modifier.width(dp(150)), height = 46)
                             }

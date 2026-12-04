@@ -31,6 +31,8 @@ object Receipt {
 
     private val boldFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Bold.ttf", Font.BOLD) }
     private val bodyFont: Font by lazy { loadFont("/fonts/NotoSansArabic-Regular.ttf", Font.PLAIN) }
+    /** نفس خط الفاتورة (عربي مسجّل) — برقية المطبخ بتستخدمه عشان الشكل يبقى واحد */
+    internal fun font(size: Float, bold: Boolean): Font = (if (bold) boldFont else bodyFont).deriveFont(size)
 
     // بنسجّل خطوط عربي في البيئة ونستخدم الخط المنطقي SansSerif: العربي يرسم من خطنا،
     // واللاتيني والأقواس (زي أسماء iPhone أو «(علبة)») يرسموا من خطوط النظام بدل مربعات فاضية
@@ -43,22 +45,22 @@ object Receipt {
         return Font("SansSerif", style, 12)
     }
 
-    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both"): BufferedImage {
+    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null): BufferedImage {
         // مرّة قياس عشان نعرف الطول، ومرّة رسم على صورة بالطول المظبوط — مفيش قصّ مهما كانت الفاتورة طويلة
         val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
-        val h = draw(mg, inv, shopName, sub, logo, brandMode).coerceAtLeast(120)
+        val h = draw(mg, inv, shopName, sub, logo, brandMode, acctBal).coerceAtLeast(120)
         mg.dispose()
         val img = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.color = Color.WHITE
         g.fillRect(0, 0, WIDTH_PX, h)
-        draw(g, inv, shopName, sub, logo, brandMode)
+        draw(g, inv, shopName, sub, logo, brandMode, acctBal)
         g.dispose()
         return img
     }
 
     /** يرسم الإيصال ويرجع الطول المطلوب بالبكسل */
-    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both"): Int {
+    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null): Int {
         g.color = Color.BLACK
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -125,6 +127,10 @@ object Receipt {
         rightText("الرقم: ${inv.id}", y, f(27f, true))
         leftText(fmtTime(inv.ts), y, f(26f, false))
         y += 30
+        // الطاولة أو السفري: تحت رقم الفاتورة على طول، عشان تبان من أول نظرة
+        if (inv.table > 0) {
+            rightText(if (inv.table >= pos.data.TAKE_FROM) "سفري" else "طاولة ${inv.table}", y, f(30f, true)); y += 34
+        }
         rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false))
         if (inv.sellerName.isNotBlank()) leftText("البائع: ${inv.sellerName}", y, f(23f, false))
         y += 28
@@ -178,6 +184,10 @@ object Receipt {
             textAt(line.qtyText, qtyCX, y, qtyFont, 1, maxW = qtyMaxW)
             leftText(money(line.total), y, totalFont)
             wrapName(line.label, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
+            if (line.mods.isNotEmpty()) {
+                val mt = line.mods.joinToString("، ") { if (it.price > 0) it.name + " +" + money(it.price) else it.name }
+                rightText(mt, y, f(19f, false), maxW = nameW); y += 24
+            }
             val priceWord = if (line.isPack) "سعر العلبة" else if (line.scale > 1) "سعر ال${line.unitWord}" else "سعر القطعة"
             rightText("$priceWord ${money(line.price)} ج.م", y, priceFont, maxW = nameW)
             y += 22
@@ -190,11 +200,18 @@ object Receipt {
         dashed(y); y += 32
 
         // ---------- الإجماليات ----------
-        val gross = inv.total + inv.discount
-        if (inv.discount > 0) {
+        val gross = inv.total + inv.discount - inv.service
+        if (inv.discount > 0 || inv.service > 0.004) {
             rightText("الإجمالي", y, f(24f, false)); leftText(money(gross), y, f(24f, false)); y += 30
+        }
+        if (inv.discount > 0) {
             val label = if (inv.offerName.isNotBlank()) inv.offerName else "خصم"
-            rightText(label, y, f(24f, false), maxW = 360); leftText("-${money(inv.discount)}", y, f(24f, false)); y += 24
+            rightText(label, y, f(24f, false), maxW = 360); leftText("-${money(inv.discount)}", y, f(24f, false)); y += (if (inv.service > 0.004) 30 else 24)
+        }
+        if (inv.service > 0.004) {
+            val pct = if (gross > 0) Math.round(inv.service / gross * 10000.0) / 100.0 else 0.0
+            val pt = if (pct == Math.floor(pct)) pct.toInt().toString() else pct.toString()
+            rightText("رسوم الخدمة ($pt%)", y, f(24f, false), maxW = 380); leftText("+${money(inv.service)}", y, f(24f, false)); y += 30
         }
         y += 6
         // مربع المطلوب بإطار مزدوج
@@ -227,6 +244,12 @@ object Receipt {
         }
         if (inv.owed - inv.balanceUsed > 0.004) {
             rightText("آجل على " + inv.customerName, y, f(25f, true), maxW = 380); leftText(money(inv.owed - inv.balanceUsed), y, f(25f, true)); y += 34
+        }
+        if (acctBal != null && inv.customerId.isNotBlank()) {
+            val t = if (acctBal > 0.009) "عليه ${money(acctBal)} ج.م" else if (acctBal < -0.009) "له رصيد ${money(-acctBal)} ج.م" else "الحساب مقفول"
+            y += 6; dashed(y); y += 32
+            rightText("حسابك بعد الفاتورة دي", y, f(21f, false)); y += 32
+            rightText(t, y, f(25f, true)); y += 34
         }
         y += 4
         y += 6
@@ -269,6 +292,62 @@ object Receipt {
             p.forEach { ch -> val w = (ch - '0') * mod; if (bar) g.fillRect(x, top, w, h); x += w; bar = !bar }
         }
         return total
+    }
+
+    /** تقرير حساب عميل صغير (آخر الحركات + الرصيد) بنفس عرض الإيصال */
+    fun renderStatement(name: String, phone: String, shopName: String, bal: Double, lines: List<pos.data.Store.StmtLine>, now: String, rangeText: String = "", maxRows: Int = 20): BufferedImage {
+        fun paint(g: Graphics2D): Int {
+            g.color = Color.BLACK
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            val right = WIDTH_PX - MARGIN; val left = MARGIN
+            var y = 46
+            fun f(size: Float, bold: Boolean) = (if (bold) boldFont else bodyFont).deriveFont(size)
+            fun put(sx: String, x: Int, yy: Int, font: Font, rightAlign: Boolean, maxW: Int = 0) {
+                g.font = font
+                var t = sx
+                val fm = g.fontMetrics
+                if (maxW > 0 && fm.stringWidth(t) > maxW) { while (t.length > 1 && fm.stringWidth(t + "…") > maxW) t = t.dropLast(1); t += "…" }
+                g.drawString(t, if (rightAlign) x - g.fontMetrics.stringWidth(t) else x, yy)
+            }
+            fun center(sx: String, yy: Int, font: Font) { g.font = font; g.drawString(sx, (WIDTH_PX - g.fontMetrics.stringWidth(sx)) / 2, yy) }
+            fun dashed(yy: Int) {
+                g.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER, 10f, floatArrayOf(7f, 5f), 0f)
+                g.drawLine(left, yy, right, yy); g.stroke = java.awt.BasicStroke(1f)
+            }
+            fun rule(yy: Int) { g.stroke = java.awt.BasicStroke(4f); g.drawLine(left, yy, right, yy); g.stroke = java.awt.BasicStroke(1.4f); g.drawLine(left, yy + 7, right, yy + 7); g.stroke = java.awt.BasicStroke(1f) }
+            rule(y - 34); y += 6
+            center("— كشف حساب —", y, f(26f, true)); y += 44
+            center(shopName, y, f(34f, true)); y += 36
+            center(fmtDate(now.substringBefore('T')) + "  " + fmtTime(now), y, f(22f, false)); y += 20
+            rule(y); y += 44
+            put(name, right, y, f(36f, true), true, WIDTH_PX - 2 * MARGIN); y += 36
+            if (phone.isNotBlank()) { put(phone, right, y, f(24f, false), true); y += 30 }
+            y += 8; dashed(y); y += 44
+            val balText = if (bal > 0.009) "عليه ${money(bal)} ج.م" else if (bal < -0.009) "له رصيد ${money(-bal)} ج.م" else "الحساب مقفول"
+            center(balText, y, f(44f, true)); y += 22
+            y += 10; dashed(y); y += 34
+            center("آخر الحركات", y, f(26f, true)); y += 34
+            if (rangeText.isNotBlank()) { center(rangeText, y, f(22f, false)); y += 32 }
+            val rows = lines.takeLast(maxRows).asReversed()
+            if (rows.isEmpty()) { center("مفيش حركات", y, f(24f, false)); y += 34 }
+            rows.forEach { l ->
+                put(l.text, right, y, f(25f, true), true, 330)
+                put((if (l.amount > 0) "زاد " else "قل ") + money(Math.abs(l.amount)), left, y, f(25f, true), false)
+                y += 28
+                put(l.ts.replace("T", " ").take(16), right, y, f(20f, false), true)
+                put("الرصيد: " + (if (l.running > 0.009) "عليه " else if (l.running < -0.009) "له " else "") + money(Math.abs(l.running)), left, y, f(20f, false), false)
+                y += 14; dashed(y); y += 30
+            }
+            if (lines.size > rows.size) { center("الفترة فيها ${lines.size} حركة، المطبوع آخر ${rows.size} منهم", y, f(21f, false)); y += 30 }
+            rule(y); y += 30
+            return y
+        }
+        val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
+        val h = paint(mg).coerceAtLeast(120); mg.dispose()
+        val img = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics(); g.color = Color.WHITE; g.fillRect(0, 0, WIDTH_PX, h); paint(g); g.dispose()
+        return img
     }
 
     fun toPngBytes(img: BufferedImage): ByteArray {

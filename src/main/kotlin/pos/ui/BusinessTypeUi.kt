@@ -67,7 +67,7 @@ fun BusinessTypeFirstRun(store: Store, toast: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = { }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
-        dismissButton = { TextButton(tip = "اختار بعدين", onClick = { store.setBusinessType("general", false); later = true }) { Text("اختار بعدين", fontSize = fs(19), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "اختار بعدين", onClick = { later = true }) { Text("اختار بعدين", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("نشاط المحل إيه؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = { ScrollCol(Modifier.width(dp(520)).heightIn(max = dp(430))) { BusinessTypeChooser(store, toast, firstRun = true, onDone = { later = true }) } }
     )

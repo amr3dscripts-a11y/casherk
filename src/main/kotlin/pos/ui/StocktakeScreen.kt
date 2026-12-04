@@ -131,7 +131,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
 private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onReview: (String) -> Unit, onSpot: () -> Unit) {
     val groups = store.allGroups
     var delUuid by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {}
         val pend = store.db.mobileCounts.filter { it.status == "submitted" }
         pend.forEach { c ->
@@ -259,7 +259,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
         jump = null
     }
 
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("جرد شغّال", (if (sc.place == "wh") "المخزن · " else "المحل · ") + (if (sc.all) "كل الأصناف" else "مجموعة ${sc.group}") + " · بدأه ${sc.byName} ${fmtTime(sc.startedTs)}") {
             GhostBtn("إلغاء الجرد", { cancelAsk = true }, Modifier.width(dp(150)), height = 54, tint = Pal.red)
         }
@@ -365,7 +365,7 @@ private fun SpotCheck(store: Store, user: User, place: String, toast: (String) -
         itemId = store.spotPick(skipped.toSet(), place)?.id
         if (itemId == null) { toast("مفيش أصناف تانية"); onExit() }
     }
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("جرد عشوائي", (if (place == "wh") "في المخزن" else "في المحل") + " · اتجرد $done صنف في الجلسة دي") {
             GhostBtn("خروج", onExit, Modifier.width(dp(130)), height = 54)
         }

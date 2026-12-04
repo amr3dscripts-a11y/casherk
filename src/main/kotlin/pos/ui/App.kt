@@ -1,5 +1,6 @@
 package pos.ui
 
+import pos.data.allows
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -129,9 +130,23 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
-        "الإعدادات" to listOf("settings" to "الإعدادات")
+        "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
     ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (spare) listOf("بيتجرب" to listOf("testing" to "بيتجرب دلوقتي")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
-        (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList())
+        (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
+        // صلاحيات إضافية من المدير
+        listOf(
+            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null)),
+            "التوريد" to (if (user.allows("suppliers")) listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين", "purchases" to "المشتريات") else emptyList()),
+            "الفلوس" to listOfNotNull(
+                if (user.allows("customers")) "customers" to "العملاء" else null,
+                if (user.allows("invoices")) "invoices" to "الفواتير" else null,
+                if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
+                if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null),
+            "الفريق" to listOfNotNull(
+                if (user.allows("staff")) "staff" to "ترتيب الموظفين" else null, if (user.allows("offers")) "offers" to "العروض" else null,
+                if (user.allows("prices")) "raise" to "رفع الأسعار" else null),
+            "الإعدادات" to (if (user.allows("settings")) listOf("settings" to "الإعدادات", "perms" to "الصلاحيات") else emptyList())
+        ).filter { it.second.isNotEmpty() }
     val tabs = groups.flatMap { it.second }
     if (tabs.none { it.first == tab }) tab = "sale"
 
@@ -180,26 +195,27 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
-                        "sale" -> SaleScreen(store, cart, user) { toast = it }
+                        "sale" -> SaleEntry(store, cart, user) { toast = it }
                         "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
-                        "shifts" -> if (isManager) ShiftsScreen(store, user)
+                        "shifts" -> if (user.allows("reports")) ShiftsScreen(store, user)
                         "testing" -> if (spare) TestingScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "stock" -> if (isManager) StockScreen(store, user) { toast = it }
-                        "suppliers" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "suppliers")
-                        "orders" -> if (isManager) SuppliersScreen(store, user, { toast = it }, "orders")
-                        "customers" -> if (isManager) CustomersScreen(store, user) { toast = it }
-                        "stocktake" -> if (isManager) StocktakeScreen(store, user) { toast = it }
+                        "stock" -> if (user.allows("stock")) StockScreen(store, user) { toast = it }
+                        "suppliers" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "suppliers")
+                        "orders" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "orders")
+                        "customers" -> if (user.allows("customers")) CustomersScreen(store, user) { toast = it }
+                        "stocktake" -> if (isManager || user.canStocktake) StocktakeScreen(store, user) { toast = it }
                         "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
-                        "purchases" -> if (isManager) PurchasesScreen(store, user) { toast = it }
-                        "staff" -> if (isManager) StaffScreen(store, user) { toast = it }
-                        "offers" -> if (isManager) OffersScreen(store) { toast = it }
-                        "raise" -> if (isManager) PriceRaiseScreen(store) { toast = it }
-                        "settings" -> if (isManager) SettingsScreen(store) { toast = it }
-                        "summary" -> if (isManager) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "reports" -> if (isManager) ReportsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "day" -> if (isManager) DayScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "invoices" -> if (isManager) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        else -> SaleScreen(store, cart, user) { toast = it }
+                        "purchases" -> if (user.allows("suppliers")) PurchasesScreen(store, user) { toast = it }
+                        "staff" -> if (user.allows("staff")) StaffScreen(store, user) { toast = it }
+                        "offers" -> if (user.allows("offers")) OffersScreen(store) { toast = it }
+                        "raise" -> if (user.allows("prices")) PriceRaiseScreen(store) { toast = it }
+                        "settings" -> if (user.allows("settings")) SettingsScreen(store) { toast = it }
+                        "perms" -> if (user.allows("settings")) PermissionsScreen(store) { toast = it }
+                        "summary" -> if (user.allows("reports")) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "reports" -> if (user.allows("reports")) ReportsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "day" -> if (user.allows("reports")) DayScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "invoices" -> if (user.allows("invoices")) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        else -> SaleEntry(store, cart, user) { toast = it }
                     }
                     if (toast.isNotEmpty()) {
                         val alert = toast.startsWith("⚠️")
@@ -381,15 +397,19 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
 
 @Composable
 fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}) {
+    // العنوان الكبير بيتشال لو بيكرر اسم تاب ظاهر فوق (الزرار المنوّر يكفي)، والمعلومة اللي تحته بتفضل
+    val redundant = title in navTitles
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column {
-            Text(title, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-            if (subtitle.isNotBlank()) Text(subtitle, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            if (!redundant) Text(title, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+            if (subtitle.isNotBlank()) Text(subtitle, color = if (redundant) Pal.ink else Pal.ink2, fontSize = fs(if (redundant) 18 else 16), fontWeight = if (redundant) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
         }
         Spacer(Modifier.weight(1f))
         trailing()
     }
 }
+
+private val navTitles = setOf("البيع", "المخزون", "المشتريات", "الجرد", "طلبات التوريد", "الموردين", "الفواتير", "الورديات", "العروض", "التقارير", "الإعدادات", "الصلاحيات", "المصروفات", "آخر اليوم", "العملاء (الآجل)", "ترتيب الموظفين", "استلام الموردين")
 
 @Composable
 private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {

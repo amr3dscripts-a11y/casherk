@@ -41,7 +41,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     val owingCount = all.count { store.balanceOf(it.id) > 0.009 }
     val shownCount = all.count { Math.abs(store.balanceOf(it.id)) > 0.009 }
 
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("العملاء (الآجل)", "اللي بيشتروا بالآجل وبيسدّدوا بعدين") {
             PrimaryBtn("+ عميل جديد", { adding = true }, Modifier.width(dp(190)), height = 56)
         }
@@ -86,9 +86,9 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (c.phone.isNotBlank()) GhostBtn("تذكير واتساب", { remind(store, c, toast) }, Modifier.width(dp(150)), height = 48)
                     }
                     GhostBtn("كشف", { stmt = c }, Modifier.width(dp(84)), height = 48)
-                    if (user.role == "manager") GhostBtn("رصيد +", { advancing = c to "add" }, Modifier.width(dp(104)), height = 48)
-                    if (user.role == "manager" && bal < -0.009) GhostBtn("صرف رصيد", { advancing = c to "refund" }, Modifier.width(dp(130)), height = 48)
-                    if (user.role == "manager") GhostBtn("باركود", {
+                    if (user.allows("customers")) GhostBtn("رصيد +", { advancing = c to "add" }, Modifier.width(dp(104)), height = 48)
+                    if (user.allows("customers") && bal < -0.009) GhostBtn("صرف رصيد", { advancing = c to "refund" }, Modifier.width(dp(130)), height = 48)
+                    if (user.allows("customers")) GhostBtn("باركود", {
                         val code = store.ensureCustomerBarcode(c.id)
                         try {
                             val dir = java.io.File(System.getProperty("user.home"), "Documents/Casherk")
@@ -151,12 +151,15 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
     var amount by remember { mutableStateOf("") }
     var method by remember { mutableStateOf(Pay.CASH) }
     var err by remember { mutableStateOf("") }
+    var invPick by remember { mutableStateOf(0L) }
+    val openInv = store.openInvoicesOf(c.id)
+    val pickedDue = openInv.firstOrNull { it.first.id == invPick }?.second
     val amt = amount.toDoubleOrNull() ?: 0.0
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد التحصيل", onClick = {
-                val e = store.collect(c.id, amt, method, user)
+                val e = store.collect(c.id, amt, method, user, invPick)
                 if (e != null) err = e else { toast("اتحصّل ${money(amt)} ج.م من ${c.name}"); onDismiss() }
             }, enabled = amt > 0) { Text("تأكيد التحصيل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (amt > 0) Pal.tealDeep else Pal.ink2) }
         },
@@ -170,7 +173,13 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
                     Text("${money(bal)} ج.م", color = Pal.amber, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
                 BigField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9); err = "" }, "المبلغ اللي دفعه", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
-                if (amt > bal + 0.009 && amt > 0) Text("الزيادة ${money(amt - bal.coerceAtLeast(0.0))} ج.م هتتحفظ رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
+                if (openInv.isNotEmpty()) {
+                    Text("عن فاتورة (اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    openInv.take(4).forEach { (iv, due) -> Chip("فاتورة #${iv.id}  ·  باقي ${money(due)} ج.م", invPick == iv.id, { invPick = if (invPick == iv.id) 0L else iv.id }, Modifier.fillMaxWidth()) }
+                }
+                if (pickedDue != null && amt > pickedDue + 0.009) Text("اللي لحد دين الفاتورة ${money(pickedDue)} ج.م، والزيادة ${money(amt - pickedDue)} ج.م هتتسجل «زيادة تحصيل فاتورة #$invPick» رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
+                else if (pickedDue != null && amt > 0) Text("هيفضل على الفاتورة ${money(pickedDue - amt)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                else if (pickedDue == null && amt > bal + 0.009 && amt > 0) Text("الزيادة ${money(amt - bal.coerceAtLeast(0.0))} ج.م هتتحفظ رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
                 if (amt > 0 && amt <= bal) Text("هيفضل عليه ${money(bal - amt)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -230,7 +239,7 @@ private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
         title = { Text("كشف حساب ${c.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
-                Text(if (bal > 0.009) "عليه ${money(bal)} ج.م" else if (bal < -0.009) "له رصيد ${money(-bal)} ج.م" else "الحساب صفر", color = if (bal < -0.009) Pal.tealDeep else Pal.amber, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text(if (bal > 0.009) "عليه ${money(bal)} ج.م" else if (bal < -0.009) "له رصيد ${money(-bal)} ج.م" else "الحساب مقفول", color = if (bal < -0.009) Pal.tealDeep else Pal.amber, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 ScrollCol(Modifier.heightIn(max = dp(380)), verticalArrangement = Arrangement.spacedBy(dp(4))) {
                     if (lines.isEmpty()) Text("مفيش حركات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     lines.asReversed().forEach { l ->

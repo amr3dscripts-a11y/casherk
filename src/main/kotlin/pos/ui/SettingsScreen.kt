@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pos.data.Pay
+import pos.data.fmtQty
 import pos.data.Store
 import pos.data.User
 import java.util.UUID
@@ -39,17 +40,9 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
         toast(if (on) "${Pay.label(method)} اتفتحت" else "${Pay.label(method)} اتقفلت ومش هتظهر للكاشير")
     }
 
-    ScrollCol(Modifier.fillMaxSize().padding(dp(26))) {
+    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("الإعدادات", "ظبط المحل مرة واحدة — طرق الدفع والحسابات")
         Spacer(Modifier.height(dp(18)))
-        CardBox(Modifier.fillMaxWidth()) {
-            Text("نوع النشاط", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(6)))
-            Text("بيظبط الألوان والمجموعات والأصناف بالوزن. اللي مش بتاع النوع بيختفي من الشاشات.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-            Spacer(Modifier.height(dp(10)))
-            BusinessTypeChooser(store, toast)
-        }
-        Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
             Text("شعار المحل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
@@ -96,8 +89,19 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                 }
             }
         }
+        if (s.businessType == "restaurant") {
+            Spacer(Modifier.height(dp(14)))
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("رسوم الخدمة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("نسبة % بتتضاف على الأكل في المطعم بس (الطاولات)، ومش على السفري. بتظهر في الفاتورة سطر لوحدها قبل الإجمالي. سيبها فاضية لو مفيش.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                var sp by remember { mutableStateOf(s.servicePct.takeIf { it > 0 }?.let { v -> if (v == Math.floor(v)) v.toInt().toString() else v.toString() } ?: "") }
+                BigField(sp, { sp = it.filter { c -> c.isDigit() || c == '.' }.take(5); store.updateSettings { st -> st.copy(servicePct = (sp.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) } }, "النسبة %", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+            }
+        }
         Spacer(Modifier.height(dp(14)))
-        if (s.businessType != "mobile") CardBox(Modifier.fillMaxWidth()) {
+        if (s.businessType != "mobile" && s.businessType != "restaurant") CardBox(Modifier.fillMaxWidth()) {
             Text("أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
@@ -107,15 +111,38 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                 Spacer(Modifier.height(dp(12)))
                 Text("شكل باركود الميزان (13 رقم): البادئة، ثم كود الصنف، ثم القيمة. كود الصنف هو «الباركود» المسجل على الصنف.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
+                var pre by remember { mutableStateOf(s.scalePrefix) }
+                var cl by remember { mutableStateOf(s.scaleCodeLen.toString()) }
+                var vl by remember { mutableStateOf(s.scaleValLen.toString()) }
+                var sticker by remember { mutableStateOf("") }
+                var stickerMsg by remember { mutableStateOf("") }
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    var pre by remember { mutableStateOf(s.scalePrefix) }
-                    var cl by remember { mutableStateOf(s.scaleCodeLen.toString()) }
-                    var vl by remember { mutableStateOf(s.scaleValLen.toString()) }
                     BigField(vl, { vl = it.filter { c -> c.isDigit() }.take(2); vl.toIntOrNull()?.let { n -> store.updateSettings { st -> st.copy(scaleValLen = n.coerceIn(1, 8)) } } }, "أرقام القيمة", Modifier.width(dp(150)), height = 54, keyboardNumbers = true)
                     BigField(cl, { cl = it.filter { c -> c.isDigit() }.take(2); cl.toIntOrNull()?.let { n -> store.updateSettings { st -> st.copy(scaleCodeLen = n.coerceIn(1, 8)) } } }, "أرقام الكود", Modifier.width(dp(150)), height = 54, keyboardNumbers = true)
                     BigField(pre, { pre = it.filter { c -> c.isDigit() }.take(3); store.updateSettings { st -> st.copy(scalePrefix = pre) } }, "البادئة", Modifier.width(dp(120)), height = 54, keyboardNumbers = true)
                     Chip("سعر بالقرش", s.scaleMode == "price", { store.updateSettings { it.copy(scaleMode = "price") } })
                     Chip("وزن بالجرام", s.scaleMode == "weight", { store.updateSettings { it.copy(scaleMode = "weight") } })
+                }
+                Spacer(Modifier.height(dp(12)))
+                Text("مش عارف تقسيمة الملصق؟ امسح ملصق واحد من ميزانك هنا وهو يظبط البادئة والأرقام لوحده.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                val readSticker: () -> Unit = {
+                    val g = store.scaleLabelGuess(sticker)
+                    if (g == null) {
+                        stickerMsg = "الملصق ده مش مطابق لأي صنف بالوزن. اكتب كود الصنف اللي على الميزان في خانة «باركود» بتاعته، وبعدين امسحه تاني."
+                    } else {
+                        store.updateSettings { it.copy(scalePrefix = g.prefix, scaleCodeLen = g.codeLen, scaleValLen = g.valLen) }
+                        pre = g.prefix; cl = g.codeLen.toString(); vl = g.valLen.toString()
+                        stickerMsg = "تمام: البادئة " + g.prefix + "، الكود " + g.codeLen + " أرقام، القيمة " + g.valLen + " أرقام. الملصق ده " + g.item.name + " " + fmtQty(g.milli, g.item.scale, g.item.unitWord)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(sticker, { sticker = it.filter { c -> c.isDigit() }.take(13); stickerMsg = "" }, "امسح الملصق هنا (13 رقم)", Modifier.width(dp(360)), height = 54, keyboardNumbers = true, onEnter = { readSticker() })
+                    PrimaryBtn("اقرأ الملصق", { readSticker() }, Modifier.width(dp(180)), height = 54)
+                }
+                if (stickerMsg.isNotBlank()) {
+                    Spacer(Modifier.height(dp(8)))
+                    Text(stickerMsg, color = if (stickerMsg.startsWith("تمام")) Pal.tealDeep else Pal.accent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
             }
         }
@@ -167,6 +194,49 @@ fun SettingsScreen(store: Store, toast: (String) -> Unit) {
                         HLine()
                     }
                 }
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("الطباعة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("مخرج الطباعة: درايفر ويندوز زي الأول، أو شبكة على IP:9100، أو منفذ COM. الخام بيبعت نفس الصورة اللي في المعاينة، ومن غير أي حوار على الشاشة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                Chip("درايفر ويندوز", s.printMode == "driver", { store.updateSettings { it.copy(printMode = "driver") } })
+                Chip("شبكة IP:9100", s.printMode == "net", { store.updateSettings { it.copy(printMode = "net") } })
+                Chip("منفذ COM", s.printMode == "com", { store.updateSettings { it.copy(printMode = "com") } })
+            }
+            val testPrint: () -> Unit = {
+                val st = store.db.settings
+                Thread {
+                    val err = pos.print.Printers.print(pos.print.Printers.testImage(st.shopName), st)
+                    toast(err ?: "اتبعتت للطابعة")
+                }.start()
+            }
+            if (s.printMode == "net") {
+                Spacer(Modifier.height(dp(10)))
+                var host by remember { mutableStateOf(s.printHost) }
+                var port by remember { mutableStateOf(s.printPort.toString()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(host, { host = it.take(40); store.updateSettings { st -> st.copy(printHost = host.trim()) } }, "IP الطابعة (مثل 192.168.1.50)", Modifier.width(dp(320)), height = 54)
+                    BigField(port, { port = it.filter { c -> c.isDigit() }.take(5); port.toIntOrNull()?.let { n -> store.updateSettings { st -> st.copy(printPort = n.coerceIn(1, 65535)) } } }, "المنفذ", Modifier.width(dp(160)), height = 54, keyboardNumbers = true)
+                    PrimaryBtn("اطبع تجربة", testPrint, Modifier.width(dp(180)), height = 54)
+                }
+            }
+            if (s.printMode == "com") {
+                Spacer(Modifier.height(dp(10)))
+                var com by remember { mutableStateOf(s.printCom) }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(com, { com = it.take(12); store.updateSettings { st -> st.copy(printCom = com.trim()) } }, "اسم المنفذ (مثل COM1)", Modifier.width(dp(240)), height = 54)
+                    PrimaryBtn("اطبع تجربة", testPrint, Modifier.width(dp(180)), height = 54)
+                }
+                Spacer(Modifier.height(dp(6)))
+                Text("المنفذ بيتفتح بإعداداته الافتراضية على ويندوز (غالبًا 9600 8N1).", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+            if (s.printMode != "driver") {
+                Spacer(Modifier.height(dp(10)))
+                Chip("توافق أقدم (ESC *)", s.printLegacy, { store.updateSettings { it.copy(printLegacy = !it.printLegacy) } })
             }
         }
         Spacer(Modifier.height(dp(14)))
@@ -235,7 +305,7 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
             error = "لازم يفضل مدير واحد على الأقل"; return
         }
         val id = user?.id ?: "u-" + UUID.randomUUID().toString().substring(0, 6)
-        store.upsertUser(User(id = id, name = n, role = role, pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk))
+        store.upsertUser(User(id = id, name = n, role = role, perms = user?.perms ?: emptyList(), pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk))
         onSaved(n)
     }
 
@@ -292,7 +362,7 @@ private fun UserDialog(store: Store, user: User?, onDismiss: () -> Unit, onSaved
                         Chip(if (pExp) "مصروف" else "مصروف", pExp, { pExp = !pExp }, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(dp(4)))
-                    Text("تعديل الأسعار وحذف الأصناف والتقارير والمكافآت: للمدير بس دايمًا.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    Text("باقي الصلاحيات (الأسعار، التقارير، الإلغاء، الإعدادات...) من شاشة «الصلاحيات».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 }
                 if (error.isNotEmpty()) {
                     Spacer(Modifier.height(dp(10)))

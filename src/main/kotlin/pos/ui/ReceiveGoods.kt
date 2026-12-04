@@ -16,7 +16,7 @@ import pos.data.*
 @Composable
 fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (String) -> Unit) {
     val lines = remember { mutableStateListOf<GoodsLine>() }
-    val restricted = user?.role != "manager"
+    val restricted = user?.allows("suppliers") != true
     val canCost = !restricted
     val packFlags = remember { mutableStateMapOf<String, Boolean>() }
     val ns = remember { mutableStateMapOf<String, String>() }

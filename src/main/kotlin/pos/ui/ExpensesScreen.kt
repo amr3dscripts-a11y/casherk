@@ -32,7 +32,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     // الصفحة كلها بتتسكرول (شريط ظاهر)، وقايمة النهارده ليها ارتفاع ثابت باسكرول خاص — فمابتضايقش مهما كبر كارت التسجيل أو الخط
-    ScrollCol(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("المصروفات", "من الدرج أو بتحويل، وبتظهر في آخر اليوم") {}
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             StatCard("مصروفات النهاردة", "${money(total)} ج.م", "${list.size} مصروف", Modifier.weight(1f), if (total > 0) Pal.red else Pal.ink)
@@ -140,7 +140,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     }
                     Text("${money(e.amount)} ج.م", color = Pal.red, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    if (user.role == "manager") GhostBtn("مسح", { store.deleteExpense(e.id); toast("اتمسح المصروف") }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
+                    if (user.allows("reports")) GhostBtn("مسح", { store.deleteExpense(e.id); toast("اتمسح المصروف") }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
                 }
             }
         }

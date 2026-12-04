@@ -31,7 +31,7 @@ fun ScrollCol(
 ) {
     val st = rememberScrollState()
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = content)
+        Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); Spacer(Modifier.height(28.dp)) })
         Box(Modifier.matchParentSize()) {
             VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
         }
@@ -46,7 +46,7 @@ fun LazyCol(
     content: LazyListScope.() -> Unit
 ) {
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxSize().padding(start = 26.dp), state = state, verticalArrangement = verticalArrangement, content = content)
+        LazyColumn(Modifier.fillMaxSize().padding(start = 26.dp), state = state, verticalArrangement = verticalArrangement, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp), content = content)
         VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
     }
 }

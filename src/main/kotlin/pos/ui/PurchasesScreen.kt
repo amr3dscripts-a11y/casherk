@@ -25,7 +25,7 @@ fun PurchasesScreen(store: Store, user: User, toast: (String) -> Unit) {
     val monthTotal = store.db.purchases.filter { it.date.startsWith(today().take(7)) }.sumOf { it.total }
     if (returning) SupplierReturnDialog(store, user, onClose = { returning = false }, toast = toast)
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("المشتريات", "بضاعة استلمتها بنفسك، منفصلة عن المصروفات") {
             GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.width(dp(200)), height = 56)
             Spacer(Modifier.width(dp(10)))
@@ -74,7 +74,7 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
     val rank = store.monthRanking(month)
     var bonusFor by remember { mutableStateOf<String?>(null) }
     val mName = AR_MONTHS[(month.substring(5, 7).toIntOrNull() ?: 1) - 1] + " " + month.take(4)
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("ترتيب الموظفين", "مبيعات $mName (من أول الشهر لآخره، المرتجعات بتتخصم)") {}
         ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             if (rank.isEmpty()) Text("لسه مفيش مبيعات الشهر ده.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
@@ -152,7 +152,7 @@ fun ReceiveHubScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
     if (returning) SupplierReturnDialog(store, user, onClose = { returning = false }, toast = toast)
     val mine = store.db.purchases.filter { it.date == today() && it.byName == user.name }.sortedByDescending { it.id }
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("استلام الموردين", "استلام بضاعة من المورد أو المندوب، أو مرتجع. للأصناف المسجلة بس.") {}
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             if (user.canReceive) PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.weight(1f), height = 72)

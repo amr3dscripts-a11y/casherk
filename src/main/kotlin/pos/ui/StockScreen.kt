@@ -53,21 +53,22 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val belowCost = all.count { it.belowCost }
 
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    val adj = user?.allows("stock.adjust") != false
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
-            GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 56)
-            Spacer(Modifier.width(dp(10)))
-            PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 56)
+            if (store.canReceive(user)) { GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 48)
+            Spacer(Modifier.width(dp(10))) }
+            if (user?.allows("item.add") != false) PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 48)
         }
-        Spacer(Modifier.height(dp(18)))
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("أصناف قربت تخلص", "$lowCount", "باقي 2 أو أقل", Modifier.weight(1f), if (lowCount > 0) Pal.red else Pal.ink)
-            StatCard("تحت تكلفة الاستبدال", "$belowCost", "سعر البيع أقل من الشراء", Modifier.weight(1f), if (belowCost > 0) Pal.red else Pal.ink)
-            StatCard("كل الأصناف", "${all.size}", "متسجلة بالكود", Modifier.weight(1f))
+        Spacer(Modifier.height(dp(6)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+            StatCard("أصناف قربت تخلص", "$lowCount", "", Modifier.weight(1f), if (lowCount > 0) Pal.red else Pal.ink)
+            StatCard("تحت تكلفة الاستبدال", "$belowCost", "", Modifier.weight(1f), if (belowCost > 0) Pal.red else Pal.ink)
+            StatCard("كل الأصناف", "${all.size}", "", Modifier.weight(1f))
         }
-        Spacer(Modifier.height(dp(16)))
-        BigField(query, { query = it }, "ابحث بالاسم أو الكود…", Modifier.fillMaxWidth(), height = 62)
-        Spacer(Modifier.height(dp(12)))
+        Spacer(Modifier.height(dp(8)))
+        BigField(query, { query = it }, "ابحث بالاسم أو الكود…", Modifier.fillMaxWidth(), height = 54)
+        Spacer(Modifier.height(dp(6)))
         // طلبات أصناف جديدة من الموبايل: المدير يكمل التفاصيل ويعتمد أو يتجاهل
         val drafts = store.db.newItemDrafts.filter { it.status == "pending" }
         if (drafts.isNotEmpty()) {
@@ -110,7 +111,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     Modifier.fillMaxWidth().padding(bottom = dp(7))
                         .clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
-                        .clickable { editing = item }
+                        .clickable { if (user?.allows("item.edit") != false) editing = item }
                         .padding(horizontal = dp(14), vertical = dp(12)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -136,16 +137,18 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
                     Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
                         if (store.hasWarehouse) {
-                            if (item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
+                            if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
                         }
-                        if (store.db.settings.looseItems && item.qty > 0) { GhostBtn("هالك", { wasting = item }, Modifier.width(dp(76)), height = 40); Spacer(Modifier.width(dp(8))) }
-                        GhostBtn("+", { quickAdd = item },
-                            Modifier.width(dp(56)), height = 40)
-                        Spacer(Modifier.width(dp(8)))
-                        GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
-                        Spacer(Modifier.width(dp(8)))
-                        GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
+                        if (adj && store.db.settings.looseItems && item.qty > 0) { GhostBtn("هالك", { wasting = item }, Modifier.width(dp(76)), height = 40); Spacer(Modifier.width(dp(8))) }
+                        if (adj) {
+                            GhostBtn("+", { quickAdd = item },
+                                Modifier.width(dp(56)), height = 40)
+                            Spacer(Modifier.width(dp(8)))
+                            GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
+                            Spacer(Modifier.width(dp(8)))
+                        }
+                        if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                     }
                 }
             }
@@ -156,7 +159,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         ItemDialog(store, null, onClose = { creating = false }, toast = toast, onOpenExisting = { creating = false; editing = it }, onAddStock = { creating = false; quickAdd = it })
     }
     editing?.let { item ->
-        ItemDialog(store, item, onClose = { editing = null }, toast = toast, onOpenExisting = { editing = it })
+        ItemDialog(store, item, onClose = { editing = null }, toast = toast, onOpenExisting = { editing = it }, canPrice = user?.allows("prices") != false, canDelete = user?.allows("item.delete") != false, by = user)
     }
     wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
     layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
@@ -223,7 +226,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
 private fun ppIn(loose: Boolean, t: String): Int = if (loose) 1 else (t.toIntOrNull() ?: 1).coerceAtLeast(1)
 
 @Composable
-fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit, onOpenExisting: (Item) -> Unit = {}, onAddStock: ((Item) -> Unit)? = null, prefill: Item? = null, onCreated: (Item) -> Unit = {}) {
+fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit, onOpenExisting: (Item) -> Unit = {}, onAddStock: ((Item) -> Unit)? = null, canPrice: Boolean = true, canDelete: Boolean = true, by: User? = null, prefill: Item? = null, onCreated: (Item) -> Unit = {}) {
     var dup by remember { mutableStateOf<Item?>(null) }
     var dupByCode by remember { mutableStateOf(false) }
     var dupOk by remember { mutableStateOf(false) }
@@ -249,6 +252,14 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
     val spare = BusinessTypes.isSpare(store.db.settings)
     var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
+    // إضافات الصنف: «سكر زيادة، حليب: 5، بدون بصل» — الاسم وبعده سعرها بعد نقطتين (من غير سعر = مجانًا)
+    var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + money(it.price) else it.name } ?: "") }
+    fun parseMods(): List<ItemMod> = modsTxt.split("،", ",", "\n").mapNotNull { raw ->
+        val t = raw.trim(); if (t.isBlank()) return@mapNotNull null
+        val nm = t.substringBefore(':').substringBefore('：').trim()
+        val pr = t.substringAfter(':', "").substringAfter('：', "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
+        if (nm.isBlank()) null else ItemMod(nm, Math.round(pr * 100.0) / 100.0)
+    }
     var wholeP by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var warr by remember { mutableStateOf(item?.warrantyMonths?.takeIf { it > 0 }?.toString() ?: "") }
     fun modelList() = models.split("،", ",", "\n").map { it.trim() }.filter { it.isNotBlank() }
@@ -260,6 +271,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         var ni = ni0
         if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
         if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
+        ni = ni.copy(mods = parseMods())
         if (ni != ni0) store.upsertItem(ni)
         return ni
     }
@@ -334,7 +346,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "")).also(onCreated)
                     toast("اتضاف: $name")
                 } else {
-                    store.upsertItem(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = s, buyPrice = b,
+                    finish(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = if (canPrice) s else item.salePrice, buyPrice = if (canPrice) b else item.buyPrice,
                         buyDate = buyDate, qty = item.qty, lowAt = lowIn(lowAt, isLoose) ?: item.lowAt, barcode = barcode.trim(), packBarcode = if (packOn && !isLoose) packBarcode.trim() else "",
                         perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
                         unitType = if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
@@ -380,7 +392,8 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 Spacer(Modifier.height(dp(8)))
                 val q = pos.data.norm(group)
                 val exact = groups.any { it == group.trim() }
-                val shown = (if (exact || q.isEmpty()) groups else groups.filter { pos.data.norm(it).contains(q) }).take(8)
+                // الاقتراحات بتظهر بس بعد ما المستخدم يبدأ يكتب
+                val shown = if (exact || q.isEmpty()) emptyList() else groups.filter { pos.data.norm(it).contains(q) }.take(8)
                 Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     shown.chunked(4).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -478,6 +491,22 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         Text("سكان العلبة في البيع بيضيف علبة بسعر العلبة، وسكان القطعة بيضيف قطعة.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }
                     Spacer(Modifier.height(dp(14)))
+                    lbl("إضافات على الصنف (اختياري)")
+                    BigField(modsTxt, { modsTxt = it }, "سكر زيادة، حليب: 5، بدون بصل", Modifier.fillMaxWidth(), height = 58)
+                    Text("بفاصلة بين كل إضافة، والسعر بعد نقطتين (من غير سعر = مجانًا). بتظهر للكاشير وقت البيع وتتطبع على الفاتورة وبرقية المطبخ.",
+                        color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    val mp = parseMods()
+                    if (mp.isNotEmpty()) {
+                        Spacer(Modifier.height(dp(8)))
+                        Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                            mp.chunked(3).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    row.forEach { m -> Chip(m.name + (if (m.price > 0) " +" + money(m.price) else ""), false, { }) }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(dp(14)))
                     lbl("تاريخ الشراء")
                     BigField(buyDate, { buyDate = it }, "2026-11-28", Modifier.fillMaxWidth(), height = 58)
                     if (isLoose) {
@@ -486,7 +515,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         BigField(wastePct, { wastePct = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "مثلًا 5", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                     }
                 }
-                if (item != null) {
+                if (item != null && canDelete) {
                     Spacer(Modifier.height(dp(60)))
                     Box(
                         Modifier.fillMaxWidth(0.5f).clip(RoundedCornerShape(dp(12)))
@@ -525,7 +554,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
         )
     }
 
-    if (showLabel) LabelDialog(name.trim(), sale.replace(",", "").toDoubleOrNull() ?: 0.0, barcode, onClose = { showLabel = false }, toast = toast)
+    if (showLabel) LabelDialog(store, name.trim(), sale.replace(",", "").toDoubleOrNull() ?: 0.0, barcode, onClose = { showLabel = false }, toast = toast)
 
     if (confirmDelete && item != null) {
         AlertDialog(
@@ -534,7 +563,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(tip = "امسح", onClick = { store.deleteItem(item.id); confirmDelete = false; onClose(); toast("اتمسح: ${item.name}") }) {
+                TextButton(tip = "امسح", onClick = { store.deleteItem(item.id, by); confirmDelete = false; onClose(); toast("اتمسح: ${item.name}") }) {
                     Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
             },
@@ -547,7 +576,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
 
 
 @Composable
-fun LabelDialog(name: String, price: Double, code: String, onClose: () -> Unit, toast: (String) -> Unit) {
+fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose: () -> Unit, toast: (String) -> Unit) {
     val img = remember(name, price, code) { pos.print.Label.render(name, price, code) }
     val bytes = remember(img) { pos.print.Receipt.toPngBytes(img) }
     val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
@@ -557,7 +586,7 @@ fun LabelDialog(name: String, price: Double, code: String, onClose: () -> Unit, 
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(tip = "طباعة الملصق", onClick = { Thread { pos.print.Label.print(img)?.let { toast(it) } }.start() }) {
+            TextButton(tip = "طباعة الملصق", onClick = { Thread { pos.print.Printers.print(img, store.db.settings, label = true)?.let { toast(it) } }.start() }) {
                 Text("طباعة الملصق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },

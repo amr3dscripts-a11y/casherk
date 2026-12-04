@@ -336,8 +336,8 @@ class StoreTest {
         s.setBusinessType("mobile", true)
         assertEquals("mobile", s.db.settings.businessType); assertFalse(s.db.settings.looseItems)
         assertTrue(s.allGroups.contains("موبايلات"))
-        s.setBusinessType("super", true)
-        assertTrue(s.db.settings.looseItems)
+        assertFalse(s.setBusinessType("super", true))   // النوع اتحدد: مفيش تغيير
+        assertEquals("mobile", s.db.settings.businessType); assertFalse(s.db.settings.looseItems)
         val a = s.importNewSupplier("u1", "مورد جديد", "01012345678", "")
         assertNotNull(a)
         assertEquals(a, s.importNewSupplier("u1", "مورد جديد", "01012345678", ""))          // نفس الـ uuid: مفيش تكرار
@@ -545,4 +545,201 @@ class StoreTest {
         assertEquals(1, s.db.items.count { it.barcode == "6221" })
         assertEquals(it1.id, s.db.newItemDrafts.first { it.uuid == "u2" }.createdItemId)
     }
+
+    // الصلاحيات: المدير معاه كله، الموظف معاه اللي اتفتحله بس، والمسح بيتفحص في الـStore
+    @Test fun permissionsEnforced() {
+        val s = newStore(); val m = manager(s)
+        val emp = employee(s)
+        assertTrue(m.allows("void")); assertFalse(emp.allows("void")); assertFalse(emp.allows("item.delete"))
+        val e2 = emp.copy(perms = listOf("item.delete"))
+        assertTrue(e2.allows("item.delete")); assertFalse(e2.allows("prices"))
+        val item = s.addItem("سكر", "بقالة", 50.0, 10.0, "2026-01-01", 1, 1)
+        s.deleteItem(item.id, emp)
+        assertTrue(s.db.items.any { it.id == item.id })      // الموظف من غير صلاحية: مابيتمسحش
+        s.deleteItem(item.id, e2)
+        assertTrue(s.db.items.none { it.id == item.id })
+    }
+
+    // الفكة: الفاتورة بتتسجل عادي، والباقي رصيد للعميل، والدرج بيعد الكاش اللي دخل فعلًا، والموظف يقدر من غير صلاحية عملاء
+    @Test fun changeLeftAsCredit() {
+        val s = newStore(); val emp = employee(s)
+        val item = s.addItem("سكر", "بقالة", 47.0, 10.0, "2026-01-01", 1, 1)
+        val c = s.newCustomer("أحمد", "01012345678")
+        val before = s.shiftFigures("", nowStamp(), 0.0).expected
+        val id = s.sell(listOf(SaleLine(item.id, item.name, 47.0, 1)), emp, null, Pay.CASH, 50.0, customerId = c.id)
+        assertTrue(id > 0)
+        assertNull(s.addAdvance(c.id, 3.0, Pay.CASH, emp, "change", "فكة فاتورة #$id"))
+        assertEquals(3.0, s.custCredit(c.id), 0.001)
+        assertEquals(50.0, s.shiftFigures("", nowStamp(), 0.0).expected - before, 0.001)   // الدرج: 47 فاتورة + 3 فكة = الكاش المستلم
+        assertNotNull(s.addAdvance(c.id, 5.0, Pay.CASH, emp, "advance", ""))                // رصيد مقدم عادي لسه محتاج صلاحية العملاء
+    }
+
+    // تحصيل عن فاتورة: لحد الدين "تحصيل فاتورة"، والزيادة "زيادة تحصيل فاتورة" على نفس الفاتورة؛ من غير فاتورة "تحصيل" عادي
+    @Test fun collectAgainstInvoice() {
+        val s = newStore(); val m = manager(s)
+        val item = s.addItem("شاشة", "شاشات", 300.0, 200.0, "2026-01-01", 20, 1)
+        s.upsertCustomer(Customer("c1", "عميل", "0100"))
+        val inv = s.sell(listOf(SaleLine(item.id, item.name, 300.0, 2)), m, null, Pay.CREDIT, 0.0, customerId = "c1")
+        assertEquals(600.0, s.invoiceDue(s.db.invoices.first { it.id == inv }), 0.001)
+        assertNotNull(s.collect("c1", 100.0, Pay.CASH, m, 999L))
+        assertNull(s.collect("c1", 700.0, Pay.CASH, m, inv))
+        val st = s.statement("c1").map { it.text }
+        assertTrue(st.contains("تحصيل فاتورة #$inv")); assertTrue(st.contains("زيادة تحصيل فاتورة #$inv"))
+        assertEquals(-100.0, s.balanceOf("c1"), 0.001)
+        assertEquals(0, s.openInvoicesOf("c1").size)
+        assertNull(s.collect("c1", 50.0, Pay.CASH, m))
+        assertEquals("تحصيل", s.statement("c1").last().text)
+    }
+
+    // طاولات: طلب مفتوح بيتحفظ ويتنقل ويتضم ويتقفل، ومبيدخلش الفواتير ولا الدرج قبل ما يتقفل
+    @Test fun tableOrdersLifecycle() {
+        val s = newStore(); val m = manager(s)
+        val tea = s.addItem("شاي", "مشروبات", 10.0, 3.0, "2026-01-01", 100, 1)
+        val cola = s.addItem("كولا", "مشروبات", 15.0, 6.0, "2026-01-01", 100, 1)
+        val drawerBefore = s.shiftFigures("", nowStamp(), 0.0).expected
+        s.saveTableOrder(2, listOf(SaleLine(tea.id, tea.name, 10.0, 2), SaleLine(cola.id, cola.name, 15.0, 1)))
+        assertEquals(35.0, s.orderOf(2)!!.total, 0.001)
+        assertEquals(0, s.db.invoices.size)                                     // الطلب المفتوح مش فاتورة
+        assertEquals(0, s.salesOf().size)
+        assertEquals(drawerBefore, s.shiftFigures("", nowStamp(), 0.0).expected, 0.001)   // ولا في الدرج
+        assertFalse(s.moveTable(2, 2))
+        s.saveTableOrder(5, listOf(SaleLine(tea.id, tea.name, 10.0, 1)))
+        assertFalse(s.moveTable(2, 5))                                          // مشغولة
+        assertTrue(s.moveTable(2, 3))                                           // نقل لطاولة فاضية
+        assertNull(s.orderOf(2))
+        assertEquals(35.0, s.orderOf(3)!!.total, 0.001)
+        val merged = s.mergeTables(3, 5, s.orderOf(3)!!.lines)                   // ضم 5 على 3
+        assertNull(s.orderOf(5))
+        assertEquals(2, merged.size)                                            // الشاي اتجمع في سطر واحد + الكولا
+        assertEquals(3, s.orderOf(3)!!.lines.first { it.itemId == tea.id }.qty)
+        assertEquals(45.0, s.orderOf(3)!!.total, 0.001)
+        assertEquals(0, s.db.invoices.size)
+        s.closeTable(3)
+        assertNull(s.orderOf(3))
+        assertEquals(0, s.db.invoices.size)
+        val n0 = s.tablesN(); s.addTable(); assertEquals(n0 + 1, s.tablesN())
+        assertEquals(8, n0)                                                      // الافتراضي 8 طاولات
+    }
+
+    // رسوم الخدمة: جوه الإجمالي ومخزنة على الفاتورة، والمرتجع بيرجع بنصيبه منها؛ ومن غيرها الفاتورة زي الأول
+    @Test fun serviceChargeInTotal() {
+        val s = newStore(); val m = manager(s)
+        val item = s.addItem("شاي", "مشروبات", 10.0, 3.0, "2026-01-01", 100, 1)
+        val id = s.sell(listOf(SaleLine(item.id, item.name, 10.0, 10)), m, null, Pay.CASH, 112.0, service = 12.0)
+        assertTrue(id > 0)
+        val inv = s.db.invoices.first { it.id == id }
+        assertEquals(112.0, inv.total, 0.001)                                    // 100 + 12
+        assertEquals(12.0, inv.service, 0.001)
+        assertEquals(56.0, s.returnValue(inv, listOf(SaleLine(item.id, item.name, 10.0, 5))), 0.001)  // نص السعر + نص الرسوم
+        val id2 = s.sell(listOf(SaleLine(item.id, item.name, 10.0, 5)), m, null, Pay.CASH, 50.0)
+        val inv2 = s.db.invoices.first { it.id == id2 }
+        assertEquals(0.0, inv2.service, 0.001)
+        assertEquals(50.0, inv2.total, 0.001)
+        assertEquals(50.0, s.returnValue(inv2, listOf(SaleLine(item.id, item.name, 10.0, 5))), 0.001) // من غير رسوم زي الأول
+    }
+
+    // المطبخ: الإرسال التاني ما يكررش، والزيادة بس اللي بتروح تاني؛ والفاتورة بتشيل رقم الطاولة
+    @Test fun kitchenSendDoesNotDuplicate() {
+        val s = newStore(); val m = manager(s)
+        val tea = s.addItem("شاي", "مشروبات", 10.0, 3.0, "2026-01-01", 100, 1)
+        s.saveTableOrder(2, listOf(SaleLine(tea.id, tea.name, 10.0, 2)))
+        assertEquals(2, s.kitchenPending(2).single().qty)
+        s.markKitchenSent(2)
+        assertEquals(0, s.kitchenPending(2).size)                       // تاني مرة: مفيش جديد
+        s.saveTableOrder(2, listOf(SaleLine(tea.id, tea.name, 10.0, 5)))
+        assertEquals(3, s.kitchenPending(2).single().qty)               // اللي زاد بس
+        s.markKitchenSent(2)
+        assertEquals(0, s.kitchenPending(2).size)
+        val id = s.sell(s.orderOf(2)!!.lines, m, null, Pay.CASH, 50.0, table = 2)
+        assertEquals(2, s.db.invoices.first { it.id == id }.table)       // رقم الطاولة على الفاتورة
+        val tk = s.sell(listOf(SaleLine(tea.id, tea.name, 10.0, 1)), m, null, Pay.CASH, 10.0, table = TAKE_FROM)
+        assertEquals(TAKE_FROM, s.db.invoices.first { it.id == tk }.table)
+    }
+
+    // الإضافات: سعرها داخل في إجمالي السطر، وسطرين لنفس الصنف بإضافات مختلفة بيفضلوا منفصلين، والمطبخ بيفرّق بينهم
+    @Test fun itemModsPricedAndSeparate() {
+        val s = newStore(); val m = manager(s)
+        val tea = s.addItem("شاي", "مشروبات", 10.0, 3.0, "2026-01-01", 100, 1)
+        val milk = ItemMod("حليب", 5.0)
+        val plain = SaleLine(tea.id, tea.name, 10.0, 2)
+        val withMilk = SaleLine(tea.id, tea.name, 10.0, 1, mods = listOf(milk))
+        assertEquals(20.0, plain.total, 0.001)
+        assertEquals(15.0, withMilk.total, 0.001)                       // 10 + 5
+        assertTrue(plain.lineKey != withMilk.lineKey)                   // سطرين مختلفين
+        s.saveTableOrder(2, listOf(plain, withMilk))
+        assertEquals(35.0, s.orderOf(2)!!.total, 0.001)
+        assertEquals(2, s.kitchenPending(2).size)                       // المطبخ بيشوفهم سطرين
+        s.markKitchenSent(2)
+        s.saveTableOrder(2, listOf(plain.copy(qty = 3), withMilk))
+        assertEquals(1, s.kitchenPending(2).size)                       // اللي زاد بس (شاي بدون إضافات)
+        assertEquals(1, s.kitchenPending(2).single().qty)               // الزيادة بس (3 - 2 اللي اتبعتوا)
+        val id = s.sell(listOf(withMilk), m, null, Pay.CASH, 15.0, table = 2)
+        val inv = s.db.invoices.first { it.id == id }
+        assertEquals(15.0, inv.total, 0.001)
+        assertEquals("حليب", inv.lines.single().mods.single().name)
+        assertEquals(15.0, s.returnValue(inv, listOf(withMilk)), 0.001)  // المرتجع بيرجع سعر الإضافة
+    }
+
+    // الميزان: الملصق اللي فيه كود بأصفار على الشمال يلاقي الصنف اللي كوده من غيرها (والعكس)
+    @Test fun scaleLabelMatchesWithAndWithoutLeadingZeros() {
+        val s = newStore()
+        s.updateSettings { it.copy(looseItems = true) }
+        val tomato = s.addItem("طماطم", "خضار", 15.0, 8.0, "2026-01-01", 0, 1, "01234")
+        s.upsertItem(s.db.items.first { it.id == tomato.id }.copy(unitType = "kg"))
+        val hit = s.parseScale("2101234007501")
+        assertNotNull(hit)
+        assertEquals(tomato.id, hit.first.id)
+        assertEquals(750, hit.second)                                       // 750 جرام = 0.75 كيلو
+        s.upsertItem(s.db.items.first { it.id == tomato.id }.copy(barcode = "1234"))
+        assertEquals(tomato.id, s.parseScale("2101234007501")!!.first.id)    // الكود من غير أصفار برضه
+    }
+
+    // الميزان: البادئة الافتراضية رقم واحد ما تفشلش على ملصق بادئته رقمين (21/22/20)
+    @Test fun scaleLabelWorksWithTwoDigitPrefixOnDefault() {
+        val s = newStore()
+        s.updateSettings { it.copy(looseItems = true) }
+        val tomato = s.addItem("طماطم", "خضار", 15.0, 8.0, "2026-01-01", 0, 1, "01234")
+        s.upsertItem(s.db.items.first { it.id == tomato.id }.copy(unitType = "kg"))
+        assertEquals("2", s.db.settings.scalePrefix)                        // الافتراضي
+        assertEquals(750, s.parseScale("2101234007501")!!.second)
+        s.updateSettings { it.copy(scalePrefix = "21") }
+        assertEquals(750, s.parseScale("2101234007501")!!.second)            // وبالبادئة الصح برضه
+    }
+
+    // الميزان: لو الملصق ينفع يتقري بشكلين لصنفين مختلفين، بنرفضه (عمره ما يدّي صنف غلط)
+    @Test fun scaleLabelRejectsAmbiguousReads() {
+        val s = newStore()
+        s.updateSettings { it.copy(looseItems = true) }
+        val a = s.addItem("طماطم", "خضار", 15.0, 8.0, "2026-01-01", 0, 1, "01234")
+        val b = s.addItem("خيار", "خضار", 10.0, 5.0, "2026-01-01", 0, 1, "10123")
+        s.upsertItem(s.db.items.first { it.id == a.id }.copy(unitType = "kg"))
+        s.upsertItem(s.db.items.first { it.id == b.id }.copy(unitType = "kg"))
+        assertNull(s.parseScale("2101234007501"))
+    }
+
+    // الميزان: سعر داخل الملصق (بالقرش) بيتحول لوزن بسعر الصنف
+    @Test fun scaleLabelPriceMode() {
+        val s = newStore()
+        s.updateSettings { it.copy(looseItems = true, scaleMode = "price", scalePrefix = "21") }
+        val tomato = s.addItem("طماطم", "خضار", 15.0, 8.0, "2026-01-01", 0, 1, "01234")
+        s.upsertItem(s.db.items.first { it.id == tomato.id }.copy(unitType = "kg"))
+        assertEquals(1500, s.parseScale("2101234022504")!!.second)            // 22.50 ج.م ÷ 15 = 1.5 كيلو
+    }
+
+    // الميزان: الملصق الحقيقي بيظبط شكل الملصق في الإعدادات لوحده
+    @Test fun scaleLabelGuessFillsSettings() {
+        val s = newStore()
+        s.updateSettings { it.copy(looseItems = true) }
+        val tomato = s.addItem("طماطم", "خضار", 15.0, 8.0, "2026-01-01", 0, 1, "01234")
+        s.upsertItem(s.db.items.first { it.id == tomato.id }.copy(unitType = "kg"))
+        val g = s.scaleLabelGuess("2101234007501")
+        assertNotNull(g)
+        assertEquals("21", g.prefix)
+        assertEquals(5, g.codeLen)
+        assertEquals(5, g.valLen)
+        assertEquals(tomato.id, g.item.id)
+        assertEquals(750, g.milli)
+        assertNull(s.scaleLabelGuess("9999999999999"))                       // ملصق مش مطابق لأي صنف
+    }
+
 }

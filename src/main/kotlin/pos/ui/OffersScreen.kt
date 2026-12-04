@@ -38,7 +38,7 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
     var confirmDelete by remember { mutableStateOf<Offer?>(null) }
     val slow = remember(store.db.invoices.size, store.db.items) { store.slowMovers() }
 
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("العروض", "الخصم بييجي من عرض جاهز: على الفاتورة كلها، على أصناف، أو على مجموعات") {
             PrimaryBtn("عرض جديد +", { preset = null; showAdd = true }, Modifier.width(dp(200)), height = 56)
         }

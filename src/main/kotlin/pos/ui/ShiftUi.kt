@@ -91,7 +91,25 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
     var counted by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Shift?>(null) }
+    var askOpen by remember { mutableStateOf(false) }   // تنبيه الطاولات المفتوحة قبل القفل
     if (sh == null) { onCancel(); return }
+    if (askOpen) {
+        val open = store.db.tableOrders
+        val tot = open.sumOf { it.total }
+        AlertDialog(
+            onDismissRequest = { askOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) result = store.closeShift(user, c, note = note) }) {
+                Text("اقفل برضه", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
+            dismissButton = { TextButton(onClick = { askOpen = false; onCancel() }) { Text("رجوع للطاولات", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            title = { Text(if (open.size == 1) "فيه طاولة مفتوحة" else "فيه ${open.size} طاولات مفتوحة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("إجمالي اللي عليها ${money(tot)} ج.م.", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("لو قفلت الشيفت دلوقتي، الطلبات دي هتفضل مفتوحة ومن غير فاتورة، ومش هتدخل في قفلة الدرج. الأفضل تقفلها الأول.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                }
+            }
+        )
+    }
     val r = result
     val f = r ?: store.shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
     AlertDialog(
@@ -100,7 +118,10 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
             TextButton(onClick = {
                 if (r != null) onDone() else {
                     val c = counted.toDoubleOrNull()
-                    if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.") else result = store.closeShift(user, c, note = note)
+                    val open = store.db.tableOrders
+                    if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.")
+                    else if (open.isNotEmpty() && !askOpen) askOpen = true      // مش بنقفل من غير ما نقوله
+                    else result = store.closeShift(user, c, note = note)
                 }
             }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -194,7 +215,7 @@ fun ShiftsScreen(store: Store, user: User? = null) {
     val list = store.db.shifts.sortedByDescending { it.id }
     var report by remember { mutableStateOf<Shift?>(null) }
     report?.let { ShiftReportDialog(store, it, user) { report = null } }
-    Column(Modifier.fillMaxSize().padding(dp(26)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("الورديات", "كل شيفت، مين قفله، والعجز أو الزيادة.")
         val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
         CardBox(Modifier.fillMaxWidth()) {

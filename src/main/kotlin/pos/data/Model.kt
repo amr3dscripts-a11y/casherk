@@ -14,6 +14,10 @@ fun raisedPrice(old: Double, percent: Double, round5: Boolean): Double {
     return Math.round(np * 100.0) / 100.0
 }
 
+/** إضافة على الصنف (سكر زيادة، بدون بصل…): الاسم وسعرها (0 = مجانية) */
+@Serializable
+data class ItemMod(val name: String, val price: Double = 0.0)
+
 @Serializable
 data class Item(
     val id: String,
@@ -37,7 +41,8 @@ data class Item(
     val needsCompletion: Boolean = false,  // اتضاف من الموبايل بسرعة (سعر 0): محتاج المدير يكمل السعر والتفاصيل
     val models: List<String> = emptyList(),   // قطع الغيار: «يركب على» موديلات الموبايلات (إضافة جديدة، النسخ القديمة بتتجاهله)
     val wholePrice: Double = 0.0,             // سعر الجملة للمحلات (0 = مفيش، بيتباع بسعر البيع)
-    val warrantyMonths: Int = 0               // ضمان بالشهور (0 = من غير ضمان)
+    val warrantyMonths: Int = 0,              // ضمان بالشهور (0 = من غير ضمان)
+    val mods: List<ItemMod> = emptyList()     // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     val scale: Int get() = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }
@@ -48,7 +53,7 @@ data class Item(
     val packSale: Double get() = if (packPrice > 0) packPrice else salePrice * perPack
     /** المخزون مكتوب علب وقطع: «3 علب و4 قطع» */
     fun stockText(q: Int): String {
-        if (loose) return fmtQ(q, scale) + " " + unitWord
+        if (loose) return fmtQty(q, scale, unitWord)
         if (!hasPack) return "$q"
         if (q < 0) return "$q قطعة"
         val p = q / perPack; val r = q % perPack
@@ -74,13 +79,18 @@ data class SaleLine(
     val scale: Int = 1,        // 1000 للكيلو واللتر (الكمية بالألف)
     val unitWord: String = "",
     val fromUnit: Int = 0,     // مرتجع قطع من سطر علبة: عدد القطع في العلبة الأصلية
-    val cost: Double = -1.0    // تكلفة الوحدة الصغرى وقت البيع (ثابتة، عشان تغيير سعر الشراء بعدين ميغيرش أرباح زمان). -1 = قديمة
+    val cost: Double = -1.0,   // تكلفة الوحدة الصغرى وقت البيع (ثابتة، عشان تغيير سعر الشراء بعدين ميغيرش أرباح زمان). -1 = قديمة
+    val mods: List<ItemMod> = emptyList()   // الإضافات اللي اتختارت على السطر ده (سعرها داخل في إجمالي السطر)
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
     val label: String get() = if (isPack) "$name (علبة)" else name
-    val total: Double get() = price * qty / scale
-    val qtyText: String get() = if (scale > 1) fmtQ(qty, scale) + " " + unitWord else "$qty"
+    val total: Double get() = (price + mods.sumOf { it.price }) * qty / scale
+    /** مفتاح السطر في السلة: نفس الصنف بنفس الوحدة وبنفس الإضافات = سطر واحد */
+    val lineKey: String get() = itemId + "|" + unit + "|" + mods.joinToString(",") { it.name }
+    /** الإضافات كنص للطباعة: «سكر زيادة، حليب» */
+    val modsText: String get() = mods.joinToString("، ") { it.name }
+    val qtyText: String get() = if (scale > 1) fmtQty(qty, scale, unitWord) else "$qty"
 }
 
 @Serializable
@@ -106,6 +116,8 @@ data class Invoice(
     val deliveryName: String = "",   // اسم العميل
     val balanceUsed: Double = 0.0,   // جزء اتدفع من رصيد العميل (جوه owed، وبيتقفل بحركة applied)
     val owed: Double = 0.0,          // جزء من الفاتورة اتسجل آجل على العميل (دفع جزء والباقي عليه)
+    val service: Double = 0.0,       // رسوم الخدمة (مطاعم: للأكل في المطعم بس)، جوه total
+    val table: Int = 0,              // رقم الطاولة (مطاعم). 0 = مش طاولة، ومن TAKE_FROM وطالع = سفري
     val parts: List<PayPart> = emptyList() // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
 ) {
     /** اللي اتدفع بالطريقة دي (بعد التقسيم) */
@@ -150,8 +162,31 @@ data class User(
     val canCustReturn: Boolean = true,   // إرجاع صنف من عميل
     val canExpense: Boolean = false,     // تسجيل مصروف (لسه مفيش شاشة مقيّدة)
     val canStocktake: Boolean = false,   // جرد (لسه مفيش شاشة مقيّدة)
-    val canReceive: Boolean = false   // موظف مسموحله يستلم بضاعة ويعمل مرتجع لمورد (للأصناف المسجلة بس، السعر تلقائي)
+    val canReceive: Boolean = false,  // موظف مسموحله يستلم بضاعة ويعمل مرتجع لمورد (للأصناف المسجلة بس، السعر تلقائي)
+    val perms: List<String> = emptyList()   // صلاحيات إضافية بيديها المدير للموظف (مفاتيح Perm.all). إضافة جديدة، النسخ القديمة بتتجاهلها
 )
+
+/** كل الصلاحيات اللي المدير يقدر يدّيها لموظف. المدير نفسه معاه كلها دايمًا. */
+object Perm {
+    val all: List<Pair<String, String>> = listOf(
+        "stock" to "فتح شاشة المخزون",
+        "item.add" to "إضافة صنف جديد",
+        "item.edit" to "تعديل بيانات الصنف",
+        "item.delete" to "مسح صنف",
+        "stock.adjust" to "تعديل الكميات (زيادة، نقل، هالك، طبقات)",
+        "prices" to "تعديل الأسعار ورفع الأسعار",
+        "offers" to "العروض والخصومات",
+        "invoices" to "عرض الفواتير",
+        "void" to "إلغاء فاتورة",
+        "reports" to "التقارير وآخر اليوم والملخص والورديات",
+        "customers" to "العملاء والتحصيل والأرصدة",
+        "suppliers" to "الموردين والتوريد والمشتريات",
+        "staff" to "ترتيب الموظفين",
+        "settings" to "الإعدادات والحسابات والصلاحيات"
+    )
+}
+/** المدير معاه كل حاجة، والموظف معاه اللي المدير فتحهاله */
+fun User.allows(p: String): Boolean = role == "manager" || p in perms
 
 @Serializable
 data class Offer(
@@ -202,7 +237,13 @@ data class Settings(
     val brandMode: String = "both",       // شكل الهوية على الشاشة والفاتورة وتابلت الأسعار: both (صورة واسم) | image (صورة بس) | name (اسم بس)
     val logoPng: String = "",             // شعار المحل: PNG صغير base64 (إضافة جديدة، النسخ القديمة بتتجاهله)
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
-    val autoPrint: Boolean = true         // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
+    val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
+    val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
+    val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
+    val printMode: String = "driver",     // driver = درايفر ويندوز (الافتراضي) | net = IP:9100 خام | com = منفذ COM خام
+    val printHost: String = "", val printPort: Int = 9100,   // طابعة الشبكة
+    val printCom: String = "",            // اسم منفذ COM على ويندوز (مثل COM1)
+    val printLegacy: Boolean = false      // توافق أقدم: ESC * بدل GS v 0 (لطابعات قديمة)
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
@@ -254,6 +295,28 @@ fun fmtQ(q: Int, scale: Int): String {
     val s = if (f == 0) "$w" else "$w." + f.toString().padStart(digits, '0').trimEnd('0')
     return (if (neg) "-" else "") + s
 }
+/**
+ * كمية بالشكل اللي بيتقري في المحل: «54 جرام»، «750 مل»، «1.5 كيلو».
+ * تحت الوحدة بنكتب الوحدة الصغيرة (جرام/مل/سم)، وفوق كده الكسر العشري — عشان مفيش «0.054» على الشاشة ولا على الورق.
+ */
+fun fmtQty(q: Int, scale: Int, unitWord: String): String {
+    val (n, u) = qtyParts(q, scale, unitWord)
+    return if (u.isEmpty()) n else "$n $u"
+}
+
+/** الوحدة الصغيرة اللي بتتقري تحت الوحدة الكبيرة: كيلو -> جرام، لتر -> مل، متر -> سم */
+fun smallUnit(unitWord: String): String = when (unitWord) { "كيلو" -> "جرام"; "لتر" -> "مل"; "متر" -> "سم"; else -> unitWord }
+
+/** الكمية على جزئين (الرقم، الوحدة): «54» و«جرام» أو «1.5» و«كيلو» — الرقم يبان كبير والوحدة تحته */
+fun qtyParts(q: Int, scale: Int, unitWord: String): Pair<String, String> {
+    if (scale <= 1) return q.toString() to ""
+    if (unitWord.isBlank()) return fmtQ(q, scale) to ""
+    val a = Math.abs(q)
+    val sign = if (q < 0) "-" else ""
+    if (a in 1 until scale) return sign + a to smallUnit(unitWord)
+    return sign + fmtQ(a, scale) to unitWord
+}
+
 /** نص لكمية: "1.25" أو "1,25" -> 1250 */
 fun parseQ(t: String, scale: Int): Int? {
     val d = t.trim().replace(',', '.').toDoubleOrNull() ?: return null
@@ -283,6 +346,16 @@ data class ReturnRec(
     val damaged: Boolean = false,         // تالف: بيتسجل هالك ومابيرجعش للمخزون
     val overrideBy: String = ""          // مدير وافق على مرتجع فوق الحد
 )
+
+/** أرقام الطلبات من هنا وطالع = سفري (من غير طاولة)؛ أقل من كده أرقام طاولات */
+const val TAKE_FROM = 100
+
+/** طلب مفتوح على طاولة (مطاعم وكافيهات): أسطر لسه ما اتباعتش، بتبقى فاتورة عادية لما الطلب يتقفل.
+ *  sent = اللي اتبعت للمطبخ خلاص لكل سطر (مفتاح السطر: صنف + سعر + وحدة) عشان الإرسال التاني ما يكررش */
+@Serializable
+data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleLine> = emptyList(), val sent: Map<String, Int> = emptyMap()) {
+    val total: Double get() = lines.sumOf { it.total }
+}
 
 @Serializable
 data class CartDraft(val userId: String, val userName: String = "", val ts: String = "", val lines: List<SaleLine> = emptyList())
@@ -326,6 +399,7 @@ data class Db(
     val deletedCounts: List<String> = emptyList(),   // أوراق جرد اتمسحت من السجل: منع رجوعها أو تنفيذ اعتماد متأخر ليها
     val importedSuppliers: Map<String, String> = emptyMap(),   // uuid طلب مورد جديد من الموبايل -> id المورد اللي اتعمل (عشان الاستيراد مايتكررش)
     val processedCmds: Map<String, String> = emptyMap(),   // cmdId -> وقت التنفيذ (منع إعادة التنفيذ، بيتنضف بعد 30 يوم)
+    val tableOrders: List<TableOrder> = emptyList(),   // الطلبات المفتوحة على الطاولات (مطاعم وكافيهات): إضافة جديدة
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)
     val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
     val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO
@@ -372,7 +446,7 @@ data class Customer(val id: String, val name: String, val phone: String = "", va
 /** تحصيل من عميل: بيدخل الدرج (cash) أو طريقة تحويل */
 @Serializable
 data class DebtPayment(val id: Long, val customerId: String, val customerName: String, val ts: String, val date: String,
-                      val amount: Double, val method: String = "cash", val by: String = "", val kind: String = "collect", val note: String = "")   // kind: collect تحصيل | advance دفعة مقدمة | change باقي محتفظ بيه رصيد
+                      val amount: Double, val method: String = "cash", val by: String = "", val kind: String = "collect", val note: String = "", val invoiceId: Long = 0)   // kind: collect تحصيل | advance دفعة مقدمة | change باقي محتفظ بيه رصيد
 
 /** جرد شغال: لكل صنف اللي اتعد فعلًا واللي كان في النظام وقت العد */
 @Serializable

@@ -14,7 +14,7 @@ import pos.data.*
 /** مرتجع لمورد: بضاعة راجعة (تالف / غلط / زيادة) والمخزون بينقص فورًا. التسوية: فلوس، تبديل، أو رصيد عند المورد. */
 @Composable
 fun SupplierReturnDialog(store: Store, user: User?, preSupplier: Supplier? = null, onClose: () -> Unit, toast: (String) -> Unit) {
-    val restricted = user?.role != "manager"
+    val restricted = user?.allows("suppliers") != true
     var sup by remember { mutableStateOf(preSupplier) }
     var supQ by remember { mutableStateOf("") }
     var place by remember { mutableStateOf("shop") }

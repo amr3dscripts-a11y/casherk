@@ -30,13 +30,16 @@ import kotlinx.coroutines.delay
 @Composable
 fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var modsFor by remember { mutableStateOf<Item?>(null) }
+    var modsUnit by remember { mutableStateOf(1) }
+    var modsPick by remember { mutableStateOf(setOf<String>()) }
     var zeroPriceFor by remember { mutableStateOf<Item?>(null) }
     var zeroPriceTxt by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
     var showReturn by remember { mutableStateOf(false) }
+    var showInquiry by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
     var looseFor by remember { mutableStateOf<Item?>(null) }
-    var looseTxt by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDropId by remember { mutableStateOf(0L) }
     var receiving by remember { mutableStateOf(false) }
@@ -45,16 +48,16 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var undoIdx by remember { mutableStateOf(0) }
     // مسودة الفاتورة: بترجع لو البرنامج اتقفل (كهربا مثلًا) وبتتحفظ مع كل تغيير، وبتتمسح أول ما الفاتورة تتقفل أو تتفرغ
     LaunchedEffect(Unit) {
-        if (cart.isEmpty()) {
+        if (cart.isEmpty() && TableState.active == 0) {
             val d = store.cartDraftOf(user.id)
             if (d != null && d.lines.isNotEmpty()) { cart.addAll(d.lines); toast("رجّعنا الفاتورة اللي كانت مفتوحة قبل ما البرنامج يتقفل") }
         }
-        snapshotFlow { cart.toList() }.collect { lines -> store.saveCartDraft(user.id, user.name, lines) }
+        snapshotFlow { cart.toList() }.collect { lines -> if (TableState.active > 0) store.saveTableOrder(TableState.active, lines) else store.saveCartDraft(user.id, user.name, lines) }
     }
     LaunchedEffect(undoLine) { if (undoLine != null) { delay(8000); undoLine = null } }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
-    val dialogOpen = showPay || showReturn || showHeld || looseFor != null || confirmClear || receiving
+    val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             try { searchFocus.requestFocus() } catch (_: Throwable) {}
@@ -64,10 +67,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var tab by remember { mutableStateOf("") }
 
     val items = store.liveItems
+    // السوبر ماركت: الباركود والوزن قبل شبكة الأصناف
+    val superMode = pos.data.BusinessTypes.effective(store.db.settings) == "super"
     val results = remember(query, items) { searchItems(items, query, 10) }
     val quick = remember(items) { items.sortedByDescending { it.soldCount }.take(8) }
     val held = store.heldInvoices()
     val total = cart.sumOf { it.total }
+    // رسوم الخدمة: للأكل في المطعم (طاولة) بس، مش للسفري ولا البيع العادي، ولو النسبة متظبطة في الإعدادات
+    val svcPct = store.db.settings.servicePct
+    val svc = if (TableState.active in 1 until TableState.TAKE && svcPct > 0) Math.round(total * svcPct / 100.0 * 100.0) / 100.0 else 0.0
 
     fun stockOf(id: String): Int = store.available(id)
     fun inCart(id: String): Int = cart.filter { it.itemId == id }.sumOf { it.pieces }
@@ -96,13 +104,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     fun add(item: Item, unit: Int = 1): Boolean {
         if (item.salePrice <= 0 && !item.loose) {
-            if (user.role == "manager") { zeroPriceTxt = ""; zeroPriceFor = item } else toast("الصنف ده لسه من غير سعر، اطلب من المدير يحدده")
+            if (user.allows("prices")) { zeroPriceTxt = ""; zeroPriceFor = item } else toast("الصنف ده لسه من غير سعر، اطلب من المدير يحدده")
             return false
         }
-        if (item.loose) { looseTxt = ""; looseFor = item; return false }
+        if (item.loose) { looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
-        val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u }
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
+        if (item.mods.isNotEmpty()) { modsFor = item; modsUnit = u; modsPick = emptySet(); return false }
+        val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
         else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else item.salePrice, 1, u))
         return true
@@ -119,6 +128,56 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val ki = cart.indexOfFirst { it.itemId == itemId && it.unit == item.perPack }
         if (ki >= 0) cart[ki] = cart[ki].copy(qty = cart[ki].qty + packs)
         else cart.add(SaleLine(item.id, item.name, item.packSale, packs, item.perPack))
+    }
+
+    /** باركود أو رقم ميزان أو اسم: اللي في الخانة يتنفذ على طول (Enter أو ضغطة السكانر) */
+    fun scanEnter() {
+        val q0 = query
+        if (q0.isBlank()) return
+        val scaleHit = store.parseScale(q0)
+        if (scaleHit != null) { val ok = addMilli(scaleHit.first, scaleHit.second); query = ""; if (ok) toast("اتضاف: ${scaleHit.first.name} ${fmtQty(scaleHit.second, scaleHit.first.scale, scaleHit.first.unitWord)} (من الميزان)"); return }
+        val sc = store.scan(q0)
+        if (sc != null) { val hit = sc.first; val isPack = sc.second && hit.hasPack; val ok = add(hit, if (isPack) 2 else 1); query = ""; if (ok) toast("اتضاف: ${hit.name}" + (if (isPack) " (علبة)" else if (hit.hasPack) " (قطعة)" else "")) }
+        else if (q0.trim().all { it.isDigit() } && q0.trim().length >= 6) toast("الباركود ده مش مسجل على أي صنف")
+    }
+
+    modsFor?.let { mi ->
+        val chosen = mi.mods.filter { it.name in modsPick }
+        val unitPrice = (if (modsUnit > 1) mi.packSale else mi.salePrice) + chosen.sumOf { it.price }
+        AlertDialog(
+            onDismissRequest = { modsFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "إضافة للفاتورة", onClick = {
+                    val line = SaleLine(mi.id, mi.name, if (modsUnit > 1) mi.packSale else mi.salePrice, 1, modsUnit, mods = chosen)
+                    val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
+                    if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
+                    modsFor = null
+                }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(onClick = { modsFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text(mi.name, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("اختار الإضافات (تقدر تختار أكتر من واحدة)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    mi.mods.forEach { m ->
+                        val on = m.name in modsPick
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14)))
+                                .background(if (on) Pal.tealSoft else Pal.white)
+                                .border(androidx.compose.foundation.BorderStroke(dp(if (on) 2f else 1.5f), if (on) Pal.teal else Pal.hair), RoundedCornerShape(dp(14)))
+                                .clickable { modsPick = if (on) modsPick - m.name else modsPick + m.name }
+                                .padding(horizontal = dp(16), vertical = dp(14)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (on) "✓ " + m.name else m.name, color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.weight(1f))
+                            Text(if (m.price > 0) "+" + money(m.price) + " ج.م" else "مجانًا", color = if (on) Pal.tealDeep else Pal.ink2, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                    }
+                    Text("سطر الفاتورة: ${money(unitPrice)} ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
+        )
     }
 
     zeroPriceFor?.let { zi ->
@@ -145,27 +204,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         )
     }
     looseFor?.let { li ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { looseFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = {
-                TextButton(tip = "إضافة للفاتورة", onClick = {
-                    val q = parseQ(looseTxt, li.scale)
-                    if (q == null || q <= 0) { toast("اكتب الكمية"); return@TextButton }
-                    addMilli(li, q); looseFor = null
-                }) { Text("إضافة للفاتورة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
-            },
-            dismissButton = { TextButton(tip = "إلغاء", onClick = { looseFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
-            title = { Text(li.name, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
-            text = {
-                Column {
-                    Text("السعر ${money(li.salePrice)} ج.م لكل ${li.unitWord} · المتاح ${li.stockText(stockOf(li.id))}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Spacer(Modifier.height(dp(10)))
-                    BigField(looseTxt, { looseTxt = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(8) }, "كام ${li.unitWord}؟ مثلًا 1.5", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true)
-                    val qv = parseQ(looseTxt, li.scale) ?: 0
-                    if (qv > 0) { Spacer(Modifier.height(dp(10))); Text("الإجمالي ${money(li.salePrice * qv / li.scale)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) }
-                }
-            }
-        )
+        LooseWeightDialog(li, stockOf(li.id), onAdd = { q -> addMilli(li, q); looseFor = null }, onDismiss = { looseFor = null }, toast = toast)
     }
     if (showLow) {
         val lowItems = items.filter { it.low }
@@ -187,7 +226,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         )
     }
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val lowCnt = items.count { it.low }
         if (user.role != "manager" || held.isNotEmpty() || lowCnt > 0) {
         ScreenHeader("البيع", "") {
@@ -227,38 +266,44 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                 } else {
                     LazyCol(Modifier.weight(1f).fillMaxWidth()) {
-                        items(cart.toList(), key = { it.itemId + "|" + it.unit }) { line ->
-                            val idx = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                        items(cart.toList(), key = { it.lineKey }) { line ->
+                            val idx = cart.indexOfFirst { it.lineKey == line.lineKey }
                             val stp = if (line.scale > 1) 250 else 1
-                            Row(Modifier.fillMaxWidth().padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            val k = cartScale(cart.size)
+                            Row(Modifier.fillMaxWidth().padding(vertical = dp((7 * k).toInt())), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(line.name + (if (line.isPack) " (علبة)" else if (itemOf(line.itemId)?.hasPack == true) " (قطعة)" else ""), color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
-                                    Text("${money(line.price)} ج.م" + (if (line.scale > 1) " للـ${line.unitWord}" else " للواحد"), color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                                    Text(line.name + (if (line.isPack) " (علبة)" else if (itemOf(line.itemId)?.hasPack == true) " (قطعة)" else ""), color = Pal.ink, fontSize = fs((20 * k).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
+                                    if (line.mods.isNotEmpty()) Text(line.modsText, color = Pal.tealDeep, fontSize = fs((15 * k).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
+                                    Text("${money(line.price)} ج.م" + (if (line.scale > 1) " للـ${line.unitWord}" else " للواحد") + (if (line.mods.any { it.price > 0 }) " + إضافات" else ""), color = Pal.ink2, fontSize = fs((15 * k).toInt()), fontFamily = Body)
                                 }
-                                StepBtn("+") {
-                                    val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                                StepBtn("+", size = (46 * k).toInt(), fontSize = (28 * k).toInt()) {
+                                    val i = cart.indexOfFirst { it.lineKey == line.lineKey }
                                     if (i >= 0 && canTake(cart[i].itemId, cart[i].name, inCart(line.itemId) + line.unit * stp)) cart[i] = cart[i].copy(qty = cart[i].qty + stp)
                                 }
-                                Text(if (line.scale > 1) fmtQ(line.qty, line.scale) else "${line.qty}", color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head,
-                                    modifier = Modifier.widthIn(min = dp(44)), textAlign = TextAlign.Center)
-                                StepBtn("−") {
-                                    val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                                // الكمية: الرقم الكبير اللي بيتقري بسرعة، والوحدة تحته صغيرة (54 / جرام)
+                                val qp = qtyParts(line.qty, line.scale, line.unitWord)
+                                Column(Modifier.widthIn(min = dp((54 * k).toInt())), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(qp.first, color = Pal.ink, fontSize = fs((32 * k).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head, textAlign = TextAlign.Center)
+                                    if (qp.second.isNotEmpty()) Text(qp.second, color = Pal.ink2, fontSize = fs((13 * k).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.Center)
+                                }
+                                StepBtn("−", size = (46 * k).toInt(), fontSize = (28 * k).toInt()) {
+                                    val i = cart.indexOfFirst { it.lineKey == line.lineKey }
                                     if (i >= 0) {
                                         if (cart[i].qty <= stp) { undoLine = cart[i]; undoIdx = i; cart.removeAt(i) } else cart[i] = cart[i].copy(qty = cart[i].qty - stp)
                                     }
                                 }
-                                Text(money(line.total), color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head,
-                                    modifier = Modifier.widthIn(min = dp(84)).padding(horizontal = dp(8)), textAlign = TextAlign.Center)
+                                Text(money(line.total), color = Pal.ink, fontSize = fs((32 * k).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head,
+                                    modifier = Modifier.widthIn(min = dp((92 * k).toInt())).padding(horizontal = dp(6)), textAlign = TextAlign.Center)
                                 // شيل الصنف كله: زرار واضح وكبير، من غير سؤال، والتراجع تحت
                                 Tip("شيل الصنف") { Box(
-                                    Modifier.size(dp(48)).clip(RoundedCornerShape(dp(14))).background(Pal.redSoft)
+                                    Modifier.size(dp((48 * k).toInt())).clip(RoundedCornerShape(dp(14))).background(Pal.redSoft)
                                         .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(14)))
                                         .clickable {
-                                            val i = cart.indexOfFirst { it.itemId == line.itemId && it.unit == line.unit }
+                                            val i = cart.indexOfFirst { it.lineKey == line.lineKey }
                                             if (i >= 0) { undoLine = cart[i]; undoIdx = i; cart.removeAt(i) }
                                         },
                                     contentAlignment = Alignment.Center
-                                ) { Text("✕", color = Pal.red, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body) } }
+                                ) { Text("✕", color = Pal.red, fontSize = fs((22 * k).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body) } }
                             }
                             val it0 = itemOf(line.itemId)
                             if (!line.isPack && it0 != null && it0.hasPack && line.qty >= it0.perPack && it0.packSale * (line.qty / it0.perPack) < line.price * it0.perPack * (line.qty / it0.perPack) - 0.001) {
@@ -277,7 +322,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Modifier.fillMaxWidth().padding(top = dp(8)).clip(RoundedCornerShape(dp(14))).background(Pal.tealSoft)
                             .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.teal), RoundedCornerShape(dp(14)))
                             .clickable {
-                                val ex = cart.indexOfFirst { it.itemId == ul.itemId && it.unit == ul.unit }
+                                val ex = cart.indexOfFirst { it.lineKey == ul.lineKey }
                                 if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + ul.qty) else cart.add(undoIdx.coerceIn(0, cart.size), ul)
                                 undoLine = null
                             }.padding(horizontal = dp(16), vertical = dp(12)),
@@ -287,36 +332,29 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Text("تراجع ↩", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
-                Spacer(Modifier.height(dp(10)))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("المطلوب", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.weight(1f))
-                    Text(money(total), color = Pal.accent, fontSize = fs(48), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    Spacer(Modifier.width(dp(6)))
-                    Text("ج.م", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-                }
-                Spacer(Modifier.height(dp(8)))
-                PrimaryBtn("دفع", { if (cart.isNotEmpty()) showPay = true }, Modifier.fillMaxWidth(), height = 62, enabled = cart.isNotEmpty())
+                // تحت الفاتورة: زرار دفع واحد والمبلغ جواه، وتحته صف واحد فيه كل الأوامر التانية —
+                // المساحة اللي كانت بتاخدها خانة «المطلوب» والأربع أزرار رجعت لسطور الفاتورة
                 Spacer(Modifier.height(dp(6)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                PayTotalBtn(total, cart.isNotEmpty()) { if (cart.isNotEmpty()) showPay = true }
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     GhostBtn("تعليق", {
                         if (cart.isNotEmpty()) { store.hold(cart.toList()); cart.clear(); toast("الفاتورة اتحفظت في المعلقة") }
                     }, Modifier.weight(1f), height = 46, enabled = cart.isNotEmpty())
-                    if (user.role == "manager" || user.canCustReturn) GhostBtn("إرجاع صنف", { showReturn = true }, Modifier.weight(1f), height = 46)
+                    if (user.role == "manager" || user.canCustReturn) GhostBtn("إرجاع", { showReturn = true }, Modifier.weight(1f), height = 46)
                     GhostBtn("مسح", { confirmClear = true }, Modifier.weight(1f), height = 46, enabled = cart.isNotEmpty())
+                    GhostBtn("استعلام", { showInquiry = true }, Modifier.weight(1f), height = 46)
                 }
             }
             Spacer(Modifier.width(dp(20)))
             // البحث والأصناف (شمال)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            if (superMode) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    SuperPanel(store, items, query, { query = it }, { scanEnter() }, { i, u -> add(i, u) }, searchFocus)
+                }
+            } else Column(Modifier.weight(1f).fillMaxHeight()) {
                 BigField(query, { query = it }, "ابحث بالاسم أو اقرا الباركود", Modifier.fillMaxWidth(), height = 72,
-                    onEnter = {
-                        val scaleHit = store.parseScale(query)
-                        if (scaleHit != null) { val ok = addMilli(scaleHit.first, scaleHit.second); query = ""; if (ok) toast("اتضاف: ${scaleHit.first.name} ${fmtQ(scaleHit.second, scaleHit.first.scale)} ${scaleHit.first.unitWord} (من الميزان)"); return@BigField }
-                        val sc = store.scan(query)
-                        if (sc != null) { val hit = sc.first; val isPack = sc.second && hit.hasPack; val ok = add(hit, if (isPack) 2 else 1); query = ""; if (ok) toast("اتضاف: ${hit.name}" + (if (isPack) " (علبة)" else if (hit.hasPack) " (قطعة)" else "")) }
-                        else if (query.isNotBlank() && query.trim().all { it.isDigit() } && query.trim().length >= 6) toast("الباركود ده مش مسجل على أي صنف")
-                    }, focusRequester = searchFocus)
+                    onEnter = { scanEnter() }, focusRequester = searchFocus)
                 Spacer(Modifier.height(dp(16)))
                 if (query.isBlank() && items.isEmpty()) {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -335,20 +373,24 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     } else Text("الأكثر مبيعًا", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.height(dp(10)))
                     val grid = if (tab.isEmpty()) quick else items.filter { it.group == tab }.sortedByDescending { it.soldCount }.take(12)
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-                        grid.chunked(3).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                                row.forEach { item ->
-                                    QuickTile(item, Modifier.weight(1f)) { u -> add(item, u) }
+                    LazyCol(Modifier.weight(1f).fillMaxWidth()) {
+                        item {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                                grid.chunked(3).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                                        row.forEach { item ->
+                                            QuickTile(item, Modifier.weight(1f)) { u -> add(item, u) }
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
-                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(dp(18)))
-                    Text("كل الأصناف", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.height(dp(10)))
-                    LazyCol(Modifier.weight(1f).fillMaxWidth()) {
+                        item {
+                            Spacer(Modifier.height(dp(14)))
+                            Text("كل الأصناف", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.height(dp(10)))
+                        }
                         items(items, key = { it.id }) { item ->
                             ResultRow(item) { u -> add(item, u) }
                         }
@@ -384,7 +426,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showPay) {
-        PayDialog(store, total, cart.toList(), user.role == "manager", onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed ->
+        PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
@@ -393,17 +435,20 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
-            val finalTotal = total - discount
+            val finalTotal = total - discount + svc
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal)
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
+            if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة #$id")
             autoPrintReceipt(store, id, toast)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
+            TableState.finishSale(store)
             cart.clear()
             showPay = false
             val change = received - (finalTotal - owed) - (if (dv.on) dv.fee else 0.0)
             toast(
                 when {
+                    keep > 0.004 && customerId.isNotBlank() -> "تمت الفاتورة #$id — الفكة ${money(keep)} ج.م اتضافت لرصيد ${store.customerById(customerId)?.name ?: ""}، رصيده دلوقتي ${money(store.custCredit(customerId))} ج.م"
                     dv.bal > 0 && owed - dv.bal < 0.005 -> "تمت الفاتورة #$id — اتخصم ${money(dv.bal)} ج.م من رصيد ${store.customerById(customerId)?.name ?: ""}"
                     owed > 0 -> "تمت الفاتورة #$id — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
                     Pay.isCash(method) && change > 0 -> "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
@@ -421,10 +466,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 return@PayDialog
             }
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal)
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal, service = svc, table = TableState.active)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة."); return@PayDialog }
             autoPrintReceipt(store, id, toast)
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
+            TableState.finishSale(store)
             cart.clear()
             showPay = false
             toast("تمت الفاتورة #$id — " + parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) } +
@@ -433,6 +479,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         })
     }
 
+    if (showInquiry) AccountInquiryDialog(store, onDismiss = { showInquiry = false }, toast = toast)
     if (showReturn) {
         ReturnDialog(store, user, onDismiss = { showReturn = false }) { msg -> showReturn = false; toast(msg) }
     }
@@ -479,14 +526,52 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
     else -> ""
 }
 
+/** زرار الدفع: المبلغ جواه بحجم كبير — الرقم اللي الكاشير بيقراه أكتر حاجة، من غير خانة زيادة فوقه */
 @Composable
-private fun StepBtn(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.padding(horizontal = dp(3)).size(dp(46)).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onClick() },
+private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
+    val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
+    else androidx.compose.ui.graphics.SolidColor(Pal.hair)
+    Tip("دفع", Modifier.fillMaxWidth().height(dp(78))) { Box(
+        Modifier.fillMaxSize().clip(RoundedCornerShape(dp(16))).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Body)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("دفع", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body)
+            if (total > 0.004) {
+                Spacer(Modifier.width(dp(14)))
+                Text(money(total), color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(38), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.width(dp(4)))
+                Text("ج.م", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            }
+        }
+    } }
+}
+
+@Composable
+private fun StepBtn(label: String, size: Int = 46, fontSize: Int = 30, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(horizontal = dp(3)).size(dp(size)).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Pal.ink, fontSize = fs(fontSize), fontWeight = FontWeight.Bold, fontFamily = Body)
     }
+}
+
+/**
+ * مقاس سطور السلة على حسب عددهم: سطر واحد كبير، وبيصغر شوية مع كل سطر لحد عشرة،
+ * وبعد عشرة بيقف عند مقاس العشرة (مش بيصغر أكتر) والفاتورة بتتزحلق بدل ما الخط يبقى مش مقروء.
+ */
+private fun cartScale(n: Int): Float = when {
+    n <= 1 -> 1.30f
+    n == 2 -> 1.18f
+    n == 3 -> 1.09f
+    n == 4 -> 1.00f
+    n == 5 -> 0.94f
+    n == 6 -> 0.90f
+    n == 7 -> 0.87f
+    n == 8 -> 0.84f
+    n == 9 -> 0.82f
+    else -> 0.80f
 }
 
 @Composable
@@ -509,7 +594,7 @@ private fun QuickTile(item: Item, modifier: Modifier = Modifier, onClick: (Int) 
 }
 
 @Composable
-private fun ResultRow(item: Item, onClick: (Int) -> Unit) {
+internal fun ResultRow(item: Item, onClick: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = dp(8))
             .clip(RoundedCornerShape(dp(12)))
@@ -535,8 +620,8 @@ private fun ResultRow(item: Item, onClick: (Int) -> Unit) {
 class DeliveryInfo(val on: Boolean = false, val fee: Double = 0.0, val phone: String = "", val name: String = "", val bal: Double = 0.0)
 
 @Composable
-private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, onDismiss: () -> Unit,
-                      onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo, Double) -> Unit,
+private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, service: Double, servicePct: Double, onDismiss: () -> Unit,
+                      onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo, Double, Double) -> Unit,
                       onSplit: (List<PayPart>, Double, Offer?, String, String, DeliveryInfo) -> Unit) {
     var dOn by remember { mutableStateOf(false) }
     var dFee by remember { mutableStateOf("") }
@@ -553,6 +638,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var newName by remember { mutableStateOf("") }
     var newPhone by remember { mutableStateOf("") }
     var askCredit by remember { mutableStateOf<Boolean?>(null) }
+    var keepChange by remember { mutableStateOf(false) }   // سيب الباقي رصيد للعميل
     var splitOn by remember { mutableStateOf(false) }
     val partRaw = remember { mutableStateMapOf<String, String>() }
     val partComm = remember { mutableStateMapOf<String, String>() }
@@ -568,7 +654,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var removed by remember { mutableStateOf(false) }
     val offer = if (removed) null else matched.firstOrNull()
     val discount = store.discountFor(offer, lines)
-    val finalTotal = total - discount
+    val finalTotal = total - discount + service
     val belowCost = store.offerBelowCost(offer, lines)
     val eligible = if (offer != null) store.eligibleTotal(offer, lines) else 0.0
     val cash = Pay.isCash(method) && !splitOn
@@ -579,7 +665,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var scanRaw by remember { mutableStateOf("") }
     var useBal by remember { mutableStateOf(true) }
     val credAvail = if (customerId.isNotBlank()) store.custCredit(customerId) else 0.0
-    val balApplied = if (useBal && !credit && (cash || splitOn)) Math.round(Math.min(credAvail, finalTotal) * 100.0) / 100.0 else 0.0
+    val balApplied = if (useBal && !keepChange && !credit && (cash || splitOn)) Math.round(Math.min(credAvail, finalTotal) * 100.0) / 100.0 else 0.0
     val due = finalTotal - balApplied + if (dOn && cash) feeVal else 0.0
     val defaultReceived = if (due % 1.0 == 0.0) due.toInt().toString() else due.toString()
     val received = receivedRaw ?: defaultReceived
@@ -591,6 +677,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     LaunchedEffect(method) { commRaw = null }
     val r = if (cash) (received.toDoubleOrNull() ?: 0.0) else finalTotal
     val change = r - due
+    val keepAmt = if (keepChange && cash && !splitOn && change > 0.004) Math.round(change * 100.0) / 100.0 else 0.0
+    LaunchedEffect(change > 0.004) { if (change <= 0.004) keepChange = false }
     /** ناقص كام من المطلوب: الكاش لازم يغطي الفاتورة كاملة، مفيش بيع بكاش ناقص */
     val short = if (cash && change < -0.005) Math.round(-change * 100.0) / 100.0 else 0.0
     val partial = cash && short > 0 && r > 0.004
@@ -616,9 +704,11 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     Spacer(Modifier.height(dp(12)))
                     Text("العميل", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
-                    BigField(custQ, { custQ = it }, "ابحث بالاسم أو التليفون…", Modifier.fillMaxWidth(), height = 54)
+                    BigField(custQ, { custQ = it }, "ابحث بالاسم أو التليفون أو اقرا باركود العميل…", Modifier.fillMaxWidth(), height = 54)
                     Spacer(Modifier.height(dp(8)))
-                    val shown = store.db.customers.filter { custQ.isBlank() || it.name.contains(custQ.trim()) || it.phone.contains(custQ.trim()) }.take(6)
+                    store.customerByBarcode(custQ.filter { it.isDigit() })?.takeIf { custQ.filter { c -> c.isDigit() }.length == 8 }?.let { customerId = it.id; custQ = "" }
+                    // مفيش اقتراحات: النتايج بتظهر بس لما الكاشير يكتب بحث (اسم أو تليفون) أو يقرأ باركود العميل
+                    val shown = if (custQ.isBlank()) emptyList() else store.db.customers.filter { it.name.contains(custQ.trim()) || it.phone.contains(custQ.trim()) }.take(6)
                     shown.chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             row.forEach { c ->
@@ -632,7 +722,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     if (store.db.customers.isEmpty()) {
                         Text(if (isManager) "مفيش عملاء لسه. ضيف أول عميل." else "مفيش عملاء آجل. اطلب من المدير يضيف العميل.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     }
-                    if (isManager) {
+                    if (isManager || keepChange) {
                         if (!newCust) GhostBtn("+ عميل جديد", { newCust = true }, Modifier.fillMaxWidth(), height = 48)
                         else Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
                             BigField(newName, { newName = it }, "اسم العميل", Modifier.fillMaxWidth(), height = 52)
@@ -672,7 +762,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         textContentColor = Pal.ink,
         confirmButton = {
             val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver || (balApplied > 0.004 && splitParts.isEmpty()))) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
-                (needCust && (customerId.isBlank() || (!isManager && overL && mgrOk == null)))
+                (needCust && (customerId.isBlank() || (!isManager && overL && mgrOk == null))) || (keepAmt > 0 && customerId.isBlank())
             val ovBy = if (needCust && !isManager && overL) mgrOk?.name ?: "" else ""
             val dInfo = DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim(), balApplied)
             // قفل بعد أول ضغطة: ضغطتين ورا بعض على بطيء ما يسجلوش فاتورتين
@@ -681,7 +771,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 if (busy) return@TextButton
                 busy = true
                 if (splitOn) onSplit(splitParts, splitOwed + balApplied, offer, if (splitOwed > 0.004 || balApplied > 0.004) customerId else "", ovBy, dInfo)
-                else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied)
+                else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004 || keepAmt > 0) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied, keepAmt)
             }) {                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked || busy) Pal.ink2 else Pal.tealDeep)
             }
         },
@@ -787,6 +877,11 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     }
                 }
                 Spacer(Modifier.height(dp(12)))
+                if (service > 0.004) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text("رسوم الخدمة (" + (if (servicePct == Math.floor(servicePct)) servicePct.toInt().toString() else servicePct.toString()) + "%)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.weight(1f))
+                    Text("+${money(service)} ج.م", color = Pal.ink2, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text(if (cash && dOn) "المطلوب (فاتورة + توصيل)" else "المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
@@ -890,6 +985,15 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                             Spacer(Modifier.weight(1f))
                             Text("${money(if (change > 0) change else 0.0)} ج.م", fontSize = fs(26), fontWeight = FontWeight.Bold,
                                 fontFamily = Head, color = if (change > 0) Pal.tealDeep else Pal.ink)
+                        }
+                        if (cash && !splitOn && change > 0.004) {
+                            Spacer(Modifier.height(dp(8)))
+                            Chip("سيب الباقي (${money(Math.round(change * 100.0) / 100.0)} ج.م) رصيد للعميل", keepChange, { keepChange = !keepChange }, Modifier.fillMaxWidth())
+                            if (keepChange) {
+                                Spacer(Modifier.height(dp(4)))
+                                Text("الباقي مش هيتدفع للعميل: هيتسجل رصيد في حسابه ويتخصم من فاتورته الجاية. اختار العميل:", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                CustBlock(0.0)
+                            }
                         }
                     }
                 } else if (credit) {
@@ -1020,7 +1124,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                                 Text("اتباع ${l.qtyText} · ${money(l.price)} ج.م" + (if (l.scale > 1) " للـ${l.unitWord}" else "") + (if (max < l.qty) " · اترجع ${if (l.scale > 1) fmtQ(l.qty - max, l.scale) else (l.qty - max).toString()}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             if (max > 0 && l.scale > 1) {
-                                BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v -> val t = v.filter { c -> c.isDigit() || c == '.' }.take(7); qtxt[key(l)] = t; qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0) }, "ال${l.unitWord} (حتى ${fmtQ(max, l.scale)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})
+                                BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v -> val t = v.filter { c -> c.isDigit() || c == '.' }.take(7); qtxt[key(l)] = t; qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0) }, "ال${l.unitWord} (حتى ${fmtQty(max, l.scale, l.unitWord)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})
                             } else if (max > 0) {
                                 StepBtn("−") { if (cur > 0) qtys[key(l)] = cur - 1 }
                                 Text("$cur", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -1145,7 +1249,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
 
 /** زرارين: قطعة بسعرها وعلبة بسعرها */
 @Composable
-private fun PackBtns(item: Item, onClick: (Int) -> Unit) {
+internal fun PackBtns(item: Item, onClick: (Int) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(dp(6))) {
         Box(Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.sand).clickable { onClick(1) }.padding(horizontal = dp(8), vertical = dp(7))) {
             Text("قطعة ${money(item.salePrice)}", color = Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
@@ -1161,7 +1265,82 @@ private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit)
     if (!store.db.settings.autoPrint) return
     val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
     Thread {
-        val err = pos.print.Receipt.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode))
+        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null), store.db.settings)
         if (err != null) toast(err)
     }.start()
+}
+
+/** استعلام عن حساب عميل: باركود العميل أو بحث بالاسم/التليفون، بيطلع الرصيد وآخر الحركات وتقرير مطبوع صغير */
+@Composable
+private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var sel by remember { mutableStateOf<Customer?>(null) }
+    val digits = q.filter { it.isDigit() }
+    if (sel == null && digits.length == 8) store.customerByBarcode(digits)?.let { sel = it; q = "" }
+    val found = if (sel != null || q.isBlank()) emptyList() else store.db.customers.filter { it.name.contains(q.trim()) || it.phone.contains(q.trim()) }.take(6)
+    val c = sel
+    var byDate by remember { mutableStateOf(false) }
+    var fromD by remember { mutableStateOf("") }
+    var toD by remember { mutableStateOf("") }
+    fun parseD(d: String): String? = if (d.length != 8) null else try { java.time.LocalDate.of(d.substring(4).toInt(), d.substring(2, 4).toInt(), d.substring(0, 2).toInt()).toString() } catch (e: Exception) { null }
+    fun showD(d: String): String = (if (d.length > 4) d.substring(0, 2) + "/" + d.substring(2, 4) + "/" + d.substring(4) else if (d.length > 2) d.substring(0, 2) + "/" + d.substring(2) else d)
+    val fromIso = if (byDate) parseD(fromD) else null
+    val toIso = if (byDate) parseD(toD) else null
+    fun inRange(st: List<Store.StmtLine>) = st.filter { l -> val d = l.ts.substringBefore('T'); (fromIso == null || d >= fromIso) && (toIso == null || d <= toIso) }
+    val dateBad = byDate && ((fromD.isNotEmpty() && fromIso == null) || (toD.isNotEmpty() && toIso == null) || (fromIso != null && toIso != null && fromIso > toIso))
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            if (c != null) TextButton(tip = "اطبع التقرير", enabled = !dateBad, onClick = {
+                val bal = store.balanceOf(c.id); val st = inRange(store.statement(c.id))
+                val rt = if (byDate && (fromIso != null || toIso != null)) "الفترة: " + (if (fromIso != null) "من " + fmtDate(fromIso) else "") + (if (toIso != null) " إلى " + fmtDate(toIso) else "") else ""
+                Thread {
+                    val err = pos.print.Printers.print(pos.print.Receipt.renderStatement(c.name, c.phone, store.db.settings.shopName, bal, st, pos.data.nowStamp(), rt), store.db.settings)
+                    toast(err ?: "اتطبع تقرير حساب ${c.name}")
+                }.start()
+            }) { Text("اطبع التقرير", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("استعلام عن حساب عميل", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(600)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                BigField(q, { q = it; if (sel != null) sel = null }, "اقرا باركود العميل أو اكتب الاسم أو التليفون…", Modifier.fillMaxWidth(), height = 58)
+                found.forEach { x -> Chip(x.name + (if (x.phone.isNotBlank()) "  ·  " + x.phone else ""), false, { sel = x; q = "" }, Modifier.fillMaxWidth()) }
+                if (c == null && q.isNotBlank() && found.isEmpty() && digits.length != 8) Text("مفيش عميل بالاسم أو التليفون ده", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                if (c != null) {
+                    val bal = store.balanceOf(c.id)
+                    val st = inRange(store.statement(c.id))
+                    Text(c.name + (if (c.phone.isNotBlank()) "  ·  " + c.phone else ""), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(if (bal > 0.009) "عليه ${money(bal)} ج.م" else if (bal < -0.009) "له رصيد ${money(-bal)} ج.م" else "الحساب مقفول",
+                        color = if (bal < -0.009) Pal.tealDeep else if (bal > 0.009) Pal.red else Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    HLine()
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        Chip("آخر 20 حركة", !byDate, { byDate = false }, Modifier.weight(1f))
+                        Chip("اختار فترة", byDate, { byDate = true }, Modifier.weight(1f))
+                    }
+                    if (byDate) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        BigField(fromD, { v -> fromD = v.filter { ch -> ch.isDigit() }.take(8) }, "من تاريخ", Modifier.weight(1f), height = 52, keyboardNumbers = true)
+                        BigField(toD, { v -> toD = v.filter { ch -> ch.isDigit() }.take(8) }, "إلى تاريخ", Modifier.weight(1f), height = 52, keyboardNumbers = true)
+                    }
+                    if (byDate && fromD.isEmpty() && toD.isEmpty()) Text("اكتب اليوم والشهر والسنة بالأرقام، مثال 25112026", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    if (byDate && !dateBad && (fromIso != null || toIso != null)) Text("الفترة: " + (if (fromIso != null) "من " + showD(fromD) else "") + (if (toIso != null) "  إلى " + showD(toD) else ""), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (dateBad) Text("التاريخ مش مظبوط (مثال 25/11/2026)", color = Pal.red, fontSize = fs(16), fontFamily = Body)
+                    else if (byDate && st.size > 20) Text("الفترة فيها ${st.size} حركة، هيتطبع آخر 20 منهم", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("آخر الحركات", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    ScrollCol(Modifier.heightIn(max = dp(250)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                        if (st.isEmpty()) Text("مفيش حركات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        st.takeLast(20).asReversed().forEach { l ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(l.text, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text(l.ts.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                                }
+                                Text((if (l.amount > 0) "زاد " else "قل ") + money(Math.abs(l.amount)), color = if (l.amount > 0) Pal.amber else Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
 }

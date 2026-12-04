@@ -55,6 +55,7 @@ object Pal {
     val white get() = c(0xFFFFFFFF, 0xFF1B1E22)      // سطح الكروت والحقول
     val sand get() = c(0xFFF6F3EF, 0xFF121417)       // خلفية الشاشة
     val hair get() = c(0xFFD3CBC1, 0xFF3A4048)
+    val fieldLine get() = c(0xFF7A6F64, 0xFF8A93A0)   // حدود الخانات: واضحة
     val header get() = c(0xFFFFFFFF, 0xFF222529)
     val chipBg get() = c(0xFFF0EAE3, 0xFF24282D)
     val accent get() = c(0xFFB44300, 0xFFF07B26)
@@ -143,6 +144,7 @@ fun CardBox(
     color: Color = Pal.white,
     border: Color = Pal.hair,
     radius: Int = 20,
+    pad: Int = 18,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -150,7 +152,7 @@ fun CardBox(
             .clip(RoundedCornerShape(dp(radius)))
             .background(color)
             .border(BorderStroke(dp(1.5f), border), RoundedCornerShape(dp(radius)))
-            .padding(dp(18)),
+            .padding(dp(pad)),
         content = content
     )
 }
@@ -255,11 +257,13 @@ fun BigField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    height: Int = 66,
+    height: Int = 58,
     keyboardNumbers: Boolean = false,
     onEnter: (() -> Unit)? = null,
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
-    password: Boolean = false
+    password: Boolean = false,
+    textSize: Int = 20,
+    leading: (@Composable () -> Unit)? = null
 ) {
     val kbId = remember { Any() }
     val curValue by rememberUpdatedState(value)
@@ -273,11 +277,12 @@ fun BigField(
             .height(dp(height))
             .clip(RoundedCornerShape(dp(14)))
             .background(Pal.white)
-            .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
+            .border(BorderStroke(dp(2f), Pal.fieldLine), RoundedCornerShape(dp(14)))
             .padding(horizontal = dp(16)),
         contentAlignment = Alignment.CenterStart
     ) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (leading != null) { leading(); Spacer(Modifier.width(dp(12))) }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -285,11 +290,16 @@ fun BigField(
             visualTransformation = if (password && !showPwd) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             textStyle = TextStyle(
                 color = Pal.ink,
-                fontSize = fs(20),
+                fontSize = fs(textSize),
                 fontFamily = if (keyboardNumbers) Head else Body,
                 fontWeight = FontWeight.Bold
             ),
             modifier = Modifier.weight(1f)
+                // لو اللوحة مفتوحة وضغطت على الحقل ده: الكتابة تروحله مباشرة واللوحة تفضل مفتوحة
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) {
+                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { Kb.lastFieldPress = System.nanoTime(); if (Kb.enabled && Kb.active != null) Kb.active = target }
+                } } }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {
@@ -299,7 +309,7 @@ fun BigField(
                 } else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
-                    Text(placeholder, color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (textSize > 20) 20 else 19), fontFamily = Body)
                 }
                 inner()
             }
@@ -314,6 +324,10 @@ fun BigField(
                 Modifier.padding(start = dp(8)).size(dp(40)).clip(RoundedCornerShape(dp(9)))
                     .background(if (on) Pal.tealBtn else Pal.sand)
                     .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(9)))
+                    .pointerInput(Unit) { awaitPointerEventScope { while (true) {
+                        val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) Kb.lastFieldPress = System.nanoTime()
+                    } } }
                     .clickable { Kb.active = if (on) null else target },
                 contentAlignment = Alignment.Center
             ) { Text("⌨", color = if (on) Pal.onAccent else Pal.ink, fontSize = fs(22)) }
@@ -329,13 +343,12 @@ fun HLine(color: Color = Pal.hair) {
 
 @Composable
 fun StatCard(label: String, value: String, hint: String = "", modifier: Modifier = Modifier, accent: Color = Pal.ink) {
-    CardBox(modifier) {
-        Text(label, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-        Spacer(Modifier.height(dp(6)))
-        Text(value, color = accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-        if (hint.isNotEmpty()) {
-            Spacer(Modifier.height(dp(4)))
-            Text(hint, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+    CardBox(modifier, pad = 7, radius = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+            Text(value, color = accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
+        if (hint.isNotEmpty()) Text(hint, color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
     }
 }
+

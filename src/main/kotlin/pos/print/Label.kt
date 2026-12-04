@@ -96,7 +96,8 @@ object Label {
         return img
     }
 
-    fun print(img: BufferedImage): String? = try {
+    /** طباعة الملصق على درايفر ويندوز بمقاس ورق الملصق (بتتنادى من Printers) */
+    internal fun printDriver(img: BufferedImage): String? = try {
         val job = PrinterJob.getPrinterJob()
         val paper = Paper().apply {
             setSize(widthMm / 25.4 * 72.0, heightMm / 25.4 * 72.0)

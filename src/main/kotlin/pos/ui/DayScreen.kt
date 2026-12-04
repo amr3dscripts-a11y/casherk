@@ -24,7 +24,7 @@ import pos.print.Receipt
 
 @Composable
 fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
-    val isManager = user.role == "manager"
+    val isManager = user.allows("reports")
     val sales = if (isManager) store.salesOf() else store.salesOf().filter { it.sellerName == user.name }
     val returnsN = store.returnCount()
     val revenue = store.revenueOf()
@@ -37,7 +37,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
     var showLog by remember { mutableStateOf(false) }
     var showCashTake by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
             if (isManager) {
                 GhostBtn("استلام إيراد", { showCashTake = true }, Modifier.width(dp(190)), height = 56)
@@ -129,7 +129,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     Text(
-                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qty}" } +
+                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qtyText}" } +
                                             (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
                                             (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else "") +
                                             (if (inv.commission > 0) " — عمولة ${money(inv.commission)}" else "") +
@@ -297,7 +297,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
 
 @Composable
 internal fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, toast: (String) -> Unit) {
-    val img = remember(inv.id) { Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode) }
+    val img = remember(inv.id) { Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null) }
     val bytes = remember(inv.id) {
         try { Receipt.savePng(img, java.io.File(pos.data.dataDir(), "last-receipt.png")) } catch (_: Throwable) {}
         Receipt.toPngBytes(img)
@@ -311,7 +311,7 @@ internal fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, to
         confirmButton = {
             TextButton(tip = "طباعة", onClick = {
                 Thread {
-                    val err = Receipt.print(img)
+                    val err = pos.print.Printers.print(img, store.db.settings)
                     if (err != null) toast(err)
                 }.start()
             }) {

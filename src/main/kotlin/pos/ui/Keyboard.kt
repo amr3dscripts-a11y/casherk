@@ -43,6 +43,16 @@ object Kb {
     fun pickSize(v: Int) { size = v; prefs.putInt("onscreenKbSize", v) }
     fun turn(v: Boolean) { enabled = v; prefs.putBoolean("onscreenKb", v); if (!v) active = null }
     var active by mutableStateOf<KbTarget?>(null)
+    /** آخر ضغطة على حقل أو أيقونة كيبورد (بالنانو). بتمنع الإخفاء لما الضغطة دي نفسها بتنقل الكتابة لحقل تاني */
+    @Volatile var lastFieldPress = 0L
+    /** ضغطة برا الحقل واللوحة: نخفي اللوحة، إلا لو الضغطة كانت على حقل تاني (بيتحقق بعد لحظة) */
+    fun outsideTap() {
+        val at = System.nanoTime()
+        Thread {
+            try { Thread.sleep(90) } catch (_: InterruptedException) { return@Thread }
+            if (lastFieldPress < at - 90_000_000L) active = null
+        }.also { it.isDaemon = true }.start()
+    }
 }
 
 val LocalKeyH = compositionLocalOf { 40.dp }
@@ -150,7 +160,7 @@ fun KeyboardHost(t: KbTarget) {
             }
         }
     }
-    Popup(popupPositionProvider = pos, properties = PopupProperties(focusable = false, dismissOnClickOutside = false)) {
+    Popup(popupPositionProvider = pos, onDismissRequest = { Kb.outsideTap() }, properties = PopupProperties(focusable = false, dismissOnClickOutside = true)) {
         KeyboardPanel(t)
     }
 }

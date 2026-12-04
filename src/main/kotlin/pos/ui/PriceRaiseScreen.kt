@@ -34,7 +34,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
     val changed = preview.count { newPrice(it) != it.salePrice }
     val belowCost = preview.count { it.buyPrice > 0 && newPrice(it) < it.buyPrice }
 
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("رفع الأسعار بنسبة", "نسبة واحدة على مجموعة أصناف — وسعر الشراء القديم يفضل محفوظ") {
             if (belowCost > 0) Pill("$belowCost تحت تكلفة الاستبدال", Pal.red, Pal.redSoft)
         }

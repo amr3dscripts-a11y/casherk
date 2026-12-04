@@ -161,7 +161,7 @@ class Store(val dir: File = dataDir()) {
 
     /** المدير بس يقدر يعدّل سعر شراء طبقة (بيأثر على البيع اللي جاي منها، مش اللي فات) */
     fun setLayerCost(id: Long, cost: Double, by: User?): Boolean {
-        if (by != null && by.role != "manager") return false
+        if (by != null && !by.allows("prices")) return false
         if (cost < 0) return false
         mutate { d -> d.copy(layers = d.layers.map { if (it.id == id) it.copy(cost = Math.round(cost * 1000000.0) / 1000000.0) else it }) }
         return true
@@ -602,7 +602,8 @@ class Store(val dir: File = dataDir()) {
     val liveItems: List<Item> get() = db.items.filter { !it.archived }
 
     /** لو الصنف ليه فواتير قديمة بنخفيه بس (عشان الربح والتكلفة القديمة تفضل صح)، غير كده بنمسحه */
-    fun deleteItem(id: String) = mutate { d ->
+    fun deleteItem(id: String, by: User? = null) { if (by != null && !by.allows("item.delete")) return; deleteItemNow(id) }
+    private fun deleteItemNow(id: String) = mutate { d ->
         val used = d.invoices.any { inv -> inv.lines.any { it.itemId == id } }
         if (used) d.copy(items = d.items.map { if (it.id == id) it.copy(archived = true) else it })
         else d.copy(items = d.items.filterNot { it.id == id })
@@ -706,6 +707,11 @@ class Store(val dir: File = dataDir()) {
         db.invoices.filter { it.customerId == customerId && it.status == "sale" }.sumOf { it.onCredit } -
             db.collections.filter { it.customerId == customerId }.sumOf { it.amount } -
             db.returns.filter { it.customerId == customerId }.sumOf { it.creditReduced }
+    /** رصيد العميل لحد وقت معيّن (شامل الفاتورة اللي ts بتاعها بالظبط): بيتستخدم في سطر الحساب على الفاتورة المطبوعة عشان إعادة الطباعة ماتعرضش رقم غلط */
+    fun balanceAsOf(customerId: String, ts: String): Double =
+        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.ts <= ts }.sumOf { it.onCredit } -
+            db.collections.filter { it.customerId == customerId && it.ts <= ts }.sumOf { it.amount } -
+            db.returns.filter { it.customerId == customerId && it.ts <= ts }.sumOf { it.creditReduced }
     fun totalOwed(): Double = db.customers.sumOf { balanceOf(it.id).coerceAtLeast(0.0) }
     fun upsertCustomer(c: Customer) = mutate { d ->
         val ex = d.customers.any { it.id == c.id }
@@ -725,13 +731,29 @@ class Store(val dir: File = dataDir()) {
         val c = customerById(customerId) ?: return false
         return c.limit > 0 && balanceOf(customerId) + amount > c.limit + 0.009
     }
-    fun collect(customerId: String, amount: Double, method: String, by: User?): String? {
+    /** اللي لسه متبقي على العميل من فاتورة آجل معينة (بعد التحصيلات المربوطة بيها والمرتجعات) */
+    fun invoiceDue(inv: Invoice): Double =
+        (inv.onCredit - db.collections.filter { it.invoiceId == inv.id && it.kind == "collect" }.sumOf { it.amount } -
+            db.returns.filter { it.invoiceId == inv.id }.sumOf { it.creditReduced }).coerceAtLeast(0.0)
+    /** فواتير العميل الآجل اللي لسه عليها فلوس، الأحدث الأول */
+    fun openInvoicesOf(customerId: String): List<Pair<Invoice, Double>> =
+        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.sortedByDescending { it.id }
+            .map { it to invoiceDue(it) }.filter { it.second > 0.004 }
+    /** تحصيل. لو invoiceId اتحدد: اللي لحد دين الفاتورة بيتسجل «تحصيل فاتورة»، والزيادة عليها بتتسجل «زيادة تحصيل فاتورة» (رصيد للعميل) على نفس الفاتورة. من غير فاتورة: زي ما كان. */
+    fun collect(customerId: String, amount: Double, method: String, by: User?, invoiceId: Long = 0L): String? {
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (amount <= 0) return "اكتب مبلغ"
+        val inv = if (invoiceId > 0) db.invoices.firstOrNull { it.id == invoiceId && it.customerId == customerId && it.status == "sale" } ?: return "الفاتورة دي مش على العميل ده" else null
+        val part = if (inv != null) Math.round(minOf(amount, invoiceDue(inv)) * 100.0) / 100.0 else amount
+        val excess = if (inv != null) Math.round((amount - part) * 100.0) / 100.0 else 0.0
         // الزيادة عن الدين بتتحول لرصيد للعميل (balanceOf بيبقى سالب)
-        mutate { d -> d.copy(
-            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), amount, method, by?.name ?: ""),
-            nextCollection = d.nextCollection + 1) }
+        mutate { d ->
+            var n = d.nextCollection
+            val add = ArrayList<DebtPayment>()
+            if (part > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), part, method, by?.name ?: "", "collect", "", inv?.id ?: 0L)
+            if (excess > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), excess, method, by?.name ?: "", "overpay", "", inv?.id ?: 0L)
+            d.copy(collections = d.collections + add, nextCollection = n)
+        }
         return null
     }
     fun creditSalesOf(date: String = today()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
@@ -789,17 +811,21 @@ class Store(val dir: File = dataDir()) {
     /** كام صنف بالوزن/اللتر هيتخفوا لو النوع الجديد من غير وزن */
     fun looseCountHiddenBy(type: String): Int = if (BusinessTypes.of(type).loose == false) liveItems.count { it.loose } else 0
     /** تغيير نوع النشاط: بيحفظ النوع، ولو applyDefaults بيطبق افتراضيات النوع (الوزن/اللتر + المجموعات الناقصة). الأصناف نفسها مابتتمسحش. */
-    fun setBusinessType(type: String, applyDefaults: Boolean) {
+    /** النوع بيتحدد مرة واحدة بس: لو اتحدد قبل كده، الطلب بيترفض ومفيش حاجة بتتغير. بيرجع true لو اتحفظ. */
+    fun setBusinessType(type: String, applyDefaults: Boolean): Boolean {
+        if (db.settings.businessType.isNotBlank()) return false
         val t = BusinessTypes.of(type)
         mutate { d ->
             var st = d.settings.copy(businessType = t.id)
             if (applyDefaults) {
                 t.loose?.let { st = st.copy(looseItems = it) }
+                if (t.id == "restaurant") st = st.copy(tableCount = 8)
                 val cur = st.groups
                 st = st.copy(groups = cur + t.groups.filter { it !in cur })
             }
             d.copy(settings = st)
         }
+        return true
     }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
@@ -952,17 +978,83 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
-    /** باركود الميزان: بادئة + كود الصنف + قيمة (وزن بالجرام أو سعر بالقرش) حسب إعدادات الشكل */
-    fun parseScale(raw: String): Pair<Item, Int>? {
+    /** شكل قراية واحدة من ملصق الميزان */
+    data class ScaleRead(val prefix: String, val codeLen: Int, val valLen: Int, val item: Item, val milli: Int)
+    /** نتيجة قراية ملصق حقيقي في الإعدادات: الشكل اللي الملصق بيتبعه + اللي اتقرا منه */
+    data class ScaleGuess(val prefix: String, val codeLen: Int, val valLen: Int, val item: Item, val milli: Int)
+
+    /** كود الصنف للمقارنة: الأصفار اللي على الشمال مش بتفرق («01234» = «1234») */
+    private fun normCode(s: String): String = s.trim().trimStart('0').ifBlank { "0" }
+
+    /** الصنف الموزون اللي كوده مطابق لكود الملصق */
+    private fun scaleItem(code: String): Item? {
+        if (code.isBlank() || code.all { it == '0' }) return null
+        val n = normCode(code)
+        return liveItems.firstOrNull { it.loose && it.barcode.isNotBlank() && normCode(it.barcode) == n }
+    }
+
+    /** قيمة الملصق (جرام أو قرش) → كمية بوحدة الصنف (مللي) */
+    private fun scaleValueMilli(item: Item, v: Int): Int? {
+        if (v <= 0) return null
+        val milli = if (db.settings.scaleMode == "price")
+            (if (item.salePrice > 0) Math.round(v / 100.0 / item.salePrice * item.scale).toInt() else 0)
+        else v * item.scale / 1000
+        return if (milli > 0) milli else null
+    }
+
+    /** كل الأشكال اللي ممكن الملصق يتقرا بيها: الشكل المحفوظ، وبعده بادئة رقمين (20-29) لو البادئة المحفوظة رقم واحد */
+    private fun scaleReads(q: String): List<ScaleRead> {
+        if (q.length != 13 || !q.all { it.isDigit() }) return emptyList()
         val s = db.settings
+        val layouts = LinkedHashSet<Triple<String, Int, Int>>()
+        if (s.scalePrefix.isNotBlank()) layouts.add(Triple(s.scalePrefix, s.scaleCodeLen, s.scaleValLen))
+        if (q.startsWith("2")) {
+            val vl = s.scaleValLen.coerceIn(1, 8)
+            val cl = 13 - 1 - 2 - vl
+            if (cl in 1..8) layouts.add(Triple(q.substring(0, 2), cl, vl))
+        }
+        val out = ArrayList<ScaleRead>()
+        for ((p, cl, vl) in layouts) {
+            if (!q.startsWith(p) || cl < 1 || vl < 1 || p.length + cl + vl > 12) continue
+            val code = q.substring(p.length, p.length + cl)
+            val v = q.substring(p.length + cl, p.length + cl + vl).toIntOrNull() ?: continue
+            val item = scaleItem(code) ?: continue
+            val milli = scaleValueMilli(item, v) ?: continue
+            out += ScaleRead(p, cl, vl, item, milli)
+        }
+        return out
+    }
+
+    /** باركود الميزان: بادئة + كود الصنف + قيمة (وزن بالجرام أو سعر بالقرش) حسب إعدادات الشكل.
+     *  لو شكلين طلعوا صنفين مختلفين، بنرفض الملصق، عمره ما يدّي صنف غلط. */
+    fun parseScale(raw: String): Pair<Item, Int>? {
+        if (!db.settings.looseItems) return null
         val q = raw.trim()
-        if (!s.looseItems || s.scalePrefix.isBlank() || q.length != 13 || !q.all { it.isDigit() } || !q.startsWith(s.scalePrefix)) return null
-        val a = s.scalePrefix.length
-        val code = q.substring(a, a + s.scaleCodeLen)
-        val v = q.substring(a + s.scaleCodeLen, minOf(13, a + s.scaleCodeLen + s.scaleValLen)).toIntOrNull() ?: return null
-        val item = liveItems.firstOrNull { it.loose && it.barcode == code } ?: return null
-        val milli = if (s.scaleMode == "price") (if (item.salePrice > 0) Math.round(v / 100.0 / item.salePrice * item.scale).toInt() else 0) else v * item.scale / 1000
-        return if (milli > 0) item to milli else null
+        val reads = scaleReads(q)
+        if (reads.map { it.item.id to it.milli }.distinct().size != 1) return null
+        val r = reads.first()
+        return r.item to r.milli
+    }
+
+    /** بياخد ملصق حقيقي من ميزان المحل ويستنتج شكله (البادئة وأرقام الكود والقيمة) من الأصناف المسجلة */
+    fun scaleLabelGuess(raw: String): ScaleGuess? {
+        val q = raw.trim()
+        if (q.length != 13 || !q.all { it.isDigit() }) return null
+        val found = ArrayList<ScaleGuess>()
+        for (pl in 1..3) for (vl in 4..6) {
+            val cl = 13 - 1 - pl - vl
+            if (cl < 1 || cl > 8) continue
+            val code = q.substring(pl, pl + cl)
+            val v = q.substring(pl + cl, 12).toIntOrNull() ?: continue
+            val item = scaleItem(code) ?: continue
+            val milli = scaleValueMilli(item, v) ?: continue
+            found += ScaleGuess(q.substring(0, pl), cl, vl, item, milli)
+        }
+        if (found.map { it.item.id to it.milli }.distinct().size != 1) return null
+        // الترتيب: الشكل المحفوظ، وبعده بادئة رقمين (20-29) لأنها العُرف، وبعده أقصر بادئة
+        return found.firstOrNull { it.prefix == db.settings.scalePrefix }
+            ?: found.firstOrNull { it.prefix.length == 2 && it.prefix.startsWith("2") }
+            ?: found.minByOrNull { it.prefix.length }
     }
     fun cancelCount() = mutate { d -> d.copy(stocktake = null) }
 
@@ -1155,6 +1247,51 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- مسودة الفاتورة (حماية من انقطاع الكهربا: بتتحفظ مع كل تغيير وبتترجع عند فتح شاشة البيع) ----------
+    // ---------- طاولات (مطاعم وكافيهات): طلب مفتوح لكل طاولة، بيتحفظ مع كل تغيير، ومبيدخلش الفواتير ولا اليومية إلا لما يتقفل ----------
+    fun tablesN(): Int = if (db.settings.tableCount > 0) db.settings.tableCount else 8
+    fun orderOf(table: Int): TableOrder? = db.tableOrders.firstOrNull { it.table == table }
+    fun saveTableOrder(table: Int, lines: List<SaleLine>) = mutate { d ->
+        val ex = d.tableOrders.firstOrNull { it.table == table }
+        val rest = d.tableOrders.filterNot { it.table == table }
+        d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap())).sortedBy { it.table })
+    }
+    /** مفتاح السطر للمطبخ: نفس الصنف بنفس السعر والوحدة = نفس السطر */
+    fun lineKey(l: SaleLine): String = l.itemId + "|" + l.price + "|" + l.unit + "|" + l.mods.joinToString(",") { it.name }
+    /** اللي لسه ما راحش للمطبخ: كل سطر بكميته ناقص اللي اتبعت قبل كده */
+    fun kitchenPending(table: Int): List<SaleLine> {
+        val o = orderOf(table) ?: return emptyList()
+        return o.lines.mapNotNull { l -> val q = l.qty - (o.sent[lineKey(l)] ?: 0); if (q > 0) l.copy(qty = q) else null }
+    }
+    /** بعد ما البرقية تطبع: كل اللي في الطلب بيتسجل «اتبعت» */
+    fun markKitchenSent(table: Int) = mutate { d ->
+        val o = d.tableOrders.firstOrNull { it.table == table } ?: return@mutate d
+        val m = HashMap<String, Int>()
+        o.lines.forEach { l -> m[lineKey(l)] = (m[lineKey(l)] ?: 0) + l.qty }
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = m) else it })
+    }
+    fun closeTable(table: Int) = mutate { d -> d.copy(tableOrders = d.tableOrders.filterNot { it.table == table }) }
+    /** نقل الطلب لطاولة فاضية. بيرجع false لو الطاولة التانية مشغولة */
+    fun moveTable(from: Int, to: Int): Boolean {
+        if (to == from || orderOf(to) != null) return false
+        val o = orderOf(from) ?: return false
+        mutate { d -> d.copy(tableOrders = (d.tableOrders.filterNot { it.table == from || it.table == to } + o.copy(table = to)).sortedBy { it.table }) }
+        return true
+    }
+    /** ضم طلب طاولة (from) على طلب طاولة (into): الأسطر المتطابقة بتتجمع. بيرجع الأسطر بعد الضم */
+    fun mergeTables(into: Int, from: Int, current: List<SaleLine>): List<SaleLine> {
+        val other = orderOf(from)?.lines ?: return current
+        val out = ArrayList<SaleLine>(current)
+        other.forEach { l ->
+            val i = out.indexOfFirst { it.copy(qty = 0) == l.copy(qty = 0) }
+            if (i >= 0) out[i] = out[i].copy(qty = out[i].qty + l.qty) else out += l
+        }
+        val sentSum = HashMap<String, Int>()
+        listOfNotNull(orderOf(into), orderOf(from)).forEach { o -> o.sent.forEach { (k, v) -> sentSum[k] = (sentSum[k] ?: 0) + v } }
+        mutate { d -> d.copy(tableOrders = (d.tableOrders.filterNot { it.table == from || it.table == into } + TableOrder(into, orderOf(into)?.ts ?: orderOf(from)?.ts ?: nowStamp(), out, sentSum)).sortedBy { it.table }) }
+        return out
+    }
+    // أرقام الطاولات لحد 99 بس: من 100 وطالع محجوزة لطلبات السفري
+    fun addTable() { if (tablesN() < 99) mutate { d -> d.copy(settings = d.settings.copy(tableCount = tablesN() + 1)) } }
     fun cartDraftOf(userId: String): CartDraft? = db.cartDrafts.firstOrNull { it.userId == userId }
     fun saveCartDraft(userId: String, userName: String, lines: List<SaleLine>) = mutate { d ->
         val rest = d.cartDrafts.filterNot { it.userId == userId }
@@ -1210,7 +1347,7 @@ class Store(val dir: File = dataDir()) {
 
     /** سداد لمورد: كامل أو جزئي، على فاتورة معينة أو على الحساب. بيتسجل مصروف عشان الدرج يفضل مظبوط. المدير بس. الزيادة على المستحق بتتسجل رصيد لنا عند المورد. */
     fun paySupplier(s: Supplier, purchaseId: Long, amount0: Double, method: String, by: User?): String? {
-        if (by != null && by.role != "manager") return "سداد المورد للمدير بس"
+        if (by != null && !by.allows("suppliers")) return "مش مسموحلك تسدد للمورد"
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
         val max = if (purchaseId > 0) owedOn(db.purchases.firstOrNull { it.id == purchaseId } ?: return "الفاتورة مش موجودة") else owedTo(s.id)
@@ -1464,8 +1601,9 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0): Long {
         if (lines.isEmpty()) return 0
+        val svc = Math.round(service.coerceAtLeast(0.0) * 100.0) / 100.0
         val balUse = Math.round(balanceUsed.coerceAtLeast(0.0) * 100.0) / 100.0
         if (balUse > 0.004) {
             // الرصيد بيتخصم من رصيد العميل الحقيقي بس، وجوه الآجل المسجّل على الفاتورة (مش فوقه)، ومع كاش أو دفع مقسّم بس
@@ -1473,7 +1611,7 @@ class Store(val dir: File = dataDir()) {
             if (splits.isEmpty() && !Pay.isCash(method)) return 0
         }
         // حماية: مفيش بيع كاش بمبلغ أقل من الفاتورة (الفرق بيبقى آجل، مش كاش ناقص)
-        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines)
+        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) + svc
         val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0) }
         val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
         if (splits.isNotEmpty()) {
@@ -1514,10 +1652,10 @@ class Store(val dir: File = dataDir()) {
             val lines = lines.map { l -> l.copy(cost = fifoCost[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) }
             val gross = lines.sumOf { it.total }
             val discount = discountFor(offer, lines)
-            val total = gross - discount
+            val total = gross - discount + svc
             val mEff = if (sp.isNotEmpty()) sp.maxByOrNull { it.amount }!!.method else method
             val credit = mEff == Pay.CREDIT
-            val cust = if (credit || owedIn > 0.004) d.customers.firstOrNull { it.id == customerId } else null
+            val cust = if (customerId.isNotBlank()) d.customers.firstOrNull { it.id == customerId } else null
             val comm = if (sp.isNotEmpty()) sp.sumOf { it.commission } else if (Pay.isCash(method) || credit) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
             val pcs = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             val autoW = ArrayList<Waste>()
@@ -1539,7 +1677,7 @@ class Store(val dir: File = dataDir()) {
                 items = items,
                 invoices = d.invoices + Invoice(
                     id = id, ts = nowStamp(), lines = lines, total = total,
-                    sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount,
+                    sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount, service = svc, table = table,
                     payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
@@ -1565,7 +1703,7 @@ class Store(val dir: File = dataDir()) {
     /** إضافة رصيد لعميل (دفعة مقدمة من المدير، أو باقي فاتورة العميل سابه). الفلوس النقدية بتدخل الدرج في يومها (تحصيل) والرصيد التزام مش إيراد. */
     fun addAdvance(customerId: String, amount0: Double, method: String, by: User?, kind: String = "advance", note: String = ""): String? {
         val c = customerById(customerId) ?: return "العميل مش موجود"
-        if (kind == "advance" && by != null && by.role != "manager") return "إضافة رصيد للمدير بس"
+        if (kind == "advance" && by != null && !by.allows("customers")) return "مش مسموحلك تضيف رصيد"
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ"
         if (amount > 1_000_000) return "المبلغ كبير بشكل غريب"
@@ -1577,7 +1715,7 @@ class Store(val dir: File = dataDir()) {
     /** تسوية رصيد (خصم) بحركة عكسية: المدير بس، بسبب. مابتدخلش ولا بتطلّع من الدرج. */
     fun adjustCredit(customerId: String, amount0: Double, by: User?, reason: String): String? {
         val c = customerById(customerId) ?: return "العميل مش موجود"
-        if (by == null || by.role != "manager") return "التسوية للمدير بس"
+        if (by == null || !by.allows("customers")) return "مش مسموحلك تعمل تسوية"
         if (reason.isBlank()) return "اكتب السبب"
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004 || amount > custCredit(customerId) + 0.009) return "المبلغ أكبر من رصيد العميل"
@@ -1593,7 +1731,7 @@ class Store(val dir: File = dataDir()) {
         val ev = ArrayList<Triple<String, String, Double>>()
         db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.forEach { ev += Triple(it.ts, "فاتورة #${it.id} " + (if (it.balanceUsed > 0.004) "(منها ${money(it.balanceUsed)} من الرصيد)" else "(آجل)"), it.onCredit) }
         db.collections.filter { it.customerId == customerId }.forEach {
-            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "applied" -> "استخدام رصيد ${it.note}"; "returncredit" -> "رصيد من ${it.note}"; "change" -> "باقي فاتورة محتفظ بيه"; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); else -> "تحصيل" }, -it.amount)
+            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "applied" -> "استخدام رصيد ${it.note}"; "returncredit" -> "رصيد من ${it.note}"; "change" -> it.note.ifBlank { "فكة فاتورة" }; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); "overpay" -> "زيادة تحصيل فاتورة #${it.invoiceId}"; "collect" -> if (it.invoiceId > 0) "تحصيل فاتورة #${it.invoiceId}" else "تحصيل"; else -> "تحصيل" }, -it.amount)
         }
         db.returns.filter { it.customerId == customerId && it.creditReduced > 0.004 }.forEach { ev += Triple(it.ts, "مرتجع فاتورة #${it.invoiceId}", -it.creditReduced) }
         var run = 0.0
@@ -1616,7 +1754,7 @@ class Store(val dir: File = dataDir()) {
     fun voidOf(invId: Long): VoidRec? = db.voids.firstOrNull { it.invoiceId == invId }
     /** إلغاء كامل للفاتورة: بيرجّع الكميات للمخزون (بطبقات التكلفة الأصلية) ويعكس الفلوس بنفس طريقة الدفع، ويسجل «ملغية» باسم المدير مع السبب. المدير بس. */
     fun voidInvoice(invId: Long, by: User?, reason: String): String? = synchronized(lock) {
-        if (by == null || by.role != "manager") return "إلغاء الفاتورة للمدير بس"
+        if (by == null || !by.allows("void")) return "مش مسموحلك تلغي فاتورة"
         if (reason.isBlank()) return "اكتب سبب الإلغاء"
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
         if (voidOf(invId) != null) return "الفاتورة دي اتلغت قبل كده"
@@ -1657,7 +1795,7 @@ class Store(val dir: File = dataDir()) {
     }
     /** تراجع مسجّل باسم المدير: بينقص المخزون والطبقات، بيلغي دين المورد من الاستلام ده، وبيرجّع الطلب لمرحلة قبل الاستلام. */
     fun reverseReceipt(receiptId: Long, by: User?, reason: String): String? = synchronized(lock) {
-        if (by == null || by.role != "manager") return "التراجع عن الاستلام للمدير بس"
+        if (by == null || !by.allows("suppliers")) return "مش مسموحلك تتراجع عن استلام"
         if (reason.isBlank()) return "اكتب السبب"
         val rec = db.receipts.firstOrNull { it.id == receiptId } ?: return "الاستلام مش موجود"
         canReverseReceipt(rec)?.let { return it }
@@ -1756,7 +1894,7 @@ class Store(val dir: File = dataDir()) {
     fun fullyReturned(inv: Invoice): Boolean = inv.lines.all { returnablePieces(inv, it) <= 0 }
     /** قيمة المرتجع بنصيبه من الخصم */
     fun returnValue(inv: Invoice, picks: List<SaleLine>): Double {
-        val gross = inv.total + inv.discount
+        val gross = inv.total + inv.discount - inv.service
         val ratio = if (gross > 0) inv.total / gross else 1.0
         return Math.round(picks.sumOf { it.total } * ratio * 100.0) / 100.0
     }

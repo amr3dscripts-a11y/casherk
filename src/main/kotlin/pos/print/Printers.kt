@@ -1,0 +1,47 @@
+package pos.print
+
+import pos.data.Settings
+import pos.data.nowStamp
+import java.awt.Color
+import java.awt.Font
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+
+/**
+ * مخرج الطباعة الوحيد: كل حاجة بتتطبع من هنا.
+ * driver = درايفر ويندوز (الافتراضي، زي الأول بالظبط) | net = IP:9100 خام | com = منفذ COM خام.
+ * الخام بيبعت الصورة نفسها اللي المعاينة بتعرضها، فمفيش فرق بين الشاشة والورق.
+ */
+object Printers {
+    fun print(img: BufferedImage, s: Settings, label: Boolean = false): String? = when (s.printMode) {
+        "net" -> if (s.printHost.isBlank()) "اكتب IP الطابعة الأول" else EscPos.sendNet(EscPos.encode(img, s.printLegacy), s.printHost, s.printPort)
+        "com" -> if (s.printCom.isBlank()) "اكتب اسم المنفذ الأول (مثل COM1)" else EscPos.sendCom(EscPos.encode(img, s.printLegacy), s.printCom)
+        else -> if (label) Label.printDriver(img) else Receipt.print(img)
+    }
+
+    /** ورق تجربة صغير: بيتطبع من الإعدادات للتأكد إن الطابعة بتستقبل */
+    fun testImage(shopName: String): BufferedImage {
+        val w = Receipt.WIDTH_PX
+        val h = 260
+        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        g.color = Color.WHITE
+        g.fillRect(0, 0, w, h)
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.color = Color.BLACK
+        g.font = Receipt.font(38f, true)
+        drawRtl(g, "تجربة طباعة", w - 24, 70)
+        g.font = Receipt.font(26f, false)
+        drawRtl(g, if (shopName.isBlank()) "كاشيرك المحلات" else shopName, w - 24, 120)
+        val stamp = nowStamp().let { it.replace("T", " ").take(16) }
+        drawRtl(g, stamp, w - 24, 160)
+        drawRtl(g, "لو الورقة دي طلعت، الطباعة شغالة", w - 24, 200)
+        g.dispose()
+        return img
+    }
+
+    private fun drawRtl(g: java.awt.Graphics2D, text: String, right: Int, baseline: Int) {
+        val fm = g.fontMetrics
+        g.drawString(text, right - fm.stringWidth(text), baseline)
+    }
+}

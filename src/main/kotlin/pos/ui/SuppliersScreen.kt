@@ -94,7 +94,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
     var detail by remember { mutableStateOf<Long?>(null) }
 
     if (returningAny || returning != null) SupplierReturnDialog(store, user, returning, onClose = { returning = null; returningAny = false }, toast = toast)
-    Column(Modifier.fillMaxSize().padding(dp(26))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         if (mode == "orders") {
             val b = store.backup
             ScreenHeader("طلبات التوريد", "طلب واحد فيه أصناف كتير: ابعته للمورد واتساب أو PDF، وسجّل استلامه") {
@@ -167,7 +167,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
                 }
                 list.forEach { o ->
                     OrderCard(store, o, toast, onReceive = { receiving = o }, onCancel = { cancelling = o }, onAskPhone = { phoneAsk = it })
-                    if (user.role == "manager" && store.lastReceiptOf(o.id) != null) GhostBtn("تراجع عن آخر استلام (لو اتسجل غلط)", { reversing = o }, Modifier.width(dp(380)), height = 44)
+                    if (user.allows("suppliers") && store.lastReceiptOf(o.id) != null) GhostBtn("تراجع عن آخر استلام (لو اتسجل غلط)", { reversing = o }, Modifier.width(dp(380)), height = 44)
                 }
             }
         }

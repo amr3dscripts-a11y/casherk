@@ -321,7 +321,9 @@ fun BigField(
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     password: Boolean = false,
     textSize: Int = 20,
-    leading: (@Composable () -> Unit)? = null
+    leading: (@Composable () -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape? = null,
+    onFocus: ((Boolean) -> Unit)? = null
 ) {
     val kbId = remember { Any() }
     val curValue by rememberUpdatedState(value)
@@ -330,12 +332,13 @@ fun BigField(
     val target = remember { KbTarget(kbId, placeholder, keyboardNumbers, password, { curValue }, { curChange(it) }, { curEnter?.invoke() }) }
     var showPwd by remember { mutableStateOf(false) }
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
+    val fieldShape = shape ?: RoundedCornerShape(dp(14))
     Box(
         modifier
             .height(dp(height))
-            .clip(RoundedCornerShape(dp(14)))
+            .clip(fieldShape)
             .background(Pal.white)
-            .border(BorderStroke(dp(2f), Pal.fieldLine), RoundedCornerShape(dp(14)))
+            .border(BorderStroke(dp(2f), Pal.fieldLine), fieldShape)
             .padding(horizontal = dp(16)),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -359,6 +362,7 @@ fun BigField(
                     if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { Kb.lastFieldPress = System.nanoTime(); if (Kb.enabled && Kb.active != null) Kb.active = target }
                 } } }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (onFocus != null) Modifier.onFocusChanged { onFocus(it.isFocused) } else Modifier)
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {
                         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onEnter()

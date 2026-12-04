@@ -583,7 +583,7 @@ fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
             }) { Text("حدّث دلوقتي", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.amberBtn) }
         },
         dismissButton = { if (progress < 0) TextButton(tip = "لاحقًا", onClick = onDismiss) { Text("لاحقًا", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("تحديث جديد: نسخة 1.0.${latest.version}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text("تحديث جديد: نسخة ${latest.versionText}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(480))) {
                 if (latest.notes.isNotBlank()) {

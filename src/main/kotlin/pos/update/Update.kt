@@ -23,18 +23,44 @@ object Update {
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()
     private val json = Json { ignoreUnknownKeys = true }
 
-    data class Latest(val version: Int, val url: String, val sha256: String, val size: Long, val notes: String)
+    data class Latest(val version: Int, val versionText: String, val url: String, val sha256: String, val size: Long, val notes: String)
 
-    /** رقم النسخة الحالية (1.0.X -> X) */
+    /** رقم النسخة الحالية (1.0.X -> X) — للعرض بس؛ المقارنة بقت بالنسخة الكاملة */
     fun currentVersion(): Int = AppInfo.VERSION.substringAfterLast('.').toIntOrNull() ?: 0
+
+    /** النسخة الحالية كاملة زي ما هي مكتوبة (1.0.59) */
+    fun currentText(): String = AppInfo.VERSION
+
+    /**
+     * مقارنة نسختين رقم برقم (1.1.0 أحدث من 1.0.59، ومش بس آخر رقم).
+     * رقم لوحده زي «60» بيتقري على نظام الإصدارات الحالي: 1.0.60.
+     */
+    fun isNewer(latest: String, current: String): Boolean {
+        fun norm(v: String): List<Int> {
+            val p = v.trim().split('.').mapNotNull { it.toIntOrNull() }
+            if (p.isEmpty()) return listOf(0, 0, 0)
+            val full = if (p.size == 1) listOf(1, 0) + p else p
+            return full + List((3 - full.size).coerceAtLeast(0)) { 0 }
+        }
+        val a = norm(latest)
+        val b = norm(current)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return false
+    }
 
     /** بيرجع آخر نسخة منشورة، أو null لو مفيش نت أو مفيش نسخة */
     fun fetchLatest(): Latest? = try {
         val req = HttpRequest.newBuilder(URI.create(LATEST_URL)).timeout(Duration.ofSeconds(15)).GET().build()
         val body = http.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8)).body()
         val o = json.parseToJsonElement(body).jsonObject
+        val vt = o.getValue("version").jsonPrimitive.content
         Latest(
-            o.getValue("version").jsonPrimitive.int,
+            vt.substringAfterLast('.').toIntOrNull() ?: 0,
+            vt,
             o.getValue("url").jsonPrimitive.content,
             o.getValue("sha256").jsonPrimitive.content,
             o.getValue("size").jsonPrimitive.content.toLong(),
@@ -43,7 +69,7 @@ object Update {
     } catch (_: Throwable) { null }
 
     /** في نسخة أحدث منشورة؟ null = مقدرناش نتحقق */
-    fun check(): Latest? = fetchLatest()?.takeIf { it.version > currentVersion() }
+    fun check(): Latest? = fetchLatest()?.takeIf { isNewer(it.versionText, currentText()) }
 
     /** تنزيل ملف التثبيت مع تحقق الحجم والهاش. بيرجع الملف الجاهز أو رسالة الخطأ */
     fun download(latest: Latest, dir: File, onProgress: (Int) -> Unit): Pair<File?, String?> {

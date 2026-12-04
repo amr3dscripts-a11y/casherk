@@ -30,6 +30,25 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
     var updateChecking by remember { mutableStateOf(false) }
+    var lastChecked by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
+    var lastPublished by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
+    var checkFailed by remember { mutableStateOf(false) }
+
+    fun checkNow(manual: Boolean) {
+        if (updateChecking) return
+        updateChecking = true
+        Thread {
+            val all = pos.update.Update.fetchLatest()
+            val newer = all?.takeIf { pos.update.Update.isNewer(it.versionText, pos.update.Update.currentText()) }
+            lastPublished = all
+            checkFailed = all == null
+            lastChecked = java.time.LocalDateTime.now()
+            updateChecking = false
+            if (newer != null) updateInfo = newer
+            else if (manual) toast(if (all == null) "مقدرناش نتحقق من التحديث — اتأكد من النت" else "إنت على آخر إصدار ✓")
+        }.start()
+    }
+    LaunchedEffect(Unit) { checkNow(false) }
 
     fun toggle(method: String, on: Boolean) {
         if (!on && store.enabledMethods().size <= 1 && store.enabledMethods().contains(method)) {
@@ -260,16 +279,22 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("تحديث البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
-            Text("النسخة الحالية 1.0.${pos.update.Update.currentVersion()} — البرنامج بيدوّر على تحديثات لوحده كل ما يتفتح.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Text("النسخة اللي عندك ${pos.update.Update.currentText()}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(8)))
+            val tt = lastChecked?.let { String.format("%02d:%02d", it.hour, it.minute) }
+            val newerPub = lastPublished?.takeIf { pos.update.Update.isNewer(it.versionText, pos.update.Update.currentText()) }
+            when {
+                updateChecking -> Text("بيدوّر على تحديث…", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                newerPub != null -> Text("في نسخة أحدث: ${newerPub.versionText}" + (if (tt != null) " · اتأكدنا الساعة $tt" else ""), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                checkFailed -> Text("مقدرناش نتحقق من التحديث" + (if (tt != null) " (آخر محاولة $tt)" else "") + " — اتأكد من النت وجرّب تاني", color = Pal.red, fontSize = fs(16), fontFamily = Body)
+                lastPublished != null -> Text("إنت على آخر إصدار ✓ — آخر نسخة منشورة ${lastPublished!!.versionText}" + (if (tt != null) " · اتأكدنا الساعة $tt" else ""), color = Pal.green, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                else -> Text("لسه ما اتأكدنا من التحديث", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            }
             Spacer(Modifier.height(dp(10)))
-            PrimaryBtn("التحقق عن تحديث", {
-                if (!updateChecking) Thread {
-                    updateChecking = true
-                    val u = pos.update.Update.check()
-                    updateChecking = false
-                    if (u != null) updateInfo = u else toast("أنت على آخر إصدار ✓")
-                }.start()
-            }, Modifier.width(dp(220)), height = 56, enabled = !updateChecking)
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                PrimaryBtn(if (updateChecking) "بيدوّر…" else "التحقق عن تحديث", { checkNow(true) }, Modifier.width(dp(220)), height = 56, enabled = !updateChecking)
+                if (newerPub != null) PrimaryBtn("حدّث دلوقتي", { updateInfo = newerPub }, Modifier.width(dp(180)), height = 56)
+            }
         }
         Spacer(Modifier.height(dp(14)))
         BackupCard(store, toast)

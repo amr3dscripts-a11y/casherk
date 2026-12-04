@@ -352,7 +352,7 @@ private fun UserDialog(store: Store, user: User?, canEditApproval: Boolean, onDi
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (user == null) "حساب جديد" else "تعديل الحساب", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(760)).heightIn(max = dp(600))) {
+            Column(Modifier.width(dp(760))) {
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
                     Column(Modifier.weight(1f)) {
                         Text("الاسم", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
@@ -374,7 +374,7 @@ private fun UserDialog(store: Store, user: User?, canEditApproval: Boolean, onDi
                     Text("كود موافقة المدير (4 أرقام)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
                     BigField(apPin, { apPin = it.filter { c -> c.isDigit() }.take(4); clearAp = false; error = "" },
-                        if (user?.approvalPin?.isNotBlank() == true && !clearAp) "متسجل — سيب الحقل فاضي لو مش هتغيره" else "فاضي = الموافقات هتستخدم كود الدخول",
+                        if (user?.approvalPin?.isNotBlank() == true && !clearAp) "متسجل — سيبه فاضي" else "فاضي = كود الدخول",
                         Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
                     Spacer(Modifier.height(dp(8)))
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -439,7 +439,7 @@ private fun PermCard(label: String, hint: String, selected: Boolean, onClick: ()
             Text(label, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
             if (hint.isNotBlank()) {
                 Spacer(Modifier.height(dp(3)))
-                Text(hint, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
+                Text(hint, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 2)
             }
         }
         if (selected) Text("✓", color = Pal.tealDeep, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Body)

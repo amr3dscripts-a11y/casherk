@@ -367,7 +367,7 @@ fun BigField(
                 } else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
-                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (textSize > 20) 20 else 19), fontFamily = Body)
+                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (textSize > 20) 20 else 19), fontFamily = Body, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 inner()
             }

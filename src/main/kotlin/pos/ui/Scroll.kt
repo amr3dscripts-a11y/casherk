@@ -32,8 +32,10 @@ fun ScrollCol(
     val st = rememberScrollState()
     Box(modifier) {
         Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); Spacer(Modifier.height(28.dp)) })
-        Box(Modifier.matchParentSize()) {
-            VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
+        if (st.maxValue > 0) {
+            Box(Modifier.matchParentSize()) {
+                VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
+            }
         }
     }
 }

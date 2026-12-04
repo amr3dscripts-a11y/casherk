@@ -32,9 +32,21 @@ object Logo {
         Base64.getEncoder().encodeToString(bo.toByteArray())
     } catch (_: Throwable) { null }
 
-    fun buffered(b64: String): BufferedImage? = if (b64.isBlank()) null else try {
-        ImageIO.read(ByteArrayInputStream(Base64.getDecoder().decode(b64)))
-    } catch (_: Throwable) { null }
+    // كاش: نفس الشعار مش بيتفك ترميزه كل مرة (ده كان بياخد ~2 مللي في كل طباعة)
+    private var lastKey = ""
+    private var lastImg: BufferedImage? = null
+
+    @Synchronized
+    fun buffered(b64: String): BufferedImage? {
+        if (b64.isBlank()) return null
+        if (b64 == lastKey) return lastImg
+        val img = try {
+            ImageIO.read(ByteArrayInputStream(Base64.getDecoder().decode(b64)))
+        } catch (_: Throwable) { null }
+        lastKey = b64
+        lastImg = img
+        return img
+    }
 
     fun bitmap(b64: String): ImageBitmap? = buffered(b64)?.toComposeImageBitmap()
 

@@ -64,7 +64,14 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }
             }
             if (list.isEmpty()) {
-                Text(if (all.isEmpty()) "مفيش عملاء لسه. اضغط «+ عميل جديد» أو ضيفه وقت البيع الآجل." else "مفيش حد عليه فلوس.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                Text(
+                    when {
+                        !all.isEmpty() -> "مفيش حد عليه فلوس."
+                        full -> "مفيش عملاء لسه. اضغط «+ عميل جديد» أو ضيفه وقت البيع الآجل."
+                        else -> "مفيش عملاء عليهم آجل لسه. المدير يضيفهم من شاشة العملاء."
+                    },
+                    color = Pal.ink2, fontSize = fs(18), fontFamily = Body
+                )
             }
             list.forEach { c ->
                 val bal = store.balanceOf(c.id)

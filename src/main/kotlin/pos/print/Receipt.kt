@@ -45,6 +45,26 @@ object Receipt {
         return Font("SansSerif", style, 12)
     }
 
+    // كاش الشعار بمقاس الطباعة: مفتاحه هوية الصورة + المقاس
+    private val logoCache = java.util.HashMap<Long, BufferedImage>()
+
+    @Synchronized
+    private fun fitted(src: BufferedImage, maxW: Int, maxH: Int): BufferedImage {
+        val key = System.identityHashCode(src).toLong() * 1_000_003L + maxW * 31L + maxH
+        logoCache[key]?.let { return it }
+        val k = minOf(maxH.toDouble() / src.height, maxW.toDouble() / src.width, 2.0)
+        val lw = maxOf(1, (src.width * k).toInt()); val lh = maxOf(1, (src.height * k).toInt())
+        val out = BufferedImage(lw, lh, BufferedImage.TYPE_INT_ARGB)
+        val gg = out.createGraphics()
+        gg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+        gg.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+        gg.drawImage(src, 0, 0, lw, lh, null)
+        gg.dispose()
+        if (logoCache.size > 8) logoCache.clear()
+        logoCache[key] = out
+        return out
+    }
+
     fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null): BufferedImage {
         // مرّة قياس عشان نعرف الطول، ومرّة رسم على صورة بالطول المظبوط — مفيش قصّ مهما كانت الفاتورة طويلة
         val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
@@ -112,10 +132,10 @@ object Receipt {
         val showLogo = logo != null && brandMode != "name"
         val showName = !(showLogo && brandMode == "image")
         if (showLogo && logo != null) {
-            val k = minOf(150.0 / logo.height, (WIDTH_PX * 0.5) / logo.width, 1.0 * 2)
-            val lw = (logo.width * k).toInt(); val lh = (logo.height * k).toInt()
-            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            g.drawImage(logo, (WIDTH_PX - lw) / 2, y - 6, lw, lh, java.awt.Color.WHITE, null)
+            // الشعار بيتصغّر مرة واحدة وبيتخزن، مش في كل طباعة (الرسم بيحصل مرتين: قياس + رسم)
+            val fitted = fitted(logo, (WIDTH_PX * 0.5).toInt(), 150)
+            val lw = fitted.width; val lh = fitted.height
+            g.drawImage(fitted, (WIDTH_PX - lw) / 2, y - 6, java.awt.Color.WHITE, null)
             y += lh + (if (showName) 56 else 22)
         }
         if (showName) { centerText(shopName, y, f(40f, true)); y += 40 }

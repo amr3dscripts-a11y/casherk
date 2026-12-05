@@ -125,7 +125,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Text(item.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)
                         }
-                        Text("${item.group} · ${item.code}" + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
+                        Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
@@ -546,7 +546,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     if (dupByCode) Text(dupWhat, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text(d.name, color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Text("${d.group} · ${d.code}" + (if (d.barcode.isNotBlank()) " · قطعة ${d.barcode}" else "") + (if (d.packBarcode.isNotBlank()) " · علبة ${d.packBarcode}" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Text((if (store.showGroups) "${d.group} · " else "") + d.code + (if (d.barcode.isNotBlank()) " · قطعة ${d.barcode}" else "") + (if (d.packBarcode.isNotBlank()) " · علبة ${d.packBarcode}" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     Text("الموجود: " + d.stockText(d.qty) + " · البيع " + money(d.salePrice) + " ج.م", color = Pal.ink, fontSize = fs(18), fontFamily = Body)
                     Text(if (dupByCode) "الباركود لازم يكون لصنف واحد بس. افتح الصنف الموجود أو غيّر الباركود." else "لو دي بضاعة جديدة من نفس الصنف، افتحه وزوّد الكمية من «استلام بضاعة» (أو زرار +). ماتضيفوش مرتين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }

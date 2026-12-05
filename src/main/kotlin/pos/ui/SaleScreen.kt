@@ -792,7 +792,7 @@ internal fun ResultRow(item: Item, onClick: (Int) -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(item.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
-            Text("${item.group} · ${item.code}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            Text((if (item.group == "أخرى") "" else "${item.group} · ") + item.code, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
         }
         if (item.low) {
             Pill("باقي ${item.stockText(item.qty)}", Pal.red, Pal.redSoft)

@@ -740,6 +740,8 @@ class Store(val dir: File = dataDir()) {
     /** المجموعات المعرّفة + أي مجموعة عليها أصناف (للنسخ القديمة) */
     private val oldPresetGroups = listOf("كفرات", "شواحن", "شاشات", "سماعات", "إكسسوارات", "أخرى")
     val allGroups: List<String> get() = ((if (db.settings.groups == oldPresetGroups) listOf("أخرى") else db.settings.groups) + liveItems.map { it.group }).filter { it.isNotBlank() }.distinct()
+    /** هل نعرض اسم المجموعة؟ لو المحل مالوش مجموعات حقيقية (كله في «أخرى») مش بنعرضها خالص */
+    val showGroups: Boolean get() = allGroups.let { it.isNotEmpty() && !(it.size == 1 && it[0] == "أخرى") }
 
     fun groupCount(g: String) = liveItems.count { it.group == g }
 

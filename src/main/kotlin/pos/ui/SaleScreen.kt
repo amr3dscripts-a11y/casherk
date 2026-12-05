@@ -458,19 +458,31 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                     Spacer(Modifier.height(dp(12)))
+                    val todayStr = today()
+                    val todayInvs = store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr) }
+                    val todayInvoices = todayInvs.size
+                    val todayTotal = todayInvs.sumOf { it.total }
+                    val recentSold: List<Item> = remember(todayInvs.size, items) {
+                        todayInvs.asReversed().flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
+                            .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(8)
+                    }
                     val grid: List<Item> = when {
                         tab == "__loose" -> loose
                         tab == "__all" -> items.sortedBy { it.name }
                         tab.isEmpty() -> quick
                         else -> items.filter { it.group == tab }.sortedByDescending { it.soldCount }
                     }
-                    // كثافة الشبكة بتتظبط على عدد الأصناف: أصناف قليلة = عمودين وكروت أطول (هدف أسهل للكاشير)، أصناف كتير = ٣ أعمدة
+                    // كثافة الشبكة: أصناف قليلة = عمودين وكروت أعرض (هدف أسهل للكاشير) بحد أقصى 200dp عشان تفضل كثيفة،
+                    // وأصناف كتير = ٣ أعمدة بارتفاع 138. الفراغ اللي يفضل تحت بيتحول لشريط «آخر ما اتباع النهاردة» مش لفراغ.
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val cols = if (grid.size <= 6) 2 else 3
                         val rows = grid.chunked(cols)
                         val gap = 10
-                        val fit = ((maxHeight.value - gap * (rows.size - 1).coerceAtLeast(0)) / rows.size.coerceAtLeast(1)).toInt()
-                        val cardH = if (rows.size <= 3 && fit > 150) fit.coerceAtMost(300) else 138
+                        val avail = maxHeight.value
+                        val fit = ((avail - gap * (rows.size - 1).coerceAtLeast(0)) / rows.size.coerceAtLeast(1)).toInt()
+                        val cardH = if (rows.size <= 3) fit.coerceAtMost(180).coerceAtLeast(120) else 138
+                        val usedH = rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)
+                        val leftH = (avail - usedH - (if (rows.isEmpty()) 0 else gap)).toInt()
                         LazyCol(Modifier.fillMaxSize()) {
                             item {
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
@@ -481,6 +493,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                         }
                                     }
                                     if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                                    if (leftH >= 110 && recentSold.isNotEmpty()) {
+                                        LastSoldStrip(recentSold, todayInvoices, todayTotal, Modifier.fillMaxWidth().height(dp(leftH))) { it -> add(it, 1) }
+                                    }
+                                    Spacer(Modifier.height(dp(6)))
                                 }
                             }
                         }
@@ -1479,4 +1495,41 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
             }
         }
     )
+}
+
+/** شريط هادي تحت الأصناف: آخر اللي اتباع النهاردة، دوسة واحدة ترجّعه للفاتورة. بيملا الفراغ بحاجة مفيدة مش بفراغ */
+@Composable
+private fun LastSoldStrip(recent: List<Item>, invoices: Int, total: Double, modifier: Modifier = Modifier, onAdd: (Item) -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(dp(16)))
+            .background(Pal.chipBg)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(16)))
+            .padding(horizontal = dp(16), vertical = dp(12)),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("آخر ما اتباع النهاردة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f), maxLines = 1)
+            Text("النهاردة: $invoices فاتورة · ${money(total)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1)
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
+        ) {
+            recent.forEach { it ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(dp(12)))
+                        .background(Pal.white)
+                        .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                        .clickable { onAdd(it) }
+                        .padding(horizontal = dp(14), vertical = dp(9)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(it.name, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                    Spacer(Modifier.width(dp(8)))
+                    Text(money(it.salePrice), color = Pal.accent, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
+        }
+        Text("دوس على أي حاجة تبيعها تاني", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+    }
 }

@@ -54,7 +54,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
     // كارت أطول = خط أكبر جواه، عشان الكارت الكبير يبقى أسهل في القراءة والضرب، مش فراغ حوالين نفس الخط
-    val grow = (heightDp / 138f).coerceIn(1f, 1.9f)
+    val grow = (heightDp / 138f).coerceIn(1f, 1.35f)
     Column(
         modifier
             .height(dp(heightDp))

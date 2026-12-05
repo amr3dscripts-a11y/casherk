@@ -34,12 +34,14 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     LaunchedEffect(Unit) { store.psSeedDevices() }
     var closing by remember { mutableStateOf<PsSession?>(null) }
     var starting by remember { mutableStateOf<PsDevice?>(null) }
+    var editing by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
         ScreenHeader("البلايستيشن", "أجهزة القاعة والوقت اللي شغال دلوقتي") {
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                 Text("${store.psDevices().size} جهاز · ${open.size} شغال", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(210)), height = 54)
             }
         }
         Spacer(Modifier.height(dp(10)))
@@ -76,6 +78,59 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }
             }
         }
+        // شريط إجمالي القاعة النهاردة: أرقام حقيقية تحت بدل فراغ
+        val todayStr = today()
+        val closedToday = store.db.psSessions.filter { !it.open && it.endTs.startsWith(todayStr) }
+        // الجلسات المفتوحة بتتحسب بالوقت الجاري كمان، عشان الشريط ما يقولش صفر وفيه جهاز شغال
+        val openMins = open.sumOf { store.psMinutes(it) }
+        val minsToday = closedToday.sumOf { it.minutes } + openMins
+        val timeMoney = closedToday.sumOf { it.timeTotal } + open.sumOf { store.psTimeTotal(it.ratePerHour, store.psMinutes(it)) }
+        Spacer(Modifier.height(dp(8)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PsStat("جلسات النهاردة", "${closedToday.size}", "مقفولة النهاردة", Modifier.weight(1f))
+                PsStat("وقت اللعب", "${minsToday / 60} س ${minsToday % 60} د", "النهاردة + الجاري", Modifier.weight(1f))
+                PsStat("إجمالي الوقت", "${money(timeMoney)} ج.م", "من غير المشروبات", Modifier.weight(1f))
+                PsStat("شغال دلوقتي", "${open.size}", "أجهزة مفتوحة", Modifier.weight(1f))
+            }
+        }
+    }
+
+    if (editing) {
+        var draft by remember { mutableStateOf(store.psDevices()) }
+        WideAlertDialog(
+            onDismissRequest = { editing = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "حفظ", onClick = {
+                    draft.forEach { store.psSaveDevice(it) }
+                    editing = false
+                    toast("اتحفظت الأجهزة والأسعار")
+                }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "قفل", onClick = { editing = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("الأجهزة والأسعار", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                val listH = (draft.size * 60 + 10).coerceAtMost(330)
+                Column(Modifier.width(dp(820)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("السعر بالساعة. «فردي» للاعب واحد و«ملتي» لأكتر من لاعب.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+                        GhostBtn("+ جهاز جديد", {
+                            draft = draft + PsDevice(id = 0, name = "جهاز ${draft.size + 1}", kind = "PS5", singleRate = 20.0, multiRate = 30.0)
+                        }, Modifier.width(dp(170)), height = 48)
+                    }
+                    ScrollCol(Modifier.fillMaxWidth().height(dp(listH))) {
+                        draft.forEachIndexed { i, d ->
+                            Row(Modifier.fillMaxWidth().padding(bottom = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                BigField(d.name, { v -> draft = draft.toMutableList().also { it[i] = d.copy(name = v) } }, "اسم الجهاز", Modifier.weight(1.2f), 52)
+                                BigField(if (d.kind.isBlank()) "PS5" else d.kind, { v -> draft = draft.toMutableList().also { it[i] = d.copy(kind = v) } }, "النوع", Modifier.weight(0.7f), 52)
+                                BigField(money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "فردي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
+                                BigField(money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "ملتي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
+                            }
+                        }
+                    }
+                }
+            }
+        )
     }
 
     starting?.let { dev ->
@@ -215,5 +270,15 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                 Text("النهاردة: ${devToday.size} جلسة · ${money(devToday.sumOf { it.timeTotal })} ج.م", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
             }
         }
+    }
+}
+
+@Composable
+private fun PsStat(label: String, value: String, hint: String, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = dp(6))) {
+        Text(label, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(4)))
+        Text(value, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Text(hint, color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
     }
 }

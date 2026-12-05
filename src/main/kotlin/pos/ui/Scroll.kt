@@ -19,8 +19,9 @@ private fun wideStyle() = LocalScrollbarStyle.current.copy(
     thickness = 18.dp,
     minimalHeight = 70.dp,
     shape = RoundedCornerShape(9.dp),
-    unhoverColor = Color(0xFF8FA39A),
-    hoverColor = Color(0xFF3F6B5C)
+    // شريط السكرول بلون البراند (برتقالي): التيل القديم كان بيبان زي حاجة معطلة
+    unhoverColor = Pal.accent.copy(alpha = 0.40f),
+    hoverColor = Pal.accent
 )
 
 @Composable

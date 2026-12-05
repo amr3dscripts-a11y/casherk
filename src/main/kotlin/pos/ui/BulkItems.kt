@@ -20,9 +20,30 @@ import pos.data.Store
 import pos.data.itemsWord
 import pos.data.money
 
+/** أرقام عربية (٠١٢…) وفارسية (۰۱۲…) بتتحول لأرقام عادية، والفاصلة العشرية العربية بتتحول لنقطة.
+ *  المحل بيكتب «٤٥» و«٢٫٥» على طول، ولو مافهمناهمش السطر كله بيترفض. */
+fun fixDigits(s: String): String {
+    val sb = StringBuilder(s.length)
+    for (ch in s) {
+        sb.append(
+            when (ch) {
+                in '٠'..'٩' -> '0' + (ch - '٠')
+                in '۰'..'۹' -> '0' + (ch - '۰')
+                '٫' -> '.'
+                '٬' -> ' '
+                else -> ch
+            }
+        )
+    }
+    return sb.toString()
+}
+
+private fun numOf(s: String?): Double? = s?.let { fixDigits(it).trim() }?.toDoubleOrNull()
+
 /**
  * إدخال أصناف بجملة: المحل اللي عنده 300 صنف بيكتبهم كلهم مرة واحدة بدل صنف صنف.
- * كل سطر: الاسم | سعر البيع | سعر الشراء | الكمية | الوحدة | المجموعة  (الفاصل | أو Tab أو فاصلة)
+ * كل سطر: الاسم | سعر البيع | سعر الشراء | الكمية | الوحدة | المجموعة
+ * (الفاصل | أو Tab أو فاصلة أو نقطتين، والأرقام العربي مقبولة)
  */
 fun parseBulk(text: String): Pair<List<BulkRow>, List<String>> {
     val rows = ArrayList<BulkRow>()
@@ -30,21 +51,22 @@ fun parseBulk(text: String): Pair<List<BulkRow>, List<String>> {
     text.lines().forEachIndexed { i, raw ->
         val line = raw.trim()
         if (line.isEmpty() || line.startsWith("#") || line.startsWith("الاسم")) return@forEachIndexed
-        val parts = line.split('|', '\t', ',').map { it.trim() }
+        // الفاصل | أو Tab أو فاصلة أو نقطتين: «شاي العروسة: 45» سطر مفهوم زي «شاي العروسة | 45»
+        val parts = line.split('|', '\t', ',', ':').map { it.trim() }
         val name = parts.getOrNull(0).orEmpty()
         if (name.isEmpty()) { bad.add("سطر ${i + 1}: مفيش اسم"); return@forEachIndexed }
-        val sale = parts.getOrNull(1)?.replace("٫", ".")?.toDoubleOrNull()
+        val sale = numOf(parts.getOrNull(1))
         if (sale == null || sale < 0) { bad.add("سطر ${i + 1} ($name): سعر البيع مش رقم"); return@forEachIndexed }
-        val buy = parts.getOrNull(2)?.replace("٫", ".")?.toDoubleOrNull() ?: 0.0
+        val buy = numOf(parts.getOrNull(2)) ?: 0.0
         val unitWord = parts.getOrNull(4).orEmpty()
         val unitType = when (unitWord) {
-            "كيلو", "كجم", "kg" -> "kg"
+            "كيلو", "كجم", "ك", "kg" -> "kg"
             "لتر", "l", "L" -> "l"
             "متر", "m", "M" -> "m"
             else -> "piece"
         }
         val scale = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }
-        val amount = parts.getOrNull(3)?.replace("٫", ".")?.toDoubleOrNull() ?: 0.0
+        val amount = numOf(parts.getOrNull(3)) ?: 0.0
         val qty = Math.round(amount * scale).toInt()
         val group = parts.getOrNull(5).orEmpty().ifBlank { "أخرى" }
         rows.add(BulkRow(name, sale, buy, qty, unitType, group))
@@ -75,7 +97,8 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
             Column(Modifier.width(dp(900))) {
                 Text(
                     "كل سطر صنف: الاسم | سعر البيع | سعر الشراء | الكمية | الوحدة | المجموعة. " +
-                        "الوحدة: قطعة أو كيلو أو لتر أو متر. تقدر تلزق من إكسل على طول (الفاصل Tab).",
+                        "أقل حاجة الاسم وسعر البيع: «شاي العروسة: 45». الوحدة: قطعة أو كيلو أو لتر أو متر. " +
+                        "الأرقام العربي (٤٥) مقبولة، وتقدر تلزق من إكسل على طول (الفاصل Tab).",
                     color = Pal.ink2, fontSize = fs(16), fontFamily = Body
                 )
                 Spacer(Modifier.height(dp(8)))
@@ -93,7 +116,11 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
                     )
                 }
                 Spacer(Modifier.height(dp(8)))
-                Text("جاهز: ${rows.size} ${itemsWord(rows.size)}" + (if (bad.isNotEmpty()) " · فيه ${bad.size} سطر مش مفهوم" else ""), color = if (bad.isEmpty()) Pal.tealDeep else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                val noQty = rows.count { it.qty <= 0 }
+                Text("جاهز: ${rows.size} ${itemsWord(rows.size)}" +
+                    (if (bad.isNotEmpty()) " · فيه ${bad.size} سطر مش مفهوم" else "") +
+                    (if (noQty > 0) " · $noQty بكمية صفر (هيتضاف من غير رصيد على الرف)" else ""),
+                    color = if (bad.isEmpty()) Pal.tealDeep else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 if (bad.isNotEmpty()) {
                     Spacer(Modifier.height(dp(4)))
                     Text(bad.take(4).joinToString(" · "), color = Pal.amber, fontSize = fs(14), fontFamily = Body)

@@ -604,6 +604,9 @@ data class SellerTotal(
 )
 
 /** شيفت: من أول ما الموظف يبدأ لحد ما يقفل الدرج. الفرق = اللي اتعد - المتوقع (سالب = عجز) */
+/** حركة على الدرج: بيع كاش، تحصيل، مرتجع، مصروف، سحب إيراد، أو فتح درج — بالوقت والموظف والوردية */
+data class DrawerMove(val ts: String, val kind: String, val label: String, val amount: Double, val person: String, val shift: String)
+
 @Serializable
 data class Shift(
     val id: Long, val userId: String, val userName: String, val startTs: String, val openFloat: Double,

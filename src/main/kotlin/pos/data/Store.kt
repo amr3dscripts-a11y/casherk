@@ -998,6 +998,30 @@ class Store(val dir: File = dataDir()) {
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
         return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl, cashTakes = takes)
     }
+    /** كل حركة كاش على الدرج في يوم: بالوقت، النوع، المبلغ بالإشارة، مين عملها، وأنهي وردية */
+    fun drawerMoves(day: String): List<DrawerMove> {
+        val out = ArrayList<DrawerMove>()
+        fun shiftOf(ts: String): Shift? = db.shifts.filter { it.startTs.isNotBlank() && ts >= it.startTs && (it.endTs.isBlank() || ts <= it.endTs) }.maxByOrNull { it.startTs }
+        fun tag(s: Shift?) = s?.userName ?: ""
+        db.shifts.filter { it.startTs.take(10) == day }.forEach { out += DrawerMove(it.startTs, "فتح درج", "بداية شيفت", it.openFloat, it.userName, it.userName) }
+        db.invoices.filter { it.status == "sale" && it.ts.take(10) == day }.forEach { inv ->
+            val c = inv.viaMethod(Pay.CASH)
+            if (c > 0.004) out += DrawerMove(inv.ts, "بيع", "فاتورة #${inv.id}", c, inv.sellerName, tag(shiftOf(inv.ts)))
+        }
+        db.collections.filter { it.ts.take(10) == day && it.method == Pay.CASH && it.amount > 0.004 }.forEach { c ->
+            out += DrawerMove(c.ts, "تحصيل", "من ${c.customerName}", c.amount, c.by, tag(shiftOf(c.ts)))
+        }
+        db.returns.filter { it.ts.take(10) == day && it.refundMethod == Pay.CASH && it.refund > 0.004 }.forEach { r ->
+            out += DrawerMove(r.ts, "مرتجع", "فاتورة #${r.invoiceId}", -r.refund, r.byName, tag(shiftOf(r.ts)))
+        }
+        db.expenses.filter { it.ts.take(10) == day && it.paidFrom == Pay.CASH }.forEach { e ->
+            out += DrawerMove(e.ts, "مصروف", (if (e.type.isNotBlank()) e.type else "مصروف") + (if (e.note.isNotBlank()) " · ${e.note}" else ""), -e.amount, e.by, tag(shiftOf(e.ts)))
+        }
+        db.cashTakes.filter { it.ts.take(10) == day }.forEach { t ->
+            out += DrawerMove(t.ts, "سحب إيراد", if (t.note.isNotBlank()) t.note else "سحب من الدرج", -t.amount, t.byName, tag(shiftOf(t.ts)))
+        }
+        return out.sortedBy { it.ts }
+    }
     fun closeShift(u: User, counted: Double, closer: User? = null, note: String = ""): Shift? {
         val sh = openShiftOf(u) ?: return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)

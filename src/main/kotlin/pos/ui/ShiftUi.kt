@@ -237,23 +237,87 @@ fun ShiftsScreen(store: Store, user: User? = null) {
             Text("${list.size} ${if (list.size == 1) "وردية" else "ورديات"}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
         if (list.isEmpty()) {
-            CardBox(Modifier.fillMaxWidth().weight(1f)) {
+            CardBox(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
                 }
             }
         } else if (list.size <= 3) {
-            // ورديات قليلة: الإطار على قد المحتوى، والمساحة اللي فضلت فوق خدتها الأرقام المهمة
+            // ورديات قليلة: الإطار على قد المحتوى، والمساحة اللي فضلت تاخدها حركة الدرج تحت
             CardBox(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s) { report = s } } }
             }
         } else {
-            CardBox(Modifier.fillMaxWidth().weight(1f)) {
+            CardBox(Modifier.fillMaxWidth().weight(1.1f)) {
                 LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     items(list) { s -> ShiftRow(s) { report = s } }
                 }
             }
         }
+        DrawerPanel(store, d, Modifier.fillMaxWidth().weight(1f))
+    }
+}
+
+/** حركة الدرج النهاردة: كل فلوس دخلت أو خرجت من الدرج بالوقت والموظف والوردية — بياخد باقي الشاشة وبيـscroll جواه */
+@Composable
+private fun DrawerPanel(store: Store, day: String, mod: Modifier) {
+    val db = store.db
+    val moves = remember(day, db.shifts.size, db.invoices.size, db.expenses.size, db.collections.size, db.returns.size, db.cashTakes.size) { store.drawerMoves(day) }
+    val net = moves.sumOf { it.amount }
+    CardBox(mod) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(4))) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("حركة الدرج النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.width(dp(8)))
+                Text("${moves.size} حركة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.weight(1f))
+                Text("صافي الحركة ${signed(net)} ج.م", color = if (net < 0) Pal.red else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Head("الوقت", 80); Head("الحركة", 110); HeadW("البيان"); Head("الموظف", 130); Head("الوردية", 110); Head("المبلغ", 120, end = true)
+            }
+            HLine()
+            if (moves.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    EmptyNote("مفيش حركة على الدرج النهاردة", "أي بيع كاش أو مصروف أو سحب إيراد بيظهر هنا بالوقت والموظف.")
+                }
+            } else {
+                LazyCol(Modifier.weight(1f).fillMaxWidth()) {
+                    items(moves) { m -> MoveRow(m) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Head(label: String, w: Int, end: Boolean = false) {
+    Text(label, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.width(dp(w)), textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start)
+}
+
+@Composable
+private fun RowScope.HeadW(label: String) {
+    Text(label, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.weight(1f))
+}
+
+@Composable
+private fun MoveRow(m: DrawerMove) {
+    val c = when {
+        m.kind == "بيع" || m.kind == "تحصيل" -> Pal.tealDeep
+        m.kind == "فتح درج" -> Pal.ink
+        else -> Pal.red
+    }
+    val bg = if (c == Pal.ink) Pal.sand else if (c == Pal.red) Pal.redSoft else Pal.tealSoft
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
+            Text(fmtTime(m.ts), color = Pal.ink2, fontSize = fs(15), fontFamily = Head, modifier = Modifier.width(dp(80)))
+            Box(Modifier.width(dp(110))) { Pill(m.kind, c, bg) }
+            Text(m.label, color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(m.person.ifBlank { "—" }, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(130)), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(m.shift.ifBlank { "—" }, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(110)), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(signed(m.amount), color = c, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.width(dp(120)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+        HLine()
     }
 }
 

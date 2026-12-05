@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
@@ -59,6 +60,16 @@ fun money(n: Double): String {
 }
 
 class Store(val dir: File = dataDir()) {
+    companion object {
+        /** رقم شكل البيانات الحالي. أي تغيير محتاج ترقية بياخد رقم أكبر، والترقية بتمشي للأمام بس */
+        const val SCHEMA_CURRENT = 2
+    }
+
+    /** خطوات الترقية: (من رقم → الخطوة اللي بتوصّل للرقم اللي بعده). بتتضاف في الآخر بس، ومفيش خطوة بتمسح بيانات */
+    private val migrations: List<Pair<Int, (Db) -> Db>> = listOf(
+        1 to { d -> withLayers(d) }   // v2: طبقات التكلفة FIFO لكل صنف موجود (قبل كده كانت بتتعمل بـ flag لوحده)
+    )
+
     private val file = File(dir, "shop.json")
 
     /** true = الملف موجود بس مقدرناش نقراه: ممنوع الحفظ لحد ما المستخدم يختار (إعادة محاولة / استرجاع / بداية جديدة) */
@@ -77,14 +88,45 @@ class Store(val dir: File = dataDir()) {
         return if (withPin.approvalPin.isBlank() || Pins.isHashed(withPin.approvalPin)) withPin else withPin.copy(approvalPin = Pins.new(withPin.approvalPin))
     }
 
+    /** نسخة احتياطية اتعملت قبل آخر ترقية (لو حصلت) — عشان لو الترقية فشلت البيانات القديمة تفضل موجودة */
+    var lastMigrationBackup: File? = null
+        private set
+
+    /**
+     * ترقية شكل البيانات: بتمشي للأمام بس، خطوة لكل رقم، وكل خطوة بتضيف أو بتظبط — مش بتمسح.
+     * قبل أول خطوة بيتعمل نسخة من ملف المحل نفسه في backups/ وجنبه، فالرجوع لبيانات ما قبل الترقية ممكن دايمًا.
+     */
+    private fun migrateIfNeeded(d: Db): Db {
+        if (d.schemaVersion >= SCHEMA_CURRENT) return d
+        if (file.exists()) {
+            try {
+                val bdir = File(dir, "backups").also { it.mkdirs() }
+                val stamp = nowStamp().replace(":", "-").replace("T", "-").take(19)
+                val safe = File(bdir, "pre-migration-v${d.schemaVersion}-$stamp.json")
+                file.copyTo(safe, overwrite = true)
+                try { safe.copyTo(File(dir, "shop-pre-v${d.schemaVersion}-$stamp.json"), overwrite = true) } catch (_: Throwable) {}
+                lastMigrationBackup = safe
+            } catch (_: Throwable) {}
+        }
+        var cur = d
+        try {
+            migrations.forEach { (from, step) -> if (cur.schemaVersion == from) cur = step(cur).copy(schemaVersion = from + 1) }
+        } catch (_: Throwable) {
+            return d   // الترقية فشلت: بنرجع البيانات زي ما هي، والملف الأصلي والنسخة الاحتياطية موجودين
+        }
+        if (cur.schemaVersion < SCHEMA_CURRENT) cur = cur.copy(schemaVersion = SCHEMA_CURRENT)
+        return cur
+    }
+
     private fun load(): Db {
         // 3 محاولات: ممكن الملف مقفول لحظيًا (أنتي فيروس مثلًا)
         repeat(3) {
             try {
-                val d = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
+                val raw = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
                 loadFailed = false
+                val d = migrateIfNeeded(raw)   // ترقية الشكل للأمام (ونسخة احتياطية قبلها لو فيه خطوة)
                 val migrated = withLayers(withUsernames(d)).let { dd -> dd.copy(users = dd.users.map { hashUser(it) }) }
-                if (migrated.users != d.users) save(migrated)   // ترحيل الأكواد النصية: يتحفظ مجزّأ فورًا (الملف والنسخ الاحتياطية)
+                if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded) save(migrated)
                 return migrated
             } catch (_: Throwable) {
                 try { Thread.sleep(250) } catch (_: Throwable) {}
@@ -541,6 +583,30 @@ class Store(val dir: File = dataDir()) {
                 SlowItem(item, sold[item.id] ?: 0, days, p)
             }
             .sortedWith(compareByDescending<SlowItem> { it.item.qty }.thenBy { it.suggestedPercent })
+    }
+
+    /**
+     * صنف راكد: عليه مخزون وماباعتش في آخر [window] يوم (أو ماباعش خالص).
+     * القيمة المحجوزة = الكمية بسعر الشراء (ولو مفيش سعر شراء، بسعر البيع).
+     */
+    fun deadStock(window: Int = 30): List<DeadRow> {
+        val today = LocalDate.now()
+        val lastBy = mutableMapOf<String, String>()
+        db.invoices.filter { it.status == "sale" }.forEach { inv ->
+            val d = inv.ts.take(10)
+            if (d.isEmpty()) return@forEach
+            inv.lines.forEach { l ->
+                val cur = lastBy[l.itemId]
+                if (cur == null || d > cur) lastBy[l.itemId] = d
+            }
+        }
+        return liveItems.filter { it.qty > 0 }.mapNotNull { item ->
+            val last = lastBy[item.id]
+            val days = if (last == null) -1 else ChronoUnit.DAYS.between(LocalDate.parse(last), today).toInt()
+            if (last != null && days < window) return@mapNotNull null
+            val unitCost = if (item.buyPrice > 0) item.buyPrice else item.salePrice
+            DeadRow(item, last, days, item.qty.toDouble() / item.scale * unitCost)
+        }.sortedByDescending { it.value }
     }
 
     fun upsertOffer(offer: Offer) = mutate { d ->

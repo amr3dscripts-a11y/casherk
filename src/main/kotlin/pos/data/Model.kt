@@ -212,6 +212,15 @@ data class Offer(
 }
 
 /** صنف راكد مع اقتراح خصم بيفضل فوق تكلفة الشراء */
+/** صنف راكد: آخر بيع (null = ماباعش خالص)، عدد الأيام من آخر بيع (-1 = ماباعش خالص)، والقيمة المحجوزة بسعر الشراء */
+@Serializable
+data class DeadRow(
+    val item: Item,
+    val lastSale: String?,
+    val daysSince: Int,
+    val value: Double
+)
+
 data class SlowItem(
     val item: Item,
     val soldInWindow: Int,
@@ -245,7 +254,11 @@ data class Settings(
     val printMode: String = "driver",     // driver = درايفر ويندوز (الافتراضي) | net = IP:9100 خام | com = منفذ COM خام
     val printHost: String = "", val printPort: Int = 9100,   // طابعة الشبكة
     val printCom: String = "",            // اسم منفذ COM على ويندوز (مثل COM1)
-    val printLegacy: Boolean = false      // توافق أقدم: ESC * بدل GS v 0 (لطابعات قديمة)
+    val printLegacy: Boolean = false,     // توافق أقدم: ESC * بدل GS v 0 (لطابعات قديمة)
+    val deadStockWindow: Int = 30,            // مدة اعتبار الصنف راكد (يوم): 30/60/90
+    val deadStockValueAlert: Double = 5000.0, // تنبيه لو قيمة الراكد عدّت المبلغ ده (0 = مقفول)
+    val deadStockCountAlert: Int = 20,        // تنبيه لو عدد الأصناف الراكدة عدّى الرقم ده (0 = مقفول)
+    val deadStockAlertDate: String = ""       // آخر يوم اتشاف فيه التنبيه (مرة واحدة في اليوم)
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
@@ -411,7 +424,8 @@ data class Db(
     val nextReceipt: Long = 1,
     val layersSeeded: Boolean = false,   // أول تشغيل بعد التحديث بيبني طبقات من المخزون الحالي بسعر الشراء
     val testings: List<TestOut> = emptyList(),   // قطع غيار بتتجرب عند محلات (لسه ما اتباعتش)
-    val nextTest: Long = 1
+    val nextTest: Long = 1,
+    val schemaVersion: Int = 1   // رقم شكل البيانات. بيترقّى للأمام بس عند الفتح، وقبل أي ترقية بتتعمل نسخة احتياطية
 )
 
 /** قطعة خرجت من الرف عند محل صيانة بتتجرب: مش اتباعت لسه ومش اتخصمت من المخزون. لو اشتغلت بتتحول لفاتورة آجل على حسابه بسعر الجملة */

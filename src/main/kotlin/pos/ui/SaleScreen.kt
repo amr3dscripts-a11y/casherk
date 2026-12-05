@@ -333,7 +333,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         KeyBtn("إرجاع", "", { showReturn = true }, Modifier.width(dp(92)), height = 42)
                         Spacer(Modifier.width(dp(6)))
                     }
-                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.width(dp(210)), height = 42)
+                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.width(dp(250)), height = 42)
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()

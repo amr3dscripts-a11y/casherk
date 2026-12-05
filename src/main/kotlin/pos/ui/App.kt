@@ -56,14 +56,16 @@ fun App(store: Store) {
     ThemeState.type = pos.data.BusinessTypes.effective(store.db.settings)
     val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
-    // تحديث البرنامج: فحص مرة واحدة في الخلفية عند التشغيل + تنظيف بقايا التنزيلات المؤقتة
+    // تحديث البرنامج: للمدير بس (اللي معاه صلاحية الإعدادات). الكاشير مابيشوفش إشعار تحديث ومابيقدر يشغّله
     var updateInfo by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
-    LaunchedEffect(Unit) {
+    val updUser = store.db.users.firstOrNull { it.id == userId }
+    val canUpdate = updUser != null && updUser.allows("settings")
+    LaunchedEffect(userId) {
         pos.update.Update.cleanupTemp()
-        Thread { updateInfo = pos.update.Update.check() }.start()
+        if (canUpdate) Thread { updateInfo = pos.update.Update.check() }.start() else updateInfo = null
     }
     val uid = userId
-    if (updateInfo != null) {
+    if (updateInfo != null && canUpdate) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) { UpdateDialog(updateInfo!!) { updateInfo = null } }
         }
@@ -128,6 +130,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         pendingCounts.takeIf { it > 0 }?.let { put("stocktake", it) }
         store.openOrders().size.takeIf { it > 0 }?.let { put("التوريد", it) }
         store.db.testings.size.takeIf { it > 0 && pos.data.BusinessTypes.isSpare(store.db.settings) }?.let { put("testing", it) }
+        store.deadStock(store.db.settings.deadStockWindow).size.takeIf { it > 0 }?.let { put("deadstock", it) }
     } else buildMap {
         // للموظف اللي ليه صلاحية استلام: رقم فوق تاب «استلام الموردين» بعدد الطلبات المستنية استلام
         if (user.canReceive) store.openOrders().filter { it.status != "draft" }.size.takeIf { it > 0 }?.let { put("استلام الموردين", it); put("receive", it) }
@@ -136,7 +139,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOf("sale" to "البيع"),
-        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد")),
+        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة")),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
@@ -145,7 +148,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
         // صلاحيات إضافية من المدير
         listOf(
-            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null)),
+            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null, if (user.allows("stock") || user.allows("reports")) "deadstock" to "أصناف راكدة" else null)),
             "التوريد" to (if (user.allows("suppliers")) listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين", "purchases" to "المشتريات") else emptyList()),
             "الفلوس" to listOfNotNull(
                 if (user.allows("customers") || user.allows("collect")) "customers" to "العملاء" else null,
@@ -209,6 +212,35 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     if (pendNew > 0) Box(Modifier.fillMaxWidth().background(Pal.tealBtn).clickable { tab = "stock" }.padding(dp(10))) {
                         Text("وصل $pendNew طلب صنف جديد من الموبايل مستني اعتمادك — اضغط هنا للمراجعة", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
+                    val dsCfg = store.db.settings
+                    val dsRows = remember(store.db.invoices.size, store.db.items, dsCfg.deadStockWindow) { store.deadStock(dsCfg.deadStockWindow) }
+                    val dsVal = dsRows.sumOf { it.value }
+                    val dsOver = (dsCfg.deadStockCountAlert > 0 && dsRows.size >= dsCfg.deadStockCountAlert) ||
+                        (dsCfg.deadStockValueAlert > 0 && dsVal >= dsCfg.deadStockValueAlert)
+                    if (dsOver && dsCfg.deadStockAlertDate != pos.data.today()) {
+                        val dsBig = dsRows.maxByOrNull { it.value }
+                        Box(
+                            Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(6))
+                                .clip(RoundedCornerShape(dp(12)))
+                                .background(Pal.amberSoft)
+                                .border(BorderStroke(dp(2), Pal.amber), RoundedCornerShape(dp(12)))
+                                .padding(horizontal = dp(14), vertical = dp(8))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).clickable { tab = "deadstock" }) {
+                                    Text(
+                                        "فيه ${dsRows.size} صنف راكد — ${pos.data.money(dsVal)} ج.م بضاعة واقفة ماباعتتش في آخر ${dsCfg.deadStockWindow} يوم" +
+                                            (dsBig?.let { " · أكبر واحد: ${it.item.name} بـ ${pos.data.money(it.value)} ج.م" } ?: ""),
+                                        color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
+                                    )
+                                    Text("دوس هنا تشوفهم كلهم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                }
+                                TextButton(onClick = { store.updateSettings { st -> st.copy(deadStockAlertDate = pos.data.today()) } }) {
+                                    Text("تمام، شفتها النهاردة", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
+                            }
+                        }
+                    }
                 }
                 if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
                 if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
@@ -224,6 +256,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "orders" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "orders")
                         "customers" -> if (user.allows("customers") || user.allows("collect")) CustomersScreen(store, user) { toast = it }
                         "stocktake" -> if (isManager || user.canStocktake) StocktakeScreen(store, user) { toast = it }
+                        "deadstock" -> if (isManager || user.allows("stock") || user.allows("reports")) DeadStockScreen(store, user) { toast = it }
                         "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
                         "purchases" -> if (user.allows("suppliers")) PurchasesScreen(store, user) { toast = it }
                         "staff" -> if (user.allows("staff")) StaffScreen(store, user) { toast = it }
@@ -232,8 +265,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }
                         "perms" -> if (user.allows("settings")) PermissionsScreen(store) { toast = it }
                         "summary" -> if (user.allows("reports")) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "reports" -> if (user.allows("reports")) ReportsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "day" -> if (user.allows("reports")) DayScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "reports" -> if (user.allows("reports")) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "day" -> if (user.allows("reports")) DayScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "invoices" -> if (user.allows("invoices")) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         else -> SaleEntry(store, cart, user) { toast = it }
                     }
@@ -444,7 +477,7 @@ fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope
     }
 }
 
-private val navTitles = setOf("البيع", "المخزون", "المشتريات", "الجرد", "طلبات التوريد", "الموردين", "الفواتير", "الورديات", "العروض", "التقارير", "الإعدادات", "الصلاحيات", "المصروفات", "آخر اليوم", "العملاء (الآجل)", "ترتيب الموظفين", "استلام الموردين")
+private val navTitles = setOf("البيع", "المخزون", "المشتريات", "الجرد", "طلبات التوريد", "الموردين", "أصناف راكدة", "الفواتير", "الورديات", "العروض", "التقارير", "الإعدادات", "الصلاحيات", "المصروفات", "آخر اليوم", "العملاء (الآجل)", "ترتيب الموظفين", "استلام الموردين")
 
 @Composable
 private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
@@ -599,37 +632,75 @@ private fun RecoveryScreen(store: Store) {
     }
 }
 
-/** حوار التحديث: نسخة أحدث منشورة — عرض الجديد + تنزيل وتثبيت بضغطة (النسخة القديمة بتتبدل بالكامل) */
+/** حوار التحديث: نسخة أحدث منشورة — الحجم قبل التنزيل، تنزيل بيكمّل من حيث وقف، وتثبيت بضغطة */
 @Composable
 fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
     var progress by remember { mutableStateOf(-1) }   // -1 لسه، 0..99 بينزّل، 100 بيثبّت
     var error by remember { mutableStateOf("") }
-    WideAlertDialog(width = 900, 
+    var doneB by remember { mutableStateOf(0L) }
+    var totalB by remember { mutableStateOf(if (latest.size > 0) latest.size else 0L) }
+    var resuming by remember { mutableStateOf(false) }
+    var cancelFlag by remember { mutableStateOf(false) }
+    var pauseFlag by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    var already by remember { mutableStateOf(pos.update.Update.partialBytes(latest)) }
+    fun startDownload() {
+        progress = 0; error = ""; cancelFlag = false; pauseFlag = false; paused = false
+        already = pos.update.Update.partialBytes(latest)
+        Thread {
+            val (f, err) = pos.update.Update.download(latest, pos.update.Update.tempDir(), { pr ->
+                doneB = pr.done; totalB = pr.total; resuming = pr.resuming
+                progress = if (pr.total > 0) ((pr.done * 100) / pr.total).toInt().coerceIn(0, 99) else 0
+            }, cancelled = { cancelFlag }, paused = { pauseFlag })
+            if (err == "PAUSED") { paused = true; progress = -1 }
+            else if (err != null || f == null) { progress = -1; error = err ?: "التنزيل فشل" }
+            else { progress = 100; pos.update.Update.installAndExit(f) }
+        }.start()
+    }
+    val sizeMb = pos.update.Update.mb(if (latest.size > 0) latest.size else 0)
+    WideAlertDialog(width = 900,
         onDismissRequest = { if (progress < 0) onDismiss() },
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            if (progress < 0) TextButton(onClick = {
-                progress = 0; error = ""
-                Thread {
-                    val (f, err) = pos.update.Update.download(latest, pos.update.Update.tempDir()) { progress = it }
-                    if (err != null || f == null) { progress = -1; error = err ?: "التنزيل فشل" }
-                    else { progress = 100; pos.update.Update.installAndExit(f) }
-                }.start()
-            }) { Text("حدّث دلوقتي", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.amberBtn) }
+            when {
+                progress in 0..99 -> TextButton(onClick = { pauseFlag = true }) { Text("إيقاف مؤقت", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.amberBtn) }
+                paused -> TextButton(onClick = { startDownload() }) { Text("استئناف", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                progress < 0 -> TextButton(onClick = { startDownload() }) { Text("حدّث دلوقتي", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.amberBtn) }
+            }
         },
-        dismissButton = { if (progress < 0) TextButton(tip = "لاحقًا", onClick = onDismiss) { Text("لاحقًا", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = {
+            if (progress in 0..99 || paused) TextButton(tip = "إلغاء التنزيل", onClick = { cancelFlag = true; pauseFlag = false; paused = false; pos.update.Update.discardPartial(latest); doneB = 0L; already = 0L }) { Text("إلغاء التنزيل", fontSize = fs(18), fontFamily = Body, color = Pal.red) }
+            else if (progress < 0) TextButton(tip = "لاحقًا (بيكمّل بعدين)", onClick = onDismiss) { Text("لاحقًا", fontSize = fs(18), fontFamily = Body) }
+        },
         title = { Text("تحديث جديد: نسخة ${latest.versionText}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(480))) {
+            Column(Modifier.width(dp(520))) {
                 if (latest.notes.isNotBlank()) {
                     Text(latest.notes, color = Pal.ink, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.height(dp(10)))
                 }
+                Text("حجم التحديث: $sizeMb م.ب", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                if (already > 0 && progress < 0) {
+                    Text("فيه تنزيل ناقص ${pos.update.Update.mb(already)} م.ب — هنكمّل من عنده، مش من الأول.", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                }
                 Text(
-                    if (progress in 0..99) "بيتحمّل... $progress%" else if (progress >= 100) "التثبيت بيبدأ دلوقتي والبرنامج هيفتح تاني لوحده" else "التحديث بينزّل النسخة الجديدة ويثبّتها مكان القديمة من غير أي خطوات، والبرنامج هيفتح تاني لوحده. بياناتك وفواتيرك مابتتأثرش.",
-                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+                    when {
+                        paused -> "التنزيل متوقف مؤقتًا — نزّل ${pos.update.Update.mb(doneB)} من ${pos.update.Update.mb(totalB)} م.ب، وهيكمّل من نفس المكان لما تدوس استئناف."
+                        progress in 0..99 -> "بيتحمّل ${pos.update.Update.mb(doneB)} من ${pos.update.Update.mb(totalB)} م.ب — $progress%" + (if (resuming) " (بيكمّل من حيث وقف)" else "")
+                        progress >= 100 -> "التثبيت بيبدأ دلوقتي والبرنامج هيفتح تاني لوحده"
+                        else -> "التحديث بينزّل النسخة الجديدة ويثبّتها مكان القديمة من غير أي خطوات، والبرنامج هيفتح تاني لوحده. بياناتك وفواتيرك مابتتأثرش. لو النت فصل، التنزيل بيكمّل من حيث وقف مش من الأول."
+                    },
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body
                 )
-                if (error.isNotBlank()) { Spacer(Modifier.height(dp(8))); Text(error, color = Pal.red, fontSize = fs(15), fontFamily = Body) }
+                if (progress in 0..99) {
+                    Spacer(Modifier.height(dp(10)))
+                    Box(Modifier.fillMaxWidth().height(dp(14)).clip(RoundedCornerShape(dp(8))).background(Pal.chipBg)) {
+                        Box(Modifier.fillMaxWidth(progress / 100f).fillMaxHeight().clip(RoundedCornerShape(dp(8))).background(Pal.tealBtn))
+                    }
+                }
+                if (error.isNotBlank()) { Spacer(Modifier.height(dp(8))); Text(error, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
             }
         }
     )

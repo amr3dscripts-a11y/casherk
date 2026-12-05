@@ -23,7 +23,7 @@ import pos.data.*
 import pos.print.Receipt
 
 @Composable
-fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
+fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast: (String) -> Unit) {
     val isManager = user.allows("reports")
     val sales = if (isManager) store.salesOf() else store.salesOf().filter { it.sellerName == user.name }
     val returnsN = store.returnCount()
@@ -58,6 +58,34 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
             StatCard("أصناف قربت تخلص", "${low.size}", "راجعها قبل بكرة", Modifier.weight(1f), if (low.isEmpty()) Pal.ink else Pal.red)
         }
         Spacer(Modifier.height(dp(14)))
+        if (isManager) {
+            val dsWin = store.db.settings.deadStockWindow
+            val dsRows = remember(store.db.invoices.size, store.db.items, dsWin) { store.deadStock(dsWin) }
+            if (dsRows.isNotEmpty()) {
+                val dsVal = dsRows.sumOf { it.value }
+                val dsBig = dsRows.maxByOrNull { it.value }
+                val dsOver = (store.db.settings.deadStockCountAlert > 0 && dsRows.size >= store.db.settings.deadStockCountAlert) ||
+                    (store.db.settings.deadStockValueAlert > 0 && dsVal >= store.db.settings.deadStockValueAlert)
+                CardBox(
+                    Modifier.fillMaxWidth().then(if (onDeadStock != null) Modifier.clickable { onDeadStock() } else Modifier),
+                    color = if (dsOver) Pal.amberSoft else Pal.white,
+                    border = if (dsOver) Pal.amber else Pal.hair
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("أصناف راكدة", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Text(
+                                "${dsRows.size} صنف عليها مخزون وماباعتش في آخر $dsWin يوم — ${money(dsVal)} ج.م واقفة" +
+                                    (dsBig?.let { " · أكبر واحد: ${it.item.name} بـ ${money(it.value)} ج.م" } ?: ""),
+                                color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+                            )
+                        }
+                        if (onDeadStock != null) GhostBtn("شوفهم", { onDeadStock() }, Modifier.width(dp(150)), height = 50)
+                    }
+                }
+                Spacer(Modifier.height(dp(14)))
+            }
+        }
         val methodTotals = store.methodTotals()
         // الدرج بيتحسب بالمقبوض كاش ناقص اللي اتردّ كاش فعلًا (حتى لو الفاتورة كانت تحويل)
         val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH)

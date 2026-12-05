@@ -60,7 +60,7 @@ internal fun DateBox(label: String, d: LocalDate, onPick: (LocalDate) -> Unit) {
 
 /** تقرير المدير: فترة واحدة، أرقام مهمة بس */
 @Composable
-fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
+fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast: (String) -> Unit) {
     val now = LocalDate.now()
     var mode by remember { mutableStateOf("today") }
     var cFrom by remember { mutableStateOf(now) }
@@ -117,6 +117,11 @@ fun ReportsScreen(store: Store, user: User, toast: (String) -> Unit) {
                 .forEach { (k, n) -> Chip(n, mode == k, { mode = k }) }
         }
         Spacer(Modifier.height(dp(10)))
+        if (onDeadStock != null) {
+            Spacer(Modifier.height(dp(8)))
+            GhostBtn("أصناف راكدة — البضاعة اللي ماباعتش", { onDeadStock() }, Modifier.width(dp(320)), height = 54)
+        }
+        Spacer(Modifier.height(dp(8)))
         GhostBtn("تصدير PDF", {
             try {
                 val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"))

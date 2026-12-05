@@ -182,6 +182,26 @@ object ReportPdf {
         return out.toByteArray()
     }
 
+    /** قايمة الأصناف الراكدة كـ PDF بنفس شكل التقارير */
+    fun saveDeadStock(shop: String, window: Int, rows: List<List<String>>, totalValue: String, dir: File): File {
+        val d = Doc(shop, "أصناف راكدة — $window يوم")
+        d.text(shop, W - M, d.y, fTitle); d.y += 72
+        d.text("أصناف راكدة", W - M, d.y, fSec, 2, teal); d.y += 56
+        d.text("عليها مخزون وماباعتش في آخر $window يوم — مرتبة بالقيمة المحجوزة", W - M, d.y, fReg, 2, grey)
+        d.text("اتطبع: " + dateAr(java.time.LocalDate.now()), M, d.y, fSmall, 0, grey); d.y += 30
+        d.g.color = ink; d.g.fillRect(M, d.y, W - 2 * M, 4); d.y += 20
+        d.section("الأصناف (${rows.size})")
+        if (rows.isEmpty()) d.note("مفيش أصناف راكدة في المدة دي")
+        else d.table(listOf("الصنف", "الوحدة", "الموجود", "القيمة المحجوزة", "آخر بيع", "أيام"), listOf(0.30, 0.12, 0.15, 0.17, 0.16, 0.10), rows)
+        d.section("الإجمالي")
+        d.table(emptyList(), listOf(0.6, 0.4), listOf(listOf("قيمة البضاعة الراكدة", totalValue)))
+        d.footer(); d.g.dispose()
+        dir.mkdirs()
+        val f = File(dir, "dead-stock-$window.pdf")
+        f.writeBytes(pdfBytes(d.pages))
+        return f
+    }
+
     fun save(r: Report, shop: String, looseOn: Boolean, dir: File): File {
         dir.mkdirs()
         val f = File(dir, "report-${r.from}" + (if (r.from == r.to) "" else "_${r.to}") + ".pdf")

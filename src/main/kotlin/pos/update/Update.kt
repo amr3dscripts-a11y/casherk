@@ -71,31 +71,110 @@ object Update {
     /** في نسخة أحدث منشورة؟ null = مقدرناش نتحقق */
     fun check(): Latest? = fetchLatest()?.takeIf { isNewer(it.versionText, currentText()) }
 
-    /** تنزيل ملف التثبيت مع تحقق الحجم والهاش. بيرجع الملف الجاهز أو رسالة الخطأ */
-    fun download(latest: Latest, dir: File, onProgress: (Int) -> Unit): Pair<File?, String?> {
-        return try {
-            dir.mkdirs()
-            // اسم ملف مختلف كل محاولة: لو ملف قديم مسكوك (انتي فيروس/محاولة شغالة) التنزيل مابيفشلش
-            val f = File(dir, "Casherk-setup-${latest.version}-${System.currentTimeMillis()}.exe")
-            val req = HttpRequest.newBuilder(URI.create(latest.url)).timeout(Duration.ofMinutes(10)).GET().build()
-            val resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream())
-            if (resp.statusCode() != 200) return null to "التنزيل فشل (${resp.statusCode()})"
-            val sha = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            f.outputStream().use { out ->
-                val inp = resp.body(); val buf = ByteArray(256 * 1024)
-                while (true) {
-                    val n = inp.read(buf); if (n < 0) break
-                    out.write(buf, 0, n); sha.update(buf, 0, n); total += n
-                    if (latest.size > 0) onProgress(((total * 100) / latest.size).toInt().coerceIn(0, 99))
-                }
-            }
-            if (latest.size > 0 && total != latest.size) { f.delete(); return null to "التنزيل ناقص، جرّب تاني" }
-            val hex = sha.digest().joinToString("") { "%02x".format(it) }
-            if (latest.sha256.isNotBlank() && !hex.equals(latest.sha256, ignoreCase = true)) { f.delete(); return null to "الملف وصل بايظ، جرّب تاني" }
-            f to null
-        } catch (t: Throwable) { null to "التنزيل فشل: " + (t.message ?: t.javaClass.simpleName) }
+    /** تقدّم التنزيل: اللي نزل من إجمالي الملف، وهل بيكمّل من ملف قديم */
+    data class Progress(val done: Long, val total: Long, val resuming: Boolean)
+
+    private fun partFile(dir: File, latest: Latest) = File(dir, "Casherk-${latest.version}.part")
+
+    /** حجم اللي نزل قبل كده في ملف مؤقت (0 لو مفيش) */
+    fun partialBytes(latest: Latest): Long = try {
+        partFile(tempDir(), latest).takeIf { it.isFile }?.length() ?: 0L
+    } catch (_: Throwable) { 0L }
+
+    /** إلغاء: بيمسح الملف الناقص عشان المحاولة الجاية تبدأ نضيفة */
+    fun discardPartial(latest: Latest) {
+        try { partFile(tempDir(), latest).delete() } catch (_: Throwable) {}
     }
+
+    private fun sha256Of(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { inp ->
+            val buf = ByteArray(256 * 1024)
+            while (true) { val n = inp.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * تنزيل قابل للاستكمال: الملف الناقص بيفضل على القرص كـ .part، والمحاولة اللي بعدها بتكمل بـ Range
+     * من آخر بايت نزل. لو السيرفر رجّع 200 (مش 206) بنبدأ من الأول عشان الملف مايبوظش.
+     * بيعيد المحاولة لوحده مع انتظار قصير، وبيتحقق من sha256 قبل التثبيت.
+     * cancelled = true معناها المستخدم ألغى: بنمسح الـ .part وبنرجع.
+     */
+    fun download(
+        latest: Latest,
+        dir: File,
+        onProgress: (Progress) -> Unit,
+        cancelled: () -> Boolean = { false },
+        paused: () -> Boolean = { false },
+        attempts: Int = 8
+    ): Pair<File?, String?> {
+        dir.mkdirs()
+        val part = partFile(dir, latest)
+        var lastErr = ""
+        var waitMs = 2000L
+        for (attempt in 1..attempts) {
+            if (cancelled()) { try { part.delete() } catch (_: Throwable) {}; return null to "اتلغى التنزيل" }
+            try {
+                var have = if (part.isFile) part.length() else 0L
+                if (latest.size > 0 && have > latest.size) { part.delete(); have = 0 }
+                if (latest.size > 0 && have == latest.size) {
+                    // الملف كامل من محاولة سابقة: بنتحقق منه وبس
+                    if (latest.sha256.isBlank() || sha256Of(part).equals(latest.sha256, true)) {
+                        val ok = File(dir, "Casherk-setup-${latest.version}-${System.currentTimeMillis()}.exe")
+                        if (part.renameTo(ok)) return ok to null else return part to null
+                    }
+                    part.delete(); have = 0
+                }
+                val b = HttpRequest.newBuilder(URI.create(latest.url)).timeout(Duration.ofMinutes(30)).GET()
+                if (have > 0) b.header("Range", "bytes=$have-")
+                val resp = http.send(b.build(), HttpResponse.BodyHandlers.ofInputStream())
+                val code = resp.statusCode()
+                if (code != 200 && code != 206) { lastErr = "التنزيل فشل (${code})"; throw java.io.IOException("http $code") }
+                val append = code == 206 && have > 0
+                if (!append) have = 0
+                var done = have
+                val md = MessageDigest.getInstance("SHA-256")
+                // لو بنكمل، بنحسب الهاش للموجود الأول عشان التحقق في الآخر يبقى على الملف كله
+                if (append && part.isFile) {
+                    part.inputStream().use { inp ->
+                        val buf = ByteArray(256 * 1024)
+                        while (true) { val n = inp.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                    }
+                }
+                java.io.FileOutputStream(part, append).use { out ->
+                    val inp = resp.body(); val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        if (cancelled()) { inp.close(); throw java.io.IOException("cancelled") }
+                        // إيقاف مؤقت: بنقفل الاتصال ونسيب الملف الناقص زي ما هو عشان نكمّل منه
+                        if (paused()) { try { inp.close() } catch (_: Throwable) {}; return null to "PAUSED" }
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); md.update(buf, 0, n); done += n
+                        onProgress(Progress(done, if (latest.size > 0) latest.size else done, append))
+                    }
+                }
+                if (latest.size > 0 && done != latest.size) { lastErr = "التنزيل ناقص، هيكمّل"; throw java.io.IOException("short") }
+                val hex = md.digest().joinToString("") { "%02x".format(it) }
+                if (latest.sha256.isNotBlank() && !hex.equals(latest.sha256, ignoreCase = true)) {
+                    part.delete()
+                    return null to "الملف وصل بايظ — هنزّله من الأول تاني"
+                }
+                val ok = File(dir, "Casherk-setup-${latest.version}-${System.currentTimeMillis()}.exe")
+                if (part.renameTo(ok)) return ok to null
+                return part to null
+            } catch (t: Throwable) {
+                if (paused()) return null to "PAUSED"
+                if (cancelled()) { try { part.delete() } catch (_: Throwable) {}; return null to "اتلغى التنزيل" }
+                if (lastErr.isBlank()) lastErr = t.message ?: t.javaClass.simpleName
+                if (attempt < attempts) { try { Thread.sleep(waitMs) } catch (_: Throwable) {}; waitMs = (waitMs * 2).coerceAtMost(15000) }
+            }
+        }
+        val have = if (part.isFile) part.length() else 0L
+        val left = if (latest.size > have) latest.size - have else 0
+        return null to ("النت فصل والتنزيل وقف. نزّل ${mb(have)} م.ب، فاضل ${mb(left)} م.ب — هيكمّل من نفس المكان أول ما النت يرجع. ($lastErr)")
+    }
+
+    fun mb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0)
 
     /** تثبيت صامت تمامًا وإعادة تشغيل تلقائية: المثبّت بيشتغل من غير أي نافذة (VERYSILENT)، والبرنامج بيفتح تاني بعدها بنفسه */
     fun installAndExit(installer: File) {
@@ -123,7 +202,11 @@ object Update {
 
     /** تنظيف بقايا التنزيلات المؤقتة — بتتنادى عند تشغيل البرنامج */
     fun cleanupTemp() {
-        try { File(System.getenv("TEMP") ?: return, "casherk-update").deleteRecursively() } catch (_: Throwable) {}
+        // بنمسح كل حاجة إلا ملفات .part — دي تنزيل ناقص بيكمّل بعد ما البرنامج يتقفل ويفتح
+        try {
+            val dir = File(System.getenv("TEMP") ?: return, "casherk-update")
+            dir.listFiles()?.forEach { f -> if (!f.name.endsWith(".part")) { try { if (f.isDirectory) f.deleteRecursively() else f.delete() } catch (_: Throwable) {} } }
+        } catch (_: Throwable) {}
     }
 
     fun tempDir(): File = File(System.getenv("TEMP") ?: ".", "casherk-update")

@@ -1,5 +1,7 @@
 package pos.ui
 
+import pos.ltr
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -162,7 +164,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 BigField(supQ, { supQ = it }, "من غير مورد", Modifier.fillMaxWidth(), height = 54)
                 if (supMatches.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) { supMatches.forEach { s -> Chip(s.name, supQ.trim() == s.name, { supQ = s.name }) } }
                 if (!restricted && credit > 0 && total > 0) Chip("خصم من رصيد المورد (${money(credit)} ج.م)", useCredit, { useCredit = !useCredit })
-                exchs.forEach { e -> Chip("ده تبديل مرتجع #${e.id}: ${e.lines.joinToString("، ")}", exchId == e.id, { exchId = if (exchId == e.id) 0L else e.id }) }
+                exchs.forEach { e -> Chip("ده تبديل مرتجع ${ltr("#${e.id}")}: ${e.lines.joinToString("، ")}", exchId == e.id, { exchId = if (exchId == e.id) 0L else e.id }) }
                 if (toPay > 0) {
                     Text(if (creditUse > 0) "إجمالي ${money(total)} ج.م، خصم ${money(creditUse)} من الرصيد، المطلوب ${money(toPay)}." else "إجمالي ${money(total)} ج.م.", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     // تقسيم المبلغ واضح على طول: المدفوع دلوقتي + الباقي آجل على المورد

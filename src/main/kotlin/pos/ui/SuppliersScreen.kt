@@ -1,5 +1,7 @@
 package pos.ui
 
+import pos.ltr
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,7 +155,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
                             if (pc > 0) Pill("$pc طلب معلق", Pal.amber, Pal.amberSoft)
                             if (owed > 0.004) GhostBtn("سداد", { paying = s }, Modifier.width(dp(90)), height = 44)
                             GhostBtn("كشف حساب", { statement = s }, Modifier.width(dp(140)), height = 44)
-                            if (ex > 0) GhostBtn("قفل التبديل", { store.openExchanges(s.id).firstOrNull()?.let { e -> store.closeExchange(e.id); toast("اتقفل التبديل #${e.id} من غير استلام") } }, Modifier.width(dp(130)), height = 44)
+                            if (ex > 0) GhostBtn("قفل التبديل", { store.openExchanges(s.id).firstOrNull()?.let { e -> store.closeExchange(e.id); toast("اتقفل التبديل ${ltr("#${e.id}")} من غير استلام") } }, Modifier.width(dp(130)), height = 44)
                             GhostBtn("مرتجع", { returning = s }, Modifier.width(dp(90)), height = 44)
                         }
                     }
@@ -218,7 +220,7 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
             title = { Text("تليفون المورد ناقص", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(420)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Text("الطلب ${o.number.ifBlank { "#" + o.id }} ملوش تليفون واتساب صالح. اكتبه مرة وهيتسجل على الطلب:", fontSize = fs(17), fontFamily = Body, color = Pal.ink)
+                    Text("الطلب ${o.number.ifBlank { ltr("#" + o.id) }} ملوش تليفون واتساب صالح. اكتبه مرة وهيتسجل على الطلب:", fontSize = fs(17), fontFamily = Body, color = Pal.ink)
                     BigField(ph, { ph = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "01xxxxxxxxx", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
                 }
             }
@@ -290,7 +292,7 @@ private fun StatementDialog(store: Store, s: Supplier, onDismiss: () -> Unit) {
                     val paid = (p.paidNow ?: 0.0) + store.paidOf(p.id) + (extra[p.id] ?: 0.0)
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.sand).padding(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("فاتورة شراء #${p.id} · ${p.date}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("فاتورة شراء ${ltr("#${p.id}")} · ${p.date}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Text("الإجمالي ${money(p.total)} · المدفوع ${money(paid)} · الباقي ${money(store.owedOn(p) - (extra[p.id] ?: 0.0))}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                         }
                     }
@@ -298,7 +300,7 @@ private fun StatementDialog(store: Store, s: Supplier, onDismiss: () -> Unit) {
                 pays.forEach { p ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.tealSoft).padding(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("سداد ${money(p.amount)} ج.م · ${p.date} · ${Pay.label(p.method)}" + (if (p.purchaseId > 0) " · فاتورة #${p.purchaseId}" else " (على الحساب)"), color = Pal.ink, fontSize = fs(16), fontFamily = Body)
+                            Text("سداد ${money(p.amount)} ج.م · ${p.date} · ${Pay.label(p.method)}" + (if (p.purchaseId > 0) " · فاتورة ${ltr("#${p.purchaseId}")}" else " (على الحساب)"), color = Pal.ink, fontSize = fs(16), fontFamily = Body)
                             if (p.by.isNotBlank()) Text("بواسطة ${p.by}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         }
                     }
@@ -323,7 +325,7 @@ private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, o
     CardBox(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${o.supplierName.ifBlank { "بدون مورد" }} · طلب ${o.number.ifBlank { if (o.status == "draft") "مسودة" else "#" + o.id }}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("${o.supplierName.ifBlank { "بدون مورد" }} · طلب ${o.number.ifBlank { if (o.status == "draft") "مسودة" else ltr("#" + o.id) }}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Text("${fmtDate(o.date)} · ${o.lines.size} صنف" + (if (o.total > 0) " · الإجمالي المتوقع ${money(o.total)} ج.م" else "") + (if (o.createdBy == "android") " · من الموبايل" else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             }
             val (t, c, bg) = statusPill(o)
@@ -357,7 +359,7 @@ private fun OrderCard(store: Store, o: PurchaseOrder, toast: (String) -> Unit, o
         onDismissRequest = { pickSupplier = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
         dismissButton = { TextButton(tip = "رجوع", onClick = { pickSupplier = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("اختار المورد للطلب ${o.number.ifBlank { "#" + o.id }}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text("اختار المورد للطلب ${o.number.ifBlank { ltr("#" + o.id) }}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 if (store.db.suppliers.isEmpty()) Text("مفيش موردين. ضيفهم من صفحة الموردين الأول.", fontSize = fs(18), fontFamily = Body, color = Pal.ink2)

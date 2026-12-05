@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import pos.data.*
+import pos.ltr
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
@@ -622,7 +623,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active)
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
-            if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة #$id")
+            if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")
             autoPrintReceipt(store, id, toast)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             TableState.finishSale(store)
@@ -631,14 +632,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val change = received - (finalTotal - owed) - (if (dv.on) dv.fee else 0.0)
             toast(
                 when {
-                    keep > 0.004 && customerId.isNotBlank() -> "تمت الفاتورة #$id — الفكة ${money(keep)} ج.م اتضافت لرصيد ${store.customerById(customerId)?.name ?: ""}، رصيده دلوقتي ${money(store.custCredit(customerId))} ج.م"
-                    dv.bal > 0 && owed - dv.bal < 0.005 -> "تمت الفاتورة #$id — اتخصم ${money(dv.bal)} ج.م من رصيد ${store.customerById(customerId)?.name ?: ""}"
-                    owed > 0 -> "تمت الفاتورة #$id — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
-                    Pay.isCash(method) && change > 0 -> "تمت الفاتورة #$id — الباقي ${money(change)} ج.م"
-                    method == Pay.CREDIT -> "تمت الفاتورة #$id — آجل على ${store.customerById(customerId)?.name ?: ""}"
-                    dv.on -> "تمت فاتورة التوصيل #$id — توصيل ${money(dv.fee)} ج.م للمندوب"
-                    commission > 0 -> "تمت الفاتورة #$id — ${Pay.label(method)} + عمولة ${money(commission)} ج.م"
-                    else -> "تمت الفاتورة #$id — ${Pay.label(method)}"
+                    keep > 0.004 && customerId.isNotBlank() -> "تمت الفاتورة ${ltr("#$id")} — الفكة ${money(keep)} ج.م اتضافت لرصيد ${store.customerById(customerId)?.name ?: ""}، رصيده دلوقتي ${money(store.custCredit(customerId))} ج.م"
+                    dv.bal > 0 && owed - dv.bal < 0.005 -> "تمت الفاتورة ${ltr("#$id")} — اتخصم ${money(dv.bal)} ج.م من رصيد ${store.customerById(customerId)?.name ?: ""}"
+                    owed > 0 -> "تمت الفاتورة ${ltr("#$id")} — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
+                    Pay.isCash(method) && change > 0 -> "تمت الفاتورة ${ltr("#$id")} — الباقي ${money(change)} ج.م"
+                    method == Pay.CREDIT -> "تمت الفاتورة ${ltr("#$id")} — آجل على ${store.customerById(customerId)?.name ?: ""}"
+                    dv.on -> "تمت فاتورة التوصيل ${ltr("#$id")} — توصيل ${money(dv.fee)} ج.م للمندوب"
+                    commission > 0 -> "تمت الفاتورة ${ltr("#$id")} — ${Pay.label(method)} + عمولة ${money(commission)} ج.م"
+                    else -> "تمت الفاتورة ${ltr("#$id")} — ${Pay.label(method)}"
                 }
             )
         }, onSplit = { parts, owedS, offer, customerId, overrideBy, dv ->
@@ -656,7 +657,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             TableState.finishSale(store)
             cart.clear()
             showPay = false
-            toast("تمت الفاتورة #$id — " + parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) } +
+            toast("تمت الفاتورة ${ltr("#$id")} — " + parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) } +
                 (if (owedS > 0) " + آجل ${money(owedS)} على ${store.customerById(customerId)?.name ?: ""}" else "") +
                 (if (dv.on) " · توصيل ${money(dv.fee)} للمندوب كاش" else ""))
         })
@@ -677,11 +678,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             title = { Text("فواتير معلقة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(460))) {
+                    var heldQ by remember { mutableStateOf("") }
+                    val heldShown = if (heldQ.isBlank()) held else held.filter { h -> searchRow(heldQ, h.total, h.id.toString(), h.customerName) }
+                    if (held.size > 4) { PageSearchField(heldQ, { heldQ = it }, "دوّر برقم الفاتورة أو اسم العميل أو المبلغ", keyLabel = "بحث"); Spacer(Modifier.height(dp(8))) }
                     if (held.isEmpty()) Text("مفيش فواتير معلقة", fontSize = fs(18), fontFamily = Body)
-                    held.forEach { inv ->
+                    else if (heldShown.isEmpty()) Text("مفيش فاتورة معلقة مطابقة لـ «$heldQ»", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    heldShown.forEach { inv ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("فاتورة #${inv.id} — ${money(inv.total)} ج.م", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("فاتورة ${ltr("#${inv.id}")} — ${money(inv.total)} ج.م", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text("${fmtTime(inv.ts)} — ${inv.lines.size} صنف", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                             }
                             TextButton(tip = "استكمال", onClick = {
@@ -1223,6 +1228,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
     val cutoff = java.time.LocalDate.now().minusDays(14).toString()
     val recent = store.db.invoices.filter { it.status == "sale" && it.ts.take(10) >= cutoff && !store.fullyReturned(it) }.sortedByDescending { it.id }
     var sel by remember { mutableStateOf<Invoice?>(preselect) }
+    var pickQ by remember { mutableStateOf("") }
     val qtys = remember { mutableStateMapOf<String, Int>() }
     var method by remember { mutableStateOf("") }
     val inv = sel
@@ -1274,22 +1280,29 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                 TextButton(enabled = canConfirm, onClick = {
                 val err = store.returnItems(inv.id, picks, if (refund > 0) rMethod else Pay.CASH, user, ovrVal, failed, if (failed) lossVal else 0.0, if (reason == "أخرى") otherReason.trim() else reason.trim(), damaged, if (needPin) retMgr?.name ?: "" else "")
                 if (err != null) onDone(err)
-                else if (failed) onDone("فشل توصيل #${inv.id}: رجعت الأصناف للمخزون" + (if (lossVal > 0) " · ${money(lossVal)} ج.م للمندوب اتسجلوا مصروف" else ""))
+                else if (failed) onDone("فشل توصيل ${ltr("#${inv.id}")}: رجعت الأصناف للمخزون" + (if (lossVal > 0) " · ${money(lossVal)} ج.م للمندوب اتسجلوا مصروف" else ""))
                 else onDone(if (split.first > 0) "اتسجل المرتجع واتخصم ${money(split.first)} ج.م من اللي على العميل" + (if (refund > 0) " · رجّع له ${money(refund)} ج.م" else "")
                             else "اتسجل المرتجع ${money(amount)} ج.م ورجعت الكميات للمخزون")
             }) { Text("تأكيد المرتجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (canConfirm) Pal.red else Pal.ink2) }
             }
         },
         dismissButton = { if (inv != null) TextButton(tip = "رجوع", onClick = { if (preselect != null) onDismiss() else { sel = null; qtys.clear(); pcs.clear(); qtxt.clear(); ovr = ""; method = ""; failed = false; lossRaw = null } }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text(if (inv == null) "إرجاع من فاتورة" else "مرتجع فاتورة #${inv.id}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text(if (inv == null) "إرجاع من فاتورة" else "مرتجع فاتورة ${ltr("#${inv.id}")}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520))) {
                 if (inv == null) {
+                    PageSearchField(pickQ, { pickQ = it }, "دوّر برقم الفاتورة أو اسم العميل أو المبلغ", keyLabel = "بحث")
+                    Spacer(Modifier.height(dp(10)))
+                    val shown = if (pickQ.isBlank()) recent else recent.filter { i ->
+                        searchRow(pickQ, i.total, i.id.toString(), i.customerName, i.sellerName, i.deliveryName)
+                    }
                     if (recent.isEmpty()) Text("مفيش فواتير آخر ١٤ يوم", fontSize = fs(18), fontFamily = Body)
-                    recent.forEach { i ->
+                    else if (shown.isEmpty()) Text("مفيش فاتورة مطابقة لـ «$pickQ» — جرّب رقم أو اسم تاني، أو امسح البحث", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    else if (pickQ.isNotBlank()) Text("المعروض ${shown.size} من ${recent.size} فاتورة", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    shown.forEach { i ->
                         Row(Modifier.fillMaxWidth().clickable { sel = i }.padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("فاتورة #${i.id} — ${money(i.total)} ج.م · ${Pay.label(i.payMethod)}" + (if (i.delivery) " · توصيل: ${i.deliveryName}" else ""), fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("فاتورة ${ltr("#${i.id}")} — ${money(i.total)} ج.م · ${Pay.label(i.payMethod)}" + (if (i.delivery) " · توصيل: ${i.deliveryName}" else ""), fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text(fmtTime(i.ts) + " — " + i.lines.joinToString("، ") { it.label }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             Text("اختار", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
@@ -1458,7 +1471,7 @@ private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit)
     Thread {
         val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null), store.db.settings, silent = true)
         // الطباعة التلقائية في السكات: لو مفيش طابعة بنقولها مرة واحدة في الجلسة، مش مع كل بيعة
-        lastPrintMsg = err ?: "طبعت الفاتورة #${inv.id} على الطابعة"
+        lastPrintMsg = err ?: "طبعت الفاتورة ${ltr("#${inv.id}")} على الطابعة"
         if (err != null && !autoPrintWarned) { autoPrintWarned = true; toast(err) }
     }.start()
 }

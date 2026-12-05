@@ -1,5 +1,7 @@
 package pos.ui
 
+import pos.ltr
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,7 +157,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                         items(sales.reversed(), key = { it.id }) { inv ->
                             Row(Modifier.fillMaxWidth().clickable { receiptInv = inv }.padding(vertical = dp(11)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text("فاتورة ${ltr("#${inv.id}")}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     Text(
                                         fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qtyText}" } +
                                             (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
@@ -296,7 +298,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        (if (t.kind == "return") "مرتجع فاتورة #${t.invoiceId}" else "فاتورة #${t.invoiceId}") +
+                                        (if (t.kind == "return") "مرتجع فاتورة ${ltr("#${t.invoiceId}")}" else "فاتورة ${ltr("#${t.invoiceId}")}") +
                                             " — ${Pay.label(t.method)}",
                                         color = if (t.kind == "return") Pal.red else Pal.ink,
                                         fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body

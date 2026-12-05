@@ -1,5 +1,7 @@
 package pos.ui
 
+import pos.ltr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -85,7 +87,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Row(Modifier.fillMaxWidth().clickable { detail = inv }.padding(vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                    Text("فاتورة #${inv.id}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text("فاتورة ${ltr("#${inv.id}")}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     if (store.fullyReturned(inv)) Pill("اترجعت كلها", Pal.red, Pal.redSoft)
                                     else if (returned.isNotEmpty()) Pill("فيها مرتجع", Pal.amber, Pal.amberSoft)
                                     if (inv.onCredit > 0.004) Pill("آجل ${money(inv.onCredit)} ج.م", Pal.tealDeep, Pal.tealSoft)
@@ -128,11 +130,11 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
             confirmButton = {
                 TextButton(tip = "إلغاء الفاتورة", onClick = {
                     val e = store.voidInvoice(inv.id, user, reason)
-                    if (e != null) err = e else { voidInv = null; toast("اتلغت فاتورة #${inv.id} ورجع المخزون والفلوس") }
+                    if (e != null) err = e else { voidInv = null; toast("اتلغت فاتورة ${ltr("#${inv.id}")} ورجع المخزون والفلوس") }
                 }, enabled = reason.isNotBlank()) { Text("إلغاء الفاتورة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (reason.isNotBlank()) Pal.red else Pal.ink2) }
             },
             dismissButton = { TextButton(tip = "رجوع", onClick = { voidInv = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
-            title = { Text("إلغاء فاتورة #${inv.id}؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            title = { Text("إلغاء فاتورة ${ltr("#${inv.id}")}؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(480)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                     Text("الفاتورة هتفضل في السجل متعلّم عليها «ملغية» باسمك، والبضاعة هترجع للمخزون والفلوس هترجع بنفس طريقة الدفع (${money(inv.total)} ج.م).", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)

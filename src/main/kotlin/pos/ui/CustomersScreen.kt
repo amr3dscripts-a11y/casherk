@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package pos.ui
+
+import pos.ltr
+import androidx.compose.foundation.layout.FlowRow
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.items
@@ -205,6 +209,7 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
     var method by remember { mutableStateOf(Pay.CASH) }
     var err by remember { mutableStateOf("") }
     var invPick by remember { mutableStateOf(0L) }
+    var invQ by remember { mutableStateOf("") }
     val openInv = store.openInvoicesOf(c.id)
     val pickedDue = openInv.firstOrNull { it.first.id == invPick }?.second
     val amt = amount.toDoubleOrNull() ?: 0.0
@@ -228,14 +233,17 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
                 BigField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9); err = "" }, "المبلغ اللي دفعه", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                 if (openInv.isNotEmpty()) {
                     Text("عن فاتورة (اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    openInv.take(4).forEach { (iv, due) -> Chip("فاتورة #${iv.id}  ·  باقي ${money(due)} ج.م", invPick == iv.id, { invPick = if (invPick == iv.id) 0L else iv.id }, Modifier.fillMaxWidth()) }
+                    if (openInv.size > 3) PageSearchField(invQ, { invQ = it }, "دوّر برقم الفاتورة أو المبلغ", keyLabel = "بحث")
+                    val invShown = if (invQ.isBlank()) openInv.take(4) else openInv.filter { (iv, due) -> searchRow(invQ, due, iv.id.toString(), iv.total.toString()) }.take(8)
+                    if (invQ.isNotBlank() && invShown.isEmpty()) Text("مفيش فاتورة مفتوحة مطابقة لـ «$invQ»", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    invShown.forEach { (iv, due) -> Chip("فاتورة ${ltr("#${iv.id}")}  ·  باقي ${money(due)} ج.م", invPick == iv.id, { invPick = if (invPick == iv.id) 0L else iv.id }, Modifier.fillMaxWidth()) }
                 }
-                if (pickedDue != null && amt > pickedDue + 0.009) Text("اللي لحد دين الفاتورة ${money(pickedDue)} ج.م، والزيادة ${money(amt - pickedDue)} ج.م هتتسجل «زيادة تحصيل فاتورة #$invPick» رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
+                if (pickedDue != null && amt > pickedDue + 0.009) Text("اللي لحد دين الفاتورة ${money(pickedDue)} ج.م، والزيادة ${money(amt - pickedDue)} ج.م هتتسجل «زيادة تحصيل فاتورة ${ltr("#$invPick")}» رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
                 else if (pickedDue != null && amt > 0) Text("هيفضل على الفاتورة ${money(pickedDue - amt)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 else if (pickedDue == null && amt > bal + 0.009 && amt > 0) Text("الزيادة ${money(amt - bal.coerceAtLeast(0.0))} ج.م هتتحفظ رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
                 if (amt > 0 && amt <= bal) Text("هيفضل عليه ${money(bal - amt)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     Chip("الدرج (كاش)", method == Pay.CASH, { method = Pay.CASH })
                     store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
                 }
@@ -271,7 +279,7 @@ private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, o
                 if (refund) BigField(note, { note = it.take(80); err = "" }, "السبب (إجباري)", Modifier.fillMaxWidth(), height = 58)
                 else {
                     Text("اتدفع إزاي؟ (الكاش بيدخل الدرج النهاردة، وبيتحسب التزام مش إيراد)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                         Chip("الدرج (كاش)", method == Pay.CASH, { method = Pay.CASH })
                         store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
                     }

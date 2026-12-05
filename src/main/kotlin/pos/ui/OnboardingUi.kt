@@ -1,5 +1,7 @@
 package pos.ui
 
+import pos.ltr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -59,7 +61,7 @@ fun FirstRunWizard(store: Store, toast: (String) -> Unit, onGoSale: () -> Unit, 
                     DoneRow("أصنافك ورصيد أول المدة",
                         "${items.size} ${itemsWord(items.size)} · بضاعة بـ ${money(stockValue)} ج.م", true)
                     DoneRow("أول فاتورة",
-                        "فاتورة #${lastSale!!.id} بـ ${money(lastSale.total)} ج.م · ${methodWord(lastSale.payMethod)} · ${lastSale.ts.replace("T", " ").take(16)}", true)
+                        "فاتورة ${ltr("#${lastSale!!.id}")} بـ ${money(lastSale.total)} ج.م · ${methodWord(lastSale.payMethod)} · ${lastSale.ts.replace("T", " ").take(16)}", true)
                     DoneRow("الطابعة", printerLine, printerOk)
                     if (!printerOk) Text("توصّل الطابعة وتخليها هي الافتراضية في ويندوز، وبعدها كل فاتورة هتطلع لوحدها. وتقدر تطبع أي فاتورة قديمة من «الفواتير».",
                         color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

@@ -1,5 +1,7 @@
 package pos.data
 
+import pos.ltr
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1085,13 +1087,13 @@ class Store(val dir: File = dataDir()) {
         db.shifts.filter { it.startTs.take(10) == day }.forEach { out += DrawerMove(it.startTs, "فتح درج", "بداية شيفت", it.openFloat, it.userName, it.userName) }
         db.invoices.filter { it.status == "sale" && it.ts.take(10) == day }.forEach { inv ->
             val c = inv.viaMethod(Pay.CASH)
-            if (c > 0.004) out += DrawerMove(inv.ts, "بيع", "فاتورة #${inv.id}", c, inv.sellerName, tag(shiftOf(inv.ts)))
+            if (c > 0.004) out += DrawerMove(inv.ts, "بيع", "فاتورة ${ltr("#${inv.id}")}", c, inv.sellerName, tag(shiftOf(inv.ts)))
         }
         db.collections.filter { it.ts.take(10) == day && it.method == Pay.CASH && it.amount > 0.004 }.forEach { c ->
             out += DrawerMove(c.ts, "تحصيل", "من ${c.customerName}", c.amount, c.by, tag(shiftOf(c.ts)))
         }
         db.returns.filter { it.ts.take(10) == day && it.refundMethod == Pay.CASH && it.refund > 0.004 }.forEach { r ->
-            out += DrawerMove(r.ts, "مرتجع", "فاتورة #${r.invoiceId}", -r.refund, r.byName, tag(shiftOf(r.ts)))
+            out += DrawerMove(r.ts, "مرتجع", "فاتورة ${ltr("#${r.invoiceId}")}", -r.refund, r.byName, tag(shiftOf(r.ts)))
         }
         db.expenses.filter { it.ts.take(10) == day && it.paidFrom == Pay.CASH }.forEach { e ->
             out += DrawerMove(e.ts, "مصروف", (if (e.type.isNotBlank()) e.type else "مصروف") + (if (e.note.isNotBlank()) " · ${e.note}" else ""), -e.amount, e.by, tag(shiftOf(e.ts)))
@@ -1159,7 +1161,7 @@ class Store(val dir: File = dataDir()) {
                 newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
             }
             val purchase = Purchase(pid, nowStamp(), today(), effPlace, supplier.trim(), desc, total, if (payNowF > 0) payMethod else "", by?.name ?: "", supplierId = supplierId, paidNow = paidNow)
-            val credits = if (cu > 0) d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), supplierId, -cu, "خصم من مشتريات #$pid") else d.supCredits
+            val credits = if (cu > 0) d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), supplierId, -cu, "خصم من مشتريات ${ltr("#$pid")}") else d.supCredits
             val returns2 = if (exchangeId > 0) d.supplierReturns.map { if (it.id == exchangeId && it.status == "open") it.copy(status = "done") else it } else d.supplierReturns
             val expense = if (payNowF > 0) listOf(Expense(d.nextExpense, today(), "مشتريات بضاعة", payNowF, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid)) else emptyList()
             d.copy(items = newItems, purchases = d.purchases + purchase, supCredits = credits, supplierReturns = returns2,
@@ -1596,7 +1598,7 @@ class Store(val dir: File = dataDir()) {
             var dd = d
             if (settle > 0.004) dd = dd.copy(supPayments = dd.supPayments + SupPayment((dd.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, purchaseId, settle, method, by?.name ?: "", by?.id ?: ""))
             if (extra > 0.004) dd = dd.copy(supCredits = dd.supCredits + SupCredit((dd.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), s.id, extra, "زيادة سداد"))
-            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء #$purchaseId" else " (على الحساب)") + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء ${ltr("#$purchaseId")}" else " (على الحساب)") + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
             dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
         return null
@@ -1648,7 +1650,7 @@ class Store(val dir: File = dataDir()) {
                 layers = fifoTake(layers, iid, place, n, fb).first
             }
             val expense = if (settle == "cash") listOf(Expense(d.nextExpense, today(), "مرتجع لمورد", -amt, sp.name, by?.name ?: "", method, sp.name, by?.id ?: "", nowStamp(), pid)) else emptyList()
-            val credits = if (settle == "credit") d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), sp.id, amt, "مرتجع #$rid") else d.supCredits
+            val credits = if (settle == "credit") d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), sp.id, amt, "مرتجع ${ltr("#$rid")}") else d.supCredits
             d.copy(
                 items = newItems,
                 layers = layers,
@@ -1968,11 +1970,11 @@ class Store(val dir: File = dataDir()) {
     data class StmtLine(val ts: String, val text: String, val amount: Double, val running: Double)
     fun statement(customerId: String): List<StmtLine> {
         val ev = ArrayList<Triple<String, String, Double>>()
-        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.forEach { ev += Triple(it.ts, "فاتورة #${it.id} " + (if (it.balanceUsed > 0.004) "(منها ${money(it.balanceUsed)} من الرصيد)" else "(آجل)"), it.onCredit) }
+        db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.forEach { ev += Triple(it.ts, "فاتورة ${ltr("#${it.id}")} " + (if (it.balanceUsed > 0.004) "(منها ${money(it.balanceUsed)} من الرصيد)" else "(آجل)"), it.onCredit) }
         db.collections.filter { it.customerId == customerId }.forEach {
-            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "applied" -> "استخدام رصيد ${it.note}"; "returncredit" -> "رصيد من ${it.note}"; "change" -> it.note.ifBlank { "فكة فاتورة" }; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); "overpay" -> "زيادة تحصيل فاتورة #${it.invoiceId}"; "collect" -> if (it.invoiceId > 0) "تحصيل فاتورة #${it.invoiceId}" else "تحصيل"; else -> "تحصيل" }, -it.amount)
+            ev += Triple(it.ts, when (it.kind) { "advance" -> "دفعة مقدمة"; "applied" -> "استخدام رصيد ${it.note}"; "returncredit" -> "رصيد من ${it.note}"; "change" -> it.note.ifBlank { "فكة فاتورة" }; "refund" -> "صرف رصيد" + (if (it.note.isNotBlank()) " (${it.note})" else ""); "overpay" -> "زيادة تحصيل فاتورة ${ltr("#${it.invoiceId}")}"; "collect" -> if (it.invoiceId > 0) "تحصيل فاتورة ${ltr("#${it.invoiceId}")}" else "تحصيل"; else -> "تحصيل" }, -it.amount)
         }
-        db.returns.filter { it.customerId == customerId && it.creditReduced > 0.004 }.forEach { ev += Triple(it.ts, "مرتجع فاتورة #${it.invoiceId}", -it.creditReduced) }
+        db.returns.filter { it.customerId == customerId && it.creditReduced > 0.004 }.forEach { ev += Triple(it.ts, "مرتجع فاتورة ${ltr("#${it.invoiceId}")}", -it.creditReduced) }
         var run = 0.0
         return ev.sortedBy { it.first }.map { run += it.third; StmtLine(it.first, it.second, it.third, Math.round(run * 100.0) / 100.0) }
     }
@@ -2201,12 +2203,12 @@ class Store(val dir: File = dataDir()) {
             val wasteAdd = if (!damaged) emptyList() else real.map { l ->
                 val item = d.items.firstOrNull { it.id == l.itemId }
                 Waste((d.wastes.maxOfOrNull { it.id } ?: 0L) + 1 + real.indexOf(l), nowStamp(), today(), l.itemId, l.name, l.pieces, item?.scale ?: 1, item?.unitWord ?: "",
-                    "مرتجع تالف فاتورة #$invId" + (if (reason.isNotBlank()) " ($reason)" else ""), Math.round(lineCost(l) * 100.0) / 100.0, by?.name ?: "")
+                    "مرتجع تالف فاتورة ${ltr("#$invId")}" + (if (reason.isNotBlank()) " ($reason)" else ""), Math.round(lineCost(l) * 100.0) / 100.0, by?.name ?: "")
             }
             val loss = if (failedDelivery) Math.round(deliveryLoss * 100.0) / 100.0 else 0.0
             val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy)
-            val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة #${inv.id}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L)) else emptyList()
-            val balColl = if (toBalance) listOf(DebtPayment(d.nextCollection, inv.customerId, inv.customerName, nowStamp(), today(), Math.round(refund * 100.0) / 100.0, "balance", by?.name ?: "", "returncredit", "مرتجع فاتورة #${inv.id}")) else emptyList()
+            val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة ${ltr("#${inv.id}")}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L)) else emptyList()
+            val balColl = if (toBalance) listOf(DebtPayment(d.nextCollection, inv.customerId, inv.customerName, nowStamp(), today(), Math.round(refund * 100.0) / 100.0, "balance", by?.name ?: "", "returncredit", "مرتجع فاتورة ${ltr("#${inv.id}")}")) else emptyList()
             d.copy(collections = d.collections + balColl, nextCollection = d.nextCollection + balColl.size, items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
                 layers = layers, nextLayer = nextL,
                 wastes = d.wastes + wasteAdd,
@@ -2249,7 +2251,7 @@ class Store(val dir: File = dataDir()) {
         sb.appendLine("الربح التقديري: ${money(profitOf())} ج.م")
         sb.appendLine("مرتجعات: ${returnCount()}" + (if (returnRecs().isNotEmpty()) " (${money(returnRecs().sumOf { it.amount })} ج.م)" else ""))
         if (deliveryCountOf() > 0) sb.appendLine("توصيل: ${deliveryCountOf()} فاتورة، رسوم ${money(deliveryFeesOf())} ج.م للمندوب (خارج المبيعات)")
-        failedDeliveriesOf().forEach { sb.appendLine("توصيل فاشل: فاتورة #${it.invoiceId} — مصروف ${money(it.deliveryLoss)} ج.م للمندوب") }
+        failedDeliveriesOf().forEach { sb.appendLine("توصيل فاشل: فاتورة ${ltr("#${it.invoiceId}")} — مصروف ${money(it.deliveryLoss)} ج.م للمندوب") }
         val disc = sales.sumOf { it.discount }
         if (disc > 0) sb.appendLine("إجمالي الخصومات: ${money(disc)} ج.م")
         sb.appendLine()
@@ -2285,7 +2287,7 @@ class Store(val dir: File = dataDir()) {
             sb.appendLine()
             sb.appendLine("الآجل:")
             if (cs.isNotEmpty()) sb.appendLine(" - مبيعات آجل: ${money(cs.sumOf { it.onCredit })} ج.م (${cs.size} فاتورة)")
-            cs.forEach { sb.appendLine("    · ${it.customerName}: ${money(it.onCredit)} ج.م${if (it.owed > 0) " (جزء من فاتورة #${it.id})" else ""}") }
+            cs.forEach { sb.appendLine("    · ${it.customerName}: ${money(it.onCredit)} ج.م${if (it.owed > 0) " (جزء من فاتورة ${ltr("#${it.id}")})" else ""}") }
             colls.forEach { sb.appendLine(" - تحصيل من ${it.customerName}: ${money(it.amount)} ج.م (${if (it.method == Pay.CASH) "الدرج" else Pay.label(it.method)})") }
             sb.appendLine(" - إجمالي اللي على العملاء دلوقتي: ${money(totalOwed())} ج.م")
         }
@@ -2313,7 +2315,7 @@ class Store(val dir: File = dataDir()) {
         if (txns.isNotEmpty()) {
             sb.appendLine("سجل عمليات الدفع (${txns.size} عملية — سطور الشهر: ${monthLines()})")
             txns.forEach { t ->
-                sb.appendLine(" - ${fmtTime(t.ts)} · فاتورة #${t.invoiceId} · ${Pay.label(t.method)}" +
+                sb.appendLine(" - ${fmtTime(t.ts)} · فاتورة ${ltr("#${t.invoiceId}")} · ${Pay.label(t.method)}" +
                     " · ${money(t.amount)} ج.م" +
                     (if (t.commission != 0.0) " + عمولة ${money(t.commission)} = ${money(t.total)} ج.م" else "") +
                     (if (t.kind == "return") " (مرتجع)" else "") +

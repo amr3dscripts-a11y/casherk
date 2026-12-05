@@ -1,5 +1,7 @@
 package pos.ui
 
+import pos.ltr
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +136,7 @@ fun PriceLookupDialog(store: Store, onClose: () -> Unit) {
                         }
                         is RInv -> Row(card, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("فاتورة #${row.it.id}" + (if (row.it.customerName.isNotBlank()) " · ${row.it.customerName}" else ""), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                                Text("فاتورة ${ltr("#${row.it.id}")}" + (if (row.it.customerName.isNotBlank()) " · ${row.it.customerName}" else ""), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                                 Text(fmtDate(row.it.ts.take(10)) + " " + fmtTime(row.it.ts) + " · " + row.it.lines.joinToString("، ") { it.label }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
                             }
                             Text("${money(row.it.total)} ج.م", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)

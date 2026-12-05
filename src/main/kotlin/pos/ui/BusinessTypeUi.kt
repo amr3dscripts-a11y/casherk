@@ -48,9 +48,11 @@ fun BusinessTypeChooser(store: Store, toast: (String) -> Unit, firstRun: Boolean
             title = { Text("نوع النشاط: ${t.label}؟", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(480)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Text("هيتطبق: لون الشاشات الهادي بتاع النوع" +
-                        (when (t.loose) { true -> "، وتشغيل الأصناف بالوزن واللتر"; false -> "، وقفل الأصناف بالوزن واللتر والهالك"; null -> "" }) +
-                        (if (t.groups.isNotEmpty()) "، وإضافة المجموعات الناقصة: " + t.groups.filter { it !in store.allGroups }.joinToString("، ").ifBlank { "(كلها موجودة)" } else ""), color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+                    val parts = buildList {
+                        when (t.loose) { true -> add("تشغيل الأصناف بالوزن واللتر"); false -> add("قفل الأصناف بالوزن واللتر والهالك"); null -> {} }
+                        if (t.groups.isNotEmpty()) add("إضافة المجموعات الناقصة: " + t.groups.filter { it !in store.allGroups }.joinToString("، ").ifBlank { "(كلها موجودة)" })
+                    }
+                    Text(if (parts.isEmpty()) "مفيش تغيير في شاشات المحل." else "هيتطبق: " + parts.joinToString("، "), color = Pal.ink, fontSize = fs(17), fontFamily = Body)
                     if (hidden > 0) Text("تنبيه: $hidden صنف بالوزن/اللتر هيتخفوا من الشاشات (بياناتهم مابتتمسحش، ولو رجّعت النوع بيرجعوا).", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("مفيش أصناف أو بيانات بتتمسح، وتقدر تغيّر النوع في أي وقت من الإعدادات.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }

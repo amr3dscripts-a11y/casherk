@@ -956,6 +956,83 @@ class Store(val dir: File = dataDir()) {
         }
         return true
     }
+
+    // ---------------- بلايستيشن كافيه ----------------
+    /** الأجهزة الشغالة. أول مرة: بنقترح 4 أجهزة بسعر افتراضي يقدر المدير يعدله. */
+    fun psDevices(): List<PsDevice> = db.psDevices.filter { it.active }
+    fun psSeedDevices(count: Int = 4) {
+        if (db.psDevices.isNotEmpty()) return
+        mutate { d -> d.copy(psDevices = (1..count).map { i -> PsDevice(id = i.toLong(), name = "جهاز $i", kind = "PS5", singleRate = 20.0, multiRate = 30.0) }) }
+    }
+    fun psSaveDevice(dev: PsDevice) {
+        mutate { d ->
+            val nextId = (d.psDevices.maxOfOrNull { it.id } ?: 0L) + 1
+            val rec = if (dev.id == 0L) dev.copy(id = nextId) else dev
+            val exists = d.psDevices.any { it.id == rec.id }
+            d.copy(psDevices = if (exists) d.psDevices.map { if (it.id == rec.id) rec else it } else d.psDevices + rec)
+        }
+    }
+    fun psOpenOf(deviceId: Long): PsSession? = db.psSessions.firstOrNull { it.open && it.deviceId == deviceId }
+    fun psOpenSessions(): List<PsSession> = db.psSessions.filter { it.open }
+
+    /** فتح جلسة على جهاز. بيرجع رقم الجلسة، أو 0 لو الجهاز مشغول. */
+    fun psStart(device: PsDevice, multi: Boolean, user: String): Long {
+        if (psOpenOf(device.id) != null) return 0
+        var id = 0L
+        mutate { d ->
+            id = d.nextPsSession
+            val s = PsSession(
+                id = id, deviceId = device.id, deviceName = device.name, multi = multi,
+                ratePerHour = if (multi) device.multiRate else device.singleRate,
+                startTs = nowStamp(), open = true, user = user
+            )
+            d.copy(psSessions = d.psSessions + s, nextPsSession = id + 1)
+        }
+        return id
+    }
+
+    fun psAddLine(sessionId: Long, item: Item, qty: Int = 1) {
+        mutate { d ->
+            d.copy(psSessions = d.psSessions.map { s ->
+                if (s.id != sessionId || !s.open) s else {
+                    val ex = s.lines.firstOrNull { it.itemId == item.id }
+                    val lines = if (ex == null) s.lines + PsLine(item.id, item.name, qty, item.salePrice)
+                    else s.lines.map { if (it.itemId == item.id) it.copy(qty = it.qty + qty) else it }
+                    s.copy(lines = lines)
+                }
+            })
+        }
+    }
+
+    fun psRemoveLine(sessionId: Long, itemId: String) {
+        mutate { d -> d.copy(psSessions = d.psSessions.map { s -> if (s.id != sessionId) s else s.copy(lines = s.lines.filter { it.itemId != itemId }) }) }
+    }
+
+    /** دقايق اللعب من بداية الجلسة لحد دلوقتي (أو لحد وقت معيّن) */
+    fun psMinutes(s: PsSession, until: String = nowStamp()): Int = try {
+        val a = LocalDateTime.parse(s.startTs)
+        val b = LocalDateTime.parse(until)
+        ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
+    } catch (_: Throwable) { 0 }
+
+    fun psTimeTotal(ratePerHour: Double, minutes: Int): Double = Math.round(ratePerHour * minutes / 60.0 * 100.0) / 100.0
+    fun psLinesTotal(s: PsSession): Double = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0
+
+    /** قفل الجلسة وحساب الوقت */
+    fun psClose(sessionId: Long, minutes: Int): PsSession? {
+        var closed: PsSession? = null
+        mutate { d ->
+            d.copy(psSessions = d.psSessions.map { s ->
+                if (s.id != sessionId || !s.open) s else {
+                    val m = minutes.coerceAtLeast(0)
+                    val c = s.copy(open = false, endTs = nowStamp(), minutes = m, timeTotal = psTimeTotal(s.ratePerHour, m))
+                    closed = c
+                    c
+                }
+            })
+        }
+        return closed
+    }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
     private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */

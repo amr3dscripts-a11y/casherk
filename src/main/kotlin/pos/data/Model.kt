@@ -408,6 +408,10 @@ data class Db(
     val nextExpense: Long = 1,
     val expSeen: Map<String, Long> = emptyMap(),   // آخر مصروف شافه كل مدير (للإشعار جوه البرنامج)
     val customers: List<Customer> = emptyList(),
+    // بلايستيشن: أجهزة وجلسات لعب مفتوحة/مقفولة (إضافة بس — الملفات القديمة بتفتح بأجهزة فاضية)
+    val psDevices: List<PsDevice> = emptyList(),
+    val psSessions: List<PsSession> = emptyList(),
+    val nextPsSession: Long = 1,
     val collections: List<DebtPayment> = emptyList(),
     val nextCollection: Long = 1,
     val stocktake: StockCount? = null,
@@ -634,3 +638,39 @@ data class ReceiptRec(val id: Long, val orderId: Long, val ts: String, val items
 
 @Serializable
 data class ReceiptItem(val itemId: String, val name: String, val units: Int, val unit: Int, val shopPcs: Int, val whPcs: Int)
+
+// ---------------- بلايستيشن كافيه ----------------
+
+/** جهاز في القاعة. السعر بالساعة، وبيختلف فردي/ملتي. */
+@Serializable
+data class PsDevice(
+    val id: Long = 0,
+    val name: String = "",            // «جهاز 1»
+    val kind: String = "PS5",         // PS4 / PS5 / إلخ
+    val singleRate: Double = 0.0,     // سعر الساعة فردي
+    val multiRate: Double = 0.0,      // سعر الساعة ملتي (أكتر من لاعب)
+    val active: Boolean = true,
+    val note: String = ""
+)
+
+/** سطر مشروب/سناك على الجلسة */
+@Serializable
+data class PsLine(val itemId: String = "", val name: String = "", val qty: Int = 1, val price: Double = 0.0)
+
+/** جلسة لعب: بتفتح على جهاز وبتتقفل بحساب الوقت + المشروبات اللي اتشربت */
+@Serializable
+data class PsSession(
+    val id: Long = 0,
+    val deviceId: Long = 0,
+    val deviceName: String = "",
+    val multi: Boolean = false,
+    val ratePerHour: Double = 0.0,
+    val startTs: String = "",
+    val endTs: String = "",
+    val open: Boolean = true,
+    val lines: List<PsLine> = emptyList(),
+    val minutes: Int = 0,             // المدة اللي اتحسبت عند القفل
+    val timeTotal: Double = 0.0,      // قيمة الوقت عند القفل
+    val invoiceId: Long = 0,
+    val user: String = ""
+)

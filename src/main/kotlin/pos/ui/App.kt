@@ -53,7 +53,6 @@ fun App(store: Store) {
     var userId by remember { mutableStateOf<String?>(null) }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
     remember { ThemeState.dark = store.db.settings.darkMode; 0 }
-    ThemeState.type = pos.data.BusinessTypes.effective(store.db.settings)
     val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
     // تحديث البرنامج: للمدير بس (اللي معاه صلاحية الإعدادات). الكاشير مابيشوفش إشعار تحديث ومابيقدر يشغّله

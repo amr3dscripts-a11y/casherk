@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 /** الوضع الداكن/الفاتح: القيمة بتتغير فكل الشاشات بتتحدّث لوحدها */
 object ThemeState {
     var dark by mutableStateOf(false)
-    var type by mutableStateOf("general")   // نوع النشاط: بيغيّر لون التمييز بس (هادي، ومقروء في الوضعين)
 }
 
 object Pal {

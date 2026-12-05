@@ -185,6 +185,9 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 .background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
                 TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true })
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
+                // محل جديد خالص: ٣ خطوات لحد أول بيعة (رصيد أول المدة بجملة، الطباعة، أول فاتورة)
+                if (isManager && !store.db.settings.setupDone && store.db.invoices.none { it.status == "sale" } && store.db.settings.businessType.isNotBlank())
+                    FirstRunWizard(store, { toast = it }, onGoSale = { tab = "sale" })
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }

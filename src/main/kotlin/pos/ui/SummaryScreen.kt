@@ -3,30 +3,25 @@ package pos.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pos.data.*
 
 /**
- * ملخص المدير: الكاش لوحده، والتحويلات لوحدها، والعمولات تحتها،
- * وحساب كل موظف، وآخر سطر بيوفّق الدرج بالمحفظة.
+ * ملخص المدير: الكاش والتحويلات فوق بعض في كروت مضغوطة، وتحتها جدول الموظفين
+ * (بياكل باقي الشاشة وبيسكرول جواه)، وآخر سطر ثابت بيوفّق الدرج بالمحفظة.
  */
 @Composable
 fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
     val sales = store.salesOf()
-    val returns = store.returnsOf()
     val returnsN = store.returnCount()
-    val revenue = sales.sumOf { it.total }
     val methods = store.methodTotals()
     val cashMethods = methods.filter { Pay.isCash(it.method) }
     val transferMethods = methods.filterNot { Pay.isCash(it.method) }
@@ -35,7 +30,8 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
     val transfers = transferMethods.sumOf { it.total }
     val transferCount = transferMethods.sumOf { it.count }
     val commission = store.commissionOf()
-    val discounts = sales.sumOf { it.discount }
+    val cashDiscounts = sales.filter { Pay.isCash(it.payMethod) }.sumOf { it.discount }
+    val cashReturns = store.returnRecs().count { it.refundMethod == Pay.CASH && it.refund > 0 }
     val sellers = store.sellerTotals()
 
     Column(Modifier.fillMaxSize().padding(dp(20))) {
@@ -46,69 +42,64 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
             }, Modifier.width(dp(210)), height = 56)
         }
         Spacer(Modifier.height(dp(8)))
-        ScrollCol(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-        // ---------- الكاش والتحويلات: كل واحد في كارت لوحده ----------
+
+        // ---------- الكاش والتحويلات: كارت لكل واحد، الرقم جنب التفصيل عشان ياخدوا طول أقل ----------
         Row {
-            CardBox(Modifier.weight(1f)) {
+            CardBox(Modifier.weight(1f), pad = 14) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("عمليات الكاش", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.weight(1f))
                     Pill("$cashCount فاتورة", Pal.tealDeep, Pal.tealSoft)
                 }
-                Spacer(Modifier.height(dp(8)))
-                Text("${money(cash)} ج.م", color = Pal.tealDeep, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
-                Text("ده اللي بتعدّه في الدرج آخر اليوم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                Spacer(Modifier.height(dp(10)))
-                HLine()
-                KeyRow("فواتير الكاش", "$cashCount")
-                KeyRow("خصومات على فواتير الكاش", money(sales.filter { Pay.isCash(it.payMethod) }.sumOf { it.discount }))
-                KeyRow("مرتجعات كاش", "${store.returnRecs().count { it.refundMethod == Pay.CASH && it.refund > 0 }}")
+                Spacer(Modifier.height(dp(6)))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(0.8f)) {
+                        Text("${money(cash)} ج.م", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("ده اللي بتعدّه في الدرج آخر اليوم", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
+                    Spacer(Modifier.width(dp(10)))
+                    Column(Modifier.weight(1.2f)) {
+                        KeyRow("فواتير الكاش", "$cashCount")
+                        KeyRow("خصومات على الكاش", money(cashDiscounts))
+                        KeyRow("مرتجعات كاش", "$cashReturns")
+                    }
+                }
             }
             Spacer(Modifier.width(dp(12)))
-            CardBox(Modifier.weight(1f)) {
+            CardBox(Modifier.weight(1f), pad = 14) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("عمليات التحويل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.weight(1f))
                     Pill("$transferCount فاتورة", Pal.ink2, Pal.sand)
                 }
-                Spacer(Modifier.height(dp(8)))
-                Text("${money(transfers)} ج.م", color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
-                if (transferMethods.isEmpty()) {
-                    Text("مفيش تحويلات النهاردة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                } else {
-                    transferMethods.filter { it.count > 0 }.forEach { mt ->
-                        KeyRow("${Pay.label(mt.method)} (${mt.count} فاتورة)", money(mt.total))
-                    }
-                }
-                Spacer(Modifier.height(dp(8)))
-                HLine()
-                Text("العمولات", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Spacer(Modifier.height(dp(4)))
-                if (commission <= 0) {
-                    Text("مفيش عمولات النهاردة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                } else {
-                    transferMethods.filter { it.commission > 0 }.forEach { mt ->
-                        KeyRow(Pay.label(mt.method), money(mt.commission))
-                    }
-                    KeyRow("إجمالي العمولات", money(commission), bold = true)
-                }
                 Spacer(Modifier.height(dp(6)))
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.sand)
-                        .padding(horizontal = dp(14), vertical = dp(10))
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("المفروض في المحفظة/البنك", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Spacer(Modifier.weight(1f))
-                        Text("${money(transfers + commission)} ج.م", color = Pal.ink, fontSize = fs(20),
-                            fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(0.8f)) {
+                        Text("${money(transfers)} ج.م", color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        if (transferMethods.isEmpty()) {
+                            Text("مفيش تحويلات النهاردة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        }
+                        Spacer(Modifier.height(dp(4)))
+                        Text("المفروض في المحفظة/البنك", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        Text("${money(transfers + commission)} ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                    Spacer(Modifier.width(dp(10)))
+                    Column(Modifier.weight(1.2f)) {
+                        val live = transferMethods.filter { it.count > 0 }
+                        if (live.isEmpty()) {
+                            KeyRow("تحويلات النهاردة", "0")
+                        } else {
+                            live.forEach { mt -> KeyRow("${Pay.label(mt.method)} (${mt.count})", money(mt.total)) }
+                        }
+                        HLine()
+                        KeyRow("إجمالي العمولات", money(commission), bold = true)
                     }
                 }
             }
         }
-        }
         Spacer(Modifier.height(dp(10)))
-        // ---------- حسب الموظف ----------
+
+        // ---------- حسب الموظف: بياخد باقي الشاشة ويسكرول جواه ----------
         CardBox(Modifier.fillMaxWidth().weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("حسب الموظف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -141,13 +132,14 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(10)))
 
-        CardBox(Modifier.fillMaxWidth()) {
+        // ---------- سطر التوفيق الثابت تحت ----------
+        CardBox(Modifier.fillMaxWidth(), pad = 10) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MoneyCell("الكاش في الدرج", money(cash), "اللي بتعدّه بكرة الصبح", Modifier.weight(1f))
-                MoneyCell("المحفظة/البنك", money(transfers + commission), "تحويلات + عمولات", Modifier.weight(1f))
-                MoneyCell("الإجمالي اللي دخل", money(cash + transfers + commission), "درج + محفظة", Modifier.weight(1f))
-                MoneyCell("مرتجعات النهاردة", "$returnsN", "اترجعت للمخزون", Modifier.weight(0.8f))
-                MoneyCell("عمولات الشهر", money(store.monthCommission()), "من أول الشهر", Modifier.weight(1f))
+                StatCell("الكاش في الدرج", money(cash), Modifier.weight(1f))
+                StatCell("المحفظة/البنك", money(transfers + commission), Modifier.weight(1f))
+                StatCell("الإجمالي اللي دخل", money(cash + transfers + commission), Modifier.weight(1f))
+                StatCell("مرتجعات النهاردة", "$returnsN", Modifier.weight(0.8f))
+                StatCell("عمولات الشهر", money(store.monthCommission()), Modifier.weight(1f))
             }
         }
     }
@@ -155,27 +147,27 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
 
 @Composable
 private fun KeyRow(label: String, value: String, bold: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = dp(4)), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(16),
+    Row(Modifier.fillMaxWidth().padding(vertical = dp(2)), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(15),
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body,
             modifier = Modifier.weight(1f))
-        Text(value, color = Pal.ink, fontSize = if (bold) fs(20) else fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Text(value, color = Pal.ink, fontSize = if (bold) fs(18) else fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
     }
 }
 
 @Composable
-private fun MoneyCell(label: String, value: String, hint: String, modifier: Modifier = Modifier) {
+private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = dp(6))) {
-        Text(label, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-        Spacer(Modifier.height(dp(4)))
-        Text(value, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Text(label, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+        Spacer(Modifier.height(dp(2)))
+        Text(value, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
     }
 }
 
 @Composable
 private fun TableRow(cells: List<Pair<String, Float>>, header: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = if (header) dp(8) else dp(8)),
+        Modifier.fillMaxWidth().padding(vertical = dp(8)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         cells.forEachIndexed { i, (text, w) ->

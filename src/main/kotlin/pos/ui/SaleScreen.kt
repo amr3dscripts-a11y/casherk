@@ -464,16 +464,24 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         tab.isEmpty() -> quick
                         else -> items.filter { it.group == tab }.sortedByDescending { it.soldCount }
                     }
-                    LazyCol(Modifier.weight(1f).fillMaxWidth()) {
-                        item {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-                                grid.chunked(3).forEach { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                                        row.forEach { item -> ProductCard(item, Modifier.weight(1f)) { u -> add(item, u) } }
-                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    // كثافة الشبكة بتتظبط على عدد الأصناف: أصناف قليلة = عمودين وكروت أطول (هدف أسهل للكاشير)، أصناف كتير = ٣ أعمدة
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val cols = if (grid.size <= 6) 2 else 3
+                        val rows = grid.chunked(cols)
+                        val gap = 10
+                        val fit = ((maxHeight.value - gap * (rows.size - 1).coerceAtLeast(0)) / rows.size.coerceAtLeast(1)).toInt()
+                        val cardH = if (rows.size <= 3 && fit > 150) fit.coerceAtMost(300) else 138
+                        LazyCol(Modifier.fillMaxSize()) {
+                            item {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                                    rows.forEach { row ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                                            row.forEach { item -> ProductCard(item, Modifier.weight(1f), heightDp = cardH) { u -> add(item, u) } }
+                                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                        }
                                     }
+                                    if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                                 }
-                                if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                             }
                         }
                     }
@@ -1386,12 +1394,14 @@ internal fun PackBtns(item: Item, onClick: (Int) -> Unit) {
 
 /** طباعة تلقائية بعد البيع الناجح على طابعة ويندوز الافتراضية (لو شغالة من الإعدادات) */
 private var autoPrintWarned = false
+private var lastPrintMsg = ""
 private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit) {
     if (!store.db.settings.autoPrint) return
     val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
     Thread {
         val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null), store.db.settings, silent = true)
         // الطباعة التلقائية في السكات: لو مفيش طابعة بنقولها مرة واحدة في الجلسة، مش مع كل بيعة
+        lastPrintMsg = err ?: "طبعت الفاتورة #${inv.id} على الطابعة"
         if (err != null && !autoPrintWarned) { autoPrintWarned = true; toast(err) }
     }.start()
 }

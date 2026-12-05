@@ -50,12 +50,14 @@ fun cutShape(cut: Dp, corner: Dp = 14.dp, at: CutAt = CutAt.BottomLeft): Shape =
 
 /** كارت صنف: اسم واضح، سعر كبير، والمخزون تحته (علامة حمرا واضحة لو قرب يخلص) */
 @Composable
-fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, onClick: (Int) -> Unit) {
+fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, heightDp: Int = 138, onClick: (Int) -> Unit) {
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
+    // كارت أطول = خط أكبر جواه، عشان الكارت الكبير يبقى أسهل في القراءة والضرب، مش فراغ حوالين نفس الخط
+    val grow = (heightDp / 138f).coerceIn(1f, 1.9f)
     Column(
         modifier
-            .height(dp(138))
+            .height(dp(heightDp))
             .clip(shape)
             .background(if (selected) Pal.tealSoft else Pal.white)
             .border(androidx.compose.foundation.BorderStroke(dp(if (selected) 2.5f else 1.5f), if (selected) Pal.teal else Pal.hair), shape)
@@ -64,26 +66,26 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            item.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs(23)
+            item.name, color = Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt())
         )
         if (item.hasPack) {
             PackBtns(item, onClick)
         } else {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(money(item.salePrice), color = Pal.accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(money(item.salePrice), color = Pal.accent, fontSize = fs((30 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(5)))
-                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs((15 * grow).toInt()), fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(3)))
                 if (item.low) {
                     Text(
                         if (have <= 0) "خلص من المخزون" else "باقي ${item.stockText(have)}",
-                        color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                        color = Pal.red, fontSize = fs((15 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
                     )
                 } else {
-                    Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+                    Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs((14 * grow).toInt()), fontFamily = Body, maxLines = 1)
                 }
             }
         }

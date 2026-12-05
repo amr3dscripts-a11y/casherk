@@ -131,7 +131,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
 private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onReview: (String) -> Unit, onSpot: () -> Unit) {
     val groups = store.allGroups
     var delUuid by remember { mutableStateOf<String?>(null) }
-    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                 Text("هتجرد فين؟", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -139,6 +139,8 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                 Chip("في المخزن", place == "wh", { setPlace("wh") })
             }
         }
+        Spacer(Modifier.height(dp(8)))
+        ScrollCol(Modifier.fillMaxWidth().weight(1.25f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         val pend = store.db.mobileCounts.filter { it.status == "submitted" }
         pend.forEach { c ->
             CardBox(Modifier.fillMaxWidth()) {
@@ -202,22 +204,33 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                 }
             }
         }
-        Text("آخر تعديلات الجرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-        ScrollCol(Modifier.fillMaxWidth().height(dp(260)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
-            if (store.db.adjustments.isEmpty()) Text("لسه مفيش تعديلات.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-            store.db.adjustments.takeLast(30).reversed().forEach { a ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white)
-                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))).padding(horizontal = dp(14), vertical = dp(10)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(a.itemName, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("${fmtDate(a.ts.substringBefore('T'))} ${fmtTime(a.ts)} · ${a.byName}" + (if (a.place == "wh") " · المخزن" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+        }
+        // آخر التعديلات بتظهر بس لو فيه تعديلات: لو مفيش، الجزء العلوي بياخد الشاشة كلها (مفيش شريط فاضي)
+        if (store.db.adjustments.isNotEmpty()) {
+        Spacer(Modifier.height(dp(8)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("آخر تعديلات الجرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.weight(1f))
+            Text("${store.db.adjustments.size} تعديل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(6)))
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+                LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                    items(store.db.adjustments.takeLast(30).reversed()) { a ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white)
+                                .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))).padding(horizontal = dp(14), vertical = dp(10)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(a.itemName, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("${fmtDate(a.ts.substringBefore('T'))} ${fmtTime(a.ts)} · ${a.byName}" + (if (a.place == "wh") " · المخزن" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            }
+                            Text("${a.oldQty} ← ${a.newQty}", color = if (a.newQty >= a.oldQty) Pal.tealDeep else Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        }
                     }
-                    Text("${a.oldQty} ← ${a.newQty}", color = if (a.newQty >= a.oldQty) Pal.tealDeep else Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
-            }
+        }
         }
     }
     if (delUuid != null) {

@@ -19,11 +19,12 @@ import pos.data.*
  * لما أول فاتورة تتم، الشاشة بتبقى ملخص قصير بحالة المحل (مش تلات كروت طويلة).
  */
 @Composable
-fun FirstRunWizard(store: Store, toast: (String) -> Unit, onGoSale: () -> Unit) {
+fun FirstRunWizard(store: Store, toast: (String) -> Unit, onGoSale: () -> Unit, celebrate: Boolean = false) {
     var bulk by remember { mutableStateOf(false) }
     val items = store.liveItems
     val stockValue = items.sumOf { it.qty.toDouble() / it.scale * it.buyPrice }
     val done = { store.updateSettings { st -> st.copy(setupDone = true) } }
+    val closeAll = { store.updateSettings { st -> st.copy(setupDone = true, firstSaleSeen = true) } }
     val lastSale = store.db.invoices.lastOrNull { it.status == "sale" }
     val allDone = items.isNotEmpty() && lastSale != null
     val autoPrint = store.db.settings.autoPrint
@@ -40,11 +41,15 @@ fun FirstRunWizard(store: Store, toast: (String) -> Unit, onGoSale: () -> Unit) 
         onDismissRequest = {},
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(tip = "ابدأ", onClick = { done(); if (!allDone && items.isNotEmpty()) onGoSale() }) {
-                Text(if (allDone) "تمام، ابدأ البيع" else "تمام، ابدأ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+            TextButton(tip = if (celebrate) "تمام" else "ابدأ", onClick = {
+                if (celebrate) closeAll() else {
+                    done(); if (!allDone && items.isNotEmpty()) onGoSale()
+                }
+            }) {
+                Text(if (celebrate) "تمام" else if (allDone) "تمام، ابدأ البيع" else "تمام، ابدأ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
-        dismissButton = { if (!allDone) TextButton(onClick = { done() }) { Text("أجهز لوحدي بعدين", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { if (!allDone && !celebrate) TextButton(onClick = { done() }) { Text("أجهز لوحدي بعدين", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (allDone) "شغلك جاهز — أول فاتورة تمت" else "يلا نجهز محلك", fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             if (allDone) {

@@ -270,7 +270,8 @@ data class Settings(
     val deadStockValueAlert: Double = 5000.0, // تنبيه لو قيمة الراكد عدّت المبلغ ده (0 = مقفول)
     val deadStockCountAlert: Int = 20,        // تنبيه لو عدد الأصناف الراكدة عدّى الرقم ده (0 = مقفول)
     val deadStockAlertDate: String = "",      // آخر يوم اتشاف فيه التنبيه (مرة واحدة في اليوم)
-    val setupDone: Boolean = false            // خلّص شاشة «جهّز محلك» (أصناف + أول بيعة)
+    val setupDone: Boolean = false,           // خلّص شاشة «جهّز محلك» (أصناف + أول بيعة)
+    val firstSaleSeen: Boolean = false        // اتفرج على ملخص «شغلك جاهز» بعد أول فاتورة (مرة واحدة في عمر المحل)
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */

@@ -8,7 +8,7 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms"
+        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps"
     )
     /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس. */
     val common: Set<String> = all.toSet() - setOf("testing")
@@ -27,6 +27,7 @@ object BusinessTypes {
         BizType("spare", "قطع غيار موبايلات", "أقسام قطع الغيار، يركب على موديلات، جملة للمحلات، وصينية بيتجرب دلوقتي", SpareParts.sections, false, BizTabs.all.toSet()),
         BizType("wholesale", "جملة", "علب وقطع بسعرين، والوزن/اللتر ظاهر (تقدر تقفله من الإعدادات)", listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية"), true),
         BizType("restaurant", "مطاعم وكافيهات", "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر", listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس"), false),
+        BizType("play", "بلايستيشن كافيه", "أجهزة وجلسات بالوقت، ومشروبات على الجلسة", listOf("مشروبات", "سناكس"), false, BizTabs.common + "ps"),
         BizType("general", "عام", "من غير تغيير في الشاشات", emptyList(), null),
     )
     fun of(id: String): BizType = all.firstOrNull { it.id == id } ?: all.last()

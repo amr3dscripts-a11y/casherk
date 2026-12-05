@@ -171,7 +171,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
                 Key.F4 -> { if (cart.isNotEmpty()) showDiscount = true; return true }
                 Key.F8 -> { if (cart.isNotEmpty()) confirmClear = true; return true }
-                Key.F9 -> { showInquiry = true; return true }
+                Key.F9 -> { if (e.isShiftPressed) showInquiry = true; return true }
                 Key.Escape -> {
                     if (query.isNotEmpty()) { query = ""; return true }
                     if (selKey != null) { selKey = null; return true }
@@ -333,7 +333,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         KeyBtn("إرجاع", "", { showReturn = true }, Modifier.width(dp(92)), height = 42)
                         Spacer(Modifier.width(dp(6)))
                     }
-                    KeyBtn("استعلام", "F9", { showInquiry = true }, Modifier.width(dp(132)), height = 42)
+                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.width(dp(210)), height = 42)
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()
@@ -1245,7 +1245,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             Column(Modifier.weight(1f)) {
                                 Text(l.label, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                Text("اتباع ${l.qtyText} · ${money(l.price)} ج.م" + (if (l.scale > 1) " للـ${l.unitWord}" else "") + (if (max < l.qty) " · اترجع ${if (l.scale > 1) fmtQ(l.qty - max, l.scale) else (l.qty - max).toString()}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                Text("اتباع ${l.qtyText}" + (if (l.scale > 1) " · ${money(l.price)} ج.م للـ${l.unitWord}" else "") + (if (max < l.qty) " · اترجع ${if (l.scale > 1) fmtQ(l.qty - max, l.scale) else (l.qty - max).toString()}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             if (max > 0 && l.scale > 1) {
                                 BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v -> val t = v.filter { c -> c.isDigit() || c == '.' }.take(7); qtxt[key(l)] = t; qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0) }, "ال${l.unitWord} (حتى ${fmtQty(max, l.scale, l.unitWord)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})

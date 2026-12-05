@@ -208,9 +208,12 @@ object Receipt {
                 val mt = line.mods.joinToString("، ") { if (it.price > 0) it.name + " +" + money(it.price) else it.name }
                 rightText(mt, y, f(19f, false), maxW = nameW); y += 24
             }
-            val priceWord = if (line.isPack) "سعر العلبة" else if (line.scale > 1) "سعر ال${line.unitWord}" else "سعر القطعة"
-            rightText("$priceWord ${money(line.price)} ج.م", y, priceFont, maxW = nameW)
-            y += 22
+            // سعر الوحدة يظهر للأصناف اللي بتتجزأ بس؛ القطعة عليها إجماليها
+            if (line.scale > 1) {
+                val priceWord = if (line.isPack) "سعر العلبة" else "سعر ال${line.unitWord}"
+                rightText("$priceWord ${money(line.price)} ج.م", y, priceFont, maxW = nameW)
+                y += 22
+            }
             g.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_MITER, 10f, floatArrayOf(1f, 6f), 0f)
             g.drawLine(left + 120, y, left + 225, y)
             g.stroke = java.awt.BasicStroke(1f)

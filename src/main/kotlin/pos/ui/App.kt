@@ -4,6 +4,7 @@ import pos.data.allows
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -115,6 +116,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val cart = remember { mutableStateListOf<SaleLine>() }
     var toast by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
+    var priceLookup by remember { mutableStateOf(false) }
 
     val isManager = user.role == "manager"
     var ending by remember { mutableStateOf(false) }
@@ -170,7 +172,12 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
             Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()
                 .onPreviewKeyEvent { e ->
-                    if (menuOpen && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { menuOpen = false; true } else false
+                    when {
+                        // F9 من أي شاشة: استعلام عن سعر صنف (قراءة بس). Shift+F9 يسيبها لشاشة البيع (استعلام حساب العميل)
+                        e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.F9 && !e.isShiftPressed -> { priceLookup = true; true }
+                        menuOpen && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape -> { menuOpen = false; true }
+                        else -> false
+                    }
                 }
                 .background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
                 TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true })
@@ -246,6 +253,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 }
             }
                 if (menuOpen) MenuOverlay(tab, groups, navBadges, onPick = { tab = it; menuOpen = false }, onClose = { menuOpen = false })
+                if (priceLookup) PriceLookupDialog(store) { priceLookup = false }
             }
         }
     }

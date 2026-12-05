@@ -162,10 +162,15 @@ fun SaleLineRow(
                 fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "$qtyText × ${money(line.price)}" + (if (line.scale > 1) " / ${unitWord}" else "") + (if (line.mods.any { it.price > 0 }) " + إضافات" else ""),
-                color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            // سطر السعر × الكمية للأصناف اللي بتتجزأ بس (كيلو/لتر/متر) — القطعة بتظهر بإجماليها بس
+            if (line.scale > 1) {
+                Text(
+                    "$qtyText × ${money(line.price)} / ${unitWord}" + (if (line.mods.any { it.price > 0 }) " + إضافات" else ""),
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            } else if (line.mods.any { it.price > 0 }) {
+                Text("+ إضافات", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.width(dp(6)))
         Text(
@@ -205,7 +210,8 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         "F3" to "تعليق الفاتورة",
         "F4" to "الخصم على الفاتورة",
         "F8" to "مسح الفاتورة",
-        "F9" to "استعلام عن حساب عميل",
+        "F9" to "استعلام عن سعر صنف (من أي شاشة)",
+        "Shift+F9" to "استعلام عن حساب عميل",
         "Enter" to "في خانة البحث: يضيف أول نتيجة",
         "↑ ↓" to "ينقل بين سطور الفاتورة (بعد ما تختار سطر)",
         "+  −" to "يزوّد أو يقلل كمية السطر المختار",

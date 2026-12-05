@@ -12,6 +12,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -132,7 +135,11 @@ private fun scheme() = (if (ThemeState.dark) androidx.compose.material3.darkColo
 @Composable
 fun AppTheme(scale: Float, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme(), typography = Typography()) {
-        content()
+        // أي نص مش محدد ليه لون بياخد لون الثيم — عشان مايطلعش أسود على خلفية غامقة
+        CompositionLocalProvider(
+            LocalContentColor provides Pal.ink,
+            LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)
+        ) { content() }
     }
 }
 
@@ -264,6 +271,7 @@ fun BigDialog(
     content: @Composable () -> Unit
 ) {
     androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismiss) {
+        CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
         Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
             Column(Modifier.width(dp(width))) {
                 Text(title, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -281,6 +289,7 @@ fun BigDialog(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -430,6 +439,7 @@ fun WideAlertDialog(
     textContentColor: androidx.compose.ui.graphics.Color = Pal.ink
 ) {
     androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismissRequest) {
+        CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
         Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
             Column(Modifier.width(dp(width))) {
                 title()
@@ -442,6 +452,7 @@ fun WideAlertDialog(
                     confirmButton()
                 }
             }
+        }
         }
     }
 }

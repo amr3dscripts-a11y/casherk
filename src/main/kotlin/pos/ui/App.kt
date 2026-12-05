@@ -165,7 +165,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 
     LaunchedEffect(toast) {
         if (toast.isNotEmpty()) {
-            kotlinx.coroutines.delay(3200)
+            kotlinx.coroutines.delay(5000)
             toast = ""
         }
     }
@@ -248,6 +248,20 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
                 if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
+                    // رسالة قصيرة: شريط رفيع تحت الهيدر، مش طبقة فوق المحتوى — عشان مايغطيش صفوف ولا خانة بحث
+                    if (toast.isNotEmpty()) {
+                        val alert = toast.startsWith("⚠️")
+                        Row(
+                            Modifier.fillMaxWidth().clickable { toast = "" }
+                                .background(if (alert) Color(0xFFD41F2D) else Pal.tealBtn)
+                                .padding(horizontal = dp(16), vertical = dp(8)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("✕", color = Pal.onAccent, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.width(dp(12)))
+                            Text(toast, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                        }
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         "sale" -> SaleEntry(store, cart, user) { toast = it }
@@ -272,19 +286,6 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "day" -> if (user.allows("reports")) DayScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "invoices" -> if (user.allows("invoices")) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         else -> SaleEntry(store, cart, user) { toast = it }
-                    }
-                    if (toast.isNotEmpty()) {
-                        val alert = toast.startsWith("⚠️")
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).padding(bottom = dp(12))
-                                .clickable { toast = "" }
-                                .clip(RoundedCornerShape(dp(12)))
-                                .background(if (alert) Color(0xFFD41F2D) else Pal.tealBtn)
-                                .border(BorderStroke(dp(2), if (alert) Color(0xFF9F1220) else Color.Transparent), RoundedCornerShape(dp(12)))
-                                .padding(horizontal = dp(20), vertical = dp(10))
-                        ) {
-                            Text(toast, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        }
                     }
                 }
                 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import pos.data.Store
 import pos.data.User
 import pos.data.fmtDate
+import pos.data.itemsWord
 import pos.data.money
 
 /**
@@ -82,7 +83,7 @@ fun DeadStockScreen(store: Store, user: User, toast: (String) -> Unit) {
         PageSearchField(q, { q = it }, "دوّر باسم الصنف أو الكود أو الباركود أو المجموعة", focusRequester = searchFocus)
         Spacer(Modifier.height(dp(10)))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${filtered.size} صنف", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("${filtered.size} ${itemsWord(filtered.size)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.width(dp(12)))
             Text("قيمة محجوزة ${money(total)} ج.م", color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))

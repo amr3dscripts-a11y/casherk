@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.BulkRow
 import pos.data.Store
+import pos.data.itemsWord
 import pos.data.money
 
 /**
@@ -63,10 +64,10 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
             TextButton(onClick = {
                 if (rows.isEmpty()) { toast("مفيش سطور صالحة") } else {
                     store.addItemsBulk(rows)
-                    toast("اتضاف ${rows.size} صنف — راجع الأسعار والكميات من القايمة")
+                    toast("اتضاف ${rows.size} ${itemsWord(rows.size)} — راجع الأسعار والكميات من القايمة")
                     onClose()
                 }
-            }) { Text("ضيف ${rows.size} صنف", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            }) { Text("ضيف ${rows.size} ${itemsWord(rows.size)}", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", color = Pal.ink, fontSize = fs(18), fontFamily = Body) } },
         title = { Text("إضافة أصناف بجملة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -92,7 +93,7 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
                     )
                 }
                 Spacer(Modifier.height(dp(8)))
-                Text("جاهز: ${rows.size} صنف" + (if (bad.isNotEmpty()) " · فيه ${bad.size} سطر مش مفهوم" else ""), color = if (bad.isEmpty()) Pal.tealDeep else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("جاهز: ${rows.size} ${itemsWord(rows.size)}" + (if (bad.isNotEmpty()) " · فيه ${bad.size} سطر مش مفهوم" else ""), color = if (bad.isEmpty()) Pal.tealDeep else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 if (bad.isNotEmpty()) {
                     Spacer(Modifier.height(dp(4)))
                     Text(bad.take(4).joinToString(" · "), color = Pal.amber, fontSize = fs(14), fontFamily = Body)

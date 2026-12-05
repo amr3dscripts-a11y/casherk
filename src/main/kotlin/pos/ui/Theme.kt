@@ -340,6 +340,10 @@ fun BigField(
     val curEnter by rememberUpdatedState(onEnter)
     val target = remember { KbTarget(kbId, placeholder, keyboardNumbers, password, { curValue }, { curChange(it) }, { curEnter?.invoke() }) }
     var showPwd by remember { mutableStateOf(false) }
+    // كل حقل بيقدر ياخد الفوكس بنفسه لما تدوس عليه — قبل كده كان فيه حالات الدوسة مش بتنقل الفوكس
+    // (خصوصًا خانة الكود في تسجيل الدخول) فالكتابة تروح لحقل تاني أو تضيع خالص
+    val ownFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusTarget = focusRequester ?: ownFocus
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
     val fieldShape = shape ?: RoundedCornerShape(dp(14))
     Box(
@@ -348,6 +352,16 @@ fun BigField(
             .clip(fieldShape)
             .background(Pal.white)
             .border(BorderStroke(dp(2f), Pal.fieldLine), fieldShape)
+            // الدوسة في أي حتة في الحقل (الحواف أو المسافة الفاضية حوالين الكتابة) بتنقل الفوكس للحقل،
+            // مش بس الدوسة على النص نفسه — كانت خانة الكود في تسجيل الدخول بتسيب الفوكس على خانة الاسم
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) {
+                val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                    Kb.lastFieldPress = System.nanoTime()
+                    if (Kb.enabled && Kb.active != null) Kb.active = target
+                    runCatching { focusTarget.requestFocus() }
+                }
+            } } }
             .padding(horizontal = dp(16)),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -365,12 +379,7 @@ fun BigField(
                 fontWeight = FontWeight.Bold
             ),
             modifier = Modifier.weight(1f)
-                // لو اللوحة مفتوحة وضغطت على الحقل ده: الكتابة تروحله مباشرة واللوحة تفضل مفتوحة
-                .pointerInput(Unit) { awaitPointerEventScope { while (true) {
-                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { Kb.lastFieldPress = System.nanoTime(); if (Kb.enabled && Kb.active != null) Kb.active = target }
-                } } }
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .focusRequester(focusTarget)
                 .then(if (onFocus != null) Modifier.onFocusChanged { onFocus(it.isFocused) } else Modifier)
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {

@@ -36,6 +36,14 @@ fun dataDir(): File {
 
 fun today(): String = LocalDate.now().toString()
 fun nowStamp(): String = LocalDateTime.now().toString()
+
+/** «3 أصناف» / «صنف واحد» / «صنفين» — عشان الكلام يبان طبيعي مش «3 صنف» */
+fun itemsWord(n: Int): String = when {
+    n == 1 -> "صنف"
+    n == 2 -> "صنفين"
+    n in 3..10 -> "أصناف"
+    else -> "صنف"
+}
 private val monthsAr = listOf(
     "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
     "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
@@ -602,8 +610,11 @@ class Store(val dir: File = dataDir()) {
         }
         return liveItems.filter { it.qty > 0 }.mapNotNull { item ->
             val last = lastBy[item.id]
-            val days = if (last == null) -1 else ChronoUnit.DAYS.between(LocalDate.parse(last), today).toInt()
-            if (last != null && days < window) return@mapNotNull null
+            // مفيش بيع خالص: منعتمدش على تاريخ الشراء بس — الصنف اللي اتضاف النهاردة (رصيد افتتاحي أو استلام)
+            // لسه مامرّش عليه مدة، فمش راكد. بنقيس من تاريخ إضافته (أو الشراء للأصناف القديمة).
+            val ref = last ?: item.addedAt.ifEmpty { item.buyDate }
+            val days = if (ref.isEmpty()) -1 else runCatching { ChronoUnit.DAYS.between(LocalDate.parse(ref.take(10)), today).toInt() }.getOrDefault(-1)
+            if (days >= 0 && days < window) return@mapNotNull null
             val unitCost = if (item.buyPrice > 0) item.buyPrice else item.salePrice
             DeadRow(item, last, days, item.qty.toDouble() / item.scale * unitCost)
         }.sortedByDescending { it.value }
@@ -642,7 +653,8 @@ class Store(val dir: File = dataDir()) {
                     buyPrice = r.buy,
                     buyDate = today(),
                     qty = baseQty,
-                    unitType = unit
+                    unitType = unit,
+                    addedAt = today()
                 )
                 code++
                 if (r.group.isNotBlank() && groups.none { it == r.group }) groups = groups + r.group
@@ -801,7 +813,8 @@ class Store(val dir: File = dataDir()) {
         val item = Item(
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
-            buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim()
+            buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim(),
+            addedAt = today()
         )
         mutate { d -> d.copy(items = d.items + item, nextCode = d.nextCode + 1) }
         return item

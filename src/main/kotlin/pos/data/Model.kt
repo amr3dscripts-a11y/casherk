@@ -42,7 +42,8 @@ data class Item(
     val models: List<String> = emptyList(),   // قطع الغيار: «يركب على» موديلات الموبايلات (إضافة جديدة، النسخ القديمة بتتجاهله)
     val wholePrice: Double = 0.0,             // سعر الجملة للمحلات (0 = مفيش، بيتباع بسعر البيع)
     val warrantyMonths: Int = 0,              // ضمان بالشهور (0 = من غير ضمان)
-    val mods: List<ItemMod> = emptyList()     // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
+    val mods: List<ItemMod> = emptyList(),    // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
+    val addedAt: String = ""                  // تاريخ إضافته للمحل (فاضي = صنف قديم قبل التحديث). بيحمي تقرير الراكد من إنه يعلّم الأصناف الجديدة
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     val scale: Int get() = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }

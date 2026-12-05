@@ -516,7 +516,7 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
             Spacer(Modifier.height(dp(12)))
             Text("الكود", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(dp(6)))
-            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "••••", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true, password = true)
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "٤ أرقام", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true, password = true)
             if (locked) {
                 Spacer(Modifier.height(dp(8)))
                 Text("محاولات كتير غلط، استنى نص دقيقة وجرب تاني", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

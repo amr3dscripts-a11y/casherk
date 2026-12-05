@@ -140,7 +140,7 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
             }
         }
         Spacer(Modifier.height(dp(8)))
-        ScrollCol(Modifier.fillMaxWidth().weight(1.25f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScrollCol(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         val pend = store.db.mobileCounts.filter { it.status == "submitted" }
         pend.forEach { c ->
             CardBox(Modifier.fillMaxWidth()) {
@@ -231,6 +231,39 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                     }
                 }
         }
+        }
+        else {
+            // مفيش تعديلات لسه: المكان اللي فاضي بيتحول لأصناف محتاجة جرد فعلًا (اللي عمرها ما اتجردت أو أقدم جرد) بدل فراغ
+            val lastCount = remember(store.db.adjustments.size, store.db.items.size) {
+                store.db.adjustments.groupBy { it.itemId }.mapValues { e -> e.value.maxOf { a -> a.ts } }
+            }
+            val need = remember(lastCount, store.db.items.size) {
+                store.liveItems.sortedWith(compareBy({ lastCount[it.id] ?: "" }, { it.name })).take(60)
+            }
+            Spacer(Modifier.height(dp(8)))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("أصناف محتاجة جرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.weight(1f))
+                Text("${need.size} صنف · الأقدم جردًا الأول", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            }
+            Spacer(Modifier.height(dp(6)))
+            CardBox(Modifier.fillMaxWidth().weight(1f)) {
+                LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                    items(need) { it ->
+                        val lc = lastCount[it.id]
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.white)
+                                .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(10))).padding(horizontal = dp(14), vertical = dp(10)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(it.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text(if (lc == null) "عمره ما اتجرد" else "آخر جرد: ${fmtDate(lc.substringBefore('T'))} ${fmtTime(lc)}", color = if (lc == null) Pal.amber else Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     if (delUuid != null) {

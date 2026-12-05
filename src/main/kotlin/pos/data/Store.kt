@@ -1522,6 +1522,13 @@ class Store(val dir: File = dataDir()) {
     }
     // أرقام الطاولات لحد 99 بس: من 100 وطالع محجوزة لطلبات السفري
     fun addTable() { if (tablesN() < 99) mutate { d -> d.copy(settings = d.settings.copy(tableCount = tablesN() + 1)) } }
+    /** عدد الطاولات من الإعدادات: من 1 لـ 99، ومش بينزل تحت أعلى طاولة مفتوحة دلوقتي. بيرجع العدد اللي اتطبق */
+    fun setTables(n: Int): Int {
+        val open = db.tableOrders.filter { it.table < TAKE_FROM }.maxOfOrNull { it.table } ?: 0
+        val v = n.coerceIn(1, 99).coerceAtLeast(open)
+        if (v != tablesN()) mutate { d -> d.copy(settings = d.settings.copy(tableCount = v)) }
+        return v
+    }
     fun cartDraftOf(userId: String): CartDraft? = db.cartDrafts.firstOrNull { it.userId == userId }
     fun saveCartDraft(userId: String, userName: String, lines: List<SaleLine>) = mutate { d ->
         val rest = d.cartDrafts.filterNot { it.userId == userId }

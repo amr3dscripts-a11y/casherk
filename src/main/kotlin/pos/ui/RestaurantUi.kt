@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,42 +54,49 @@ private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (Stri
         cart.clear(); if (o != null) cart.addAll(o.lines)
         TableState.active = t; TableState.onTables = false
     }
-    // الطاولات بتتمدد على طول الشاشة: مفيش فراغ كبير تحت، والأرقام تفضل كبيرة وواضحة
+    fun newTake(): Int = (maxOf(takes.maxOfOrNull { it.table } ?: (TableState.TAKE - 1), TableState.TAKE - 1)) + 1
+    // الشاشة كلها مستغلة: الطاولات بتتمدد على الطول، والسفري شريط رفيع تحت — مش مربع كبير سايب نص الشاشة فاضي
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val tRows = (n + 3) / 4
-    val kRows = ((takes.size + 1) + 3) / 4
-    val rows = tRows + kRows
-    val tileH = ((maxHeight.value - 32f - rows * 14f - 60f) / rows).coerceIn(132f, 300f)
-    Column(Modifier.fillMaxSize().padding(dp(16)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(14))) {
-        // الطاولات: أرقام كبيرة، الفاضية بيضا والمشغولة ملونة وعليها الحساب الجاري
-        (1..n).toList().chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-                row.forEach { t ->
-                    val m = Modifier.weight(1f)
-                    val o = store.orderOf(t)
-                    BigTile("$t", if (o == null) "فاضية" else money(o.total) + " ج.م", o != null, m, h = tileH) { open(t, o) }
+        val stripH = 96f
+        val rows = ((n + 3) / 4).coerceAtLeast(1)
+        val tileH = ((maxHeight.value - 32f - stripH - 12f - (rows - 1) * 14f) / rows).coerceIn(120f, 340f)
+        Column(Modifier.fillMaxSize().padding(dp(16))) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+                // الطاولات: أرقام كبيرة، الفاضية بيضا والمشغولة ملونة وعليها الحساب الجاري
+                (1..n).toList().chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+                        row.forEach { t ->
+                            val o = store.orderOf(t)
+                            BigTile("$t", if (o == null) "فاضية" else money(o.total) + " ج.م", o != null, Modifier.weight(1f), h = tileH) { open(t, o) }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        // خط فاصل، وعلى شماله زر صغير لطاولة زيادة — مش مربع كبير في وسط الطاولات
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-            Box(Modifier.weight(1f).height(dp(1)).background(Pal.hair))
-            GhostBtn("طاولة +", { store.addTable() }, Modifier.width(dp(150)), height = 52)
-        }
-        // السفري: دايمًا ظاهر هنا، «سفري جديد» ثابت في أول الصف، وكل طلب سفري مفتوح له مربع بحسابه
-        (listOf(-1) + takes.map { it.table }).chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-                row.forEach { t ->
-                    val m = Modifier.weight(1f)
-                    if (t == -1) BigTile("سفري جديد", "", false, m, take = true, h = tileH) {
-                        open((maxOf(takes.maxOfOrNull { it.table } ?: (TableState.TAKE - 1), TableState.TAKE - 1)) + 1, null)
-                    } else { val o = store.orderOf(t); BigTile(TableState.label(t), money(o?.total ?: 0.0) + " ج.م", true, m, take = true, h = tileH) { open(t, o) } }
+            Spacer(Modifier.height(dp(12)))
+            // شريط تحت: سفري جديد + طلبات السفري المفتوحة بحسابها + طاولة زيادة
+            Row(Modifier.fillMaxWidth().height(dp(stripH)), horizontalArrangement = Arrangement.spacedBy(dp(12)), verticalAlignment = Alignment.CenterVertically) {
+                TakeChip("سفري جديد", "", false, Modifier.width(dp(220))) { open(newTake(), null) }
+                Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(12)), verticalAlignment = Alignment.CenterVertically) {
+                    if (takes.isEmpty()) Text("مفيش طلبات سفري مفتوحة — أي طلب سفري جديد هيتفتح من هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    takes.forEach { o -> TakeChip(TableState.label(o.table), money(o.total) + " ج.م", true, Modifier.width(dp(200))) { open(o.table, o) } }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                GhostBtn("طاولة +", { store.addTable() }, Modifier.width(dp(140)), height = 64)
             }
         }
     }
+}
+
+/** زر سفري في الشريط اللي تحت: أفقي وصغير بنفس ألوان السفري */
+@Composable
+private fun TakeChip(label: String, sub: String, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val bg = if (busy) Pal.amberBtn else Pal.amberSoft
+    val fg = if (busy) Pal.onAccent else Pal.amber
+    Column(modifier.fillMaxHeight().clip(RoundedCornerShape(dp(16))).background(bg)
+        .border(BorderStroke(dp(1.6f), Pal.hair), RoundedCornerShape(dp(16))).clickable(onClick = onClick).padding(horizontal = dp(10)),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = fg, fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, textAlign = TextAlign.Center)
+        if (sub.isNotEmpty()) Text(sub, color = if (busy) Pal.onAccent else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
     }
 }
 
@@ -147,25 +155,30 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, toast: (String) 
             dismissButton = { androidx.compose.material3.TextButton(onClick = { pick = "" }) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
             title = { Text(if (move) "انقل ${TableState.label(t)} لأنهي طاولة؟" else "ضم أنهي طلب على ${TableState.label(t)}؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Column(Modifier.width(dp(520)).heightIn(max = dp(420)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                     if (choices.isEmpty()) Text(if (move) "مفيش طاولة فاضية" else "مفيش طلب تاني مفتوح", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
-                    choices.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                            row.forEach { x ->
-                                val o = store.orderOf(x)
-                                BigTile(TableState.label(x), if (o == null) "فاضية" else money(o.total) + " ج.م", o != null, Modifier.weight(1f), take = x >= TableState.TAKE) {
-                                    if (move) {
-                                        store.saveTableOrder(t, cart.toList())
-                                        if (store.moveTable(t, x)) { TableState.active = x; toast("اتنقلت لطاولة $x") } else toast("طاولة $x مشغولة")
-                                    } else {
-                                        val merged = store.mergeTables(t, x, cart.toList())
-                                        cart.clear(); cart.addAll(merged)
-                                        toast("اتضم ${TableState.label(x)} على ${TableState.label(t)}")
-                                    }
-                                    pick = ""
+                    // اختيار على شكل سطر واضح: الرقم على الشمال والحساب على اليمين — مايتقصش زي المربعات الصغيرة
+                    choices.forEach { x ->
+                        val o = store.orderOf(x)
+                        val busy = o != null
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
+                            .background(if (busy) Pal.tealBtn else Pal.white)
+                            .border(BorderStroke(dp(1.4f), Pal.hair), RoundedCornerShape(dp(12)))
+                            .clickable {
+                                if (move) {
+                                    store.saveTableOrder(t, cart.toList())
+                                    if (store.moveTable(t, x)) { TableState.active = x; toast("اتنقلت لطاولة $x") } else toast("طاولة $x مشغولة")
+                                } else {
+                                    val merged = store.mergeTables(t, x, cart.toList())
+                                    cart.clear(); cart.addAll(merged)
+                                    toast("اتضم ${TableState.label(x)} على ${TableState.label(t)}")
                                 }
-                            }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                pick = ""
+                            }.padding(horizontal = dp(16), vertical = dp(12)),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(TableState.label(x), color = if (busy) Pal.onAccent else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Spacer(Modifier.weight(1f))
+                            Text(if (o == null) "فاضية" else money(o.total) + " ج.م", color = if (busy) Pal.onAccent else Pal.ink2, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                         }
                     }
                 }

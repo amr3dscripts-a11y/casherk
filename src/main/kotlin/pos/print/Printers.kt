@@ -17,10 +17,10 @@ object Printers {
     const val NO_PRINTER = "مفيش طابعة متسجلة على الجهاز — الفاتورة اتحفظت، والطباعة تستنى ما توصّل طابعة"
 
     /** silent = طباعة في السكات من غير نافذة اختيار طابعة (الطباعة التلقائية بعد البيع) */
-    fun print(img: BufferedImage, s: Settings, label: Boolean = false, silent: Boolean = false): String? = when (s.printMode) {
+    fun print(img: BufferedImage, s: Settings, label: Boolean = false, silent: Boolean = false, noPrinter: String = NO_PRINTER): String? = when (s.printMode) {
         "net" -> if (s.printHost.isBlank()) "اكتب IP الطابعة الأول" else EscPos.sendNet(EscPos.encode(img, s.printLegacy), s.printHost, s.printPort)
         "com" -> if (s.printCom.isBlank()) "اكتب اسم المنفذ الأول (مثل COM1)" else EscPos.sendCom(EscPos.encode(img, s.printLegacy), s.printCom)
-        else -> if (defaultPrinterName().isBlank()) NO_PRINTER
+        else -> if (defaultPrinterName().isBlank()) noPrinter
         else if (label) Label.printDriver(img, silent) else Receipt.print(img, silent)
     }
 

@@ -117,6 +117,13 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 Spacer(Modifier.height(dp(10)))
                 var sp by remember { mutableStateOf(s.servicePct.takeIf { it > 0 }?.let { v -> if (v == Math.floor(v)) v.toInt().toString() else v.toString() } ?: "") }
                 BigField(sp, { sp = it.filter { c -> c.isDigit() || c == '.' }.take(5); store.updateSettings { st -> st.copy(servicePct = (sp.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) } }, "النسبة %", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(14)))
+                Text("عدد الطاولات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("عدد الطاولات اللي بتظهر في شاشة الطاولات (من 1 لـ 99). ينفع تزوّدها كمان من «طاولة +» جوه الشاشة، ومش بينفع تنقص تحت أعلى طاولة مفتوحة.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                var tc by remember { mutableStateOf(store.tablesN().toString()) }
+                BigField(tc, { v -> tc = v.filter { it.isDigit() }.take(2); tc.toIntOrNull()?.let { store.setTables(it) } }, "عدد الطاولات", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
             }
         }
         Spacer(Modifier.height(dp(14)))

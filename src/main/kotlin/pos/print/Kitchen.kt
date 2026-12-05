@@ -15,6 +15,8 @@ import java.awt.image.BufferedImage
  * نفس مقاس الفاتورة (80 مم) عشان تطلع من نفس الطابعة.
  */
 object Kitchen {
+    /** رسالة المطبخ: مش فاتورة بيع، فالكلام لازم يقول برقية مطبخ */
+    const val NO_PRINTER_MSG = "مفيش طابعة متسجلة على الجهاز — برقية المطبخ اتسجلت، والطباعة تستنى ما توصّل طابعة"
     private const val W = Receipt.WIDTH_PX
     private const val MARGIN = 22
 
@@ -80,5 +82,5 @@ object Kitchen {
     }
 
     /** برقية المطبخ بتتطبع من نفس مخرج الطباعة (درايفر أو شبكة أو منفذ) */
-    fun print(img: BufferedImage, s: pos.data.Settings): String? = Printers.print(img, s)
+    fun print(img: BufferedImage, s: pos.data.Settings): String? = Printers.print(img, s, noPrinter = NO_PRINTER_MSG)
 }

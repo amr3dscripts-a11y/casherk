@@ -13,10 +13,15 @@ import java.awt.image.BufferedImage
  * الخام بيبعت الصورة نفسها اللي المعاينة بتعرضها، فمفيش فرق بين الشاشة والورق.
  */
 object Printers {
-    fun print(img: BufferedImage, s: Settings, label: Boolean = false): String? = when (s.printMode) {
+    /** مفيش طابعة متسجلة على ويندوز: الفاتورة بتتحفظ عادي، والطباعة تستنى طابعة */
+    const val NO_PRINTER = "مفيش طابعة متسجلة على الجهاز — الفاتورة اتحفظت، والطباعة تستنى ما توصّل طابعة"
+
+    /** silent = طباعة في السكات من غير نافذة اختيار طابعة (الطباعة التلقائية بعد البيع) */
+    fun print(img: BufferedImage, s: Settings, label: Boolean = false, silent: Boolean = false): String? = when (s.printMode) {
         "net" -> if (s.printHost.isBlank()) "اكتب IP الطابعة الأول" else EscPos.sendNet(EscPos.encode(img, s.printLegacy), s.printHost, s.printPort)
         "com" -> if (s.printCom.isBlank()) "اكتب اسم المنفذ الأول (مثل COM1)" else EscPos.sendCom(EscPos.encode(img, s.printLegacy), s.printCom)
-        else -> if (label) Label.printDriver(img) else Receipt.print(img)
+        else -> if (defaultPrinterName().isBlank()) NO_PRINTER
+        else if (label) Label.printDriver(img, silent) else Receipt.print(img, silent)
     }
 
     /** ورق تجربة صغير: بيتطبع من الإعدادات للتأكد إن الطابعة بتستقبل */

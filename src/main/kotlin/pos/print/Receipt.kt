@@ -390,7 +390,7 @@ object Receipt {
      * بنبعت الصورة على مقاس ورق 80 مم، فأي طابعة حرارية متسطة عندها درايفر تطبعها زي أي مستند.
      * بترجع رسالة خطأ بالعربي، أو null لو الطباعة اتبعتت.
      */
-    fun print(img: BufferedImage): String? {
+    fun print(img: BufferedImage, silent: Boolean = false): String? {
         return try {
             val job = PrinterJob.getPrinterJob()
             val wIn = 80.0 / 25.4
@@ -413,7 +413,7 @@ object Receipt {
                     return Printable.PAGE_EXISTS
                 }
             }, pf)
-            if (!job.printDialog()) return "اتلغت الطباعة"
+            if (!silent && !job.printDialog()) return "اتلغت الطباعة"
             job.print()
             null
         } catch (t: Throwable) {

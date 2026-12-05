@@ -1385,12 +1385,14 @@ internal fun PackBtns(item: Item, onClick: (Int) -> Unit) {
 }
 
 /** طباعة تلقائية بعد البيع الناجح على طابعة ويندوز الافتراضية (لو شغالة من الإعدادات) */
+private var autoPrintWarned = false
 private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit) {
     if (!store.db.settings.autoPrint) return
     val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
     Thread {
-        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null), store.db.settings)
-        if (err != null) toast(err)
+        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null), store.db.settings, silent = true)
+        // الطباعة التلقائية في السكات: لو مفيش طابعة بنقولها مرة واحدة في الجلسة، مش مع كل بيعة
+        if (err != null && !autoPrintWarned) { autoPrintWarned = true; toast(err) }
     }.start()
 }
 

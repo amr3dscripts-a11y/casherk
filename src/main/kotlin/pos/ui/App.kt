@@ -186,7 +186,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true })
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 // محل جديد خالص: ٣ خطوات لحد أول بيعة (رصيد أول المدة بجملة، الطباعة، أول فاتورة)
-                if (isManager && !store.db.settings.setupDone && store.db.invoices.none { it.status == "sale" } && store.db.settings.businessType.isNotBlank())
+                if (isManager && !store.db.settings.setupDone && store.db.settings.businessType.isNotBlank())
                     FirstRunWizard(store, { toast = it }, onGoSale = { tab = "sale" })
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)

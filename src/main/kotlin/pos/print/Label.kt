@@ -97,7 +97,7 @@ object Label {
     }
 
     /** طباعة الملصق على درايفر ويندوز بمقاس ورق الملصق (بتتنادى من Printers) */
-    internal fun printDriver(img: BufferedImage): String? = try {
+    internal fun printDriver(img: BufferedImage, silent: Boolean = false): String? = try {
         val job = PrinterJob.getPrinterJob()
         val paper = Paper().apply {
             setSize(widthMm / 25.4 * 72.0, heightMm / 25.4 * 72.0)
@@ -111,6 +111,6 @@ object Label {
                 Printable.PAGE_EXISTS
             }
         }, pf)
-        if (!job.printDialog()) "اتلغت الطباعة" else { job.print(); null }
+        if (!silent && !job.printDialog()) "اتلغت الطباعة" else { job.print(); null }
     } catch (t: Throwable) { "مش قادر يطبع: ${t.message ?: t.javaClass.simpleName}" }
 }

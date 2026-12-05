@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -53,7 +55,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             val gap = 10
             val rows = devices.chunked(cols)
             val avail = maxHeight.value
-            val cardH = (((avail - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt()).coerceIn(120, 260)
+            val cardH = (((avail - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt()).coerceIn(120, 210)
             LazyCol(Modifier.fillMaxSize()) {
                 item {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(gap))) {
@@ -134,9 +136,35 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Text("قيمة الوقت (${money(live.ratePerHour)} / ساعة)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
                         Text("${money(timeTotal)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
+                    if (live.lines.isNotEmpty()) {
+                        live.lines.forEach { l ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${l.name} × ${l.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                                Text("${money(l.price * l.qty)} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            }
+                        }
+                    }
                     if (drinks > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("مشروبات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
                         Text("${money(drinks)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                    if (store.liveItems.isNotEmpty()) {
+                        Text("ضيف مشروب على الجلسة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            store.liveItems.sortedByDescending { it.soldCount }.take(8).forEach { it ->
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.white)
+                                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
+                                        .clickable { store.psAddLine(live.id, it) }
+                                        .padding(horizontal = dp(12), vertical = dp(8)),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(it.name, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                                    Spacer(Modifier.width(dp(6)))
+                                    Text(money(it.salePrice), color = Pal.accent, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                }
+                            }
+                        }
                     }
                     HLine()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -175,8 +203,17 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                 Text("دوس للحساب", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
         } else {
+            val devToday = store.db.psSessions.filter { it.deviceId == dev.id && !it.open }
             Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, textAlign = TextAlign.Start)
             Text("${money(dev.singleRate)} / ${money(dev.multiRate)} ج.م في الساعة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+            HLine()
+            if (devToday.isEmpty()) {
+                Text("لسه ما اشتغلش النهاردة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+            } else {
+                val last = devToday.last()
+                Text("آخر جلسة: ${last.minutes} دقيقة · ${money(last.timeTotal)} ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+                Text("النهاردة: ${devToday.size} جلسة · ${money(devToday.sumOf { it.timeTotal })} ج.م", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+            }
         }
     }
 }

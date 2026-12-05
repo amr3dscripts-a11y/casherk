@@ -106,9 +106,8 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(dp(10)))
-
         }
+        Spacer(Modifier.height(dp(10)))
         // ---------- حسب الموظف ----------
         CardBox(Modifier.fillMaxWidth().weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

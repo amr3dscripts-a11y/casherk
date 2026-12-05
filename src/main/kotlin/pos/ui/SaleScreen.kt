@@ -51,6 +51,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var discountOff by remember { mutableStateOf(false) }   // المدير شال الخصم من الفاتورة دي
     var selKey by remember { mutableStateOf<String?>(null) }  // السطر المختار للاختصارات
     var searchFocused by remember { mutableStateOf(false) }
+    var showPrinter by remember { mutableStateOf(false) }
     var undoLine by remember { mutableStateOf<SaleLine?>(null) }
     var undoIdx by remember { mutableStateOf(0) }
     // مسودة الفاتورة: بترجع لو البرنامج اتقفل (كهربا مثلًا) وبتتحفظ مع كل تغيير، وبتتمسح أول ما الفاتورة تتقفل أو تتفرغ
@@ -423,14 +424,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             Spacer(Modifier.width(dp(2)))
 
             Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dp(8))) {
-                BigField(
-                    query, { query = it },
-                    if (superMode) "اقرا الباركود أو اكتب الاسم أو رقم الميزان" else "ابحث بالاسم أو اقرا الباركود",
-                    Modifier.fillMaxWidth(), height = 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
-                    leading = if (superMode) { { BarcodeGlyph(Pal.accent, 38) } } else null,
-                    shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
-                    onFocus = { f -> searchFocused = f }
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(
+                        query, { query = it },
+                        if (superMode) "اقرا الباركود أو اكتب الاسم أو رقم الميزان" else "ابحث بالاسم أو اقرا الباركود",
+                        Modifier.weight(1f), height = 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
+                        leading = if (superMode) { { BarcodeGlyph(Pal.accent, 38) } } else null,
+                        shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
+                        onFocus = { f -> searchFocused = f }
+                    )
+                    Spacer(Modifier.width(dp(10)))
+                    PrinterBtn(lastPrintMsgState.value, Modifier.height(dp(90))) { showPrinter = true }
+                }
                 Spacer(Modifier.height(dp(12)))
                 if (query.isBlank() && items.isEmpty()) {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -533,6 +538,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         }
     }
     if (showShortcuts) ShortcutsDialog(onDismiss = { showShortcuts = false })
+
+    if (showPrinter) PrinterDialog(store) { showPrinter = false }
 
     if (showDiscount) {
         val linesNow = cart.toList()
@@ -1424,7 +1431,10 @@ internal fun PackBtns(item: Item, onClick: (Int) -> Unit) {
 
 /** طباعة تلقائية بعد البيع الناجح على طابعة ويندوز الافتراضية (لو شغالة من الإعدادات) */
 private var autoPrintWarned = false
-private var lastPrintMsg = ""
+private val lastPrintMsgState = mutableStateOf("")
+private var lastPrintMsg: String
+    get() = lastPrintMsgState.value
+    set(v) { lastPrintMsgState.value = v }
 private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit) {
     if (!store.db.settings.autoPrint) return
     val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
@@ -1546,4 +1556,60 @@ private fun LastSoldStrip(recent: List<Item>, invoices: Int, total: Double, modi
         }
         Text("دوس على أي حاجة تبيعها تاني", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
     }
+}
+
+/** زرار الطابعة على شاشة البيع: نقطة ملوّنة بتقول آخر طباعة نجحت ولا فشلت، والضغط بيفتح حالة الطابعة */
+@Composable
+private fun PrinterBtn(msg: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val dot = when {
+        msg.isEmpty() -> Pal.ink2
+        msg.startsWith("⚠️") || msg.contains("مش") || msg.contains("مفيش") -> Pal.red
+        else -> Pal.teal
+    }
+    Column(
+        modifier.width(dp(104)).clip(RoundedCornerShape(dp(16))).background(Pal.white)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(16)))
+            .clickable { onClick() },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("الطابعة", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+        Spacer(Modifier.height(dp(6)))
+        Box(Modifier.size(dp(10)).clip(RoundedCornerShape(dp(5))).background(dot))
+    }
+}
+
+/** حالة الطابعة: الاسم الافتراضي، آخر رسالة طباعة، وزرار تجربة — عشان رسالة الطابعة تفضل موجودة بعد ما التنبيه يختفي */
+@Composable
+private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    val name = remember { pos.print.Printers.defaultPrinterName() }
+    val msg = lastPrintMsgState.value
+    WideAlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "جرّب", enabled = !busy, onClick = {
+                busy = true
+                Thread {
+                    val err = pos.print.Printers.print(pos.print.Printers.testImage(store.db.settings.shopName), store.db.settings, silent = true)
+                    lastPrintMsg = err ?: "طبعت صفحة تجربة على الطابعة"
+                    busy = false
+                }.start()
+            }) { Text(if (busy) "بتبعت…" else "جرّب طباعة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("الطابعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(560))) {
+                Text("الطابعة الافتراضية", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(4)))
+                Text(if (name.isBlank()) "مفيش طابعة متعرّفة على الجهاز" else name, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(14)))
+                Text("آخر رسالة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(4)))
+                Text(if (msg.isBlank()) "لسه مطبعتش حاجة من البرنامج على الجهاز ده" else msg, color = if (msg.startsWith("⚠️")) Pal.red else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(14)))
+                Text("الطباعة بتحصل لوحدها بعد كل فاتورة لو «طباعة تلقائية» شغالة في الإعدادات.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            }
+        }
+    )
 }

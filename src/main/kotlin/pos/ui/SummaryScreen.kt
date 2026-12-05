@@ -1,6 +1,7 @@
 package pos.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +46,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
             }, Modifier.width(dp(210)), height = 56)
         }
         Spacer(Modifier.height(dp(8)))
-        ScrollCol(Modifier.fillMaxSize()) {
+        ScrollCol(Modifier.fillMaxWidth().weight(1f, fill = false)) {
         // ---------- الكاش والتحويلات: كل واحد في كارت لوحده ----------
         Row {
             CardBox(Modifier.weight(1f)) {
@@ -107,8 +108,9 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(10)))
 
+        }
         // ---------- حسب الموظف ----------
-        CardBox(Modifier.fillMaxWidth()) {
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("حسب الموظف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.width(dp(10)))
@@ -119,8 +121,8 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(10)))
             TableRow(listOf("الموظف" to 2.0f, "فواتير" to 0.9f, "مبيعات" to 1.4f, "كاش" to 1.2f, "تحويلات" to 1.2f, "عمولة" to 1.0f), header = true)
             HLine()
-            Column(Modifier.fillMaxWidth()) {
-                sellers.forEach { s ->
+            LazyCol(Modifier.fillMaxWidth().weight(1f)) {
+                items(sellers) { s ->
                     TableRow(
                         listOf(
                             s.name to 2.0f,
@@ -134,7 +136,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                     HLine()
                 }
                 if (sellers.isEmpty()) {
-                    Text("مفيش مبيعات النهاردة لسه", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    item { Text("مفيش مبيعات النهاردة لسه", color = Pal.ink2, fontSize = fs(17), fontFamily = Body) }
                 }
             }
         }
@@ -148,7 +150,6 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                 MoneyCell("مرتجعات النهاردة", "$returnsN", "اترجعت للمخزون", Modifier.weight(0.8f))
                 MoneyCell("عمولات الشهر", money(store.monthCommission()), "من أول الشهر", Modifier.weight(1f))
             }
-        }
         }
     }
 }

@@ -1,6 +1,7 @@
 package pos.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -111,9 +112,11 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                     }
                 }
             }
-        } else ScrollCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        } else Column(Modifier.fillMaxSize()) {
             totalsRow()
-            list.forEach { c ->
+            Spacer(Modifier.height(dp(8)))
+            LazyCol(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            items(list) { c ->
                 val bal = store.balanceOf(c.id)
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
@@ -149,6 +152,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                   }
                 }
             }
+                    }
         }
         }
     }

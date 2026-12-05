@@ -67,8 +67,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
             Chip("كل العملاء", !onlyOwing, { onlyOwing = false }, badge = all.size.toString())
         }
         if (q.isNotBlank()) PageSearchCount(list.size, all.size, list.sumOf { store.balanceOf(it.id) }, "عميل")
-        CardBox(Modifier.weight(1f).fillMaxWidth(), pad = 10) {
-        ScrollCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        val totalsRow: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(18), vertical = dp(10)),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(24))) {
                 if (full) Column(Modifier.weight(1f)) {
@@ -80,16 +79,40 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                     Text("${money(store.collectionsOf().sumOf { it.amount })} ج.م · ${store.collectionsOf().size} عملية", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
             }
-            if (list.isEmpty()) {
-                Text(
-                    when {
-                        !all.isEmpty() -> "مفيش حد عليه فلوس."
-                        full -> "مفيش عملاء لسه. اضغط «+ عميل جديد» أو ضيفه وقت البيع الآجل."
-                        else -> "مفيش عملاء عليهم آجل لسه. المدير يضيفهم من شاشة العملاء."
-                    },
-                    color = Pal.ink2, fontSize = fs(18), fontFamily = Body
-                )
+        }
+        CardBox(Modifier.weight(1f).fillMaxWidth(), pad = 10) {
+        if (list.isEmpty()) {
+            // شاشة فاضية: مفيش عميل لسه — بنملاها بشرح الآجل خطوة خطوة بدل ما تسيب فراغ
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                totalsRow()
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
+                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(16)),
+                    verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                    Text(if (all.isNotEmpty()) "مفيش حد عليه فلوس دلوقتي." else "مفيش عملاء لسه.",
+                        color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(if (all.isNotEmpty()) "كل العملاء مسددين. أي آجل جديد هيبان هنا أول ما يتسجل."
+                         else if (full) "العميل اللي بياخد بالأجل بيتسجل هنا مرة واحدة، وتبقى ليك عليه رصيد. تقدر تضيفه من هنا أو وقت البيع."
+                         else "مفيش عملاء عليهم آجل لسه. المدير يضيفهم من شاشة العملاء.",
+                        color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                }
+                Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(dp(12))).background(Pal.white)
+                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(16)),
+                    ) {
+                    Text("إزاي الآجل بيشتغل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.height(dp(8)))
+                    ScrollCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    HowRow(1, "تسجّل العميل باسمه وتليفونه، وتحدد له حد أقصى للأجل.")
+                    HowRow(2, "الكاشير يبيع له «آجل» من شاشة البيع — الرصيد يزيد لوحده.")
+                    HowRow(3, "الكاشير ميقدرش يعدّي الحد من غير كود مدير، والتعدية بتتسجل باسمه.")
+                    HowRow(4, "لما يدفع، بتسجل التحصيل من هنا — الدرج يزيد والرصيد يقل.")
+                    HowRow(5, "كشف الحساب يتطبع أو يتبعت واتساب في أي وقت.")
+                    Text("الآجل مش بيتحسب في الدرج غير لما يتحصّل فعلاً — يعني تقرير الدرج بيطابق الفلوس اللي في الإيد.",
+                        color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    }
+                }
             }
+        } else ScrollCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            totalsRow()
             list.forEach { c ->
                 val bal = store.balanceOf(c.id)
                 Column(
@@ -284,4 +307,16 @@ private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/** سطر مرقّم في شرح «إزاي الآجل بيشتغل» */
+@Composable
+private fun HowRow(n: Int, text: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(dp(28)).clip(RoundedCornerShape(dp(14))).background(Pal.sand), contentAlignment = Alignment.Center) {
+            Text("$n", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Head)
+        }
+        Spacer(Modifier.width(dp(10)))
+        Text(text, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+    }
 }

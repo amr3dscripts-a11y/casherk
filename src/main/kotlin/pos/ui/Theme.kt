@@ -448,11 +448,11 @@ fun WideAlertDialog(
 ) {
     androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismissRequest) {
         CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
-        Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
+        Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(18))) {
             Column(Modifier.width(dp(width))) {
                 title()
-                Spacer(Modifier.height(dp(14)))
-                ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { text() }
+                Spacer(Modifier.height(dp(10)))
+                ScrollCol(Modifier.heightIn(max = dp(maxHeight)), tail = 0.dp) { text() }
                 Spacer(Modifier.height(dp(10)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                     dismissButton()

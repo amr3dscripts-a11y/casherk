@@ -957,7 +957,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("دفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(600)).heightIn(max = dp(500))) {
+            ScrollCol(Modifier.width(dp(600)).heightIn(max = dp(560))) {
                 if (discount > 0) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("الإجمالي", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
@@ -1055,16 +1055,16 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         }
                     }
                 }
-                Spacer(Modifier.height(dp(12)))
+                Spacer(Modifier.height(dp(8)))
                 if (service > 0.004) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text("رسوم الخدمة (" + (if (servicePct == Math.floor(servicePct)) servicePct.toInt().toString() else servicePct.toString()) + "%)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Text("رسوم الخدمة (" + (if (servicePct == Math.floor(servicePct)) servicePct.toInt().toString() else servicePct.toString()) + "%)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
-                    Text("+${money(service)} ج.م", color = Pal.ink2, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("+${money(service)} ج.م", color = Pal.ink2, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text(if (cash && dOn) "المطلوب (فاتورة + توصيل)" else "المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
-                    Text("${money(if (cash) due else finalTotal)} ج.م", fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text("${money(if (cash) due else finalTotal)} ج.م", fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
                 if (splitOn) {
                     LaunchedEffect(splitOn) { if (added.isEmpty()) added += methods.first() }

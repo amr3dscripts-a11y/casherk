@@ -27,11 +27,12 @@ private fun wideStyle() = LocalScrollbarStyle.current.copy(
 fun ScrollCol(
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    tail: androidx.compose.ui.unit.Dp = 28.dp,   // مسافة تحت المحتوى؛ صفر جوه النوافذ اللي تحت المحتوى زراير
     content: @Composable ColumnScope.() -> Unit
 ) {
     val st = rememberScrollState()
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); Spacer(Modifier.height(28.dp)) })
+        Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); if (tail > 0.dp) Spacer(Modifier.height(tail)) })
         if (st.maxValue > 0) {
             Box(Modifier.matchParentSize()) {
                 VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())

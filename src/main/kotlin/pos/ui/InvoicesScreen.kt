@@ -9,6 +9,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.*
 import java.time.LocalDate
@@ -21,6 +24,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var cFrom by remember { mutableStateOf(now.minusDays(6)) }
     var cTo by remember { mutableStateOf(now) }
     var q by remember { mutableStateOf("") }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val (from, to) = when (mode) {
         "today" -> now to now
         "yesterday" -> now.minusDays(1) to now.minusDays(1)
@@ -34,15 +38,23 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
         .filter { inv ->
             val d = inv.ts.take(10)
             d >= from.toString() && d <= to.toString() &&
-                (query.isEmpty() || inv.id.toString().contains(query) ||
-                    inv.customerName.contains(query) || inv.sellerName.contains(query))
+                (query.isEmpty() || searchRow(query, inv.total, inv.id.toString(), inv.customerName, inv.sellerName,
+                    inv.lines.joinToString(" ") { it.label }))
         }
         .sortedByDescending { it.id }
     var detail by remember { mutableStateOf<Invoice?>(null) }
     var retInv by remember { mutableStateOf<Invoice?>(null) }
     var voidInv by remember { mutableStateOf<Invoice?>(null) }
 
-    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)).onPreviewKeyEvent { e ->
+            when {
+                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.F5 -> { searchFocus.requestFocus(); true }
+                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape && q.isNotEmpty() -> { q = ""; true }
+                else -> false
+            }
+        }
+    ) {
         ScreenHeader("الفواتير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
         Spacer(Modifier.height(dp(10)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -57,11 +69,11 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(10)))
-        BigField(q, { q = it }, "دوّر برقم الفاتورة أو اسم العميل أو البائع", Modifier.fillMaxWidth(), height = 56)
+        PageSearchField(q, { q = it }, "دوّر برقم الفاتورة أو اسم العميل أو البائع أو المبلغ", focusRequester = searchFocus)
         Spacer(Modifier.height(dp(10)))
         Text("${filtered.size} فاتورة — إجمالي ${money(filtered.sumOf { it.total })} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
         Spacer(Modifier.height(dp(8)))
-        CardBox(Modifier.height(dp(540)).fillMaxWidth()) {
+        CardBox(Modifier.weight(1f).fillMaxWidth()) {
             if (filtered.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("مفيش فواتير في الفترة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)

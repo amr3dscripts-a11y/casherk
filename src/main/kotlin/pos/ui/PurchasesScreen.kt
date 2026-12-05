@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.*
 
@@ -21,44 +25,67 @@ import pos.data.*
 fun PurchasesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var receiving by remember { mutableStateOf(false) }
     var returning by remember { mutableStateOf(false) }
+    var q by remember { mutableStateOf("") }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val list = store.purchasesList()
-    val monthTotal = store.db.purchases.filter { it.date.startsWith(today().take(7)) }.sumOf { it.total }
+    val month = today().take(7)
+    val monthTotal = store.db.purchases.filter { it.date.startsWith(month) }.sumOf { it.total }
+    val monthCount = store.db.purchases.count { it.date.startsWith(month) }
+    val shown = if (q.isBlank()) list else list.filter { p ->
+        searchRow(q, p.total, p.lines.joinToString(" "), p.supplier, p.byName, p.id.toString(), fmtDate(p.date), if (p.kind == "return") "مرتجع" else "شراء")
+    }
     if (returning) SupplierReturnDialog(store, user, onClose = { returning = false }, toast = toast)
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
-    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)).onPreviewKeyEvent { e ->
+            when {
+                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.F5 -> { searchFocus.requestFocus(); true }
+                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape && q.isNotEmpty() -> { q = ""; true }
+                else -> false
+            }
+        },
+        verticalArrangement = Arrangement.spacedBy(dp(8))
+    ) {
         ScreenHeader("المشتريات", "بضاعة استلمتها بنفسك، منفصلة عن المصروفات") {
             GhostBtn("↩ مرتجع لمورد", { returning = true }, Modifier.width(dp(200)), height = 56)
             Spacer(Modifier.width(dp(10)))
             PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.width(dp(220)), height = 56)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("مشتريات الشهر", (if (monthTotal < 0) "−${money(-monthTotal)}" else money(monthTotal)) + " ج.م", "${store.db.purchases.count { it.date.startsWith(today().take(7)) }} عملية", Modifier.weight(1f), Pal.ink)
+            StatCard("مشتريات الشهر", (if (monthTotal < 0) "−${money(-monthTotal)}" else money(monthTotal)) + " ج.م", "$monthCount عملية", Modifier.weight(1f), Pal.ink)
         }
-        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-            if (list.isEmpty()) Text("لسه مفيش مشتريات.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-            list.forEach { p ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
-                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(14)),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.lines.joinToString("، "), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        val isRet = p.kind == "return"
-                        val sr = if (isRet) store.returnOf(p.returnId) else null
-                        val payTxt = when {
-                            isRet && sr?.settle == "exchange" -> if (sr.status == "open") "تبديل معلّق" else "تبديل اتقفل"
-                            isRet && sr?.settle == "credit" -> "رصيد عند المورد"
-                            isRet -> if (p.payMethod == Pay.CASH) "رجعت للدرج" else "رجعت ${Pay.label(p.payMethod)}"
-                            p.total > 0 -> if (p.payMethod == Pay.CASH) "اتدفع من الدرج" else if (p.payMethod.isBlank()) "اتخصم من رصيد المورد" else "اتدفع ${Pay.label(p.payMethod)}"
-                            else -> "من غير سعر"
+        PageSearchField(q, { q = it }, "دوّر بالمورد أو الصنف أو رقم العملية أو المبلغ", focusRequester = searchFocus)
+        if (q.isNotBlank()) PageSearchCount(shown.size, list.size, shown.sumOf { it.total }, "عملية")
+        if (shown.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(if (list.isEmpty()) "لسه مفيش مشتريات." else "مفيش مشتريات فيها «$q».", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            }
+        } else {
+            LazyCol(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                items(shown, key = { it.id }) { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
+                            .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(14)),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p.lines.joinToString("، "), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            val isRet = p.kind == "return"
+                            val sr = if (isRet) store.returnOf(p.returnId) else null
+                            val payTxt = when {
+                                isRet && sr?.settle == "exchange" -> if (sr.status == "open") "تبديل معلّق" else "تبديل اتقفل"
+                                isRet && sr?.settle == "credit" -> "رصيد عند المورد"
+                                isRet -> if (p.payMethod == Pay.CASH) "رجعت للدرج" else "رجعت ${Pay.label(p.payMethod)}"
+                                p.total > 0 -> if (p.payMethod == Pay.CASH) "اتدفع من الدرج" else if (p.payMethod.isBlank()) "اتخصم من رصيد المورد" else "اتدفع ${Pay.label(p.payMethod)}"
+                                else -> "من غير سعر"
+                            }
+                            val sub = listOf(fmtDate(p.date), if (p.place == "wh") (if (isRet) "من المخزن" else "للمخزن") else (if (isRet) "من المحل" else "للمحل"), if (p.supplier.isNotBlank()) (if (isRet) "لـ ${p.supplier}" else "من ${p.supplier}") else "من غير مورد",
+                                payTxt, "سجّله ${p.byName}").joinToString(" · ")
+                            Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         }
-                        val sub = listOf(fmtDate(p.date), if (p.place == "wh") (if (isRet) "من المخزن" else "للمخزن") else (if (isRet) "من المحل" else "للمحل"), if (p.supplier.isNotBlank()) (if (isRet) "لـ ${p.supplier}" else "من ${p.supplier}") else "من غير مورد",
-                            payTxt, "سجّله ${p.byName}").joinToString(" · ")
-                        Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        if (p.kind == "return" && store.returnOf(p.returnId)?.status == "open") Pill("تبديل معلّق", Pal.amber, Pal.amberSoft)
+                        if (p.total != 0.0) Text(if (p.total < 0) "−${money(-p.total)} ج.م" else "${money(p.total)} ج.م", color = if (p.total < 0) Pal.tealDeep else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
-                    if (p.kind == "return" && store.returnOf(p.returnId)?.status == "open") Pill("تبديل معلّق", Pal.amber, Pal.amberSoft)
-                    if (p.total != 0.0) Text(if (p.total < 0) "−${money(-p.total)} ج.م" else "${money(p.total)} ج.م", color = if (p.total < 0) Pal.tealDeep else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
             }
         }

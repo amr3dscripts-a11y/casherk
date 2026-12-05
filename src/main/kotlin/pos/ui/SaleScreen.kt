@@ -472,11 +472,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         todayInvs.asReversed().flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
                             .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(8)
                     }
-                    val grid: List<Item> = when {
+                    val gridRaw: List<Item> = when {
                         tab == "__loose" -> loose
                         tab == "__all" -> items.sortedBy { it.name }
                         tab.isEmpty() -> quick
                         else -> items.filter { it.group == tab }.sortedByDescending { it.soldCount }
+                    }
+                    // ترتيب الكروت بيتجمّد طول الوردية: الكارت مايتنطش من تحت صباع الكاشير بعد كل فاتورة.
+                    // الترتيب بيتحدّث بس لما الكاشير يغيّر المجموعة (أو يفتح البرنامج من جديد) — مش بعد كل بيع.
+                    val frozenOrder = remember(tab, query) { gridRaw.map { it.id } }
+                    val grid: List<Item> = if (frozenOrder.isEmpty()) gridRaw else {
+                        val pos = frozenOrder.withIndex().associate { it.value to it.index }
+                        gridRaw.sortedBy { pos[it.id] ?: Int.MAX_VALUE }
                     }
                     // كثافة الشبكة: أصناف قليلة = عمودين وكروت أعرض (هدف أسهل للكاشير) بحد أقصى 200dp عشان تفضل كثيفة،
                     // وأصناف كتير = ٣ أعمدة بارتفاع 138. الفراغ اللي يفضل تحت بيتحول لشريط «آخر ما اتباع النهاردة» مش لفراغ.

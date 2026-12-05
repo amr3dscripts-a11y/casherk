@@ -216,41 +216,81 @@ fun ShiftsScreen(store: Store, user: User? = null) {
     val list = store.db.shifts.sortedByDescending { it.id }
     var report by remember { mutableStateOf<Shift?>(null) }
     report?.let { ShiftReportDialog(store, it, user) { report = null } }
+    val d = today()
+    val todayShifts = list.filter { it.startTs.take(10) == d }
+    val cashToday = todayShifts.sumOf { it.cashSales }
+    val expToday = todayShifts.sumOf { it.drawerExp }
+    val open = list.firstOrNull { !it.closed }
+    // المتوقع في الدرج دلوقتي: أول الدرج + كاش البيع + تحصيل آجل − مصروفات − سحب المدير
+    val drawerNow = open?.let { it.openFloat + it.cashSales + it.collected - it.drawerExp - it.cashTakes }
+    val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("الورديات", "كل شيفت، مين قفله، والعجز أو الزيادة.")
-        val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
-        CardBox(Modifier.fillMaxWidth()) {
-            Text("إجمالي الفروقات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-            Text(if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", color = if (tot < 0) Pal.red else Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+            StatCard("كاش النهاردة", money(cashToday), if (todayShifts.isEmpty()) "لسه مفيش وردية النهاردة" else "من ${todayShifts.size} ${if (todayShifts.size == 1) "وردية" else "ورديات"}", Modifier.weight(1f))
+            StatCard(if (open != null) "المتوقع في الدرج دلوقتي" else "المتوقع آخر الشيفت", money(drawerNow ?: todayShifts.sumOf { it.expected }), if (open != null) "الشيفت شغال دلوقتي" else "كله مقفول", Modifier.weight(1f))
+            StatCard("إجمالي الفروقات", if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", "مصروفات من الدرج ${money(expToday)}", Modifier.weight(1f), accent = if (tot < 0) Pal.red else Pal.ink)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("الورديات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
-            Text("${list.size} وردية", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Text("${list.size} ${if (list.size == 1) "وردية" else "ورديات"}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
-        CardBox(Modifier.fillMaxWidth().weight(1f)) {
-            if (list.isEmpty()) {
+        if (list.isEmpty()) {
+            CardBox(Modifier.fillMaxWidth().weight(1f)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
                 }
-            } else {
-            LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-            items(list) { s ->
-                CardBox(Modifier.fillMaxWidth().clickable { report = s }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            Text("${fmtDate(s.startTs.take(10))} · ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " إلى ${fmtTime(s.endTs)}" else " (شغال)") + " · أول الدرج ${money(s.openFloat)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                            if (s.openDiff != 0.0) Text("فرق افتتاحي ${signed(s.openDiff)} ج.م", color = if (s.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            if (s.closed && !s.auto) Text("متوقع ${money(s.expected)} · اتعدّ ${money(s.counted)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                        }
-                        if (s.auto) Pill("اتقفل من غير جرد", Pal.amber, Pal.amberSoft)
-                        else if (s.closed) Pill(if (s.variance == 0.0) "مظبوط" else if (s.variance < 0) "عجز ${money(-s.variance)}" else "زيادة ${money(s.variance)}", if (s.variance < 0) Pal.red else Pal.tealDeep, Pal.sand)
-                    }
+            }
+        } else if (list.size <= 3) {
+            // ورديات قليلة: الإطار على قد المحتوى، والمساحة اللي فضلت فوق خدتها الأرقام المهمة
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s) { report = s } } }
+            }
+        } else {
+            CardBox(Modifier.fillMaxWidth().weight(1f)) {
+                LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    items(list) { s -> ShiftRow(s) { report = s } }
                 }
             }
+        }
+    }
+}
+
+/** سطر الوردية: كل اللي يهم المدير في نظرة — بداية ونهاية، مبيعات، فواتير، مصروفات، متوقع، اتسلّم، الفرق */
+@Composable
+private fun ShiftRow(s: Shift, onOpen: () -> Unit) {
+    CardBox(Modifier.fillMaxWidth().clickable { onOpen() }) {
+        Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.width(dp(10)))
+                Text("${fmtDate(s.startTs.take(10))} · من ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " لـ ${fmtTime(s.endTs)}" else " · شغال دلوقتي"), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (s.openDiff != 0.0) {
+                    Spacer(Modifier.width(dp(8)))
+                    Text("فرق افتتاحي ${signed(s.openDiff)}", color = if (s.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Spacer(Modifier.weight(1f))
+                if (s.auto) Pill("اتقفل من غير جرد", Pal.amber, Pal.amberSoft)
+                else if (s.closed) Pill(if (s.variance == 0.0) "مظبوط" else if (s.variance < 0) "عجز ${money(-s.variance)}" else "زيادة ${money(s.variance)}", if (s.variance < 0) Pal.red else Pal.tealDeep, Pal.sand)
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                ShiftCell("أول الدرج", money(s.openFloat))
+                ShiftCell("مبيعات كاش", money(s.cashSales))
+                ShiftCell("فواتير", "${s.salesCount}")
+                ShiftCell("مصروفات", money(s.drawerExp))
+                ShiftCell("متوقع", money(s.expected))
+                ShiftCell("اتسلّم", if (s.closed) money(s.counted) else "—")
+                ShiftCell("الفرق", if (!s.closed) "—" else signed(s.variance), if (s.closed && s.variance < 0) Pal.red else Pal.ink)
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.ShiftCell(label: String, value: String, color: androidx.compose.ui.graphics.Color = Pal.ink) {
+    Column(Modifier.weight(1f)) {
+        Text(label, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+        Text(value, color = color, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
     }
 }

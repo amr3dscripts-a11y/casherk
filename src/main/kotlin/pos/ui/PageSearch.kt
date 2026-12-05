@@ -110,7 +110,7 @@ fun PageSearchField(
                 value = q,
                 onValueChange = onQ,
                 singleLine = true,
-                textStyle = TextStyle(color = Pal.ink, fontSize = fs(19), fontFamily = Body, textAlign = TextAlign.End),
+                textStyle = TextStyle(color = Pal.ink, fontSize = fs(19), fontFamily = Body, textAlign = TextAlign.Start),
                 cursorBrush = SolidColor(Pal.teal),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = KeyboardType.Text, imeAction = ImeAction.Search

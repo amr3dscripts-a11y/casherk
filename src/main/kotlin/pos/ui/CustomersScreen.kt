@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.*
 
@@ -37,21 +40,35 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var stmt by remember { mutableStateOf<Customer?>(null) }
     val full = user.allows("customers")   // كل حاجة. اللي معاه «استلام دفعات» بس بيشوف التحصيل والكشف
     val all = store.db.customers
-    val list = all.filter { (!onlyOwing || Math.abs(store.balanceOf(it.id)) > 0.009) && (q.isBlank() || it.name.contains(q.trim()) || it.phone.contains(q.trim())) }
+    val list = all.filter { (!onlyOwing || Math.abs(store.balanceOf(it.id)) > 0.009) && searchRow(q, store.balanceOf(it.id), it.name, it.phone) }
         .sortedByDescending { store.balanceOf(it.id) }
     val owingCount = all.count { store.balanceOf(it.id) > 0.009 }
     val shownCount = all.count { Math.abs(store.balanceOf(it.id)) > 0.009 }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))
+            .onPreviewKeyEvent { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
+                else when {
+                    e.key == androidx.compose.ui.input.key.Key.F5 -> { searchFocus.requestFocus(); true }
+                    e.key == androidx.compose.ui.input.key.Key.Escape && q.isNotBlank() -> { q = ""; true }
+                    else -> false
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(dp(8))
+    ) {
         ScreenHeader("العملاء (الآجل)", if (full) "اللي بيشتروا بالآجل وبيسدّدوا بعدين" else "استلام دفعات من عملاء الآجل") {
             if (full) PrimaryBtn("+ عميل جديد", { adding = true }, Modifier.width(dp(190)), height = 56)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-            BigField(q, { q = it }, "ابحث بالاسم أو التليفون…", Modifier.weight(1f), height = 56)
+            Box(Modifier.weight(1f)) { PageSearchField(q, { q = it }, "ابحث بالاسم أو التليفون…", focusRequester = searchFocus) }
             Chip("عليهم فلوس", onlyOwing, { onlyOwing = true }, badge = shownCount.toString())
             Chip("كل العملاء", !onlyOwing, { onlyOwing = false }, badge = all.size.toString())
         }
-        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        if (q.isNotBlank()) PageSearchCount(list.size, all.size, list.sumOf { store.balanceOf(it.id) }, "عميل")
+        CardBox(Modifier.weight(1f).fillMaxWidth(), pad = 10) {
+        ScrollCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(18), vertical = dp(10)),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(24))) {
                 if (full) Column(Modifier.weight(1f)) {
@@ -109,6 +126,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                   }
                 }
             }
+        }
         }
     }
     if (adding || edit != null) CustomerDialog(store, edit, { adding = false; edit = null }, toast)

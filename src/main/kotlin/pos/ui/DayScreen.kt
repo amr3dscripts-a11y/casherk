@@ -149,6 +149,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Text("الأصناف المباعة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(10)))
                 HLine()
+                ScrollCol(Modifier.weight(1f).fillMaxWidth()) {
                 if (soldLines.isEmpty()) {
                     Box(Modifier.height(dp(90)), contentAlignment = Alignment.Center) {
                         Text("—", color = Pal.ink2, fontSize = fs(18))
@@ -177,7 +178,7 @@ fun DayScreen(store: Store, user: User, toast: (String) -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                }
                 if (store.db.settings.lastDayClose.isNotEmpty()) {
                     Text("آخر يوم اتحفظ: ${fmtDate(store.db.settings.lastDayClose)}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 }

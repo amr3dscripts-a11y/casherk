@@ -131,8 +131,14 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
 private fun StartCount(store: Store, user: User, place: String, setPlace: (String) -> Unit, toast: (String) -> Unit, onReview: (String) -> Unit, onSpot: () -> Unit) {
     val groups = store.allGroups
     var delUuid by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-        ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {}
+    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        ScreenHeader("الجرد", "عدّ المخزون الفعلي وقارنه بالنظام") {
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                Text("هتجرد فين؟", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Chip("في المحل", place == "shop", { setPlace("shop") })
+                Chip("في المخزن", place == "wh", { setPlace("wh") })
+            }
+        }
         val pend = store.db.mobileCounts.filter { it.status == "submitted" }
         pend.forEach { c ->
             CardBox(Modifier.fillMaxWidth()) {
@@ -160,14 +166,6 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                     Spacer(Modifier.width(dp(10)))
                     PrimaryBtn("حذف", { delUuid = c.uuid }, Modifier.width(dp(100)), color = Pal.red, height = 46)
                 }
-            }
-        }
-        CardBox(Modifier.fillMaxWidth()) {
-            Text("هتجرد فين؟", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(8)))
-            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                Chip("في المحل", place == "shop", { setPlace("shop") })
-                Chip("في المخزن", place == "wh", { setPlace("wh") })
             }
         }
         CardBox(Modifier.fillMaxWidth()) {
@@ -205,7 +203,7 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
             }
         }
         Text("آخر تعديلات الجرد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+        ScrollCol(Modifier.fillMaxWidth().height(dp(260)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
             if (store.db.adjustments.isEmpty()) Text("لسه مفيش تعديلات.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
             store.db.adjustments.takeLast(30).reversed().forEach { a ->
                 Row(

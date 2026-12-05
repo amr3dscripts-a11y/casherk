@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,11 +33,15 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     // الصفحة كلها بتتسكرول (شريط ظاهر)، وقايمة النهارده ليها ارتفاع ثابت باسكرول خاص — فمابتضايقش مهما كبر كارت التسجيل أو الخط
-    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("المصروفات", "من الدرج أو بتحويل، وبتظهر في آخر اليوم") {}
+        Spacer(Modifier.height(dp(8)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             StatCard("مصروفات النهاردة", "${money(total)} ج.م", "${list.size} مصروف", Modifier.weight(1f), if (total > 0) Pal.red else Pal.ink)
         }
+        Spacer(Modifier.height(dp(8)))
+        // كارت التسجيل بيسكرول لوحده، وقايمة مصروفات النهاردة بتاخد باقي الشاشة وتسكرول جوه إطارها
+        ScrollCol(Modifier.fillMaxWidth().weight(1.25f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("مصروف جديد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(10)))
@@ -125,10 +130,21 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Text("اسم جديد: «${paidTo.trim()}» هيتحفظ للمرة الجاية", color = Pal.tealDeep, fontSize = fs(15), fontFamily = Body)
             }
         }
-        Text("مصروفات النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-        ScrollCol(Modifier.fillMaxWidth().height(dp(280)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-            if (list.isEmpty()) Text("مفيش مصروفات النهاردة.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-            list.forEach { e ->
+        }
+        if (list.isEmpty()) {
+            Spacer(Modifier.height(dp(6)))
+            Text("مفيش مصروفات النهاردة.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+        } else {
+        Spacer(Modifier.height(dp(6)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("مصروفات النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.weight(1f))
+            Text("${list.size} مصروف · ${money(total)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(6)))
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+            LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            items(list) { e ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(16)),
@@ -143,6 +159,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                     if (user.allows("reports")) GhostBtn("مسح", { store.deleteExpense(e.id); toast("اتمسح المصروف") }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
                 }
             }
+            }
+        }
         }
     }
 }

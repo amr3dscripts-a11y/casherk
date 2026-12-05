@@ -10,8 +10,8 @@ object BizTabs {
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
         "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps"
     )
-    /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس. */
-    val common: Set<String> = all.toSet() - setOf("testing")
+    /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس، و«البلايستيشن» لبلايستيشن كافيه بس. */
+    val common: Set<String> = all.toSet() - setOf("testing", "ps")
 }
 
 object SpareParts {
@@ -24,7 +24,7 @@ object BusinessTypes {
     val all = listOf(
         BizType("super", "سوبر ماركت", "بقالة وبيع بالوزن واللتر والهالك", listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة"), true),
         BizType("mobile", "موبايلات وما شابه", "موبايلات وإكسسوارات وكروت، من غير وزن ولا لتر", listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة"), false),
-        BizType("spare", "قطع غيار موبايلات", "أقسام قطع الغيار، يركب على موديلات، جملة للمحلات، وصينية بيتجرب دلوقتي", SpareParts.sections, false, BizTabs.all.toSet()),
+        BizType("spare", "قطع غيار موبايلات", "أقسام قطع الغيار، يركب على موديلات، جملة للمحلات، وصينية بيتجرب دلوقتي", SpareParts.sections, false, (BizTabs.all - setOf("ps")).toSet()),
         BizType("wholesale", "جملة", "علب وقطع بسعرين، والوزن/اللتر ظاهر (تقدر تقفله من الإعدادات)", listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية"), true),
         BizType("restaurant", "مطاعم وكافيهات", "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر", listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس"), false),
         BizType("play", "بلايستيشن كافيه", "أجهزة وجلسات بالوقت، ومشروبات على الجلسة", listOf("مشروبات", "سناكس"), false, BizTabs.common + "ps"),

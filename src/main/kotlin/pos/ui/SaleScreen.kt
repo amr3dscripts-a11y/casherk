@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -479,11 +480,24 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val rows = grid.chunked(cols)
                         val gap = 10
                         val avail = maxHeight.value
-                        val fit = ((avail - gap * (rows.size - 1).coerceAtLeast(0)) / rows.size.coerceAtLeast(1)).toInt()
-                        val cardH = if (rows.size <= 3) fit.coerceAtMost(180).coerceAtLeast(120) else 138
-                        val usedH = rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)
-                        val leftH = (avail - usedH - (if (rows.isEmpty()) 0 else gap)).toInt()
-                        LazyCol(Modifier.fillMaxSize()) {
+                        // عدد الصفوف الكاملة اللي بتدخل في الإطار بارتفاع كثيف (138)، وبعدها بنحسب ارتفاع الكارت
+                        // بحيث الصفوف تملأ الإطار بالظبط: مفيش صف مقطوع تحت ومفيش فراغ زيادة.
+                        val minH = 138
+                        val reserve = 16f   // هامش أمان تحت عشان آخر صف ميبقاش لازق في حرف الشاشة
+                        val usable = (avail - reserve).coerceAtLeast(minH.toFloat())
+                        val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
+                        val cardH: Int
+                        val leftH: Int
+                        if (rows.size <= fitCount) {
+                            cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(120, 200)
+                            leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
+                        } else {
+                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceAtLeast(110)
+                            leftH = 0
+                        }
+                        val gridState = rememberLazyListState()
+                        LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
+                        LazyCol(Modifier.fillMaxSize(), state = gridState) {
                             item {
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                                     rows.forEach { row ->

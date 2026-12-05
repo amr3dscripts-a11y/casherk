@@ -45,6 +45,35 @@ object Printers {
         return img
     }
 
+    /**
+     * مشكلة طباعة حقيقية تستاهل تظهر في شريط تحت الهيدر، أو null لو كل حاجة تمام.
+     * بترجع كلام عربي مفهوم لصاحب المحل — مش اسم الدرايفر (اسم الطابعة مكانه الإعدادات).
+     */
+    fun statusProblem(s: Settings): String? {
+        return try {
+            when (s.printMode) {
+                "net" -> if (s.printHost.isBlank()) "الطباعة على الشبكة لسه مش مظبوطة — اكتب IP الطابعة من الإعدادات" else null
+                "com" -> if (s.printCom.isBlank()) "منفذ الطابعة لسه مش متحدد — اختاره من الإعدادات" else null
+                else -> {
+                    val ps = javax.print.PrintServiceLookup.lookupDefaultPrintService()
+                    if (ps == null) {
+                        "مفيش طابعة متسجلة على الجهاز — الفواتير بتتحفظ، والطباعة تستنى ما توصّل طابعة"
+                    } else {
+                        val accepting = try { ps.getAttribute(javax.print.attribute.standard.PrinterIsAcceptingJobs::class.java) } catch (_: Throwable) { null }
+                        val state = try { ps.getAttribute(javax.print.attribute.standard.PrinterState::class.java) } catch (_: Throwable) { null }
+                        when {
+                            accepting == javax.print.attribute.standard.PrinterIsAcceptingJobs.NOT_ACCEPTING_JOBS ->
+                                "الطابعة واقفة مش بتستقبل شغل — شوفها في ويندوز، والفواتير بتتحفظ عادي"
+                            state == javax.print.attribute.standard.PrinterState.STOPPED ->
+                                "الطابعة موقوفة في ويندوز — شوفها، والفواتير بتتحفظ عادي"
+                            else -> null
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) { null }
+    }
+
     /** اسم الطابعة الافتراضية في ويندوز، أو نص فاضي لو مفيش طابعة متسجلة */
     fun defaultPrinterName(): String = try {
         javax.print.PrintServiceLookup.lookupDefaultPrintService()?.name?.trim() ?: ""

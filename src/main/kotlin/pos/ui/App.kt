@@ -256,23 +256,26 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
                 if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    // شريط حالة رفيع تحت الهيدر: مكانه ثابت، فالشاشة مش بتتنطط لما رسالة تظهر أو تختفي
-                    // ولما مفيش رسالة بيعرض حالة الطابعة — مكان مفيد مش فراغ
-                    val prnName = remember(toast) { pos.print.Printers.defaultPrinterName() }
-                    Row(
-                        Modifier.fillMaxWidth().height(dp(40)).clickable { if (toast.isNotEmpty()) toast = "" }
-                            .background(if (toast.isNotEmpty()) (if (toast.startsWith("⚠️")) Color(0xFFD41F2D) else Pal.tealBtn) else Pal.hair)
-                            .padding(horizontal = dp(16)),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (toast.isNotEmpty()) {
-                            Text("✕", color = Pal.onAccent, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    // شريط تحت الهيدر: بيظهر بس لما فيه حاجة تتقال — رسالة للمستخدم، أو مشكلة طباعة حقيقية.
+                    // الطابعة الشغالة مالهاش شريط خالص، واسم الطابعة/الدرايفر مبيتعرضش هنا (مكانه الإعدادات).
+                    var prnProblem by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(toast) {
+                        while (true) {
+                            prnProblem = pos.print.Printers.statusProblem(store.db.settings)
+                            kotlinx.coroutines.delay(15000)
+                        }
+                    }
+                    val stripText = if (toast.isNotEmpty()) toast else (prnProblem ?: "")
+                    if (stripText.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().height(dp(40)).clickable { if (toast.isNotEmpty()) toast = "" }
+                                .background(if (toast.isNotEmpty()) (if (toast.startsWith("⚠️")) Color(0xFFD41F2D) else Pal.tealBtn) else Pal.sand)
+                                .padding(horizontal = dp(16)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (toast.isNotEmpty()) "✕" else "●", color = if (toast.isNotEmpty()) Pal.onAccent else Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                             Spacer(Modifier.width(dp(12)))
-                            Text(toast, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.End, maxLines = 2, modifier = Modifier.weight(1f))
-                        } else {
-                            Text("●", color = if (prnName.isBlank()) Pal.amber else Pal.tealDeep, fontSize = fs(13), fontFamily = Body)
-                            Spacer(Modifier.width(dp(8)))
-                            Text(if (prnName.isBlank()) "مفيش طابعة متسجلة على الجهاز — الفواتير بتتحفظ، والطباعة تستنى ما توصّل طابعة" else "الطابعة: $prnName", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            Text(stripText, color = if (toast.isNotEmpty()) Pal.onAccent else Pal.ink, fontSize = fs(16), fontWeight = if (toast.isNotEmpty()) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, textAlign = TextAlign.End, maxLines = 2, modifier = Modifier.weight(1f))
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {

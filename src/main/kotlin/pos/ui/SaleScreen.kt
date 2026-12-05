@@ -524,8 +524,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text("نتايج البحث", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.height(dp(10)))
                     if (results.isEmpty()) {
-                        Text(if (items.isEmpty()) "لسه مفيش أصناف. المدير يضيفها من شاشة المخزون." else "مفيش صنف بالاسم ده. تقدر تضيفه من شاشة المخزون.",
-                            color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                        // مفيش نتيجة بحث: مابنسبش العمود فاضي — بنحط اللي بيتباع فعلًا (آخر ما اتباع + الأكثر مبيعًا)
+                        val todayStr2 = today()
+                        val recent = remember(todayStr2, items) {
+                            store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr2) }.asReversed()
+                                .flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
+                                .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(9)
+                        }
+                        val movers = remember(items) { items.sortedByDescending { it.soldCount }.take(9) }
+                        QuickPickPanel(
+                            if (items.isEmpty()) "لسه مفيش أصناف. المدير يضيفها من شاشة المخزون." else "مفيش صنف بالاسم ده. تقدر تضيفه من شاشة المخزون.",
+                            recent, movers, Modifier.weight(1f).fillMaxWidth()
+                        ) { it -> add(it, 1) }
                     } else {
                         LazyCol(Modifier.weight(1f).fillMaxWidth()) {
                             items(results, key = { it.id }) { item ->
@@ -1522,6 +1532,51 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
 }
 
 /** شريط هادي تحت الأصناف: آخر اللي اتباع النهاردة، دوسة واحدة ترجّعه للفاتورة. بيملا الفراغ بحاجة مفيدة مش بفراغ */
+/** لما البحث مايلاقيش حاجة: العمود بيتحول لاختيارات حقيقية بدل فراغ — آخر ما اتباع النهاردة والأكثر مبيعًا */
+@Composable
+private fun QuickPickPanel(message: String, recent: List<Item>, movers: List<Item>, modifier: Modifier = Modifier, onAdd: (Item) -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(dp(16))).background(Pal.chipBg)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(16)))
+            .padding(dp(16)),
+        verticalArrangement = Arrangement.spacedBy(dp(10))
+    ) {
+        Text(message, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+        if (recent.isEmpty() && movers.isEmpty()) {
+            Text("ضيف أصناف من شاشة المخزون عشان تبيع.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+        } else {
+            LazyCol(Modifier.fillMaxWidth().weight(1f)) {
+                if (recent.isNotEmpty()) item { PickSection("آخر ما اتباع النهاردة", recent, onAdd) }
+                if (movers.isNotEmpty()) item { PickSection("الأكثر مبيعًا", movers, onAdd) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickSection(title: String, list: List<Item>, onAdd: (Item) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = dp(10)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        Text(title, color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Head)
+        list.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                row.forEach { it ->
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(dp(12))).background(Pal.white)
+                            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                            .clickable { onAdd(it) }.padding(horizontal = dp(12), vertical = dp(9)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(it.name, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(dp(8)))
+                        Text(money(it.salePrice), color = Pal.accent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LastSoldStrip(recent: List<Item>, invoices: Int, total: Double, modifier: Modifier = Modifier, onAdd: (Item) -> Unit) {
     Column(

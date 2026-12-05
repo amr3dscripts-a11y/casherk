@@ -160,7 +160,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (user.allows("prices")) "raise" to "رفع الأسعار" else null),
             "الإعدادات" to (if (user.allows("settings")) listOf("settings" to "الإعدادات", "perms" to "الصلاحيات") else emptyList())
         ).filter { it.second.isNotEmpty() }
-    val tabs = groups.flatMap { it.second }
+    // ملكية نوع النشاط: القائمة كلها بتتفلتر من الأقسام اللي النوع بيملكها، فالقسم الغريب على النوع مايظهرش
+    val ownedSections = pos.data.BusinessTypes.sectionsOf(store.db.settings)
+    val ownedGroups = groups.map { (g, items) -> g to items.filter { it.first in ownedSections } }.filter { it.second.isNotEmpty() }
+    val tabs = ownedGroups.flatMap { it.second }
     if (tabs.none { it.first == tab }) tab = "sale"
 
     LaunchedEffect(toast) {
@@ -290,7 +293,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 }
                 }
             }
-                if (menuOpen) MenuOverlay(tab, groups, navBadges, onPick = { tab = it; menuOpen = false }, onClose = { menuOpen = false })
+                if (menuOpen) MenuOverlay(tab, ownedGroups, navBadges, onPick = { tab = it; menuOpen = false }, onClose = { menuOpen = false })
                 if (priceLookup) PriceLookupDialog(store) { priceLookup = false }
             }
         }

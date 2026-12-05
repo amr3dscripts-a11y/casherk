@@ -29,6 +29,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Item?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var bulkAdd by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<Item?>(null) }
     var moving by remember { mutableStateOf<Item?>(null) }
     var receiving by remember { mutableStateOf(false) }
@@ -58,7 +59,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
             if (store.canReceive(user)) { GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 48)
             Spacer(Modifier.width(dp(10))) }
-            if (user?.allows("item.add") != false) PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 48)
+            if (user?.allows("item.add") != false) {
+                GhostBtn("أصناف بجملة", { bulkAdd = true }, Modifier.width(dp(190)), height = 48)
+                Spacer(Modifier.width(dp(10)))
+                PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 48)
+            }
         }
         Spacer(Modifier.height(dp(6)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
@@ -154,6 +159,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
         }
     }
+
+    if (bulkAdd) BulkItemsDialog(store, { bulkAdd = false }, toast)
 
     if (creating) {
         ItemDialog(store, null, onClose = { creating = false }, toast = toast, onOpenExisting = { creating = false; editing = it }, onAddStock = { creating = false; quickAdd = it })

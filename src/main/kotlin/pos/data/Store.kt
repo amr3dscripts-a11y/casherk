@@ -617,6 +617,41 @@ class Store(val dir: File = dataDir()) {
     fun deleteOffer(id: String) = mutate { d -> d.copy(offers = d.offers.filterNot { it.id == id }) }
 
     // ---------- أصناف ----------
+    /**
+     * إضافة أصناف بجملة (فاتورة أول المدة): حفظ واحد للدفعة كلها، والأكواد بتتاخد من نفس العدّاد.
+     * الكمية للكيلو واللتر بتتخزن بالألف، وللمتر بالمئة — زي باقي البرنامج.
+     */
+    fun addItemsBulk(rows: List<BulkRow>): Int {
+        if (rows.isEmpty()) return 0
+        mutate { d0 ->
+            var code = d0.nextCode
+            var items = d0.items
+            var groups = d0.settings.groups
+            rows.forEach { r ->
+                val unit = when (r.unitType) {
+                    "kg", "l" -> r.unitType
+                    "m" -> "m"
+                    else -> "piece"
+                }
+                val baseQty = if (r.qty > 0) r.qty else 0   // الكمية بتوصل هنا بالوحدة الصغرى (الكيلو = 1000)
+                items = items + Item(
+                    id = "MS-%04d".format(code),
+                    name = r.name.trim(),
+                    group = r.group.ifBlank { "أخرى" },
+                    salePrice = r.sale,
+                    buyPrice = r.buy,
+                    buyDate = today(),
+                    qty = baseQty,
+                    unitType = unit
+                )
+                code++
+                if (r.group.isNotBlank() && groups.none { it == r.group }) groups = groups + r.group
+            }
+            d0.copy(items = items, nextCode = code, settings = d0.settings.copy(groups = groups))
+        }
+        return rows.size
+    }
+
     fun upsertItem(item: Item) = mutate { d0 ->
         val d = if (item.group.isNotBlank() && allGroups.none { it == item.group }) d0.copy(settings = d0.settings.copy(groups = allGroups + item.group)) else d0
         val exists = d.items.any { it.id == item.id }

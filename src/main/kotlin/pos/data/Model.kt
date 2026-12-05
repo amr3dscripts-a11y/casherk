@@ -212,6 +212,16 @@ data class Offer(
 }
 
 /** صنف راكد مع اقتراح خصم بيفضل فوق تكلفة الشراء */
+/** سطر في إدخال الأصناف بجملة (فاتورة أول المدة): اسم | سعر بيع | سعر شراء | كمية | وحدة | مجموعة */
+data class BulkRow(
+    val name: String,
+    val sale: Double,
+    val buy: Double = 0.0,
+    val qty: Int = 0,
+    val unitType: String = "piece",
+    val group: String = "أخرى"
+)
+
 /** صنف راكد: آخر بيع (null = ماباعش خالص)، عدد الأيام من آخر بيع (-1 = ماباعش خالص)، والقيمة المحجوزة بسعر الشراء */
 @Serializable
 data class DeadRow(

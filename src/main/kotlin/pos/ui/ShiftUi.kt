@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -222,9 +223,19 @@ fun ShiftsScreen(store: Store, user: User? = null) {
             Text("إجمالي الفروقات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             Text(if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", color = if (tot < 0) Pal.red else Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
-        ScrollCol(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-            if (list.isEmpty()) EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
-            list.forEach { s ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("الورديات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.weight(1f))
+            Text("${list.size} وردية", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        }
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+            if (list.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
+                }
+            } else {
+            LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            items(list) { s ->
                 CardBox(Modifier.fillMaxWidth().clickable { report = s }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -237,6 +248,8 @@ fun ShiftsScreen(store: Store, user: User? = null) {
                         else if (s.closed) Pill(if (s.variance == 0.0) "مظبوط" else if (s.variance < 0) "عجز ${money(-s.variance)}" else "زيادة ${money(s.variance)}", if (s.variance < 0) Pal.red else Pal.tealDeep, Pal.sand)
                     }
                 }
+            }
+            }
             }
         }
     }

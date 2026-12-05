@@ -45,7 +45,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
             }, Modifier.width(dp(210)), height = 56)
         }
         Spacer(Modifier.height(dp(8)))
-
+        ScrollCol(Modifier.fillMaxSize()) {
         // ---------- الكاش والتحويلات: كل واحد في كارت لوحده ----------
         Row {
             CardBox(Modifier.weight(1f)) {
@@ -148,6 +148,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                 MoneyCell("مرتجعات النهاردة", "$returnsN", "اترجعت للمخزون", Modifier.weight(0.8f))
                 MoneyCell("عمولات الشهر", money(store.monthCommission()), "من أول الشهر", Modifier.weight(1f))
             }
+        }
         }
     }
 }

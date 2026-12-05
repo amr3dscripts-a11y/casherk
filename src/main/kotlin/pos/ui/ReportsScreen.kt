@@ -109,34 +109,29 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
             }
         }
     )
-    ScrollCol(Modifier.fillMaxSize().padding(dp(20))) {
+    Column(Modifier.fillMaxSize().padding(dp(18), dp(8))) {
         ScreenHeader("التقارير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
-        Spacer(Modifier.height(dp(10)))
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+        Spacer(Modifier.height(dp(8)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
             listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "الأسبوع", "month" to "الشهر", "year" to "السنة", "custom" to "من - إلى")
                 .forEach { (k, n) -> Chip(n, mode == k, { mode = k }) }
-        }
-        Spacer(Modifier.height(dp(10)))
-        if (onDeadStock != null) {
-            Spacer(Modifier.height(dp(8)))
-            GhostBtn("أصناف راكدة — البضاعة اللي ماباعتش", { onDeadStock() }, Modifier.width(dp(320)), height = 54)
-        }
-        Spacer(Modifier.height(dp(8)))
-        GhostBtn("تصدير PDF", {
-            try {
-                val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"))
-                toast("اتحفظ التقرير: " + f.name)
-                try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {}
-            } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
-        }, Modifier.width(dp(200)), height = 54)
-        if (mode == "custom") {
-            Spacer(Modifier.height(dp(8)))
-            Row(horizontalArrangement = Arrangement.spacedBy(dp(24))) {
+            if (mode == "custom") {
                 DateBox("من", cFrom) { cFrom = it }
                 DateBox("إلى", cTo) { cTo = it }
             }
+            Spacer(Modifier.weight(1f))
+            if (onDeadStock != null) GhostBtn("أصناف راكدة", { onDeadStock() }, Modifier.width(dp(170)), height = 50)
+            GhostBtn("تصدير PDF", {
+                try {
+                    val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"))
+                    toast("اتحفظ التقرير: " + f.name)
+                    try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {}
+                } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
+            }, Modifier.width(dp(150)), height = 50)
         }
-        Spacer(Modifier.height(dp(12)))
+        Spacer(Modifier.height(dp(8)))
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+        ScrollCol(Modifier.fillMaxSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
                 RCard("الأرباح", Modifier.fillMaxWidth()) {
@@ -191,6 +186,8 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     if (r.shifts.isNotEmpty()) RLine("الإجمالي", m(r.shiftVariance), bold = true, color = if (r.shiftVariance < 0) Pal.red else Pal.ink)
                 }
             }
+        }
+        }
         }
     }
 }

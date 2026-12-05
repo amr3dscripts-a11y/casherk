@@ -669,7 +669,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             confirmButton = { TextButton(tip = "قفل", onClick = { showHeld = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("فواتير معلقة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                ScrollCol(Modifier.width(dp(460))) {
+                Column(Modifier.width(dp(460))) {
                     if (held.isEmpty()) Text("مفيش فواتير معلقة", fontSize = fs(18), fontFamily = Body)
                     held.forEach { inv ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -1276,7 +1276,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
         dismissButton = { if (inv != null) TextButton(tip = "رجوع", onClick = { if (preselect != null) onDismiss() else { sel = null; qtys.clear(); pcs.clear(); qtxt.clear(); ovr = ""; method = ""; failed = false; lossRaw = null } }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (inv == null) "إرجاع من فاتورة" else "مرتجع فاتورة #${inv.id}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(520))) {
+            Column(Modifier.width(dp(520))) {
                 if (inv == null) {
                     if (recent.isEmpty()) Text("مفيش فواتير آخر ١٤ يوم", fontSize = fs(18), fontFamily = Body)
                     recent.forEach { i ->

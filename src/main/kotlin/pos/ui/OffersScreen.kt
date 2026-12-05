@@ -235,7 +235,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("عرض جديد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(520))) {
+            Column(Modifier.width(dp(520))) {
                 Text("اسم العرض", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 BigField(name, { name = it }, "مثال: عرض نهاية الأسبوع", Modifier.fillMaxWidth(), height = 58)

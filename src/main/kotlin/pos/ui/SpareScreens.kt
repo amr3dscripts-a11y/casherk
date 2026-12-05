@@ -120,7 +120,6 @@ fun TestingScreen(store: Store, user: User, toast: (String) -> Unit) {
                         }
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(dp(12)))
         }

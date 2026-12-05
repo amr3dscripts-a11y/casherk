@@ -372,7 +372,8 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
         },
         title = { Text(if (item == null) "صنف جديد" else "تعديل الصنف", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            ScrollCol(Modifier.width(dp(560))) {
+            // جوه نافذة WideAlertDialog اللي هي أصلًا بتعمل سكرول: مينفعش سكرول جوه سكرول (كان بيوقع النافذة)
+            Column(Modifier.width(dp(560))) {
                 @Composable fun lbl(t: String) { Text(t, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body); Spacer(Modifier.height(dp(6))) }
                 val unitW = if (unitType == "kg") "كيلو" else "لتر"
                 lbl("الاسم")

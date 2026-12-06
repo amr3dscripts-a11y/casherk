@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -52,34 +53,30 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
-        ScreenHeader("البلايستيشن", "أجهزة القاعة والوقت اللي شغال دلوقتي") {
-            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                Text("${store.psDevices().size} جهاز · ${open.size} شغال", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                val bookCount = store.psBookingsOn().size
-                GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(150)), height = 54)
-                if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(140)), height = 54)
-                GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(210)), height = 54)
-            }
-        }
-        Spacer(Modifier.height(dp(8)))
-        // أرقام القاعة النهاردة: سطر واحد مضغوط تحت الهيدر، عشان الشبكة تاخد باقي الشاشة
+        // أرقام القاعة النهاردة: بتتدمج في سطر العنوان نفسه (سطر واحد مضغوط)، عشان الشبكة تاخد باقي الشاشة
         val todayStr = today()
         val closedToday = store.db.psSessions.filter { !it.open && it.endTs.startsWith(todayStr) }
         val minsToday = closedToday.sumOf { it.minutes } + open.sumOf { store.psMinutes(it) }
         val timeMoney = closedToday.sumOf { it.timeTotal } + open.sumOf { store.psTimeTotal(it.ratePerHour, store.psMinutes(it)) }
-        CardBox(Modifier.fillMaxWidth(), pad = 8) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PsStat("جلسات النهاردة", "${closedToday.size}", "مقفولة النهاردة", Modifier.weight(1f))
-                PsStat("وقت اللعب", "${minsToday / 60} س ${minsToday % 60} د", "النهاردة + الجاري", Modifier.weight(1f))
-                PsStat("إجمالي الوقت", "${money(timeMoney)} ج.م", "من غير المشروبات", Modifier.weight(1f))
-                PsStat("شغال دلوقتي", "${open.size}", "أجهزة مفتوحة", Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("البلايستيشن · ${open.size} شغال من ${store.psDevices().size}", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text(
+                    "النهاردة: ${closedToday.size} جلسة مقفولة · لعب ${minsToday / 60} س ${minsToday % 60} د · ${money(timeMoney)} ج.م من غير المشروبات",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1
+                )
             }
+            val bookCount = store.psBookingsOn().size
+            GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(130)), height = 46)
+            if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(120)), height = 46)
+            GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(190)), height = 46)
         }
+        Spacer(Modifier.height(dp(6)))
         // حجز فات وقته: المدير قدامه اختيارين بس — مهلة ١٠ دقايق كمان، أو إلغاء الحجز
         val lateBooks = store.psBookLate()
         if (lateBooks.isNotEmpty()) {
             Spacer(Modifier.height(dp(8)))
-            CardBox(Modifier.fillMaxWidth(), color = Pal.redSoft, border = Pal.red, pad = 8) {
+            CardBox(Modifier.fillMaxWidth(), color = Pal.redSoft, border = Pal.red, pad = 6) {
                 lateBooks.take(2).forEach { b ->
                     val who = b.customerName.ifBlank { b.customerPhone }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -98,7 +95,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(dp(8)))
+        Spacer(Modifier.height(dp(6)))
         val devices = store.psDevices()
         // تحذير المدة: بيظهر بس لما فيه جهاز قرب من حده أو عدّاه (مفيش شريط دايب)
         val warnRows = open.mapNotNull { s ->
@@ -123,14 +120,14 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
         if (warnRows.isNotEmpty() || tiredRows.isNotEmpty()) {
-            CardBox(Modifier.fillMaxWidth(), color = Pal.amberSoft, border = Pal.amber, pad = 7) {
+            CardBox(Modifier.fillMaxWidth(), color = Pal.amberSoft, border = Pal.amber, pad = 5) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (tiredRows.isEmpty()) "أجهزة شغالة فترة طويلة" else "تحذيرات الأجهزة", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.width(dp(10)))
-                    Text((warnRows + tiredRows).joinToString("  |  "), color = Pal.ink, fontSize = fs(14), fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f))
+                    Text(if (tiredRows.isEmpty()) "شغالة كتير" else "تحذيرات", color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.width(dp(8)))
+                    Text((warnRows + tiredRows).joinToString("  |  "), color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(dp(8)))
+            Spacer(Modifier.height(dp(6)))
         }
         if (devices.isEmpty()) {
             CardBox(Modifier.fillMaxWidth()) {
@@ -139,11 +136,14 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             return@Column
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val cols = if (devices.size <= 4) 2 else 3
+            // مربعات في شبكة: ٤ في الصف على الشاشة العريضة، ٣ على المتوسطة، ٢ على الضيقة. كل الكروت بنفس الطول
+            val wDp = maxWidth.value
+            val cols = when { wDp >= 1000f -> 4; wDp >= 700f -> 3; else -> 2 }
             val gap = 10
             val rows = devices.chunked(cols)
-            val avail = maxHeight.value
-            val cardH = (((avail - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt()).coerceIn(136, 215)
+            val cellW = (wDp - gap * (cols - 1)) / cols
+            // لو فيه أكتر من صف: الكارت بياخد ارتفاع يخلّي صفين كاملين يبانوا من غير سكرول (قريب جدًا من المربع)
+            val cardH = (if (rows.size >= 2) ((maxHeight.value - gap) / 2f).coerceAtMost(cellW) else cellW).toInt().coerceIn(215, 330)
             LazyCol(Modifier.fillMaxSize()) {
                 item {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(gap))) {
@@ -503,82 +503,98 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
     val left = if (session != null) store.psMinutesLeft(session, dev) else null
     val over = left != null && left <= 0
     val near = left != null && left > 0 && left <= PS_WARN_MIN
-    val bg = when { over -> Pal.redSoft; near -> Pal.amberSoft; busy -> Pal.tealSoft; else -> Pal.white }
-    val edge = when { over -> Pal.red; near -> Pal.amber; busy -> Pal.tealDeep; else -> Pal.hair }
+    val bk = if (busy) null else store.psBookingsOn().firstOrNull { it.deviceId == dev.id }
+    val lateNow = bk != null && store.psBookIsLate(bk)
+    val asset = store.assetOfPs(dev.id)
+    val assetLeft = asset?.let { store.assetHoursLeft(it) }
+    val needsMaint = asset != null && (asset.status == "maint" || (assetLeft != null && assetLeft <= 0))
+    val tired = assetLeft != null && assetLeft <= PS_MAINT_WARN_H
+    // الحالة: الشغال هو أوضح حاجة (لون مليان وحد تخين)، والفاضي هادي (أبيض وحد رفيع)
+    val state = when {
+        over -> "over"; near -> "near"; busy -> "run"
+        lateNow -> "late"; bk != null -> "book"; needsMaint -> "maint"; else -> "free"
+    }
+    val bg = when (state) { "over" -> Pal.redSoft; "near" -> Pal.amberSoft; "run" -> Pal.tealSoft; "late" -> Pal.redSoft; "book" -> Pal.amberSoft; "maint" -> Pal.redSoft; else -> Pal.white }
+    val edge = when (state) { "over", "late", "maint" -> Pal.red; "near", "book" -> Pal.amber; "run" -> Pal.accent; else -> Pal.hair }
+    val edgeW = if (state == "free") 1.4f else 3f
+    val chipText = when (state) {
+        "over" -> "عدّى الحد ${-left!!} د"; "near" -> "قرب الحد · $left د"; "run" -> "شغال"
+        "late" -> "مجاش!"; "book" -> "محجوز"; "maint" -> "صيانة"; else -> "فاضي"
+    }
+    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book" -> Pal.amber; "run" -> Pal.accent; else -> Pal.chipBg }
+    val chipFg = if (state == "free") Pal.ink2 else if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF1B1B1F) else androidx.compose.ui.graphics.Color.White
+    val quiet = state == "free"
     Column(
-        modifier.height(dp(heightDp)).clip(RoundedCornerShape(dp(16)))
-            .background(bg)
-            .border(BorderStroke(dp(1.8f), edge), RoundedCornerShape(dp(16)))
+        modifier.height(dp(heightDp))
+            .then(if (quiet) Modifier else Modifier.shadow(dp(if (state == "run") 10 else 6), RoundedCornerShape(dp(20)), ambientColor = edge, spotColor = edge))
+            .clip(RoundedCornerShape(dp(20)))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(bg, androidx.compose.ui.graphics.lerp(bg, edge, if (quiet) 0.03f else if (state == "run") 0.22f else 0.14f))))
+            .border(BorderStroke(dp(edgeW), edge), RoundedCornerShape(dp(20)))
             .clickable { if (session != null) onBusy(session) else onFree() }
-            .padding(horizontal = dp(13), vertical = dp(8)),
+            .padding(horizontal = dp(14), vertical = dp(10)),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
+        // فوق: الاسم والنوع + شيب الحالة
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(dev.name, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f), maxLines = 1)
-            // حالة الجهاز + العدّاد المتبقي على الحد في نفس الشريحة، عشان الكارت يفضل مضغوط
-            Text(
-                when {
-                    !busy -> "فاضي"
-                    over -> "عدّى الحد ${-left!!} د"
-                    near -> "قرب الحد · فاضل $left د"
-                    else -> "شغال"
-                },
-                color = if (over) Pal.red else if (near) Pal.amber else if (busy) Pal.tealDeep else Pal.ink2,
-                fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
-            )
+            Column(Modifier.weight(1f)) {
+                Text(dev.name, color = if (quiet) Pal.ink2 else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text(dev.kind.ifBlank { "PS5" } + (if (asset != null && asset.barcode.isNotBlank()) " · " + ltr(asset.barcode) else ""), color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+            }
+            Box(Modifier.clip(RoundedCornerShape(dp(20))).background(chipBgC).padding(horizontal = dp(12), vertical = dp(5))) {
+                Text(chipText, color = chipFg, fontSize = fs(if (quiet) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+            }
         }
+        // النص: التايمر كبير للشغال، وميعاد الحجز للمحجوز، وتلميح هادي للفاضي
         if (busy) {
-            Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text(
-                (if (session.bundleHours > 0) {
-                    val incl = (session.bundleHours * 60).toInt()
-                    val extra = (mins - incl).coerceAtLeast(0)
-                    "باكدج · " + session.bundleName + " · " + (if (extra > 0) "زيادة $extra د" else "فاضل ${incl - mins} د") + " · "
-                } else if (session.mode == "film") "فيلم · " + session.platform + " · " else if (session!!.multi) "ملتي · " else "فردي · ") + "${money(session.ratePerHour)} ج.م/ساعة" +
-                    (if (session.wifiStart.isNotBlank()) " · واي فاي" else "") +
-                    (if (session.customerName.isNotBlank()) " · ${session.customerName}" else "") +
-                    (if (session.customerPhone.isNotBlank()) " · ${session.customerPhone}" else ""),
-                color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 1
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${money(total)} ج.م", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
-                Text("دوس للحساب", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(46), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text(
+                    (if (session.bundleHours > 0) {
+                        val incl = (session.bundleHours * 60).toInt()
+                        val extra = (mins - incl).coerceAtLeast(0)
+                        "باكدج · " + session.bundleName + " · " + (if (extra > 0) "زيادة $extra د" else "فاضل ${incl - mins} د")
+                    } else if (session.mode == "film") "فيلم · " + session.platform else if (session.multi) "ملتي" else "فردي") +
+                        " · ${money(session.ratePerHour)} ج.م/س" + (if (session.wifiStart.isNotBlank()) " · واي فاي" else ""),
+                    color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 2, textAlign = TextAlign.Center
+                )
+                val who = listOf(session.customerName, session.customerPhone).filter { it.isNotBlank() }.joinToString(" · ")
+                if (who.isNotBlank()) Text(who, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+            }
+        } else if (bk != null) {
+            val gLeft = store.psBookGraceLeft(bk)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(bk.fromTime, color = if (lateNow) Pal.red else Pal.amber, fontSize = fs(40), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text(
+                    "محجوز · " + bk.customerName.ifBlank { bk.customerPhone } +
+                        (if (lateNow) " · مجاش!" else if (gLeft > 0 && bk.graceMin > 0) " · مهلة فاضل $gLeft د" else ""),
+                    color = if (lateNow) Pal.red else Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2, textAlign = TextAlign.Center
+                )
+                if (bk.customerName.isNotBlank() && bk.customerPhone.isNotBlank()) Text(bk.customerPhone, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
             }
         } else {
-            val devToday = store.db.psSessions.filter { it.deviceId == dev.id && !it.open }
-            Text(dev.kind, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
-            val bk = store.psBookingsOn().firstOrNull { it.deviceId == dev.id }
-            if (bk == null) Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, textAlign = TextAlign.Start)
-            else {
-                val gLeft = store.psBookGraceLeft(bk)
-                val lateNow = store.psBookIsLate(bk)
-                Text(
-                    "محجوز ${bk.fromTime} · " + bk.customerName.ifBlank { bk.customerPhone } +
-                        (if (lateNow) " · مجاش!" else if (gLeft > 0 && bk.graceMin > 0) " · مهلة فاضل $gLeft د" else ""),
-                    color = if (lateNow) Pal.red else Pal.amber,
-                    fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.Start, maxLines = 2
-                )
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text("فردي ${money(dev.singleRate)} · ملتي ${money(dev.multiRate)} ج.م/س", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
             }
-            // آخر سطر: عدّاد الصيانة لو الأصل متسجل، وإلا أسعار الساعة/شغل النهاردة
-            val asset = store.assetOfPs(dev.id)
-            val assetLeft = asset?.let { store.assetHoursLeft(it) }
-            val tired = assetLeft != null && assetLeft <= PS_MAINT_WARN_H
+        }
+        // تحت: السعر (أو دوس للحساب) ثم العدّاد والباركود على سطر مفصول بخط
+        Column(Modifier.fillMaxWidth()) {
+            if (busy) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${money(total)} ج.م", color = Pal.tealDeep, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
+                Text("دوس للحساب", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+            }
+            Spacer(Modifier.height(dp(4)))
+            Box(Modifier.fillMaxWidth().height(dp(1.2f)).background(if (quiet) Pal.hair else edge.copy(alpha = 0.5f)))
+            Spacer(Modifier.height(dp(4)))
             Text(
                 when {
-                    asset != null && assetLeft == null && asset.hours > 0 ->
-                        "العدّاد ${asset.hours.toInt()} س · ${asset.barcode}"
-                    asset != null && assetLeft != null && assetLeft <= 0 ->
-                        "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} — عدّى الحد بـ ${(-assetLeft).toInt()} س"
-                    asset != null && assetLeft != null && assetLeft <= PS_MAINT_WARN_H ->
-                        "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} — فاضل ${assetLeft.toInt()} س للصيانة"
-                    asset != null && assetLeft != null ->
-                        "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} · ${asset.barcode}"
-                    devToday.isEmpty() -> "${money(dev.singleRate)} / ${money(dev.multiRate)} ج.م في الساعة · لسه ما اشتغلش النهاردة"
-                    else -> "النهاردة: ${devToday.size} جلسة · ${money(devToday.sumOf { it.timeTotal })} ج.م"
+                    asset == null -> "من غير أصل مسجل"
+                    assetLeft == null -> "العدّاد ${asset.hours.toInt()} س"
+                    assetLeft <= 0 -> "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} · عدّى بـ ${(-assetLeft).toInt()} س"
+                    else -> "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()}" + (if (tired) " · فاضل ${assetLeft.toInt()} س" else "")
                 },
-                color = if (tired) Pal.amber else if (asset != null || devToday.isNotEmpty()) Pal.tealDeep else Pal.ink2,
-                fontSize = fs(13), fontWeight = if (tired || devToday.isNotEmpty() || asset != null) FontWeight.Bold else FontWeight.Normal,
-                fontFamily = Body, maxLines = 1
+                color = if (needsMaint) Pal.red else if (tired) Pal.amber else Pal.ink2,
+                fontSize = fs(13), fontWeight = if (tired || needsMaint) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, maxLines = 1
             )
         }
     }

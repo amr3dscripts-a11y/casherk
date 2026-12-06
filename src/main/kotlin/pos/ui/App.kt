@@ -219,7 +219,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     val dsVal = dsRows.sumOf { it.value }
                     val dsOver = (dsCfg.deadStockCountAlert > 0 && dsRows.size >= dsCfg.deadStockCountAlert) ||
                         (dsCfg.deadStockValueAlert > 0 && dsVal >= dsCfg.deadStockValueAlert)
-                    if (dsOver && dsCfg.deadStockAlertDate != pos.data.today()) {
+                    if (dsOver && dsCfg.deadStockAlertDate != pos.data.today() && tab != "ps") {
                         val dsBig = dsRows.maxByOrNull { it.value }
                         Box(
                             Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(6))

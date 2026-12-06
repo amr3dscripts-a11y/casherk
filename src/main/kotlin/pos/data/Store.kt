@@ -1023,6 +1023,39 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
+    // ---------- الواي فاي كوقت مفتوح ----------
+    // السعر بيتثبت لحظة التشغيل، والمدة بتتحسب لحد القفل. لو اتقفل واتفتح تاني، الدقايق بتتراكم.
+
+    /** تشغيل الواي فاي على جلسة. بيرجع رسالة لو مش ممكن، أو null لو اشتغل */
+    fun psWifiOn(sessionId: Long): String? {
+        val rate = db.settings.wifiRate
+        if (rate <= 0.0) return "حدد سعر ساعة الواي فاي من «الأجهزة والأسعار» الأول"
+        val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s0.open) return "الجلسة مقفولة"
+        if (s0.wifiStart.isNotBlank()) return null
+        mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
+            if (s.id != sessionId || !s.open || s.wifiStart.isNotBlank()) s
+            else s.copy(wifiStart = nowStamp(), wifiRate = rate)
+        }) }
+        return null
+    }
+
+    /** قفل الواي فاي: الدقايق اللي عدّت بتتضاف للمتراكم */
+    fun psWifiOff(sessionId: Long) {
+        mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
+            if (s.id != sessionId || s.wifiStart.isBlank()) s
+            else s.copy(wifiMinutes = s.wifiMinutes + psMinutes(s.copy(startTs = s.wifiStart)), wifiStart = "")
+        }) }
+    }
+
+    /** دقايق الواي فاي لحد دلوقتي (المتراكم + الفتحة المفتوحة) */
+    fun psWifiMinutes(s: PsSession, until: String = nowStamp()): Int =
+        s.wifiMinutes + (if (s.wifiStart.isBlank()) 0 else psMinutes(s.copy(startTs = s.wifiStart), until))
+
+    /** قيمة الواي فاي بالسعر المثبت على الجلسة */
+    fun psWifiTotal(s: PsSession, until: String = nowStamp()): Double =
+        Math.round(s.wifiRate * psWifiMinutes(s, until) / 60.0 * 100.0) / 100.0
+
     fun psRemoveLine(sessionId: Long, itemId: String) {
         mutate { d -> d.copy(psSessions = d.psSessions.map { s -> if (s.id != sessionId) s else s.copy(lines = s.lines.filter { it.itemId != itemId }) }) }
     }
@@ -1123,7 +1156,9 @@ class Store(val dir: File = dataDir()) {
             d.copy(psSessions = d.psSessions.map { s ->
                 if (s.id != sessionId || !s.open) s else {
                     val m = minutes.coerceAtLeast(0)
-                    val c = s.copy(open = false, endTs = nowStamp(), minutes = m, timeTotal = psTimeTotal(s.ratePerHour, m))
+                    val wm = psWifiMinutes(s)
+                    val c = s.copy(open = false, endTs = nowStamp(), minutes = m, timeTotal = psTimeTotal(s.ratePerHour, m),
+                        wifiMinutes = wm, wifiTotal = Math.round(s.wifiRate * wm / 60.0 * 100.0) / 100.0, wifiStart = "")
                     closed = c
                     c
                 }

@@ -1011,7 +1011,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 Spacer(Modifier.height(dp(6)))
                 // رصيد العميل: سكان باركود العميل أو اختيار من اللي له رصيد
                 run {
-                    val withCredit = store.db.customers.filter { store.custCredit(it.id) > 0.004 }.take(6)
+                    val withCredit = store.db.customers.filter { store.custCredit(it.id) > 0.004 }
                     if (withCredit.isNotEmpty() || customerId.isNotBlank()) {
                         Spacer(Modifier.height(dp(8)))
                         BigField(scanRaw, { v ->
@@ -1019,12 +1019,14 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                             if (scanRaw.length == 8) store.customerByBarcode(scanRaw)?.let { customerId = it.id; scanRaw = "" }
                         }, "باركود العميل أو اختاره", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
                         Spacer(Modifier.height(dp(6)))
-                        withCredit.chunked(3).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                row.forEach { c -> Chip(c.name, customerId == c.id, { customerId = if (customerId == c.id) "" else c.id }, Modifier.weight(1f), badge = "له " + money(store.custCredit(c.id))) }
-                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        // صفّين ظاهرين والباقي بيتزحلق جواهم، فالصف اللي تحتهم ثابت في مكانه
+                        ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(120)), verticalArrangement = Arrangement.spacedBy(dp(6)), tail = dp(0)) {
+                            withCredit.chunked(3).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    row.forEach { c -> Chip(c.name, customerId == c.id, { customerId = if (customerId == c.id) "" else c.id }, Modifier.weight(1f), badge = "له " + money(store.custCredit(c.id))) }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
-                            Spacer(Modifier.height(dp(6)))
                         }
                         if (customerId.isNotBlank()) {
                             val cn = store.customerById(customerId)?.name ?: ""

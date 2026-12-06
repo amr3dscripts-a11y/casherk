@@ -260,6 +260,7 @@ data class Settings(
     val logoPng: String = "",             // شعار المحل: PNG صغير base64 (إضافة جديدة، النسخ القديمة بتتجاهله)
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
     val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
+    val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)
     val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
     val printMode: String = "driver",     // driver = درايفر ويندوز (الافتراضي) | net = IP:9100 خام | com = منفذ COM خام
@@ -717,5 +718,10 @@ data class PsSession(
     val invoiceId: Long = 0,
     val user: String = "",
     val customerName: String = "",   // مين قاعد على الجهاز — للرجوع له لو حاجة ضاعت
-    val customerPhone: String = ""
+    val customerPhone: String = "",
+    // الواي فاي: بيبدأ بطلب العميل ويفضل مفتوح لحد القفل، والسعر بيتثبت وقت التشغيل (مش وقت القفل)
+    val wifiStart: String = "",      // بداية الفتحة الحالية (فاضي = مقفول دلوقتي)
+    val wifiRate: Double = 0.0,      // سعر الساعة وقت ما اتشغّل
+    val wifiMinutes: Int = 0,        // الدقايق المتراكمة من الفتحات اللي اتقفلت
+    val wifiTotal: Double = 0.0      // قيمة الواي فاي عند القفل
 )

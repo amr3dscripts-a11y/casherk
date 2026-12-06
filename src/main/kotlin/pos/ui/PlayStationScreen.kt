@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import pos.data.*
@@ -154,6 +155,15 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 val listH = (draft.size * 120 + 10).coerceAtMost(340)
                 Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     Text("السعر بالساعة. «فردي» للاعب واحد و«ملتي» لأكتر من لاعب. «حد الساعات» = أقصى مدة قبل ما يطلع تحذير (بدون = مفيش حد).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    // سعر ساعة الواي فاي: بيتحفظ على طول، والجلسة بتاخد السعر وقت التشغيل
+                    var wifiTxt by remember { mutableStateOf(if (store.db.settings.wifiRate > 0) money(store.db.settings.wifiRate) else "") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(wifiTxt, { v ->
+                            wifiTxt = v.filter { c -> c.isDigit() || c == '.' }
+                            store.updateSettings { st -> st.copy(wifiRate = wifiTxt.toDoubleOrNull() ?: 0.0) }
+                        }, "واي فاي / ساعة (ج.م)", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        Text("فاضي = الواي فاي مقفول", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         GhostBtn("الأصول والصيانة", { assetsOpen = true }, Modifier.width(dp(190)), height = 48)
                         GhostBtn("+ جهاز جديد", {
@@ -197,6 +207,8 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             text = {
                 var cName by remember(dev.id) { mutableStateOf("") }
                 var cPhone by remember(dev.id) { mutableStateOf("") }
+                var withWifi by remember(dev.id) { mutableStateOf(false) }
+                val wifiRate = store.db.settings.wifiRate
                 Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                     Text("السعر بالساعة: فردي ${money(dev.singleRate)} ج.م · ملتي ${money(dev.multiRate)} ج.م" +
                         (if (dev.maxHours > 0) " · الحد ${money(dev.maxHours)} ساعة" else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
@@ -204,16 +216,24 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         BigField(cName, { cName = it.take(40) }, "اسم العميل (اختياري)", Modifier.weight(1.2f), 56)
                         BigField(cPhone, { cPhone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون (اختياري)", Modifier.weight(1f), 56, keyboardNumbers = true)
                     }
+                    if (wifiRate > 0) {
+                        Row(Modifier.fillMaxWidth().clickable { withWifi = !withWifi }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                            androidx.compose.material3.Checkbox(checked = withWifi, onCheckedChange = { withWifi = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                            Text("مع واي فاي (${money(wifiRate)} ج.م / ساعة) — الوقت بيمشي لحد ما الحساب يتقفل", fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                         PrimaryBtn("ابدأ فردي", {
-                            store.psStart(dev, false, user.name, cName, cPhone)
+                            val sid = store.psStart(dev, false, user.name, cName, cPhone)
+                            if (withWifi && sid > 0) store.psWifiOn(sid)
                             starting = null
-                            toast("بدأ وقت على ${dev.name} — فردي")
+                            toast("بدأ وقت على ${dev.name} — فردي" + (if (withWifi) " + واي فاي" else ""))
                         }, Modifier.weight(1f), color = Pal.tealBtn, height = 60)
                         PrimaryBtn("ابدأ ملتي", {
-                            store.psStart(dev, true, user.name, cName, cPhone)
+                            val sid = store.psStart(dev, true, user.name, cName, cPhone)
+                            if (withWifi && sid > 0) store.psWifiOn(sid)
                             starting = null
-                            toast("بدأ وقت على ${dev.name} — ملتي")
+                            toast("بدأ وقت على ${dev.name} — ملتي" + (if (withWifi) " + واي فاي" else ""))
                         }, Modifier.weight(1f), color = Pal.accent, height = 60)
                     }
                 }
@@ -238,7 +258,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     store.psSetCustomer(live.id, cName, cPhone)
                     store.psClose(live.id, totalMin)
                     closing = null
-                    toast("اتقفل حساب ${live.deviceName}: ${money(timeTotal + drinks)} ج.م")
+                    toast("اتقفل حساب ${live.deviceName}: ${money(timeTotal + drinks + store.psWifiTotal(live))} ج.م")
                 }) { Text("اقفل الحساب", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(tip = "رجوع", onClick = { closing = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
@@ -267,6 +287,27 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("قيمة الوقت (${money(live.ratePerHour)} / ساعة)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
                         Text("${money(timeTotal)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                    // الواي فاي: بيتشغّل ويقفل من هنا، والمدة بتتحسب بالسعر اللي اتثبت وقت التشغيل
+                    run {
+                        val wOn = live.wifiStart.isNotBlank()
+                        val wMin = store.psWifiMinutes(live)
+                        val wTot = store.psWifiTotal(live)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "واي فاي" + (if (live.wifiRate > 0) " (${money(live.wifiRate)} / ساعة)" else "") +
+                                    (if (wMin > 0 || wOn) " · ${wMin / 60} س ${wMin % 60} د" else ""),
+                                color = if (wOn) Pal.tealDeep else Pal.ink2, fontSize = fs(17), fontWeight = if (wOn) FontWeight.Bold else FontWeight.Normal, fontFamily = Body,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${money(wTot)} ج.م", color = if (wTot > 0) Pal.ink else Pal.ink2, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            if (wOn) GhostBtn("اقفل الواي فاي", { store.psWifiOff(live.id) }, Modifier.weight(1f), height = 48)
+                            else GhostBtn(if (live.wifiRate > 0 || store.db.settings.wifiRate > 0) "شغّل واي فاي" else "واي فاي (حدد سعره الأول)", {
+                                store.psWifiOn(live.id)?.let { msg -> toast(msg) }
+                            }, Modifier.weight(1f), height = 48)
+                        }
                     }
                     if (live.lines.isNotEmpty()) {
                         live.lines.forEach { l ->
@@ -301,7 +342,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     HLine()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("الإجمالي", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-                        Text("${money(timeTotal + drinks)} ج.م", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("${money(timeTotal + drinks + store.psWifiTotal(live))} ج.م", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
                 }
             }
@@ -313,7 +354,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, heightDp: Int, onFree: () -> Unit, onBusy: (PsSession) -> Unit) {
     val busy = session != null
     val mins = if (session != null) store.psMinutes(session) else 0
-    val total = if (session != null) store.psTimeTotal(session.ratePerHour, mins) + store.psLinesTotal(session) else 0.0
+    val total = if (session != null) store.psTimeTotal(session.ratePerHour, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
     val left = if (session != null) store.psMinutesLeft(session, dev) else null
     val over = left != null && left <= 0
     val near = left != null && left > 0 && left <= PS_WARN_MIN
@@ -345,6 +386,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
             Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
             Text(
                 (if (session!!.multi) "ملتي · " else "فردي · ") + "${money(session.ratePerHour)} ج.م/ساعة" +
+                    (if (session.wifiStart.isNotBlank()) " · واي فاي" else "") +
                     (if (session.customerName.isNotBlank()) " · ${session.customerName}" else "") +
                     (if (session.customerPhone.isNotBlank()) " · ${session.customerPhone}" else ""),
                 color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 1

@@ -877,6 +877,41 @@ class Store(val dir: File = dataDir()) {
 
     fun newItemCode(d: Db = db): String = "MS-%04d".format(d.nextCode)
 
+    /**
+     * استيراد من Excel: بيضيف الناقص بس.
+     * مابيعدّلش صنف موجود، ومابيمسحش حاجة، ومابيلمسش كميات ولا درج ولا ورديات.
+     */
+    fun importAppend(
+        items: List<Item> = emptyList(),
+        customers: List<Customer> = emptyList(),
+        invoices: List<Invoice> = emptyList(),
+        purchases: List<Purchase> = emptyList(),
+        returns: List<ReturnRec> = emptyList(),
+        nextInvoice: Long = 0
+    ) {
+        if (items.isEmpty() && customers.isEmpty() && invoices.isEmpty() && purchases.isEmpty() && returns.isEmpty()) return
+        mutate { d ->
+            val maxCode = items.mapNotNull { it.code.substringAfter("-").toIntOrNull() }.maxOrNull() ?: 0
+            d.copy(
+                items = d.items + items,
+                customers = d.customers + customers,
+                invoices = d.invoices + invoices,
+                purchases = d.purchases + purchases,
+                returns = d.returns + returns,
+                nextCode = maxOf(d.nextCode, maxCode + 1),
+                nextInvoice = maxOf(d.nextInvoice, nextInvoice)
+            )
+        }
+    }
+
+    /** باركود جديد لصنف (من تقرير الاستيراد لما الباركود يتعارض) */
+    fun reissueBarcode(itemId: String): String? {
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return null
+        val nb = generateBarcode()
+        mutate { d -> d.copy(items = d.items.map { if (it.id == it0.id) it.copy(barcode = nb) else it }) }
+        return nb
+    }
+
     fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = ""): Item {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }

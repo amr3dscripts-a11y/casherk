@@ -33,6 +33,9 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     var lastChecked by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
     var lastPublished by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
     var checkFailed by remember { mutableStateOf(false) }
+    var importResult by remember { mutableStateOf<pos.data.ImportResult?>(null) }
+    var labelItem by remember { mutableStateOf<Pair<pos.data.Item, String>?>(null) }
+    var pickFor by remember { mutableStateOf<String?>(null) }
 
     fun checkNow(manual: Boolean) {
         if (updateChecking) return
@@ -305,31 +308,57 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
-            Text("تصدير البيانات (Excel)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("تصدير واستيراد (Excel)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
-            Text("بينزّل ملف Excel واحد فيه كل اللي في البرنامج: الأصناف والمخزون، الفواتير وبنودها، المرتجعات، المشتريات، العملاء، والتقارير — صفحة لكل حاجة. الملف بيتفتح على أي جهاز فيه Excel ومن غير نت، والأرقام فيه أرقام حقيقية تقدر تجمع عليها.",
+            Text("كل قسم ليه ملف لوحده. التصدير بينزّل اللي في البرنامج، والاستيراد بيرجّع اللي ناقص: بيضيف الجديد بس، ومابيعدّلش ومابيمسحش حاجة موجودة. بيتفتح على أي جهاز فيه Excel ومن غير نت.",
                 color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             Spacer(Modifier.height(dp(10)))
+            val sections = listOf(
+                "items" to "الأصناف والمخزون",
+                "customers" to "العملاء",
+                "invoices" to "الفواتير (مع بنودها)",
+                "purchases" to "المشتريات",
+                "returns" to "المرتجعات"
+            )
+            var busy by remember { mutableStateOf("") }
+            fun exportNow(section: String) {
+                if (busy.isNotBlank()) return
+                busy = section
+                Thread {
+                    try {
+                        val f = pos.data.ExcelExport.saveSection(store, section)
+                        toast("اتحفظ: " + f.name)
+                        try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (_: Throwable) {}
+                    } catch (t: Throwable) { toast("معرفش يصدّر الملف") }
+                    busy = ""
+                }.start()
+            }
+            fun importNow(section: String) {
+                if (busy.isBlank()) pickFor = section
+            }
+            sections.forEach { (key, title) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    if (busy == key) Text("شغال…", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    GhostBtn("تصدير", { exportNow(key) }, Modifier.width(dp(110)), height = 46)
+                    Spacer(Modifier.width(dp(8)))
+                    GhostBtn("استيراد", { importNow(key) }, Modifier.width(dp(110)), height = 46)
+                }
+                HLine()
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                Text("التقارير (تصدير بس — بتتحسب من البيانات)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                GhostBtn("تصدير", { exportNow("reports") }, Modifier.width(dp(110)), height = 46)
+                Spacer(Modifier.width(dp(110 + 8)))
+            }
+            HLine()
+            Spacer(Modifier.height(dp(8)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                var exporting by remember { mutableStateOf(false) }
-                PrimaryBtn(if (exporting) "بيتصدّر…" else "تصدير Excel", {
-                    if (!exporting) {
-                        exporting = true
-                        Thread {
-                            try {
-                                val f = pos.data.ExcelExport.save(store)
-                                toast("اتحفظ: " + f.name)
-                                try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (_: Throwable) {}
-                            } catch (t: Throwable) {
-                                toast("معرفتش أصدّر الملف — اتأكد إن فيه مساحة على الجهاز")
-                            }
-                            exporting = false
-                        }.start()
-                    }
-                }, Modifier.width(dp(240)), color = Pal.tealBtn, height = 56, enabled = !exporting)
+                GhostBtn("تصدير الكل في ملف واحد", { exportNow("all") }, Modifier.width(dp(280)), height = 50)
+                Text("للمحاسب أو للنقل لبرنامج تاني — مش للاستيراد", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
             Spacer(Modifier.height(dp(8)))
-            Text("الملف بيتحفظ في مجلد exports جوه مجلد بيانات البرنامج، والمجلد بيتفتح لوحده بعد التصدير.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            Text("الملفات بتتحفظ في مجلد exports جوه مجلد بيانات البرنامج.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
         }
         Spacer(Modifier.height(dp(14)))
         BackupCard(store, toast)
@@ -342,6 +371,24 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }
     }
 
+    pickFor?.let { section ->
+        ImportPickDialog(store, section, onClose = { pickFor = null }, onPicked = { file ->
+            pickFor = null
+            Thread {
+                val r = pos.data.ExcelImport.run(store, section, file)
+                importResult = r
+            }.start()
+        })
+    }
+    importResult?.let { r ->
+        ImportReportDialog(store, r, onClose = { importResult = null }, onNewBarcode = { it0 ->
+            val nb = store.reissueBarcode(it0.id)
+            if (nb != null) labelItem = it0.copy(barcode = nb) to nb else toast("معرفتش أعمل باركود جديد")
+        })
+    }
+    labelItem?.let { (it0, code) ->
+        LabelDialog(store, it0.name, it0.salePrice, code, onClose = { labelItem = null }, toast = toast)
+    }
     if (edit != null || creating) {
         UserDialog(
             canEditApproval = me.role == "manager",
@@ -533,3 +580,110 @@ private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Un
 }
 
 
+
+
+/** تقرير الاستيراد: اتضاف كام، واتخطى كام، والصفوف اللي فيها مشكلة وليه */
+@Composable
+private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Unit, onNewBarcode: (pos.data.Item) -> Unit) {
+    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات")
+    WideAlertDialog(
+        width = 720,
+        onDismissRequest = onClose,
+        containerColor = Pal.sand,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        title = { Text("تقرير استيراد " + (titles[r.section] ?: r.section), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(672)).heightIn(max = dp(520))) {
+                Text("الملف: " + r.file, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(18))) {
+                    Text("اتضاف: ${r.added}", color = Pal.tealDeep, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text("اتخطى (موجود قبل كده): ${r.skipped}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    if (r.issues.isNotEmpty()) Text("مشاكل: ${r.issues.size}", color = Pal.red, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                Spacer(Modifier.height(dp(10)))
+                if (r.added == 0 && r.skipped == 0 && r.issues.isEmpty()) {
+                    Text("الملف فاضي — مفيش صفوف فيه.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                }
+                if (r.issues.isNotEmpty()) {
+                    ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(380))) {
+                        r.issues.forEach { iss ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = dp(6))) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (iss.row > 0) "صف ${iss.row}: " else "", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text(iss.text, color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                                    if (iss.itemId.isNotBlank()) {
+                                        val it0 = store.db.items.firstOrNull { it.id == iss.itemId }
+                                        if (it0 != null) GhostBtn("اطبع باركود جديد", { onNewBarcode(it0) }, Modifier.width(dp(200)), height = 44)
+                                    }
+                                }
+                                HLine()
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(dp(8)))
+                Text("الاستيراد بيضيف الناقص بس — مابيعدّلش ومابيمسحش أي حاجة موجودة.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
+}
+
+
+/** اختيار ملف الاستيراد: بيوريك ملفات Excel اللي في مجلد التصدير والتنزيلات، وتقدر تختار من مكان تاني */
+@Composable
+private fun ImportPickDialog(store: Store, section: String, onClose: () -> Unit, onPicked: (java.io.File) -> Unit) {
+    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات")
+    val files = remember(section) {
+        val dirs = listOf(
+            java.io.File(store.dir, "exports"),
+            java.io.File(System.getProperty("user.home") ?: ".", "Downloads"),
+            java.io.File(System.getProperty("user.home") ?: ".", "Desktop")
+        )
+        dirs.flatMap { d -> (d.listFiles() ?: emptyArray()).filter { it.isFile && it.name.lowercase().endsWith(".xlsx") } }
+            .distinctBy { it.absolutePath }
+            .sortedByDescending { it.lastModified() }
+            .take(40)
+    }
+    WideAlertDialog(
+        width = 760,
+        onDismissRequest = onClose,
+        containerColor = Pal.sand,
+        titleContentColor = Pal.ink,
+        textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink2) }
+        },
+        title = { Text("استيراد " + (titles[section] ?: section) + " — اختار الملف", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(712)).heightIn(max = dp(500))) {
+                Text("دي ملفات Excel اللي في مجلد التصدير والتنزيلات. دوس على الملف اللي عايز تستورده.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                if (files.isEmpty()) {
+                    Text("مفيش ملفات Excel في المجلدات دي — استخدم «ملف من مكان تاني».", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                }
+                ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(360))) {
+                    files.forEach { f ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).clickable { onPicked(f) }.padding(vertical = dp(8), horizontal = dp(10))) {
+                            Text(f.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text(f.parentFile?.absolutePath ?: "", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        }
+                        HLine()
+                    }
+                }
+                Spacer(Modifier.height(dp(8)))
+                GhostBtn("ملف من مكان تاني…", {
+                    val dlg = java.awt.FileDialog(null as java.awt.Frame?, "اختار ملف Excel", java.awt.FileDialog.LOAD)
+                    dlg.filenameFilter = java.io.FilenameFilter { _, n -> n.lowercase().endsWith(".xlsx") }
+                    dlg.isVisible = true
+                    val d = dlg.directory; val n = dlg.file
+                    if (d != null && n != null) onPicked(java.io.File(d, n))
+                }, Modifier.width(dp(260)), height = 50)
+            }
+        }
+    )
+}

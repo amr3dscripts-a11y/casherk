@@ -6,16 +6,18 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * تصدير كل بيانات المحل في ملف Excel واحد: صفحة لكل حاجة (أصناف ومخزون، فواتير، بنود الفواتير،
- * مرتجعات، مشتريات، عملاء، تقارير). الملف بيتقري عادي على أي جهاز فيه Excel ومن غير نت.
- * الأرقام بتتكتب أرقام مش نصوص، عشان يقدر يجمع عليها في Excel.
+ * تصدير البيانات لملفات Excel. قسم لكل ملف (أصناف، عملاء، فواتير، مشتريات، مرتجعات، تقارير)
+ * وزيادة ملف واحد فيه كل حاجة للمحاسب أو للنقل لبرنامج تاني.
+ * الملف بيتقري عادي على أي جهاز فيه Excel ومن غير نت، والأرقام بتتكتب أرقام مش نصوص.
  */
 object ExcelExport {
 
     fun dir(store: Store): File = File(store.dir, "exports").apply { runCatching { mkdirs() } }
 
     // اسم لاتيني: أسماء الملفات العربية بتتحول «؟» على أجهزة إعداداتها مش UTF-8
-    fun fileName(): String = "casherk-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".xlsx"
+    private fun stamp() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))
+
+    fun fileName(section: String) = "casherk-$section-${stamp()}.xlsx"
 
     private fun unitAr(u: String): String = when (u) {
         "kg" -> "كيلو"; "l" -> "لتر"; "m" -> "متر"; else -> "قطعة"
@@ -23,12 +25,18 @@ object ExcelExport {
 
     private fun methodAr(m: String): String = runCatching { Pay.label(m) }.getOrDefault(m)
 
-    fun save(store: Store): File {
-        val d = store.db
-        val s = d.settings
-        val x = Xlsx()
+    fun methodOf(s: String): String = when (s.trim()) {
+        "كاش", "نقدي" -> Pay.CASH
+        "فودافون", "فودافون كاش" -> "vodafone"
+        "انستاباي", "إنستاباي" -> "instapay"
+        "فيزا", "بطاقة" -> "visa"
+        "آجل" -> "credit"
+        else -> Pay.CASH
+    }
 
-        // ===== المحل =====
+    // ---------- الصفحات ----------
+    private fun shopSheet(x: Xlsx, store: Store) {
+        val d = store.db; val s = d.settings
         x.sheet("المحل", listOf(26.0, 44.0))
         x.head("البيان", "القيمة")
         x.row("اسم المحل", s.shopName.ifBlank { "—" })
@@ -41,9 +49,10 @@ object ExcelExport {
         x.row("قيمة المخزون (بسعر الشراء)", store.liveItems.sumOf { (it.qty + it.wqty).toDouble() / it.scale * it.buyPrice })
         x.row("إجمالي المبيعات المسجلة", d.invoices.filter { it.status == "sale" }.sumOf { it.total })
         x.row("إجمالي اللي على العملاء", store.totalOwed())
+    }
 
-        // ===== الأصناف والمخزون =====
-        x.sheet("الأصناف والمخزون", listOf(12.0, 18.0, 30.0, 16.0, 10.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 14.0, 10.0, 10.0, 10.0, 14.0, 24.0))
+    private fun itemsSheet(x: Xlsx, store: Store) {
+        x.sheet("الأصناف", listOf(12.0, 18.0, 30.0, 16.0, 10.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 14.0, 10.0, 10.0, 10.0, 14.0, 24.0))
         x.head("الكود", "الباركود", "الاسم", "المجموعة", "الوحدة", "كمية المحل", "كمية المخزن", "الإجمالي", "سعر البيع", "سعر الشراء", "سعر الجملة", "قيمة المخزون", "الحد الأدنى", "اتبيع (عدد)", "في العلبة", "تاريخ الشراء", "موديلات")
         store.liveItems.sortedBy { it.name }.forEach { i ->
             val total = i.qty + i.wqty
@@ -55,9 +64,10 @@ object ExcelExport {
                 i.lowAt, i.soldCount, i.perPack, i.buyDate, i.models.joinToString("، ")
             )
         }
+    }
 
-        // ===== الفواتير =====
-        val sales = d.invoices.filter { it.status == "sale" }.sortedBy { it.ts }
+    private fun invoiceSheets(x: Xlsx, store: Store) {
+        val sales = store.db.invoices.filter { it.status == "sale" }.sortedBy { it.ts }
         x.sheet("الفواتير", listOf(10.0, 12.0, 8.0, 18.0, 14.0, 12.0, 10.0, 12.0, 12.0, 22.0, 10.0, 10.0))
         x.head("رقم الفاتورة", "التاريخ", "الوقت", "الكاشير", "طريقة الدفع", "الإجمالي", "الخصم", "المدفوع", "الآجل", "العميل", "عدد السطور", "توصيل")
         sales.forEach { inv ->
@@ -68,8 +78,6 @@ object ExcelExport {
                 inv.customerName.ifBlank { inv.deliveryName }, inv.lines.size, inv.delivery
             )
         }
-
-        // ===== بنود الفواتير =====
         x.sheet("بنود الفواتير", listOf(10.0, 32.0, 12.0, 10.0, 12.0, 14.0, 22.0))
         x.head("رقم الفاتورة", "الصنف", "الوحدة", "الكمية", "سعر الوحدة", "إجمالي السطر", "الإضافات")
         sales.forEach { inv ->
@@ -77,29 +85,34 @@ object ExcelExport {
                 x.row(inv.id, l.name, if (l.isPack) "علبة (${l.unit})" else unitAr(l.unitWord.ifBlank { "piece" }), l.qty, l.price, l.total, l.modsText)
             }
         }
+    }
 
-        // ===== المرتجعات =====
+    private fun returnsSheet(x: Xlsx, store: Store) {
         x.sheet("المرتجعات", listOf(10.0, 12.0, 10.0, 22.0, 12.0, 12.0, 12.0, 22.0))
         x.head("رقم المرتجع", "التاريخ", "الفاتورة", "الكاشير", "القيمة", "اتردّ كاش", "اتخصم من الآجل", "السبب")
-        d.returns.sortedBy { it.ts }.forEach { r ->
+        store.db.returns.sortedBy { it.ts }.forEach { r ->
             x.row(r.id, r.date.ifBlank { r.ts.take(10) }, r.invoiceId, r.byName.ifBlank { "—" }, r.amount, r.refund, r.creditReduced, r.reason)
         }
+    }
 
-        // ===== المشتريات =====
+    private fun purchasesSheet(x: Xlsx, store: Store) {
         x.sheet("المشتريات", listOf(10.0, 12.0, 24.0, 12.0, 12.0, 14.0, 16.0, 12.0))
         x.head("رقم العملية", "التاريخ", "المورد", "المكان", "الإجمالي", "طريقة الدفع", "الموظف", "النوع")
-        d.purchases.sortedBy { it.ts }.forEach { p ->
+        store.db.purchases.sortedBy { it.ts }.forEach { p ->
             x.row(p.id, p.date.ifBlank { p.ts.take(10) }, p.supplier.ifBlank { "—" }, if (p.place == "store") "المخزن" else "المحل", p.total, methodAr(p.payMethod), p.byName, if (p.kind == "return") "مرتجع" else "شراء")
         }
+    }
 
-        // ===== العملاء =====
+    private fun customersSheet(x: Xlsx, store: Store) {
         x.sheet("العملاء", listOf(26.0, 16.0, 12.0, 18.0, 14.0))
         x.head("الاسم", "التليفون", "الحد الأقصى", "الباركود", "الرصيد عليه")
-        d.customers.sortedBy { it.name }.forEach { c ->
+        store.db.customers.sortedBy { it.name }.forEach { c ->
             x.row(c.name, c.phone, c.limit, c.barcode, store.balanceOf(c.id))
         }
+    }
 
-        // ===== التقارير =====
+    private fun reportsSheet(x: Xlsx, store: Store) {
+        val d = store.db
         val from = d.invoices.filter { it.status == "sale" }.mapNotNull { runCatching { LocalDate.parse(it.ts.take(10)) }.getOrNull() }.minOrNull() ?: LocalDate.now()
         val to = LocalDate.now()
         val r = store.reportFor(from, to)
@@ -133,9 +146,36 @@ object ExcelExport {
             x.head("المصروفات بالنوع", "", "الإجمالي")
             r.expenses.forEach { (t, v) -> x.row(t, "", v) }
         }
+    }
 
-        val f = File(dir(store), fileName())
+    // ---------- الحفظ ----------
+    private fun write(store: Store, section: String, build: (Xlsx) -> Unit): File {
+        val x = Xlsx()
+        build(x)
+        val f = File(dir(store), fileName(section))
         x.save(f)
         return f
+    }
+
+    /** تصدير قسم واحد. section: items | customers | invoices | purchases | returns | reports */
+    fun saveSection(store: Store, section: String): File = when (section) {
+        "items" -> write(store, "items") { itemsSheet(it, store) }
+        "customers" -> write(store, "customers") { customersSheet(it, store) }
+        "invoices" -> write(store, "invoices") { invoiceSheets(it, store) }
+        "purchases" -> write(store, "purchases") { purchasesSheet(it, store) }
+        "returns" -> write(store, "returns") { returnsSheet(it, store) }
+        "reports" -> write(store, "reports") { reportsSheet(it, store) }
+        else -> saveAll(store)
+    }
+
+    /** ملف واحد فيه كل حاجة — للمحاسب أو للنقل لبرنامج تاني */
+    fun saveAll(store: Store): File = write(store, "all") { x ->
+        shopSheet(x, store)
+        itemsSheet(x, store)
+        invoiceSheets(x, store)
+        returnsSheet(x, store)
+        purchasesSheet(x, store)
+        customersSheet(x, store)
+        reportsSheet(x, store)
     }
 }

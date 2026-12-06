@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -45,12 +46,14 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var assetsOpen by remember { mutableStateOf(false) }
     var dartsFor by remember { mutableStateOf(0L) }
+    var platsOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
         ScreenHeader("البلايستيشن", "أجهزة القاعة والوقت اللي شغال دلوقتي") {
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                 Text("${store.psDevices().size} جهاز · ${open.size} شغال", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(140)), height = 54)
                 GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(210)), height = 54)
             }
         }
@@ -154,7 +157,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             dismissButton = { TextButton(tip = "قفل", onClick = { editing = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("الأجهزة والأسعار", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                val listH = (draft.size * 120 + 10).coerceAtMost(340)
+                val listH = (draft.size * 190 + 10).coerceAtMost(330)
                 Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     Text("السعر بالساعة. «فردي» للاعب واحد و«ملتي» لأكتر من لاعب. «حد الساعات» = أقصى مدة قبل ما يطلع تحذير (بدون = مفيش حد).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     // سعر ساعة الواي فاي: بيتحفظ على طول، والجلسة بتاخد السعر وقت التشغيل
@@ -165,6 +168,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             store.updateSettings { st -> st.copy(wifiRate = wifiTxt.toDoubleOrNull() ?: 0.0) }
                         }, "واي فاي / ساعة (ج.م)", Modifier.weight(1f), 52, keyboardNumbers = true)
                         Text("فاضي = الواي فاي مقفول", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                    // قسم الأفلام: مقفول = كل حاجة الأفلام مستخبية (منصات وأسعار)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        Chip("قسم الأفلام شغال", store.db.settings.filmSection, { store.updateSettings { st -> st.copy(filmSection = !st.filmSection) } }, Modifier.weight(1f), stretch = true)
+                        Text(if (store.db.settings.filmSection) "المنصات وسعر ساعة الفيلم ظاهرين" else "مقفول — مفيش منصات ولا أوضاع أفلام", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         GhostBtn("الأصول والصيانة", { assetsOpen = true }, Modifier.width(dp(190)), height = 48)
@@ -192,6 +200,13 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                                         color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f)
                                     )
                                 }
+                                if (store.db.settings.filmSection) {
+                                    Spacer(Modifier.height(dp(8)))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                        BigField(if (d.filmRate > 0) money(d.filmRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(filmRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "فيلم / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
+                                        Text(if (d.filmRate > 0) "وضع الأفلام شغال على الجهاز" else "فاضي = الجهاز مش بيعرض أفلام", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                     }
@@ -199,6 +214,8 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         )
     }
+
+    if (platsOpen) PlatformsDialog(store, toast, { platsOpen = false })
 
     if (dartsFor > 0) {
         val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
@@ -215,10 +232,33 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 var cName by remember(dev.id) { mutableStateOf("") }
                 var cPhone by remember(dev.id) { mutableStateOf("") }
                 var withWifi by remember(dev.id) { mutableStateOf(false) }
+                var mode by remember(dev.id) { mutableStateOf("play") }
+                var plat by remember(dev.id) { mutableStateOf("") }
                 val wifiRate = store.db.settings.wifiRate
+                val filmOn = store.db.settings.filmSection && dev.filmRate > 0
+                val plats = store.platforms()
                 Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                     Text("السعر بالساعة: فردي ${money(dev.singleRate)} ج.م · ملتي ${money(dev.multiRate)} ج.م" +
+                        (if (filmOn) " · فيلم ${money(dev.filmRate)} ج.م" else "") +
                         (if (dev.maxHours > 0) " · الحد ${money(dev.maxHours)} ساعة" else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    // وضع الجلسة: لعب أو فيلم — الفيلم بسعر ساعة مستقل وبمنصة من اشتراك المحل
+                    if (filmOn) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            Chip("لعب", mode == "play", { mode = "play" }, Modifier.weight(1f), stretch = true)
+                            Chip("فيلم (${money(dev.filmRate)} ج.م / ساعة)", mode == "film", { mode = "film"; if (plat.isBlank()) plat = plats.firstOrNull()?.name ?: "" }, Modifier.weight(1f), stretch = true)
+                        }
+                    }
+                    if (mode == "film") {
+                        if (plats.isEmpty()) Text("مفيش منصات مسجلة — ضيفها من زر «المنصات» فوق الأول", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        else {
+                            Text("المنصة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                            plats.chunked(3).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    row.forEach { p -> Chip(p.name, plat == p.name, { plat = p.name }, Modifier.weight(1f), stretch = true) }
+                                }
+                            }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         BigField(cName, { cName = it.take(40) }, "اسم العميل (اختياري)", Modifier.weight(1.2f), 56)
                         BigField(cPhone, { cPhone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون (اختياري)", Modifier.weight(1f), 56, keyboardNumbers = true)
@@ -229,7 +269,31 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             Text("مع واي فاي (${money(wifiRate)} ج.م / ساعة) — الوقت بيمشي لحد ما الحساب يتقفل", fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    // باكدجات البلايستيشن (ساعات + صنف) من شاشة العروض: زرار لكل باكدج بسعره
+                    val bundles = store.psBundles()
+                    if (mode == "play" && bundles.isNotEmpty()) bundles.forEach { b ->
+                        GhostBtn("ابدأ باكدج: ${b.name} — ${money(b.psPrice)} ج.م", {
+                            val sid = store.psStart(dev, false, user.name, cName, cPhone, "play", "", b.name, b.psHours)
+                            if (sid > 0) {
+                                store.psBundleOn(sid, b)?.let { m -> toast(m) }
+                                if (withWifi) store.psWifiOn(sid)
+                            }
+                            starting = null
+                            toast("بدأ باكدج ${b.name} على ${dev.name}" + (if (withWifi) " + واي فاي" else ""))
+                        }, Modifier.fillMaxWidth(), height = 56)
+                    }
+                    if (mode == "film") {
+                        PrimaryBtn(if (plats.isEmpty()) "ابدأ فيلم (سجّل منصة الأول)" else "ابدأ فيلم" + (if (plat.isNotBlank()) " — $plat" else ""), {
+                            if (plats.isEmpty()) toast("ضيف منصة من زر «المنصات» الأول")
+                            else {
+                                val p0 = if (plat.isNotBlank()) plat else plats.first().name
+                                val sid = store.psStart(dev, false, user.name, cName, cPhone, "film", p0)
+                                if (withWifi && sid > 0) store.psWifiOn(sid)
+                                starting = null
+                                toast("بدأ فيلم على ${dev.name} — $p0" + (if (withWifi) " + واي فاي" else ""))
+                            }
+                        }, Modifier.fillMaxWidth(), color = Pal.accent, height = 60)
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                         PrimaryBtn("ابدأ فردي", {
                             val sid = store.psStart(dev, false, user.name, cName, cPhone)
                             if (withWifi && sid > 0) store.psWifiOn(sid)
@@ -256,8 +320,9 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         var cPhone by remember(live.id) { mutableStateOf(live.customerPhone) }
         val devLimit = store.psDevices().firstOrNull { it.id == live.deviceId }
         val totalMin = (mins + adj).coerceAtLeast(0)
-        val timeTotal = store.psTimeTotal(live.ratePerHour, totalMin)
+        val timeTotal = store.psSessionTimeTotal(live, totalMin)
         val drinks = store.psLinesTotal(live)
+        val grand = timeTotal + drinks + store.psWifiTotal(live)
         WideAlertDialog(
             maxHeight = 700,
             onDismissRequest = { closing = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -267,15 +332,34 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     store.psClose(live.id, totalMin)
                     closing = null
                     toast("اتقفل حساب ${live.deviceName}: ${money(timeTotal + drinks + store.psWifiTotal(live))} ج.م")
-                }) { Text("اقفل الحساب", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                }) {
+                    // الإجمالي على زرار القفل نفسه — المحتوى بيسكرول، والرقم لازم يفضل قدام الكاشير
+                    Text("اقفل الحساب" + (if (grand > 0) " · ${money(grand)} ج.م" else ""), fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
+                }
             },
             dismissButton = { TextButton(tip = "رجوع", onClick = { closing = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("حساب ${live.deviceName}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                Column(Modifier.width(dp(480)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                // الحساب بقى فيه بنود وباكدج — المحتوى بيسكرول جوه نفسه عشان زرار القفل يفضل ظاهر
+                Column(Modifier.width(dp(480)).heightIn(max = dp(520)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (live.mode == "film") Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("فيلم على منصة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(if (live.platform.isBlank()) "بدون منصة" else live.platform, color = Pal.accent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("الوقت", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
                         Text("${totalMin / 60} س ${totalMin % 60} د", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                    if (live.bundleHours > 0) run {
+                        val incl = (live.bundleHours * 60).toInt()
+                        val extra = (totalMin - incl).coerceAtLeast(0)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("الباكدج · ${live.bundleName}", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                            Text(
+                                if (extra > 0) "خلّص + زيادة $extra د" else "فاضل ${incl - totalMin} د",
+                                color = if (extra > 0) Pal.amber else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head
+                            )
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         BigField(cName, { cName = it.take(40) }, "اسم العميل", Modifier.weight(1.2f), 52)
@@ -293,7 +377,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         GhostBtn("−١٥ دقيقة", { adj -= 15 }, Modifier.weight(1f), height = 50)
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("قيمة الوقت (${money(live.ratePerHour)} / ساعة)", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(
+                            if (live.bundleHours > 0) "وقت زيادة (${money(live.ratePerHour)} / ساعة)" else "قيمة الوقت (${money(live.ratePerHour)} / ساعة)",
+                            color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f)
+                        )
                         Text("${money(timeTotal)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
                     // الواي فاي: بيتشغّل ويقفل من هنا، والمدة بتتحسب بالسعر اللي اتثبت وقت التشغيل
@@ -338,7 +425,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         }
                     }
                     if (drinks > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (live.lines.any { it.itemId.startsWith("dart:") }) "بنود الجلسة" else "مشروبات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(if (live.lines.any { it.itemId.startsWith("dart:") } || live.bundleName.isNotBlank()) "بنود الجلسة" else "مشروبات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
                         Text("${money(drinks)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
                     if (store.liveItems.isNotEmpty()) {
@@ -362,7 +449,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     HLine()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("الإجمالي", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-                        Text("${money(timeTotal + drinks + store.psWifiTotal(live))} ج.م", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("${money(grand)} ج.م", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
                 }
             }
@@ -374,7 +461,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, heightDp: Int, onFree: () -> Unit, onBusy: (PsSession) -> Unit) {
     val busy = session != null
     val mins = if (session != null) store.psMinutes(session) else 0
-    val total = if (session != null) store.psTimeTotal(session.ratePerHour, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
+    val total = if (session != null) store.psSessionTimeTotal(session, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
     val left = if (session != null) store.psMinutesLeft(session, dev) else null
     val over = left != null && left <= 0
     val near = left != null && left > 0 && left <= PS_WARN_MIN
@@ -405,7 +492,11 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
         if (busy) {
             Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
             Text(
-                (if (session!!.multi) "ملتي · " else "فردي · ") + "${money(session.ratePerHour)} ج.م/ساعة" +
+                (if (session.bundleHours > 0) {
+                    val incl = (session.bundleHours * 60).toInt()
+                    val extra = (mins - incl).coerceAtLeast(0)
+                    "باكدج · " + session.bundleName + " · " + (if (extra > 0) "زيادة $extra د" else "فاضل ${incl - mins} د") + " · "
+                } else if (session.mode == "film") "فيلم · " + session.platform + " · " else if (session!!.multi) "ملتي · " else "فردي · ") + "${money(session.ratePerHour)} ج.م/ساعة" +
                     (if (session.wifiStart.isNotBlank()) " · واي فاي" else "") +
                     (if (session.customerName.isNotBlank()) " · ${session.customerName}" else "") +
                     (if (session.customerPhone.isNotBlank()) " · ${session.customerPhone}" else ""),
@@ -657,6 +748,64 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                     }
                 }
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+    )
+}
+
+
+/**
+ * منصات الأفلام: اشتراك المحل في كل منصة بتكلفتها وتاريخ اشتراكها وتجديدها.
+ * التكلفة بتدخل حسابات المحل (الشهري كامل والسنوي على ١٢)، والمنصة بتتسجل على جلسة العميل.
+ */
+@Composable
+private fun PlatformsDialog(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
+    var draft by remember { mutableStateOf(store.platforms()) }
+    WideAlertDialog(
+        maxHeight = 700,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                draft.forEach { store.platformSave(it) }
+                onClose()
+                toast("اتحفظت المنصات · حمل الشهر ${money(store.platformsMonthly())} ج.م")
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("منصات الأفلام", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("حمل الشهر ${money(store.platformsMonthly())} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    val due = store.platformsDueSoon()
+                    if (due.isNotEmpty()) Text("${due.size} تجديد قريب", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Text("التكلفة بتدخل حسابات المحل: الشهري كامل والسنوي على ١٢ شهر. تاريخ التجديد بيفضل في السجل حتى لو المنصة اتقفلت.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    GhostBtn("+ منصة", { draft = draft + Platform(id = 0, name = "", cost = 0.0, period = "month") }, Modifier.weight(1f), height = 46)
+                    GhostBtn("قسم الأفلام شغال", { store.updateSettings { st -> st.copy(filmSection = !st.filmSection) } }, Modifier.weight(1f), height = 46)
+                }
+                if (draft.isEmpty()) Text("مفيش منصات لسه. دوس «+ منصة» واكتب الاسم والتكلفة وتاريخ التجديد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(380)), verticalArrangement = Arrangement.spacedBy(dp(8)), tail = dp(0)) {
+                    draft.forEachIndexed { i, pl ->
+                        Column(Modifier.fillMaxWidth().padding(bottom = dp(6))) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                BigField(pl.name, { v -> draft = draft.toMutableList().also { it[i] = pl.copy(name = v.take(24)) } }, "اسم المنصة", Modifier.weight(1.2f), 52)
+                                BigField(if (pl.cost > 0) money(pl.cost) else "", { v -> draft = draft.toMutableList().also { it[i] = pl.copy(cost = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "التكلفة (ج.م)", Modifier.weight(1f), 52, keyboardNumbers = true)
+                            }
+                            Spacer(Modifier.height(dp(6)))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                Chip("شهري", pl.period == "month", { draft = draft.toMutableList().also { it[i] = pl.copy(period = "month") } }, Modifier.weight(1f), stretch = true)
+                                Chip("سنوي", pl.period == "year", { draft = draft.toMutableList().also { it[i] = pl.copy(period = "year") } }, Modifier.weight(1f), stretch = true)
+                            }
+                            Spacer(Modifier.height(dp(6)))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                BigField(pl.subDate, { v -> draft = draft.toMutableList().also { it[i] = pl.copy(subDate = v.take(10)) } }, "تاريخ الاشتراك", Modifier.weight(1f), 52)
+                                BigField(pl.renewDate, { v -> draft = draft.toMutableList().also { it[i] = pl.copy(renewDate = v.take(10)) } }, "التجديد القادم", Modifier.weight(1f), 52)
+                            }
+                        }
+                    }
+                }
             }
         }
     )

@@ -560,6 +560,7 @@ class Store(val dir: File = dataDir()) {
     fun scopeItems(offer: Offer): List<Item> = when (offer.scope) {
         "items" -> liveItems.filter { offer.itemIds.contains(it.id) }
         "groups" -> liveItems.filter { offer.groups.contains(it.group) }
+        "ps" -> liveItems.filter { it.id == offer.psItemId }
         else -> liveItems
     }
 
@@ -980,16 +981,20 @@ class Store(val dir: File = dataDir()) {
     fun psOpenSessions(): List<PsSession> = db.psSessions.filter { it.open }
 
     /** فتح جلسة على جهاز. بيرجع رقم الجلسة، أو 0 لو الجهاز مشغول. */
-    fun psStart(device: PsDevice, multi: Boolean, user: String, customerName: String = "", customerPhone: String = ""): Long {
+    fun psStart(device: PsDevice, multi: Boolean, user: String, customerName: String = "", customerPhone: String = "",
+                mode: String = "play", platform: String = "", bundleName: String = "", bundleHours: Double = 0.0): Long {
         if (psOpenOf(device.id) != null) return 0
         var id = 0L
         mutate { d ->
             id = d.nextPsSession
             val s = PsSession(
                 id = id, deviceId = device.id, deviceName = device.name, multi = multi,
-                ratePerHour = if (multi) device.multiRate else device.singleRate,
+                // وضع الفيلم ليه سعره المستقل، ولو مش متسعّر بنرجع لسعر اللعب
+                ratePerHour = if (mode == "film" && device.filmRate > 0) device.filmRate else if (multi) device.multiRate else device.singleRate,
                 startTs = nowStamp(), open = true, user = user,
-                customerName = customerName.trim(), customerPhone = customerPhone.trim()
+                customerName = customerName.trim(), customerPhone = customerPhone.trim(),
+                mode = mode, platform = platform.trim(),
+                bundleName = bundleName.trim(), bundleHours = bundleHours
             )
             d.copy(psSessions = d.psSessions + s, nextPsSession = id + 1)
         }
@@ -1137,6 +1142,47 @@ class Store(val dir: File = dataDir()) {
         return null
     }
 
+    // ---------- منصات الأفلام ----------
+    // كل منصة اشتراك بيتجدد: التكلفة وتاريخ الاشتراك والتجديد مسجلين، فحسابات المحل بتشيل حملها.
+
+    fun platforms(): List<Platform> = db.platforms.filter { it.active }
+
+    fun platformById(id: Long): Platform? = db.platforms.firstOrNull { it.id == id }
+
+    fun platformSave(p: Platform): Long {
+        var out = p.id
+        mutate { d ->
+            val rec = if (p.id == 0L) p.copy(id = d.nextPlatform) else p
+            out = rec.id
+            val exists = d.platforms.any { it.id == rec.id }
+            d.copy(
+                platforms = if (exists) d.platforms.map { if (it.id == rec.id) rec else it } else d.platforms + rec,
+                nextPlatform = maxOf(d.nextPlatform, rec.id + 1)
+            )
+        }
+        return out
+    }
+
+    /** المنصة بتتقفل مش بتتمسح: تاريخها بيفضل في السجل */
+    fun platformOff(id: Long, why: String = "") {
+        mutate { d -> d.copy(platforms = d.platforms.map { p -> if (p.id != id) p else p.copy(active = false, note = if (why.isBlank()) p.note else why) }) }
+    }
+
+    /** حمل المنصات على الشهر: الشهري كامل، والسنوي مقسوم على ١٢ */
+    fun platformsMonthly(): Double {
+        val sum = platforms().sumOf { p -> if (p.period == "year") p.cost / 12.0 else p.cost }
+        return Math.round(sum * 100.0) / 100.0
+    }
+
+    /** منصات مستحق تجديدها خلال الأيام الجاية (بتحسب من تاريخ التجديد المسجل) */
+    fun platformsDueSoon(days: Long = 7): List<Platform> = platforms().filter { p ->
+        if (p.renewDate.isBlank()) false else try {
+            val d = java.time.LocalDate.parse(p.renewDate)
+            val today = java.time.LocalDate.now()
+            !d.isBefore(today) && java.time.temporal.ChronoUnit.DAYS.between(today, d) <= days
+        } catch (_: Throwable) { false }
+    }
+
     // ---------- الأصول والصيانة ----------
 
     /** الأصول الشغالة. العدّاد بيتقارن بحد الصيانة، والباركود هو الهوية. */
@@ -1231,6 +1277,38 @@ class Store(val dir: File = dataDir()) {
     fun psTimeTotal(ratePerHour: Double, minutes: Int): Double = Math.round(ratePerHour * minutes / 60.0 * 100.0) / 100.0
     fun psLinesTotal(s: PsSession): Double = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0
 
+    /** قيمة الوقت على الجلسة: ساعات الباكدج متدفوعة في بند لوحده، فأي زيادة بعدها بسعر ساعة الجهاز */
+    fun psSessionTimeTotal(s: PsSession, minutes: Int): Double {
+        if (s.bundleHours <= 0.0) return psTimeTotal(s.ratePerHour, minutes)
+        val included = (s.bundleHours * 60).toInt()
+        return psTimeTotal(s.ratePerHour, (minutes - included).coerceAtLeast(0))
+    }
+
+    /** الباكدجات الشغالة (بلايستيشن): بتظهر في نافذة بدء الجلسة كزرار واحد بسعرها */
+    fun psBundles(): List<Offer> = db.offers.filter { it.scope == "ps" && it.active && it.psHours > 0 && it.psPrice > 0 }
+
+    /** تسجيل الباكدج على الجلسة: بند بسعره + الصنف المجاني بصفر، وكل واحد بيبان في الحساب */
+    fun psBundleOn(sessionId: Long, offer: Offer): String? {
+        val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s0.open) return "الجلسة مقفولة"
+        if (s0.lines.any { it.itemId.startsWith("bundle:") }) return "فيه باكدج على الجلسة بالفعل"
+        val free = db.items.firstOrNull { it.id == offer.psItemId }
+        mutate { d ->
+            d.copy(psSessions = d.psSessions.map { s ->
+                if (s.id != sessionId) s else {
+                    var lines = s.lines + PsLine("bundle:" + offer.id, offer.name, 1, offer.psPrice)
+                    if (free != null) {
+                        val ex = lines.firstOrNull { it.itemId == free.id }
+                        lines = if (ex == null) lines + PsLine(free.id, free.name + " (مع الباكدج)", 1, 0.0)
+                        else lines.map { if (it.itemId == free.id) it.copy(qty = it.qty + 1) else it }
+                    }
+                    s.copy(lines = lines, bundleName = offer.name, bundleHours = offer.psHours)
+                }
+            })
+        }
+        return null
+    }
+
     /** قفل الجلسة وحساب الوقت */
     fun psClose(sessionId: Long, minutes: Int): PsSession? {
         var closed: PsSession? = null
@@ -1239,7 +1317,7 @@ class Store(val dir: File = dataDir()) {
                 if (s.id != sessionId || !s.open) s else {
                     val m = minutes.coerceAtLeast(0)
                     val wm = psWifiMinutes(s)
-                    val c = s.copy(open = false, endTs = nowStamp(), minutes = m, timeTotal = psTimeTotal(s.ratePerHour, m),
+                    val c = s.copy(open = false, endTs = nowStamp(), minutes = m, timeTotal = psSessionTimeTotal(s, m),
                         wifiMinutes = wm, wifiTotal = Math.round(s.wifiRate * wm / 60.0 * 100.0) / 100.0, wifiStart = "")
                     closed = c
                     c

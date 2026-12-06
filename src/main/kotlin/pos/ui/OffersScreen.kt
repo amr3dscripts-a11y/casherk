@@ -144,6 +144,8 @@ private fun OfferCard(o: Offer, store: Store, onToggle: () -> Unit, onDelete: ()
         "items" -> "على ${o.itemIds.size} صنف: " + store.scopeItems(o).take(3).joinToString("، ") { it.name } +
             (if (o.itemIds.size > 3) "…" else "")
         "groups" -> "على مجموعات: " + o.groups.joinToString("، ")
+        "ps" -> "باكدج: ${money(o.psHours)} ساعة + " + (store.liveItems.firstOrNull { it.id == o.psItemId }?.name ?: "صنف") +
+            " بـ ${money(o.psPrice)} ج.م — بيظهر في نافذة بدء الجلسة"
         else -> "على كل الفاتورة"
     }
     CardBox(Modifier.fillMaxWidth()) {
@@ -152,7 +154,7 @@ private fun OfferCard(o: Offer, store: Store, onToggle: () -> Unit, onDelete: ()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(o.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(12)))
-                    Pill(if (o.kind == "percent") "${money(o.value)}%" else "${money(o.value)} ج.م", Pal.tealDeep, Pal.tealSoft)
+                    Pill(if (o.scope == "ps") "${money(o.psPrice)} ج.م" else if (o.kind == "percent") "${money(o.value)}%" else "${money(o.value)} ج.م", Pal.tealDeep, Pal.tealSoft)
                     Spacer(Modifier.width(dp(8)))
                     Pill(o.scopeLabel, Pal.ink2, Pal.sand)
                     if (!running) {
@@ -196,12 +198,19 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
     var pickedGroups by remember { mutableStateOf(emptySet<String>()) }
     var start by remember { mutableStateOf(today()) }
     var end by remember { mutableStateOf(LocalDate.now().plusDays(7).toString()) }
+    // باكدج البلايستيشن: عدد الساعات + الصنف اللي معاه + سعر الباكدج كله
+    var psHours by remember { mutableStateOf("2") }
+    var psPrice by remember { mutableStateOf("") }
+    var psItemId by remember { mutableStateOf("") }
     val v = value.toDoubleOrNull() ?: 0.0
+    val psH = psHours.toDoubleOrNull() ?: 0.0
+    val psP = psPrice.toDoubleOrNull() ?: 0.0
     val groups = remember(store.db.items) { store.liveItems.map { it.group }.distinct().sorted() }
     val preview = Offer(
         id = "preview", name = name, kind = kind, value = v,
         startDate = start, endDate = end, scope = scope,
-        itemIds = pickedItems.toList(), groups = pickedGroups.toList()
+        itemIds = pickedItems.toList(), groups = pickedGroups.toList(),
+        psHours = psH, psItemId = psItemId, psPrice = psP
     )
     val below = store.offerBelowCostItems(preview)
     val clash: List<Pair<Item, Offer>> = if (scope == "all") emptyList() else {
@@ -211,8 +220,9 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
     }
     var armed by remember(scope, pickedItems, pickedGroups, v, start, end) { mutableStateOf(false) }
     val hasWarn = clash.isNotEmpty() || below.isNotEmpty()
-    val scopeOk = scope == "all" || (scope == "items" && pickedItems.isNotEmpty()) || (scope == "groups" && pickedGroups.isNotEmpty())
-    val valid = name.isNotBlank() && v > 0 && (kind == "amount" || v <= 90) && scopeOk
+    val scopeOk = scope == "all" || (scope == "items" && pickedItems.isNotEmpty()) || (scope == "groups" && pickedGroups.isNotEmpty()) ||
+        (scope == "ps" && psH > 0 && psP > 0 && psItemId.isNotBlank())
+    val valid = name.isNotBlank() && scopeOk && (scope == "ps" || (v > 0 && (kind == "amount" || v <= 90)))
 
     WideAlertDialog(width = 900, 
         onDismissRequest = onDismiss,
@@ -227,7 +237,10 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                     id = UUID.randomUUID().toString().substring(0, 8),
                     name = name.trim(), kind = kind, value = v,
                     startDate = start, endDate = end, active = true,
-                    scope = scope, itemIds = pickedItems.toList(), groups = pickedGroups.toList()
+                    scope = scope, itemIds = pickedItems.toList(), groups = pickedGroups.toList(),
+                    psHours = if (scope == "ps") psH else 0.0,
+                    psItemId = if (scope == "ps") psItemId else "",
+                    psPrice = if (scope == "ps") psP else 0.0
                 ))
                 onDone(name.trim())
             }) { Text(if (hasWarn && armed) "احفظ برضو" else "احفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (valid) Pal.tealDeep else Pal.ink2) }
@@ -240,14 +253,16 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                 Spacer(Modifier.height(dp(6)))
                 BigField(name, { name = it }, "مثال: عرض نهاية الأسبوع", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(12)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("نسبة %", kind == "percent", { kind = "percent" }, Modifier.weight(1f))
-                    Chip("مبلغ ثابت ج.م", kind == "amount", { kind = "amount" }, Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(dp(10)))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                    BigField(value, { value = it.filter { c -> c.isDigit() || c == '.' } }, "10", Modifier.weight(1f), height = 58, keyboardNumbers = true)
-                    Text(if (kind == "percent") "%" else "ج.م", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                if (scope != "ps") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("نسبة %", kind == "percent", { kind = "percent" }, Modifier.weight(1f))
+                        Chip("مبلغ ثابت ج.م", kind == "amount", { kind = "amount" }, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                        BigField(value, { value = it.filter { c -> c.isDigit() || c == '.' } }, "10", Modifier.weight(1f), height = 58, keyboardNumbers = true)
+                        Text(if (kind == "percent") "%" else "ج.م", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
                 }
                 Spacer(Modifier.height(dp(14)))
                 Text("العرض على إيه؟", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
@@ -256,6 +271,49 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                     Chip("كل الفاتورة", scope == "all", { scope = "all" }, Modifier.weight(1f))
                     Chip("أصناف", scope == "items", { scope = "items" }, Modifier.weight(1f))
                     Chip("مجموعات", scope == "groups", { scope = "groups" }, Modifier.weight(1f))
+                    Chip("بلايستيشن", scope == "ps", { scope = "ps" }, Modifier.weight(1f))
+                }
+                if (scope == "ps") {
+                    Spacer(Modifier.height(dp(10)))
+                    Text("باكدج بلايستيشن: ساعات + صنف بسعر واحد. الباكدج بيظهر في نافذة بدء الجلسة كزرار بسعره، والوقت الزيادة بعد الساعات دي بيتحسب بسعر ساعة الجهاز.",
+                        color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Column(Modifier.weight(1f)) {
+                            Text("عدد الساعات", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            Spacer(Modifier.height(dp(4)))
+                            BigField(psHours, { psHours = it.filter { c -> c.isDigit() || c == '.' } }, "2", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("سعر الباكدج ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            Spacer(Modifier.height(dp(4)))
+                            BigField(psPrice, { psPrice = it.filter { c -> c.isDigit() || c == '.' } }, "60", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    Text(if (psItemId.isBlank()) "اختار الصنف اللي مع الباكدج" else "الصنف: " + (store.liveItems.firstOrNull { it.id == psItemId }?.name ?: ""),
+                        color = if (psItemId.isBlank()) Pal.ink2 else Pal.tealDeep, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    ScrollCol(Modifier.heightIn(max = dp(170))) {
+                        store.liveItems.forEach { item ->
+                            val on = psItemId == item.id
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = dp(6))
+                                    .clip(RoundedCornerShape(dp(10)))
+                                    .background(if (on) Pal.tealSoft else Pal.sand)
+                                    .clickable { psItemId = if (on) "" else item.id }
+                                    .padding(horizontal = dp(12), vertical = dp(9)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(item.name, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold,
+                                    fontFamily = Body, modifier = Modifier.weight(1f))
+                                Text("باقي ${item.stockText(item.qty)} · ${money(item.salePrice)} ج.م", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                                Spacer(Modifier.width(dp(10)))
+                                Text(if (on) "✓" else "+", color = if (on) Pal.tealDeep else Pal.ink2,
+                                    fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
+                        }
+                    }
                 }
                 if (scope == "items") {
                     Spacer(Modifier.height(dp(10)))

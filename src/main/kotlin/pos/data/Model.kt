@@ -202,12 +202,17 @@ data class Offer(
     val active: Boolean = true,
     val scope: String = "all",              // all | items | groups
     val itemIds: List<String> = emptyList(),
-    val groups: List<String> = emptyList()
+    val groups: List<String> = emptyList(),
+    // باكدج بلايستيشن: ساعات محددة + صنف مجاني بسعر واحد (مثال: ٢ ساعة + مشروب بـ ٦٠)
+    val psHours: Double = 0.0,
+    val psItemId: String = "",
+    val psPrice: Double = 0.0
 ) {
     val scopeLabel: String
         get() = when (scope) {
             "items" -> "أصناف محددة"
             "groups" -> "مجموعات محددة"
+            "ps" -> "بلايستيشن: ساعات + صنف"
             else -> "كل الفاتورة"
         }
 }
@@ -261,6 +266,7 @@ data class Settings(
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
     val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
     val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)
+    val filmSection: Boolean = false,     // قسم الأفلام شغال (منصات + سعر ساعة مستقل). مقفول = كل حاجة الأفلام مستخبية
     val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
     val printMode: String = "driver",     // driver = درايفر ويندوز (الافتراضي) | net = IP:9100 خام | com = منفذ COM خام
@@ -417,6 +423,8 @@ data class Db(
     // أصول بباركود (أجهزة، دراعات، طابعة، ميزان) + سجل صيانتها — إضافة بس، الملفات القديمة بتفتح فاضية
     val assets: List<Asset> = emptyList(),
     val maintRecs: List<MaintRec> = emptyList(),
+    val platforms: List<Platform> = emptyList(),
+    val nextPlatform: Long = 1,
     val nextAsset: Long = 1,
     val nextMaint: Long = 1,
     val collections: List<DebtPayment> = emptyList(),
@@ -658,7 +666,8 @@ data class PsDevice(
     val multiRate: Double = 0.0,      // سعر الساعة ملتي (أكتر من لاعب)
     val active: Boolean = true,
     val note: String = "",
-    val maxHours: Double = 0.0       // أقصى مدة للجلسة بالساعات (0 = مفيش حد). تحذير قبلها بربع ساعة
+    val maxHours: Double = 0.0,      // أقصى مدة للجلسة بالساعات (0 = مفيش حد). تحذير قبلها بربع ساعة
+    val filmRate: Double = 0.0       // سعر ساعة وضع الأفلام على الجهاز (0 = الجهاز مش بيعرض أفلام)
 )
 
 // ---------------- أصول بباركود وعدّاد ساعات وصيانة ----------------
@@ -698,6 +707,22 @@ data class MaintRec(
     val note: String = ""
 )
 
+/**
+ * منصة أفلام: اشتراك المحل (نتفلكس/شاهد/إلخ). التكلفة وتاريخ الاشتراك والتجديد بيدخلوا حسابات المحل،
+ * والمنصة بتتسجل على الجلسة عشان نعرف العميل اتفرج على إيه وامتى.
+ */
+@Serializable
+data class Platform(
+    val id: Long = 0,
+    val name: String = "",
+    val cost: Double = 0.0,          // تكلفة الاشتراك
+    val period: String = "month",    // month = شهري | year = سنوي
+    val subDate: String = "",        // تاريخ الاشتراك
+    val renewDate: String = "",      // تاريخ التجديد القادم
+    val active: Boolean = true,
+    val note: String = ""
+)
+
 /** سطر مشروب/سناك على الجلسة */
 @Serializable
 data class PsLine(val itemId: String = "", val name: String = "", val qty: Int = 1, val price: Double = 0.0)
@@ -726,5 +751,11 @@ data class PsSession(
     val wifiMinutes: Int = 0,        // الدقايق المتراكمة من الفتحات اللي اتقفلت
     val wifiTotal: Double = 0.0,     // قيمة الواي فاي عند القفل
     // الدراعات اللي على الجلسة (باركودات) — الدراع أصل بيتتبع بالباركود، مش اسم على الجلسة
-    val darts: List<String> = emptyList()
+    val darts: List<String> = emptyList(),
+    // وضع الجلسة: play = لعب، film = فيلم. وفي وضع الفيلم بنسجل المنصة اللي اتفرج عليها
+    val mode: String = "play",
+    val platform: String = "",
+    // باكدج مدفوع مقدماً: ساعات محددة بسعر واحد. أي وقت زيادة بعد الساعات دي بيتحسب بسعر ساعة الجهاز
+    val bundleName: String = "",
+    val bundleHours: Double = 0.0
 )

@@ -678,7 +678,8 @@ data class Asset(
     val status: String = "ok",           // ok / maint (في الصيانة) / broken
     val note: String = "",
     val active: Boolean = true,
-    val psDeviceId: Long = 0             // لو الأصل ده هو جهاز في القاعة
+    val psDeviceId: Long = 0,            // لو الأصل ده هو جهاز في القاعة
+    val breakPrice: Double = 0.0         // قيمة الكسر اللي بتتحسب على العميل لو هو اللي كسره
 )
 
 /** سجل صيانة: مين عملها وامتى والعدّاد كان كام قبلها — التصفير بيحصل بالتسجيل ده بس */
@@ -723,5 +724,7 @@ data class PsSession(
     val wifiStart: String = "",      // بداية الفتحة الحالية (فاضي = مقفول دلوقتي)
     val wifiRate: Double = 0.0,      // سعر الساعة وقت ما اتشغّل
     val wifiMinutes: Int = 0,        // الدقايق المتراكمة من الفتحات اللي اتقفلت
-    val wifiTotal: Double = 0.0      // قيمة الواي فاي عند القفل
+    val wifiTotal: Double = 0.0,     // قيمة الواي فاي عند القفل
+    // الدراعات اللي على الجلسة (باركودات) — الدراع أصل بيتتبع بالباركود، مش اسم على الجلسة
+    val darts: List<String> = emptyList()
 )

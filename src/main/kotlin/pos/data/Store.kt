@@ -1067,6 +1067,76 @@ class Store(val dir: File = dataDir()) {
         ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
     } catch (_: Throwable) { 0 }
 
+    // ---------- الدراعات على الجلسة ----------
+    // الدراع أصل (kind = controller) بيتعرف بالباركود. اللي على جلسة مفتوحة مش متاح لغيره،
+    // والمكسور بيروح الصيانة، ولو العميل هو اللي كسره بيتحسب بند على الجلسة.
+
+    /** الدراعات المتاحة للقاعة: أصل شغال، نوعه دراع، حالته سليمة، ومش على جلسة مفتوحة */
+    fun dartsFree(): List<Asset> {
+        val busy = db.psSessions.filter { it.open }.flatMap { it.darts }.map { it.trim().lowercase() }.toSet()
+        return db.assets.filter { it.active && it.kind == "controller" && it.status == "ok" && it.barcode.trim().lowercase() !in busy }
+    }
+
+    fun psDarts(s: PsSession): List<Asset> = s.darts.mapNotNull { b -> db.assets.firstOrNull { it.barcode.trim().equals(b.trim(), ignoreCase = true) } }
+
+    /** إضافة دراع للجلسة بالباركود. بيرجع رسالة لو مش ممكن، أو null */
+    fun psAddDart(sessionId: Long, barcode: String): String? {
+        val b = barcode.trim()
+        if (b.isEmpty()) return "اكتب باركود الدراع"
+        val a = assetByBarcode(b) ?: return "مفيش أصل بالباركود ده"
+        if (a.kind != "controller") return "الأصل ده مش دراع"
+        if (a.status == "maint") return "الدراع في الصيانة — مش بيطلع للقاعة"
+        if (a.status == "broken") return "الدراع متكسر — سجّل صيانته الأول"
+        val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s0.open) return "الجلسة مقفولة"
+        if (s0.darts.any { it.trim().equals(b, ignoreCase = true) }) return null
+        if (dartsFree().none { it.barcode.trim().equals(b, ignoreCase = true) }) return "الدراع ده على جلسة تانية"
+        mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
+            if (s.id != sessionId || !s.open) s else s.copy(darts = s.darts + a.barcode)
+        }) }
+        return null
+    }
+
+    /** رجوع الدراع من الجلسة للمخزون (من غير كسر) */
+    fun psRemoveDart(sessionId: Long, barcode: String) {
+        mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
+            if (s.id != sessionId) s else s.copy(darts = s.darts.filterNot { it.trim().equals(barcode.trim(), ignoreCase = true) })
+        }) }
+    }
+
+    /** تبديل دراع في خطوة واحدة: القديم يرجع متاح، والجديد يطلع على نفس الجلسة */
+    fun psSwapDart(sessionId: Long, oldBarcode: String, newBarcode: String): String? {
+        val e = psAddDart(sessionId, newBarcode)
+        if (e != null) return e
+        psRemoveDart(sessionId, oldBarcode)
+        return null
+    }
+
+    /** دراع اتكسر: الأصل بيروح الصيانة ببلاغ مسجل، ولو العميل هو اللي كسره بيتحسب بند على الجلسة */
+    fun psBreakDart(sessionId: Long, barcode: String, onCustomer: Boolean, price: Double, by: String): String? {
+        val a = assetByBarcode(barcode) ?: return "مفيش أصل بالباركود ده"
+        val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s0.open) return "الجلسة مقفولة"
+        psRemoveDart(sessionId, barcode)
+        // بلاغ كسر: العدّاد بيتسجل زي ما هو، والتصفير مش بيحصل غير بصيانة معتمدة
+        mutate { d ->
+            val nextId = (d.maintRecs.maxOfOrNull { it.id } ?: 0L) + 1
+            val rec = MaintRec(id = nextId, assetId = a.id, barcode = a.barcode, name = a.name, ts = nowStamp(), who = by,
+                work = "بلاغ كسر", hoursBefore = a.hours, reset = false, cost = 0.0,
+                note = if (onCustomer) "العميل كسره — اتسجل بند على جلسة ${ltr("#${s0.id}")}" else "كسر أثناء اللعب")
+            d.copy(
+                assets = d.assets.map { x -> if (x.id == a.id) x.copy(status = "maint", note = "مكسور — بانتظار صيانة") else x },
+                maintRecs = d.maintRecs + rec
+            )
+        }
+        if (onCustomer && price > 0.004) {
+            mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
+                if (s.id != sessionId) s else s.copy(lines = s.lines + PsLine("dart:" + a.barcode, "دراع مكسور (${a.barcode})", 1, price))
+            }) }
+        }
+        return null
+    }
+
     // ---------- الأصول والصيانة ----------
 
     /** الأصول الشغالة. العدّاد بيتقارن بحد الصيانة، والباركود هو الهوية. */

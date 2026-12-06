@@ -423,6 +423,9 @@ data class Db(
     // أصول بباركود (أجهزة، دراعات، طابعة، ميزان) + سجل صيانتها — إضافة بس، الملفات القديمة بتفتح فاضية
     val assets: List<Asset> = emptyList(),
     val maintRecs: List<MaintRec> = emptyList(),
+    // سجل تبديل الدراعات: مين بدّل، امتى، من إيه لإيه، والسبب لو اتكتب — إضافة بس
+    val dartSwaps: List<DartSwap> = emptyList(),
+    val nextDartSwap: Long = 1,
     val platforms: List<Platform> = emptyList(),
     val nextPlatform: Long = 1,
     val nextAsset: Long = 1,
@@ -740,6 +743,18 @@ data class Asset(
 )
 
 /** سجل صيانة: مين عملها وامتى والعدّاد كان كام قبلها — التصفير بيحصل بالتسجيل ده بس */
+@Serializable
+data class DartSwap(
+    val id: Long = 0,
+    val sessionId: Long = 0,
+    val deviceName: String = "",
+    val oldBarcode: String = "",
+    val newBarcode: String = "",
+    val ts: String = "",
+    val who: String = "",
+    val reason: String = ""
+)
+
 @Serializable
 data class MaintRec(
     val id: Long = 0,

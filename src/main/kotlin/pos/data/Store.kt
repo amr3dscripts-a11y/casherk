@@ -1313,12 +1313,26 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** تبديل دراع في خطوة واحدة: القديم يرجع متاح، والجديد يطلع على نفس الجلسة */
-    fun psSwapDart(sessionId: Long, oldBarcode: String, newBarcode: String): String? {
+    fun psSwapDart(sessionId: Long, oldBarcode: String, newBarcode: String, who: String = "", reason: String = ""): String? {
         val e = psAddDart(sessionId, newBarcode)
         if (e != null) return e
         psRemoveDart(sessionId, oldBarcode)
+        // سجل التبديل: نفس معيار بلاغ الصيانة — مين، امتى، من إيه لإيه، والسبب لو اتكتب
+        mutate { d ->
+            val s0 = d.psSessions.firstOrNull { it.id == sessionId }
+            val id = d.nextDartSwap
+            val rec = DartSwap(
+                id = id, sessionId = sessionId, deviceName = s0?.deviceName ?: "",
+                oldBarcode = oldBarcode.trim(), newBarcode = newBarcode.trim(),
+                ts = nowStamp(), who = who, reason = reason.trim()
+            )
+            d.copy(dartSwaps = d.dartSwaps + rec, nextDartSwap = id + 1)
+        }
         return null
     }
+
+    /** سجل تبديل الدراعات — الأحدث الأول */
+    fun dartSwapLog(): List<DartSwap> = db.dartSwaps.sortedByDescending { it.id }
 
     /** دراع اتكسر: الأصل بيروح الصيانة ببلاغ مسجل، ولو العميل هو اللي كسره بيتحسب بند على الجلسة */
     fun psBreakDart(sessionId: Long, barcode: String, onCustomer: Boolean, price: Double, by: String): String? {

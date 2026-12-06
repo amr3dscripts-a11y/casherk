@@ -292,10 +292,6 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         if (ds != null) DrinkPickerDialog(store, ds, toast) { drinkFor = 0L }
     }
 
-    if (dartsFor > 0) {
-        val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
-        if (ds != null) DartsDialog(store, ds, user, toast, { dartsFor = 0L })
-    }
 
     starting?.let { dev ->
         WideAlertDialog(
@@ -528,6 +524,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }
             }
         )
+    }
+
+    if (dartsFor > 0) {
+        val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
+        if (ds != null) DartsDialog(store, ds, user, toast, { dartsFor = 0L })
     }
 }
 
@@ -894,6 +895,8 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
     var scan by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     var swapFrom by remember { mutableStateOf<Asset?>(null) }
+    var reason by remember { mutableStateOf("") }
+    var showLog by remember { mutableStateOf(false) }
     var breakOf by remember { mutableStateOf<Asset?>(null) }
     var onCustomer by remember { mutableStateOf(true) }
     var price by remember { mutableStateOf("") }
@@ -914,6 +917,8 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${darts.size} دراع على الجلسة", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                     Text("${free.size} متاح في القاعة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Spacer(Modifier.width(dp(8)))
+                    GhostBtn("سجل التبديل", { showLog = true }, Modifier.width(dp(130)), height = 40)
                 }
                 if (darts.isEmpty()) Text("مفيش دراع على الجلسة لسه. اقرا باركوده تحت أو دوس على واحد من المتاحين.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 else ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(190)), verticalArrangement = Arrangement.spacedBy(dp(6)), tail = dp(0)) {
@@ -939,18 +944,37 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                     }
                 }
                 swapFrom?.let { a ->
-                    Text("تبديل ${ltr(a.barcode)} — اقرا باركود الدراع الجديد", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("تبديل ${ltr(a.barcode)} — اقرا باركود الدراع الجديد أو دوس على واحد من المتاحين", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    // الدراعات المتاحة أزرار: دوسة واحدة تبدّل من غير سكانر
+                    if (free.isNotEmpty()) {
+                        Text("متاح في القاعة — دوس على اللي هيشتغل:", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        free.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                pair.forEach { f ->
+                                    Chip((if (f.name.isBlank()) "دراع" else f.name) + " · " + ltr(f.barcode), false, {
+                                        val e = store.psSwapDart(live.id, a.barcode, f.barcode, user.name, reason)
+                                        if (e != null) err = e else {
+                                            toast("اتبدل الدراع: ${a.barcode} → ${f.barcode}")
+                                            swapFrom = null; scan = ""; reason = ""
+                                        }
+                                    }, Modifier.weight(1f), stretch = true)
+                                }
+                                repeat(2 - pair.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         BigField(scan, { v -> scan = v.filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); err = "" }, "باركود الدراع الجديد", Modifier.weight(1f), 54, onEnter = {
-                            val e = store.psSwapDart(live.id, a.barcode, scan)
-                            if (e != null) err = e else { toast("اتبدل الدراع: ${a.barcode} → ${scan.trim()}"); swapFrom = null; scan = "" }
+                            val e = store.psSwapDart(live.id, a.barcode, scan, user.name, reason)
+                            if (e != null) err = e else { toast("اتبدل الدراع: ${a.barcode} → ${scan.trim()}"); swapFrom = null; scan = ""; reason = "" }
                         })
                         PrimaryBtn("بدّل", {
-                            val e = store.psSwapDart(live.id, a.barcode, scan)
-                            if (e != null) err = e else { toast("اتبدل الدراع: ${a.barcode} → ${scan.trim()}"); swapFrom = null; scan = "" }
+                            val e = store.psSwapDart(live.id, a.barcode, scan, user.name, reason)
+                            if (e != null) err = e else { toast("اتبدل الدراع: ${a.barcode} → ${scan.trim()}"); swapFrom = null; scan = ""; reason = "" }
                         }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 54)
                     }
-                    GhostBtn("إلغاء التبديل", { swapFrom = null; scan = ""; err = "" }, Modifier.fillMaxWidth(), height = 44)
+                    BigField(reason, { reason = it.take(80) }, "السبب (اختياري) — ليه بندّل الدراع", Modifier.fillMaxWidth(), 48)
+                    GhostBtn("إلغاء التبديل", { swapFrom = null; scan = ""; reason = ""; err = "" }, Modifier.fillMaxWidth(), height = 44)
                 }
                 breakOf?.let { a ->
                     Text("${ltr(a.barcode)} اتكسر — على مين؟", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -971,6 +995,42 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                     }
                 }
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+    )
+    if (showLog) DartSwapLogDialog(store, onClose = { showLog = false })
+}
+
+/** سجل تبديل الدراعات: مين بدّل، امتى، من إيه لإيه، والسبب — نفس معيار بلاغ الصيانة */
+@Composable
+private fun DartSwapLogDialog(store: Store, onClose: () -> Unit) {
+    val log = store.dartSwapLog()
+    WideAlertDialog(
+        width = 668,
+        maxHeight = 520,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("سجل تبديل الدراعات", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(620)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("${log.size} تبديل متسجل — الأحدث الأول", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (log.isEmpty()) Text("مفيش تبديل دراعات اتسجل لسه. أي تبديل بيتسجل هنا باسم اللي عمله والوقت والسبب.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                else ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(410)), verticalArrangement = Arrangement.spacedBy(dp(6)), tail = dp(0)) {
+                    log.forEach { s ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.chipBg)
+                                .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(10))
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("من " + ltr(s.oldBarcode) + " إلى " + ltr(s.newBarcode), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                                Text(s.ts.replace("T", " ").take(16), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            }
+                            Text("على ${s.deviceName} · عمله ${if (s.who.isBlank()) "—" else s.who}", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            if (s.reason.isNotBlank()) Text("السبب: ${s.reason}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                    }
+                }
             }
         }
     )

@@ -4,10 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -53,23 +57,23 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
+        val devices = store.psDevices()
         // أرقام القاعة النهاردة: بتتدمج في سطر العنوان نفسه (سطر واحد مضغوط)، عشان الشبكة تاخد باقي الشاشة
         val todayStr = today()
         val closedToday = store.db.psSessions.filter { !it.open && it.endTs.startsWith(todayStr) }
         val minsToday = closedToday.sumOf { it.minutes } + open.sumOf { store.psMinutes(it) }
         val timeMoney = closedToday.sumOf { it.timeTotal } + open.sumOf { store.psTimeTotal(it.ratePerHour, store.psMinutes(it)) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("البلايستيشن · ${open.size} شغال من ${store.psDevices().size}", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
-                Text(
-                    "النهاردة: ${closedToday.size} جلسة مقفولة · لعب ${minsToday / 60} س ${minsToday % 60} د · ${money(timeMoney)} ج.م من غير المشروبات",
-                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1
-                )
-            }
+        // سطر عنوان واحد: اسم الشاشة + أرقام النهاردة في نفس السطر — الشبكة تاخد باقي الطول
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+            Text("البلايستيشن", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+            Text(
+                "· ${open.size} شغال من ${devices.size} · النهاردة ${closedToday.size} جلسة · لعب ${minsToday / 60} س ${minsToday % 60} د · ${money(timeMoney)} ج.م من غير المشروبات",
+                color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f)
+            )
             val bookCount = store.psBookingsOn().size
-            GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(130)), height = 46)
-            if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(120)), height = 46)
-            GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(190)), height = 46)
+            GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(120)), height = 40)
+            if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(105)), height = 40)
+            GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(175)), height = 40)
         }
         Spacer(Modifier.height(dp(6)))
         // حجز فات وقته: المدير قدامه اختيارين بس — مهلة ١٠ دقايق كمان، أو إلغاء الحجز
@@ -96,7 +100,6 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(6)))
-        val devices = store.psDevices()
         // تحذير المدة: بيظهر بس لما فيه جهاز قرب من حده أو عدّاه (مفيش شريط دايب)
         val warnRows = open.mapNotNull { s ->
             val d = devices.firstOrNull { it.id == s.deviceId } ?: return@mapNotNull null
@@ -119,13 +122,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 else "${d.name}$bc: عدّاد الصيانة $h — فاضل ${left.toInt()} س ويحتاج صيانة"
             }
         }
+        // التحذيرات: شيب واضح لكل نوع (وقت الجلسة / الجهاز تعبان) بخط كبير، سطر واحد
         if (warnRows.isNotEmpty() || tiredRows.isNotEmpty()) {
-            CardBox(Modifier.fillMaxWidth(), color = Pal.amberSoft, border = Pal.amber, pad = 5) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (tiredRows.isEmpty()) "شغالة كتير" else "تحذيرات", color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.width(dp(8)))
-                    Text((warnRows + tiredRows).joinToString("  |  "), color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f))
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                if (warnRows.isNotEmpty()) WarnChip("وقت الجلسة", warnRows.joinToString("  ·  "), Pal.amber)
+                if (tiredRows.isNotEmpty()) WarnChip("الجهاز تعبان", tiredRows.joinToString("  ·  "), Pal.amber)
             }
             Spacer(Modifier.height(dp(6)))
         }
@@ -135,31 +136,41 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
             return@Column
         }
+        // ترتيب ديناميكي: الشغال فوق، بعده المحجوز، وآخر حاجة الفاضي — وجوه كل مجموعة بالرقم تصاعدي.
+        // الترتيب بيتجمّد طول ما فيه نافذة مفتوحة، فالكارت مبيتحركش من تحت صباع الكاشير
+        val anyDialog = starting != null || closing != null || editing || assetsOpen || booksOpen || platsOpen || dartsFor > 0
+        val liveOrder = rankDevices(store, devices)
+        var shownIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+        LaunchedEffect(anyDialog, liveOrder.map { it.id }) {
+            if (!anyDialog) shownIds = liveOrder.map { it.id }
+        }
+        val byId = devices.associateBy { it.id }
+        val shown = shownIds.mapNotNull { byId[it] }.ifEmpty { liveOrder }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            // مربعات في شبكة: ٤ في الصف على الشاشة العريضة، ٣ على المتوسطة، ٢ على الضيقة. كل الكروت بنفس الطول
+            // مربعات ١:١ في شبكة: ٤ في الصف على العريض، ٣ على المتوسط، ٢ على الضيق
             val wDp = maxWidth.value
             val cols = when { wDp >= 1000f -> 4; wDp >= 700f -> 3; else -> 2 }
             val gap = 10
-            val rows = devices.chunked(cols)
             val cellW = (wDp - gap * (cols - 1)) / cols
-            // لو فيه أكتر من صف: الكارت بياخد ارتفاع يخلّي صفين كاملين يبانوا من غير سكرول (قريب جدًا من المربع)
-            val cardH = (if (rows.size >= 2) ((maxHeight.value - gap) / 2f).coerceAtMost(cellW) else cellW).toInt().coerceIn(215, 330)
-            LazyCol(Modifier.fillMaxSize()) {
-                item {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(gap))) {
-                        rows.forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(gap))) {
-                                row.forEach { dev ->
-                                    DeviceCard(
-                                        store, dev, store.psOpenOf(dev.id), tick,
-                                        Modifier.weight(1f), cardH,
-                                        onFree = { starting = dev },
-                                        onBusy = { s -> closing = s }
-                                    )
-                                }
-                                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
+            val rowCount = (shown.size + cols - 1) / cols
+            // مربع بالحرف: الضلع = العرض المتاح، أو المساحة اللي تخلّي صفين كاملين يبانوا من غير سكرول (الأصغر)
+            val side = (if (rowCount >= 2) minOf(cellW, (maxHeight.value - gap) / 2f - 2f) else minOf(cellW, maxHeight.value - 2f)).coerceAtLeast(150f)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(cols),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(dp(gap)),
+                verticalArrangement = Arrangement.spacedBy(dp(gap))
+            ) {
+                items(shown, key = { it.id }) { dev ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        DeviceCard(
+                            store, dev, store.psOpenOf(dev.id), tick,
+                            // الحركة ٢٠٠ مللي عشان الكاشير يلحق بعينه مكان الكارت
+                            Modifier.fillMaxWidth().animateItem(placementSpec = tween(200)),
+                            side,
+                            onFree = { starting = dev },
+                            onBusy = { s -> closing = s }
+                        )
                     }
                 }
             }
@@ -496,7 +507,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 }
 
 @Composable
-private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, heightDp: Int, onFree: () -> Unit, onBusy: (PsSession) -> Unit) {
+private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, sideDp: Float, onFree: () -> Unit, onBusy: (PsSession) -> Unit) {
     val busy = session != null
     val mins = if (session != null) store.psMinutes(session) else 0
     val total = if (session != null) store.psSessionTimeTotal(session, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
@@ -525,7 +536,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
     val chipFg = if (state == "free") Pal.ink2 else if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF1B1B1F) else androidx.compose.ui.graphics.Color.White
     val quiet = state == "free"
     Column(
-        modifier.height(dp(heightDp))
+        modifier.height(dp(sideDp))
             .then(if (quiet) Modifier else Modifier.shadow(dp(if (state == "run") 10 else 6), RoundedCornerShape(dp(20)), ambientColor = edge, spotColor = edge))
             .clip(RoundedCornerShape(dp(20)))
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(bg, androidx.compose.ui.graphics.lerp(bg, edge, if (quiet) 0.03f else if (state == "run") 0.22f else 0.14f))))
@@ -537,8 +548,8 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
         // فوق: الاسم والنوع + شيب الحالة
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(dev.name, color = if (quiet) Pal.ink2 else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
-                Text(dev.kind.ifBlank { "PS5" } + (if (asset != null && asset.barcode.isNotBlank()) " · " + ltr(asset.barcode) else ""), color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+                Text(dev.name, color = Pal.ink, fontSize = fs(if (quiet) 28 else 25), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
+                Text(dev.kind.ifBlank { "PS5" } + (if (asset != null && asset.barcode.isNotBlank()) " · " + ltr(asset.barcode) else ""), color = Pal.ink2, fontSize = fs(if (quiet) 14 else 13), fontFamily = Body, maxLines = 1)
             }
             Box(Modifier.clip(RoundedCornerShape(dp(20))).background(chipBgC).padding(horizontal = dp(12), vertical = dp(5))) {
                 Text(chipText, color = chipFg, fontSize = fs(if (quiet) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
@@ -547,7 +558,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
         // النص: التايمر كبير للشغال، وميعاد الحجز للمحجوز، وتلميح هادي للفاضي
         if (busy) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(46), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(50), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                 Text(
                     (if (session.bundleHours > 0) {
                         val incl = (session.bundleHours * 60).toInt()
@@ -571,10 +582,21 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                 )
                 if (bk.customerName.isNotBlank() && bk.customerPhone.isNotBlank()) Text(bk.customerPhone, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
             }
+        } else if (needsMaint) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(4))) {
+                Text("في الصيانة", color = Pal.red, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text("مش متاح لحد ما تتسجل صيانة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+            }
         } else {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Text("فردي ${money(dev.singleRate)} · ملتي ${money(dev.multiRate)} ج.م/س", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+            // الفاضي: الزرار في نص الكارت والاسم والسعر بحجم كبير — المساحة كلها مستخدمة
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Box(
+                    Modifier.fillMaxWidth().height(dp(58)).clip(RoundedCornerShape(dp(15)))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep)))
+                        .clickable { onFree() },
+                    contentAlignment = Alignment.Center
+                ) { Text("ابدأ وقت", color = Pal.onPrimary, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
+                Text("فردي ${money(dev.singleRate)} · ملتي ${money(dev.multiRate)} ج.م/س", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
             }
         }
         // تحت: السعر (أو دوس للحساب) ثم العدّاد والباركود على سطر مفصول بخط
@@ -594,9 +616,38 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                     else -> "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()}" + (if (tired) " · فاضل ${assetLeft.toInt()} س" else "")
                 },
                 color = if (needsMaint) Pal.red else if (tired) Pal.amber else Pal.ink2,
-                fontSize = fs(13), fontWeight = if (tired || needsMaint) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, maxLines = 1
+                fontSize = fs(if (quiet) 14 else 13), fontWeight = if (tired || needsMaint) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, maxLines = 1
             )
         }
+    }
+}
+
+/**
+ * ترتيب الأجهزة على الشاشة: الشغال الأول، بعده المحجوز، وآخر حاجة الفاضي/الصيانة.
+ * وجوه كل مجموعة بالرقم تصاعدي (الرقم بيتقري من اسم الجهاز، ولو مفيش رقم بيتقارن بالاسم).
+ */
+private fun rankDevices(store: Store, devices: List<PsDevice>): List<PsDevice> {
+    fun rank(d: PsDevice): Int = when {
+        store.psOpenOf(d.id) != null -> 0
+        store.psBookingsOn().any { it.deviceId == d.id } -> 1
+        else -> 2
+    }
+    fun num(d: PsDevice): Int = Regex("\\d+").find(d.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE
+    return devices.sortedWith(compareBy({ rank(it) }, { num(it) }, { it.name }))
+}
+
+/** شيب تحذير واضح: عنوان نوع التحذير + التفاصيل، خط كبير وسطر واحد */
+@Composable
+private fun RowScope.WarnChip(label: String, body: String, tone: androidx.compose.ui.graphics.Color) {
+    Row(
+        Modifier.weight(1f, fill = false).clip(RoundedCornerShape(dp(12))).background(Pal.amberSoft)
+            .border(BorderStroke(dp(2), tone), RoundedCornerShape(dp(12)))
+            .padding(horizontal = dp(12), vertical = dp(4)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = tone, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+        Spacer(Modifier.width(dp(8)))
+        Text(body, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

@@ -83,14 +83,14 @@ fun App(store: Store) {
 
 /** حجم الخط والوضع الداكن: ظاهرين دايمًا فوق، مهما كبّر الخط */
 @Composable
-fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit) {
+fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, compact: Boolean = false) {
     @Composable fun btn(t: String, on: () -> Unit) {
         Box(
             Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white)
                 .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
-                .clickable { on() }.padding(horizontal = dp(14), vertical = dp(8)),
+                .clickable { on() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 8)),
             contentAlignment = Alignment.Center
-        ) { Text(t, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        ) { Text(t, color = Pal.ink, fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
         btn("A−") { onScale((scale - 0.1f).coerceAtLeast(0.9f)) }
@@ -177,7 +177,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     }
                 }
                 .background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
-                TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true })
+                TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true }, compact = tab == "ps")
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 // محل جديد خالص: ٣ خطوات لحد أول بيعة (رصيد أول المدة بجملة، الطباعة، أول فاتورة)
                 // وبعد أول فاتورة: ملخص «شغلك جاهز» مرة واحدة — عشان يشوف إن الدورة كملت (مخزون ← بيع ← درج)
@@ -256,8 +256,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                             kotlinx.coroutines.delay(15000)
                         }
                     }
-                    val stripText = if (toast.isNotEmpty()) toast else (prnProblem ?: "")
-                    if (stripText.isNotEmpty()) {
+                    // مشكلة الطابعة مكانها الإعدادات أو شاشة الطباعة — مش فوق شبكة الأجهزة في القاعة
+                    val stripText = if (toast.isNotEmpty()) toast else (if (tab == "ps") "" else (prnProblem ?: ""))
+                    // في القاعة الشريط بياخد ٤٠ بكسل من الشبكة، فالرسالة بتطفو فوق الشاشة بدل الشريط
+                    if (stripText.isNotEmpty() && tab != "ps") {
                         Row(
                             Modifier.fillMaxWidth().height(dp(40)).clickable { if (toast.isNotEmpty()) toast = "" }
                                 .background(if (toast.isNotEmpty()) (if (toast.startsWith("⚠️")) Color(0xFFD41F2D) else Pal.tealBtn) else Pal.sand)
@@ -270,6 +272,12 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // رسالة القاعة: طايرة فوق الشاشة ٥ ثواني، مش شريط بيزحزح الكروت
+                    if (tab == "ps" && toast.isNotEmpty()) Box(
+                        Modifier.align(Alignment.TopCenter).padding(top = dp(6)).clip(RoundedCornerShape(dp(12)))
+                            .background(if (toast.startsWith("⚠️")) Color(0xFFD41F2D) else Pal.tealBtn)
+                            .clickable { toast = "" }.padding(horizontal = dp(16), vertical = dp(7))
+                    ) { Text(toast, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1) }
                     when (tab) {
                         "sale" -> SaleEntry(store, cart, user) { toast = it }
                         "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
@@ -307,12 +315,12 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
 }
 
 @Composable
-private fun RoleBadge(user: User) {
+private fun RoleBadge(user: User, compact: Boolean = false) {
     val mgr = user.role == "manager"
     Box(
         Modifier.clip(RoundedCornerShape(dp(50))).background(if (mgr) Pal.tealBtn else Pal.amberBtn)
-            .padding(horizontal = dp(14), vertical = dp(4))
-    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.onAccent, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            .padding(horizontal = dp(if (compact) 9 else 14), vertical = dp(if (compact) 2 else 4))
+    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.onAccent, fontSize = fs(if (compact) 13 else 15), fontWeight = FontWeight.Bold, fontFamily = Body) }
 }
 
 @Composable
@@ -393,23 +401,24 @@ private fun BottomDock(tab: String, groups: List<Pair<String, List<Pair<String, 
 @Composable
 private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pair<String, String>>>>, user: User,
                    scale: Float, badges: Map<String, Int>, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit,
-                   onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit, onMenu: () -> Unit = {}) {
+                   onTab: (String) -> Unit, onLogout: () -> Unit, onEndShift: () -> Unit, onMenu: () -> Unit = {},
+                   compact: Boolean = false) {
     val cur = groups.firstOrNull { g -> g.second.any { it.first == tab } } ?: groups.first()
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().background(Pal.header).padding(horizontal = dp(18), vertical = dp(8)),
+            Modifier.fillMaxWidth().background(Pal.header).padding(horizontal = dp(if (compact) 12 else 18), vertical = dp(if (compact) 4 else 8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier.clip(RoundedCornerShape(dp(13))).background(Pal.chipBg)
                     .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(13)))
-                    .clickable { onMenu() }.padding(horizontal = dp(14), vertical = dp(10)),
+                    .clickable { onMenu() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("☰", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.width(dp(8)))
-                    Text("القائمة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("☰", color = Pal.ink, fontSize = fs(if (compact) 17 else 22), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.width(dp(if (compact) 6 else 8)))
+                    Text("القائمة", color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
             }
             Spacer(Modifier.width(dp(14)))
@@ -417,40 +426,40 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             val bm = store.db.settings.brandMode
             val showLogo = logoB64.isNotBlank() && bm != "name"
             val showName = !(showLogo && bm == "image")
-            if (showLogo) LogoImage(logoB64, if (showName) 52 else 64)
+            if (showLogo) LogoImage(logoB64, if (compact) 34 else if (showName) 52 else 64)
             else if (bm != "name") Box(
-                Modifier.size(dp(44)).clip(RoundedCornerShape(dp(13)))
+                Modifier.size(dp(if (compact) 34 else 44)).clip(RoundedCornerShape(dp(13)))
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF07B26), Color(0xFF8A3A0A)))),
                 contentAlignment = Alignment.Center
-            ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
+            ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head) }
             if (showName || !showLogo) {
-                if (showLogo || bm != "name") Spacer(Modifier.width(dp(12)))
+                if (showLogo || bm != "name") Spacer(Modifier.width(dp(if (compact) 8 else 12)))
                 Column {
-                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
+                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    if (!compact) Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
                 }
             } else Text("نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
-            DisplayControls(scale, onScale, onDark)
-            Spacer(Modifier.width(dp(16)))
-            Text(user.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-            Spacer(Modifier.width(dp(10)))
-            RoleBadge(user)
-            Spacer(Modifier.width(dp(14)))
+            DisplayControls(scale, onScale, onDark, compact)
+            Spacer(Modifier.width(dp(if (compact) 10 else 16)))
+            Text(user.name, color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.width(dp(if (compact) 6 else 10)))
+            RoleBadge(user, compact)
+            Spacer(Modifier.width(dp(if (compact) 10 else 14)))
             if (user.role != "manager") {
                 Box(
                     Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.amberBtn)
-                        .clickable { onEndShift() }.padding(horizontal = dp(14), vertical = dp(10)),
+                        .clickable { onEndShift() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                     contentAlignment = Alignment.Center
-                ) { Text("إنهاء الشيفت", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                ) { Text("إنهاء الشيفت", color = Pal.onAccent, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body) }
                 Spacer(Modifier.width(dp(8)))
             }
             Box(
                 Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
                     .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
-                    .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(14), vertical = dp(10)),
+                    .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center
-            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body) }
         }
         if (cur.second.size > 1) Row(
             Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),

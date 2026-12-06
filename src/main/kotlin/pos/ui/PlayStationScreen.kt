@@ -500,9 +500,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Spacer(Modifier.width(dp(10)))
                         GhostBtn("أضف مشروب", { drinkFor = live.id }, Modifier.width(dp(150)), height = 44)
                     }
-                    if (live.lines.isNotEmpty()) live.lines.forEach { l ->
+                    // البنود: صفوف كاملة بس، ولو فيه أكتر من اللي بيبان بيقول للسفرة إن فيه تحت
+                    if (live.lines.isNotEmpty()) ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(170))) {
+                      live.lines.forEach { l ->
                         val removable = !l.itemId.startsWith("dart:") && !l.itemId.startsWith("bundle:")
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().height(dp(34)), verticalAlignment = Alignment.CenterVertically) {
                             Text("${l.name} × ${l.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
                             Text("${money(l.price * l.qty)} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
                             if (removable) {
@@ -515,7 +517,9 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 ) { Text("×", color = Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body) }
                             }
                         }
+                      }
                     }
+                    if (live.lines.size > 5) Text("فيه ${live.lines.size - 5} سطر تحت — اسكرول في البنود", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
                     HLine()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("الإجمالي", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
@@ -686,7 +690,7 @@ private fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) 
                         Text("مفيش صنف بالاسم أو الباركود ده", color = Pal.ink2, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 } else {
-                    ScrollCol(Modifier.fillMaxWidth().height(dp(430))) {
+                    ScrollCol(Modifier.fillMaxWidth().height(dp(410))) {
                         list.forEach { it0 ->
                             val avail = it0.qty / it0.scale.coerceAtLeast(1)
                             Row(

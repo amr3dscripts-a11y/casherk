@@ -8,7 +8,7 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps"
+        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance"
     )
     /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس، و«البلايستيشن» لبلايستيشن كافيه بس. */
     val common: Set<String> = all.toSet() - setOf("testing", "ps")

@@ -142,7 +142,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة")),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
-        "الفريق" to listOf("staff" to "ترتيب الموظفين", "offers" to "العروض", "raise" to "رفع الأسعار"),
+        "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
     ) else listOf("البيع" to listOf("sale" to "البيع")) + (if (pos.data.BusinessTypes.effective(store.db.settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (spare) listOf("بيتجرب" to listOf("testing" to "بيتجرب دلوقتي")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
         (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
@@ -156,6 +156,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
                 if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null),
             "الفريق" to listOfNotNull(
+                "attendance" to "الحضور",
                 if (user.allows("staff")) "staff" to "ترتيب الموظفين" else null, if (user.allows("offers")) "offers" to "العروض" else null,
                 if (user.allows("prices")) "raise" to "رفع الأسعار" else null),
             "الإعدادات" to (if (user.allows("settings")) listOf("settings" to "الإعدادات", "perms" to "الصلاحيات") else emptyList())
@@ -294,6 +295,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
                         "purchases" -> if (user.allows("suppliers")) PurchasesScreen(store, user) { toast = it }
                         "staff" -> if (user.allows("staff")) StaffScreen(store, user) { toast = it }
+                        "attendance" -> AttendanceScreen(store, user) { toast = it }
                         "offers" -> if (user.allows("offers")) OffersScreen(store) { toast = it }
                         "raise" -> if (user.allows("prices")) PriceRaiseScreen(store) { toast = it }
                         "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }
@@ -499,7 +501,7 @@ fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope
     }
 }
 
-private val navTitles = setOf("البيع", "المخزون", "المشتريات", "الجرد", "طلبات التوريد", "الموردين", "أصناف راكدة", "الفواتير", "الورديات", "العروض", "التقارير", "الإعدادات", "الصلاحيات", "المصروفات", "آخر اليوم", "العملاء (الآجل)", "ترتيب الموظفين", "استلام الموردين")
+private val navTitles = setOf("الحضور", "البيع", "المخزون", "المشتريات", "الجرد", "طلبات التوريد", "الموردين", "أصناف راكدة", "الفواتير", "الورديات", "العروض", "التقارير", "الإعدادات", "الصلاحيات", "المصروفات", "آخر اليوم", "العملاء (الآجل)", "ترتيب الموظفين", "استلام الموردين")
 
 @Composable
 private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {

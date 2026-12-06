@@ -946,7 +946,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         }
                     }
     }
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 648, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,

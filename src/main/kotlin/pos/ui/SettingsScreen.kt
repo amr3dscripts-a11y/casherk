@@ -304,6 +304,34 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("تصدير البيانات (Excel)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("بينزّل ملف Excel واحد فيه كل اللي في البرنامج: الأصناف والمخزون، الفواتير وبنودها، المرتجعات، المشتريات، العملاء، والتقارير — صفحة لكل حاجة. الملف بيتفتح على أي جهاز فيه Excel ومن غير نت، والأرقام فيه أرقام حقيقية تقدر تجمع عليها.",
+                color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                var exporting by remember { mutableStateOf(false) }
+                PrimaryBtn(if (exporting) "بيتصدّر…" else "تصدير Excel", {
+                    if (!exporting) {
+                        exporting = true
+                        Thread {
+                            try {
+                                val f = pos.data.ExcelExport.save(store)
+                                toast("اتحفظ: " + f.name)
+                                try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (_: Throwable) {}
+                            } catch (t: Throwable) {
+                                toast("معرفتش أصدّر الملف — اتأكد إن فيه مساحة على الجهاز")
+                            }
+                            exporting = false
+                        }.start()
+                    }
+                }, Modifier.width(dp(240)), color = Pal.tealBtn, height = 56, enabled = !exporting)
+            }
+            Spacer(Modifier.height(dp(8)))
+            Text("الملف بيتحفظ في مجلد exports جوه مجلد بيانات البرنامج، والمجلد بيتفتح لوحده بعد التصدير.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(14)))
         BackupCard(store, toast)
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {

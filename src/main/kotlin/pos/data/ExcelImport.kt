@@ -113,10 +113,40 @@ class XlsxRead(file: File) {
     }
 
     fun sheet(name: String): List<Map<String, String>> = rowsBySheet[name] ?: emptyList()
+
+    /** أسماء الصفحات اللي في الملف — بنستخدمها نتأكد إن الملف بتاع القسم الصح */
+    val sheetNames: List<String> get() = rowsBySheet.keys.toList()
 }
 
 /** استيراد من Excel: بيضيف الناقص بس. مابيعدّلش ومابيمسحش ومابيكررش حاجة موجودة */
 object ExcelImport {
+
+    /** صفحة كل قسم في ملف Excel */
+    private val sheetBySection = mapOf(
+        "items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير",
+        "purchases" to "المشتريات", "returns" to "المرتجعات"
+    )
+
+    /** اسم القسم بصيغة الملف: «ملف أصناف» */
+    private val fileLabelBySheet = mapOf(
+        "الأصناف" to "أصناف", "العملاء" to "عملاء", "الفواتير" to "فواتير",
+        "المشتريات" to "مشتريات", "المرتجعات" to "مرتجعات"
+    )
+
+    fun sheetOf(section: String): String? = sheetBySection[section]
+
+    fun sectionTitle(section: String): String = sheetBySection[section] ?: section
+
+    /** صفحات الملف، أو فاضي لو الملف مش مقروء */
+    fun sheetsOf(file: File): List<String> = runCatching { XlsxRead(file).sheetNames }.getOrDefault(emptyList())
+
+    /** الملف ده بتاع القسم؟ null يعني مش عارفين نقراه */
+    fun matchesSection(file: File, section: String): Boolean? {
+        val want = sheetOf(section) ?: return true
+        val names = sheetsOf(file)
+        if (names.isEmpty()) return null
+        return want in names
+    }
 
     private fun num(s: String?): Double? = s?.trim()?.replace(",", "")?.takeIf { it.isNotBlank() }?.toDoubleOrNull()
     private fun int(s: String?): Int? = num(s)?.toInt()
@@ -314,7 +344,18 @@ object ExcelImport {
     }
 
     fun run(store: Store, section: String, file: File): ImportResult = try {
-        when (section) {
+        // الأول: نتأكد إن الملف بتاع القسم ده، ونرفض بكلام واضح بدل ما نستورد الغلط
+        val refusal = run {
+            val want = sheetOf(section)
+            val names = if (want != null) sheetsOf(file) else emptyList()
+            if (want != null && names.isNotEmpty() && want !in names) {
+                val other = names.firstOrNull { fileLabelBySheet.containsKey(it) }
+                val why = if (other != null) "الملف ده ملف ${fileLabelBySheet[other]}، وانت في استيراد ${sectionTitle(section)}"
+                else "الملف ده مفيهوش صفحة «$want» — وانت في استيراد ${sectionTitle(section)}"
+                ImportResult(section, file.name, issues = listOf(ImportIssue(0, why + " — ماتستوردش حاجة، اختار الملف الصح.")))
+            } else null
+        }
+        refusal ?: when (section) {
             "items" -> items(store, file)
             "customers" -> customers(store, file)
             "invoices" -> invoices(store, file)

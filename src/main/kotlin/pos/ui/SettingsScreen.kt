@@ -586,6 +586,8 @@ private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Un
 @Composable
 private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Unit, onNewBarcode: (pos.data.Item) -> Unit) {
     val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات")
+    // ملف من قسم تاني أو مش مقروء: بنقولها مرفوض، مش تقرير
+    val refused = r.added == 0 && r.skipped == 0 && r.issues.size == 1 && r.issues[0].row == 0
     WideAlertDialog(
         width = 720,
         onDismissRequest = onClose,
@@ -595,21 +597,28 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
         confirmButton = {
             TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        title = { Text("تقرير استيراد " + (titles[r.section] ?: r.section), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text(if (refused) "الاستيراد اترفض" else "تقرير استيراد " + (titles[r.section] ?: r.section), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, color = if (refused) Pal.red else Pal.ink) },
         text = {
             Column(Modifier.width(dp(672)).heightIn(max = dp(520))) {
                 Text("الملف: " + r.file, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(18))) {
+                if (refused) {
+                    Text(r.issues[0].text, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.padding(vertical = dp(6)))
+                    Spacer(Modifier.height(dp(6)))
+                    Text("ماتغيرش أي حاجة في بياناتك.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                }
+                if (!refused) Row(horizontalArrangement = Arrangement.spacedBy(dp(18))) {
                     Text("اتضاف: ${r.added}", color = Pal.tealDeep, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Text("اتخطى (موجود قبل كده): ${r.skipped}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                     if (r.issues.isNotEmpty()) Text("مشاكل: ${r.issues.size}", color = Pal.red, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
+                if (refused) { /* المشكلة نفسها اتكتبت فوق */ }
                 Spacer(Modifier.height(dp(10)))
                 if (r.added == 0 && r.skipped == 0 && r.issues.isEmpty()) {
                     Text("الملف فاضي — مفيش صفوف فيه.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }
-                if (r.issues.isNotEmpty()) {
+                if (r.issues.isNotEmpty() && !refused) {
                     ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(380))) {
                         r.issues.forEach { iss ->
                             Column(Modifier.fillMaxWidth().padding(vertical = dp(6))) {
@@ -646,7 +655,9 @@ private fun ImportPickDialog(store: Store, section: String, onClose: () -> Unit,
         )
         dirs.flatMap { d -> (d.listFiles() ?: emptyArray()).filter { it.isFile && it.name.lowercase().endsWith(".xlsx") } }
             .distinctBy { it.absolutePath }
-            .sortedByDescending { it.lastModified() }
+            .map { f -> f to pos.data.ExcelImport.matchesSection(f, section) }
+            // ملفات القسم الأول، وبعدين الباقي
+            .sortedWith(compareByDescending<Pair<java.io.File, Boolean?>> { it.second != false }.thenByDescending { it.first.lastModified() })
             .take(40)
     }
     WideAlertDialog(
@@ -661,15 +672,18 @@ private fun ImportPickDialog(store: Store, section: String, onClose: () -> Unit,
         title = { Text("استيراد " + (titles[section] ?: section) + " — اختار الملف", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(712)).heightIn(max = dp(500))) {
-                Text("دي ملفات Excel اللي في مجلد التصدير والتنزيلات. دوس على الملف اللي عايز تستورده.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text("ملفات ${titles[section] ?: section} الأول — والباقي متعَلّم إنه ملف قسم تاني.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
                 if (files.isEmpty()) {
                     Text("مفيش ملفات Excel في المجلدات دي — استخدم «ملف من مكان تاني».", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }
                 ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(360))) {
-                    files.forEach { f ->
+                    files.forEach { (f, ok) ->
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).clickable { onPicked(f) }.padding(vertical = dp(8), horizontal = dp(10))) {
-                            Text(f.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(f.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                                if (ok == false) Text("ملف قسم تاني", color = Pal.red, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
                             Text(f.parentFile?.absolutePath ?: "", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                         }
                         HLine()

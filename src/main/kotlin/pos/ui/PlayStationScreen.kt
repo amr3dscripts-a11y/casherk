@@ -196,6 +196,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (editing && canEdit) {
         var draft by remember { mutableStateOf(store.psDevices()) }
         WideAlertDialog(
+            maxHeight = 700,
             onDismissRequest = { editing = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "حفظ", onClick = {
@@ -207,9 +208,9 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             dismissButton = { TextButton(tip = "قفل", onClick = { editing = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("الأجهزة والأسعار", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                val listH = (draft.size * 190 + 10).coerceAtMost(330)
+                // بلوكين كاملين بالظبط (كل بلوك ~194) عشان مايبانش بلوك مقطوع في النص
+                val listH = (draft.size * 200 + 10).coerceAtMost(392)
                 Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Text("السعر بالساعة. «فردي» للاعب واحد و«ملتي» لأكتر من لاعب. «حد الساعات» = أقصى مدة قبل ما يطلع تحذير (بدون = مفيش حد).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     // سعر ساعة الواي فاي: بيتحفظ على طول، والجلسة بتاخد السعر وقت التشغيل
                     var wifiTxt by remember { mutableStateOf(if (store.db.settings.wifiRate > 0) money(store.db.settings.wifiRate) else "") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -233,31 +234,47 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     }
                     ScrollCol(Modifier.fillMaxWidth().height(dp(listH))) {
                         draft.forEachIndexed { i, d ->
-                            // سطرين لكل جهاز: المودال عرضه 560 فالسطر الواحد بيزنق الحقول
-                            Column(Modifier.fillMaxWidth().padding(bottom = dp(10))) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                    BigField(d.name, { v -> draft = draft.toMutableList().also { it[i] = d.copy(name = v) } }, "اسم الجهاز", Modifier.weight(1.3f), 52)
-                                    BigField(if (d.kind.isBlank()) "PS5" else d.kind, { v -> draft = draft.toMutableList().also { it[i] = d.copy(kind = v) } }, "النوع", Modifier.weight(0.7f), 52)
-                                    BigField(if (d.maxHours > 0) money(d.maxHours) else "بدون", { v -> draft = draft.toMutableList().also { it[i] = d.copy(maxHours = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "حد الساعات", Modifier.weight(1f), 52, keyboardNumbers = true)
-                                }
-                                Spacer(Modifier.height(dp(8)))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                    BigField(money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "فردي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
-                                    BigField(money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "ملتي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
-                                    val ast = store.assetOfPs(d.id)
+                            val ast = store.assetOfPs(d.id)
+                            // بلوك واضح لكل جهاز: إطار تقيل وخلفية مختلفة سنة، عنوان سطر واحد، وحقول بعنوان فوق كل واحد
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(dp(16)))
+                                    .background(if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF23262C) else androidx.compose.ui.graphics.Color(0xFFF1E9DF))
+                                    .border(BorderStroke(dp(2.5f), if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF6E7885) else androidx.compose.ui.graphics.Color(0xFFC9BDAD)), RoundedCornerShape(dp(16)))
+                                    .padding(dp(8))
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(d.name.ifBlank { "جهاز جديد" }, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                                     Text(
-                                        if (ast != null) "${ast.barcode} · ${ast.hours.toInt()} س" else "بلا أصل",
-                                        color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f)
+                                        " · " + d.kind.ifBlank { "PS5" } + " · " + (ast?.barcode?.takeIf { it.isNotBlank() } ?: "بلا أصل"),
+                                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f)
                                     )
                                 }
-                                if (store.db.settings.filmSection) {
-                                    Spacer(Modifier.height(dp(8)))
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                        BigField(if (d.filmRate > 0) money(d.filmRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(filmRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "فيلم / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
-                                        Text(if (d.filmRate > 0) "وضع الأفلام شغال على الجهاز" else "فاضي = الجهاز مش بيعرض أفلام", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.height(dp(6)))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    LblField("اسم الجهاز", d.name, { v -> draft = draft.toMutableList().also { it[i] = d.copy(name = v) } }, Modifier.weight(1.2f))
+                                    LblField("النوع", d.kind.ifBlank { "PS5" }, { v -> draft = draft.toMutableList().also { it[i] = d.copy(kind = v) } }, Modifier.weight(0.8f))
+                                    LblField("حد الساعات", if (d.maxHours > 0) money(d.maxHours) else "بدون", { v -> draft = draft.toMutableList().also { it[i] = d.copy(maxHours = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
+                                }
+                                Spacer(Modifier.height(dp(6)))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    LblField("فردي / ساعة", money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
+                                    LblField("ملتي / ساعة", money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
+                                    if (store.db.settings.filmSection)
+                                        LblField("فيلم / ساعة", if (d.filmRate > 0) money(d.filmRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(filmRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
+                                    else Column(Modifier.weight(1f)) {
+                                        Text("عدّاد الصيانة", color = Pal.ink2, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                                        Spacer(Modifier.height(dp(3)))
+                                        Box(Modifier.fillMaxWidth().height(dp(48)).clip(RoundedCornerShape(dp(12))).background(Pal.chipBg), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                if (ast != null && ast.maintLimit > 0) "${ast.hours.toInt()} س من ${ast.maintLimit.toInt()}" else "بلا عدّاد",
+                                                color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(dp(10)))
                         }
                     }
                 }
@@ -649,6 +666,16 @@ private fun rankDevices(store: Store, devices: List<PsDevice>): List<PsDevice> {
     }
     fun num(d: PsDevice): Int = Regex("\\d+").find(d.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE
     return devices.sortedWith(compareBy({ rank(it) }, { num(it) }, { it.name }))
+}
+
+/** حقل بعنوان فوقه — الحقول في البلوكات المتكررة بتبقى صفوف متساوية وواضحة */
+@Composable
+private fun LblField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, numbers: Boolean = false) {
+    Column(modifier) {
+        Text(label, color = Pal.ink2, fontSize = fs(12), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+        Spacer(Modifier.height(dp(2)))
+        BigField(value, onChange, label, Modifier.fillMaxWidth(), 40, keyboardNumbers = numbers, textSize = 16)
+    }
 }
 
 /** شيب تحذير واضح: عنوان نوع التحذير + التفاصيل، خط كبير وسطر واحد */

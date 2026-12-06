@@ -51,6 +51,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var assetsOpen by remember { mutableStateOf(false) }
     var dartsFor by remember { mutableStateOf(0L) }
+    var drinkFor by remember { mutableStateOf(0L) }
     var platsOpen by remember { mutableStateOf(false) }
     var booksOpen by remember { mutableStateOf(false) }
     var cancelTarget by remember { mutableStateOf(0L) }
@@ -285,6 +286,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (platsOpen && canEdit) PlatformsDialog(store, toast, { platsOpen = false })
     if (booksOpen) BookingsDialog(store, user, toast, cancelTarget) { booksOpen = false; cancelTarget = 0L }
 
+    if (drinkFor > 0L) {
+        val ds = store.db.psSessions.firstOrNull { it.id == drinkFor }
+        if (ds != null) DrinkPickerDialog(store, ds, toast) { drinkFor = 0L }
+    }
+
     if (dartsFor > 0) {
         val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
         if (ds != null) DartsDialog(store, ds, user, toast, { dartsFor = 0L })
@@ -484,43 +490,26 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             GhostBtn(if (ds.isEmpty()) "أضف دراع" else "إدارة الدراعات", { dartsFor = live.id }, Modifier.width(dp(180)), height = 48)
                         }
                     }
-                    if (live.lines.isNotEmpty()) {
-                        live.lines.forEach { l ->
-                            val removable = !l.itemId.startsWith("dart:") && !l.itemId.startsWith("bundle:")
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${l.name} × ${l.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
-                                Text("${money(l.price * l.qty)} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
-                                if (removable) {
-                                    Spacer(Modifier.width(dp(8)))
-                                    Box(
-                                        Modifier.size(dp(32)).clip(RoundedCornerShape(dp(8))).background(Pal.chipBg)
-                                            .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(8)))
-                                            .clickable { store.psRemoveLine(live.id, l.itemId) },
-                                        contentAlignment = Alignment.Center
-                                    ) { Text("×", color = Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body) }
-                                }
-                            }
-                        }
+                    // بنود الجلسة + زرار «أضف مشروب» — الزرار ظاهر دايمًا حتى لو الجلسة لسه من غير بنود
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (live.lines.any { it.itemId.startsWith("dart:") } || live.bundleName.isNotBlank()) "بنود الجلسة" else "مشروبات", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                        if (drinks > 0) Text("${money(drinks)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Spacer(Modifier.width(dp(10)))
+                        GhostBtn("أضف مشروب", { drinkFor = live.id }, Modifier.width(dp(150)), height = 44)
                     }
-                    if (drinks > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (live.lines.any { it.itemId.startsWith("dart:") } || live.bundleName.isNotBlank()) "بنود الجلسة" else "مشروبات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
-                        Text("${money(drinks)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    }
-                    if (store.liveItems.isNotEmpty()) {
-                        Text("ضيف مشروب على الجلسة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            store.liveItems.sortedByDescending { it.soldCount }.take(8).forEach { it ->
-                                Row(
-                                    Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.white)
-                                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
-                                        .clickable { store.psAddLine(live.id, it) }
-                                        .padding(horizontal = dp(12), vertical = dp(8)),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(it.name, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
-                                    Spacer(Modifier.width(dp(6)))
-                                    Text(money(it.salePrice), color = Pal.accent, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Head)
-                                }
+                    if (live.lines.isNotEmpty()) live.lines.forEach { l ->
+                        val removable = !l.itemId.startsWith("dart:") && !l.itemId.startsWith("bundle:")
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${l.name} × ${l.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                            Text("${money(l.price * l.qty)} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            if (removable) {
+                                Spacer(Modifier.width(dp(8)))
+                                Box(
+                                    Modifier.size(dp(32)).clip(RoundedCornerShape(dp(8))).background(Pal.chipBg)
+                                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(8)))
+                                        .clickable { store.psRemoveLine(live.id, l.itemId) },
+                                    contentAlignment = Alignment.Center
+                                ) { Text("×", color = Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body) }
                             }
                         }
                     }
@@ -666,6 +655,71 @@ private fun rankDevices(store: Store, devices: List<PsDevice>): List<PsDevice> {
     }
     fun num(d: PsDevice): Int = Regex("\\d+").find(d.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE
     return devices.sortedWith(compareBy({ rank(it) }, { num(it) }, { it.name }))
+}
+
+/**
+ * قايمة إضافة مشروب على جلسة: بحث بالاسم أو الباركود، وكل صنف في صف طويل واضح —
+ * اسم وسعر بحجم كبير، شيب مخزون، والباركود سطر صغير أغمق من الباهت.
+ */
+@Composable
+private fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) -> Unit, onClose: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
+    val list = if (q.isBlank()) all else all.filter {
+        it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true)
+    }
+    WideAlertDialog(
+        maxHeight = 720,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text("أضف مشروب — ${session.deviceName}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                BigField(q, { q = it }, "ابحث بالاسم أو الباركود", Modifier.fillMaxWidth(), 60, textSize = 20)
+                if (list.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(dp(180)), contentAlignment = Alignment.Center) {
+                        Text("مفيش صنف بالاسم أو الباركود ده", color = Pal.ink2, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                } else {
+                    ScrollCol(Modifier.fillMaxWidth().height(dp(430))) {
+                        list.forEach { it0 ->
+                            val avail = it0.qty / it0.scale.coerceAtLeast(1)
+                            Row(
+                                Modifier.fillMaxWidth().height(dp(76))
+                                    .clip(RoundedCornerShape(dp(14))).background(Pal.chipBg)
+                                    .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
+                                    .clickable {
+                                        val err = store.psAddItem(session.id, it0.id)
+                                        if (err != null) toast(err) else { toast("اتضاف ${it0.name} على ${session.deviceName}"); onClose() }
+                                    }
+                                    .padding(horizontal = dp(12)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(it0.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                                        Spacer(Modifier.width(dp(10)))
+                                        Text("${money(it0.salePrice)} ج.م", color = Pal.accent, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                                    }
+                                    Text(if (it0.barcode.isNotBlank()) ltr(it0.barcode) else "بلا باركود", color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+                                }
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(dp(20)))
+                                        .background(if (avail > 0) Pal.tealSoft else Pal.redSoft)
+                                        .border(BorderStroke(dp(1.5f), if (avail > 0) Pal.tealBtn else Pal.red), RoundedCornerShape(dp(20)))
+                                        .padding(horizontal = dp(12), vertical = dp(6))
+                                ) {
+                                    Text(if (avail > 0) "متاح $avail" else "خلص", color = if (avail > 0) Pal.tealDeep else Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                                }
+                            }
+                            Spacer(Modifier.height(dp(6)))
+                        }
+                    }
+                }
+            }
+        }
+    )
 }
 
 /** حقل بعنوان فوقه — الحقول في البلوكات المتكررة بتبقى صفوف متساوية وواضحة */

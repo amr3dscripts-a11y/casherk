@@ -1098,6 +1098,16 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
+    /** إضافة صنف (مشروب) على جلسة مفتوحة مع التحقق من المخزون. بيرجع رسالة لو مش ممكن */
+    fun psAddItem(sessionId: Long, itemId: String): String? {
+        val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s0.open) return "الجلسة مقفولة"
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        if (it0.qty < it0.scale.coerceAtLeast(1)) return "«${it0.name}» خلص من المخزون — مش هينفع يتضاف"
+        psAddLine(sessionId, it0)
+        return null
+    }
+
     // ---------- الواي فاي كوقت مفتوح ----------
     // السعر بيتثبت لحظة التشغيل، والمدة بتتحسب لحد القفل. لو اتقفل واتفتح تاني، الدقايق بتتراكم.
 

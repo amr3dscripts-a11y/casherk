@@ -2,6 +2,7 @@ package pos.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +35,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -287,8 +289,34 @@ fun ChoiceCard(label: String, hint: String, selected: Boolean, onClick: () -> Un
     }
 }
 
+/** إطار النوافذ: طبقة فوق الشاشة بعرض المحتوى (بحد أقصى عرض الشاشة) وطول المحتوى (بحد أقصى طول الشاشة) */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun AutoDialog(
+    onDismissRequest: () -> Unit,
+    width: Int,
+    maxHeight: Int,
+    body: @Composable (Dp) -> Unit
+) {
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val winPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val maxW = with(dens) { winPx.width.toDp() } - dp(24)
+    val maxH = with(dens) { winPx.height.toDp() } - dp(24)
+    val w = minOf(dp(width), maxW)
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.Center,
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true, dismissOnClickOutside = true)
+    ) {
+        val winW = with(dens) { winPx.width.toDp() }
+        val winH = with(dens) { winPx.height.toDp() }
+        Box(Modifier.width(winW).height(winH).background(Color(0x55000000)).pointerInput(Unit) { detectTapGestures { onDismissRequest() } }, contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(max = maxW).heightIn(max = maxH).pointerInput(Unit) { detectTapGestures { } }) { body(w) }
+        }
+    }
+}
+
 /** نافذة واسعة: بتاخد عرض المحتوى اللي محتاجاه بدل ما تتزنق في عرض ثابت */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun BigDialog(
     onDismiss: () -> Unit,
@@ -300,32 +328,26 @@ fun BigDialog(
     dismissLabel: String = "إلغاء",
     content: @Composable () -> Unit
 ) {
-    androidx.compose.material3.BasicAlertDialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    AutoDialog(onDismissRequest = onDismiss, width = width, maxHeight = maxHeight + 170) { w ->
         CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(dp(12)), contentAlignment = Alignment.Center) {
-            val w = minOf(dp(width), maxWidth)
             Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
                 Column(Modifier.width(w)) {
-                Text(title, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
-                Spacer(Modifier.height(dp(14)))
-                ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { content() }
-                Spacer(Modifier.height(dp(12)))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                    if (onConfirm != null) {
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn).clickable { onConfirm() }.padding(vertical = dp(15)), contentAlignment = Alignment.Center) {
-                            Text(confirmLabel, color = Pal.onAccent, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(title, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.height(dp(14)))
+                    ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { content() }
+                    Spacer(Modifier.height(dp(12)))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                        if (onConfirm != null) {
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn).clickable { onConfirm() }.padding(vertical = dp(15)), contentAlignment = Alignment.Center) {
+                                Text(confirmLabel, color = Pal.onAccent, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
                         }
-                    }
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onDismiss() }.padding(vertical = dp(15)), contentAlignment = Alignment.Center) {
-                        Text(dismissLabel, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(dp(14))).background(Pal.chipBg).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))).clickable { onDismiss() }.padding(vertical = dp(15)), contentAlignment = Alignment.Center) {
+                            Text(dismissLabel, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
                     }
                 }
             }
-        }
-        }
         }
     }
 }
@@ -469,7 +491,6 @@ fun StatCard(label: String, value: String, hint: String = "", modifier: Modifier
 }
 
 /** بديل AlertDialog بعرض محتواه: نفس أزرار التأكيد والإلغاء، بس المودال بيوسّع بدل ما يزنق المحتوى */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WideAlertDialog(
     onDismissRequest: () -> Unit,
@@ -483,27 +504,21 @@ fun WideAlertDialog(
     titleContentColor: androidx.compose.ui.graphics.Color = Pal.ink,
     textContentColor: androidx.compose.ui.graphics.Color = Pal.ink
 ) {
-    androidx.compose.material3.BasicAlertDialog(
-        onDismissRequest = onDismissRequest,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    AutoDialog(onDismissRequest = onDismissRequest, width = width, maxHeight = maxHeight + 150) { w ->
         CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(dp(12)), contentAlignment = Alignment.Center) {
-            val w = minOf(dp(width), maxWidth)
             Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(18))) {
                 Column(Modifier.width(w)) {
-                title()
-                Spacer(Modifier.height(dp(10)))
-                ScrollCol(Modifier.heightIn(max = dp(maxHeight)), tail = 0.dp) { text() }
-                Spacer(Modifier.height(dp(10)))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                    dismissButton()
-                    Spacer(Modifier.weight(1f))
-                    confirmButton()
+                    title()
+                    Spacer(Modifier.height(dp(10)))
+                    ScrollCol(Modifier.heightIn(max = dp(maxHeight)), tail = 0.dp) { text() }
+                    Spacer(Modifier.height(dp(10)))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        dismissButton()
+                        Spacer(Modifier.weight(1f))
+                        confirmButton()
+                    }
                 }
             }
-        }
-        }
         }
     }
 }

@@ -268,10 +268,13 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                 Text("العرض على إيه؟", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("كل الفاتورة", scope == "all", { scope = "all" }, Modifier.weight(1f))
-                    Chip("أصناف", scope == "items", { scope = "items" }, Modifier.weight(1f))
-                    Chip("مجموعات", scope == "groups", { scope = "groups" }, Modifier.weight(1f))
-                    Chip("بلايستيشن", scope == "ps", { scope = "ps" }, Modifier.weight(1f))
+                    Chip("كل الفاتورة", scope == "all", { scope = "all" }, Modifier.weight(1f), stretch = true)
+                    Chip("أصناف", scope == "items", { scope = "items" }, Modifier.weight(1f), stretch = true)
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("مجموعات", scope == "groups", { scope = "groups" }, Modifier.weight(1f), stretch = true)
+                    Chip("بلايستيشن", scope == "ps", { scope = "ps" }, Modifier.weight(1f), stretch = true)
                 }
                 if (scope == "ps") {
                     Spacer(Modifier.height(dp(10)))

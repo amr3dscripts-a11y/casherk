@@ -218,7 +218,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     modsFor?.let { mi ->
         val chosen = mi.mods.filter { it.name in modsPick }
         val unitPrice = (if (modsUnit > 1) mi.packSale else mi.salePrice) + chosen.sumOf { it.price }
-        WideAlertDialog(width = 900, 
+        WideAlertDialog(width = 568, 
             onDismissRequest = { modsFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "إضافة للفاتورة", onClick = {
@@ -256,6 +256,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
     zeroPriceFor?.let { zi ->
         WideAlertDialog(
+            width = 218,
             onDismissRequest = { zeroPriceFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "حفظ السعر وإضافة", onClick = {
@@ -283,6 +284,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     if (showLow) {
         val lowItems = items.filter { it.low }
         WideAlertDialog(
+            width = 218,
             onDismissRequest = { showLow = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = { TextButton(tip = "تمام", onClick = { showLow = false }) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text("أصناف قربت تخلص", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -563,6 +565,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val linesNow = cart.toList()
         val matched = store.matchingOffers(linesNow)
         WideAlertDialog(
+            width = 628,
             onDismissRequest = { showDiscount = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = { TextButton(tip = "تمام", onClick = { showDiscount = false }) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text("الخصم على الفاتورة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -599,6 +602,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
     if (confirmClear) {
         WideAlertDialog(
+            width = 508,
             onDismissRequest = { confirmClear = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "امسح", onClick = { cart.clear(); confirmClear = false }) { Text("امسح الفاتورة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
@@ -669,7 +673,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showHeld) {
-        WideAlertDialog(width = 900, 
+        WideAlertDialog(width = 508, 
             onDismissRequest = { showHeld = false },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
@@ -1268,7 +1272,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
     val lossVal = lossText.toDoubleOrNull() ?: 0.0
     val canFail = inv != null && inv.delivery && !store.failedDelivery(inv.id)
     val rMethod = if (failed && inv != null) (if (inv.payMethod == Pay.CREDIT) Pay.CASH else inv.payMethod) else method
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 568, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -1496,7 +1500,7 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
     val toIso = if (byDate) parseD(toD) else null
     fun inRange(st: List<Store.StmtLine>) = st.filter { l -> val d = l.ts.substringBefore('T'); (fromIso == null || d >= fromIso) && (toIso == null || d <= toIso) }
     val dateBad = byDate && ((fromD.isNotEmpty() && fromIso == null) || (toD.isNotEmpty() && toIso == null) || (fromIso != null && toIso != null && fromIso > toIso))
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 648, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             if (c != null) TextButton(tip = "اطبع التقرير", enabled = !dateBad, onClick = {
@@ -1662,6 +1666,7 @@ private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
     val name = remember { pos.print.Printers.defaultPrinterName() }
     val msg = lastPrintMsgState.value
     WideAlertDialog(
+        width = 608,
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "جرّب", enabled = !busy, onClick = {

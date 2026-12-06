@@ -26,7 +26,7 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
     var lockTick by remember { mutableStateOf(0) }
     val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 568, 
         onDismissRequest = {}, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "ابدأ الشيفت", onClick = {
@@ -97,7 +97,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
     if (askOpen) {
         val open = store.db.tableOrders
         val tot = open.sumOf { it.total }
-        WideAlertDialog(width = 900, 
+        WideAlertDialog(width = 568, 
             onDismissRequest = { askOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) result = store.closeShift(user, c, note = note) }) {
                 Text("اقفل برضه", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
@@ -113,7 +113,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
     }
     val r = result
     val f = r ?: store.shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 608, 
         onDismissRequest = { if (r == null) onCancel() }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(onClick = {
@@ -164,7 +164,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
 fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: () -> Unit) {
     var mgrCount by remember { mutableStateOf("") }
     val f = store.shiftFigures(sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs, sh.openFloat)
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 608, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("وردية ${sh.userName} · ${fmtDate(sh.startTs.take(10))}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },

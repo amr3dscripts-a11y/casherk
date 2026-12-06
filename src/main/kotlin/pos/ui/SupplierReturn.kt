@@ -40,7 +40,7 @@ fun SupplierReturnDialog(store: Store, user: User?, preSupplier: Supplier? = nul
     val ready = sup != null && built.any { it.units > 0 } && tooMany == null && settle.isNotBlank() &&
         (settle == "exchange" || amount > 0) && (settle != "cash" || method.isNotBlank())
 
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 748, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(enabled = ready, onClick = {

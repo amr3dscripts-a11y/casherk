@@ -371,7 +371,7 @@ private fun UserDialog(store: Store, user: User?, canEditApproval: Boolean, onDi
         onSaved(n)
     }
 
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 808, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,

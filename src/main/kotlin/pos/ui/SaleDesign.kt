@@ -221,6 +221,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         "Esc" to "يقفل النافذة المفتوحة، أو يرجّعك من البحث"
     )
     WideAlertDialog(
+        width = 668,
         onDismissRequest = onDismiss,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onDismiss) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },

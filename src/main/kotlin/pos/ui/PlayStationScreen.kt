@@ -197,6 +197,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (editing && canEdit) {
         var draft by remember { mutableStateOf(store.psDevices()) }
         WideAlertDialog(
+            width = 568,
             maxHeight = 700,
             onDismissRequest = { editing = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
@@ -298,6 +299,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 
     starting?.let { dev ->
         WideAlertDialog(
+            width = 548,
             onDismissRequest = { starting = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {},
             dismissButton = { TextButton(tip = "رجوع", onClick = { starting = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
@@ -398,6 +400,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         val drinks = store.psLinesTotal(live)
         val grand = timeTotal + drinks + store.psWifiTotal(live)
         WideAlertDialog(
+            width = 528,
             maxHeight = 700,
             onDismissRequest = { closing = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
@@ -669,6 +672,7 @@ private fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) 
         it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true)
     }
     WideAlertDialog(
+        width = 608,
         maxHeight = 720,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
@@ -768,6 +772,7 @@ private fun AssetsDialog(store: Store, user: User, onClose: () -> Unit, toast: (
     var maintFor by remember { mutableStateOf<Asset?>(null) }
     val list = store.assets()
     WideAlertDialog(
+        width = 568,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         dismissButton = {},
@@ -829,6 +834,7 @@ private fun AssetsDialog(store: Store, user: User, onClose: () -> Unit, toast: (
         var note by remember(asset.id) { mutableStateOf("") }
         var reset by remember(asset.id) { mutableStateOf(true) }
         WideAlertDialog(
+            width = 548,
             onDismissRequest = { maintFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "سجل", onClick = {
@@ -894,6 +900,7 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
     }
 
     WideAlertDialog(
+        width = 548,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         dismissButton = {},
@@ -974,6 +981,7 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
 private fun PlatformsDialog(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
     var draft by remember { mutableStateOf(store.platforms()) }
     WideAlertDialog(
+        width = 568,
         maxHeight = 700,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
@@ -1043,6 +1051,7 @@ private fun BookingsDialog(store: Store, user: User, toast: (String) -> Unit, ca
     val upcoming = store.psBookingsUpcoming()
 
     WideAlertDialog(
+        width = 568,
         maxHeight = 720,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},

@@ -77,7 +77,7 @@ fun PriceLookupDialog(store: Store, onClose: () -> Unit) {
 
     WideAlertDialog(
         onDismissRequest = onClose,
-        width = 880,
+        width = 888,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("استعلام شامل", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },

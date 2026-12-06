@@ -190,6 +190,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
     val mult = if (canPack && packs) item.perPack else 1
     val n = if (item.loose) (parseQ(add, item.scale) ?: 0) else (add.toIntOrNull() ?: 0) * mult
     WideAlertDialog(
+        width = 468,
         onDismissRequest = onClose,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -290,6 +291,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val groups = store.allGroups
 
     WideAlertDialog(
+        width = 608,
         onDismissRequest = onClose,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -539,6 +541,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
 
     dup?.let { d ->
         WideAlertDialog(
+            width = 448,
             onDismissRequest = { dup = null },
             containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             title = { Text(if (dupByCode) "الباركود ده مستخدم قبل كده" else "الصنف ده موجود بالفعل", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -566,6 +569,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
 
     if (confirmDelete && item != null) {
         WideAlertDialog(
+            width = 448,
             onDismissRequest = { confirmDelete = false },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
@@ -589,6 +593,7 @@ fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose
     val bytes = remember(img) { pos.print.Receipt.toPngBytes(img) }
     val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
     WideAlertDialog(
+        width = 448,
         onDismissRequest = onClose,
         containerColor = Pal.sand,
         titleContentColor = Pal.ink,
@@ -618,7 +623,7 @@ fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose
 private fun LayersDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
     var edits by remember { mutableStateOf(mapOf<Long, String>()) }
     val layers = store.layersOf(item.id)
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 608, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("طبقات التكلفة: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -652,6 +657,7 @@ private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Uni
     val unit = if (packs && item.hasPack) item.perPack else 1
     val k = (n.toIntOrNull() ?: 0) * unit
     WideAlertDialog(
+        width = 468,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "انقل للمحل", onClick = {

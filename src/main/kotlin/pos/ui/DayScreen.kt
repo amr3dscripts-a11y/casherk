@@ -230,7 +230,7 @@ private fun CashTakeDialog(store: Store, user: User, toast: (String) -> Unit, on
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val takes = store.cashTakesOf()
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 568, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -269,7 +269,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
     val txns = store.txnsOf().reversed()
     val payments = txns.count { it.kind == "payment" }
     val comm = store.commissionOf()
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 628, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -335,6 +335,7 @@ internal fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, to
     }
     val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
     WideAlertDialog(
+        width = 398,
         onDismissRequest = onDismiss,
         containerColor = Pal.sand,
         titleContentColor = Pal.ink,

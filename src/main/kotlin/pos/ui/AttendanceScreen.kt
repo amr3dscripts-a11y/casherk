@@ -217,6 +217,7 @@ private fun ManualAttDialog(store: Store, user: User, onClose: () -> Unit, toast
     var err by remember { mutableStateOf("") }
 
     WideAlertDialog(
+        width = 508,
         maxHeight = 700,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {

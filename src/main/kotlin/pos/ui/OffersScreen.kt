@@ -80,6 +80,7 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
 
     confirmDelete?.let { o ->
         WideAlertDialog(
+            width = 298,
             onDismissRequest = { confirmDelete = null },
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
@@ -224,7 +225,7 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
         (scope == "ps" && psH > 0 && psP > 0 && psItemId.isNotBlank())
     val valid = name.isNotBlank() && scopeOk && (scope == "ps" || (v > 0 && (kind == "amount" || v <= 90)))
 
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 568, 
         onDismissRequest = onDismiss,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,

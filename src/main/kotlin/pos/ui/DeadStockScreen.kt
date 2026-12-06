@@ -132,6 +132,7 @@ fun DeadStockScreen(store: Store, user: User, toast: (String) -> Unit) {
         var vTxt by remember { mutableStateOf(if (st.deadStockValueAlert > 0) money(st.deadStockValueAlert).replace(",", "") else "") }
         var cTxt by remember { mutableStateOf(if (st.deadStockCountAlert > 0) st.deadStockCountAlert.toString() else "") }
         WideAlertDialog(
+            width = 608,
             onDismissRequest = { alertCfg = false },
             containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {

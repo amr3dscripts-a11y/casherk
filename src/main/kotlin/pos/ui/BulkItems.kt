@@ -80,6 +80,7 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
     val (rows, bad) = remember(text) { parseBulk(text) }
     val shape = RoundedCornerShape(dp(14))
     WideAlertDialog(
+        width = 948,
         onDismissRequest = onClose,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {

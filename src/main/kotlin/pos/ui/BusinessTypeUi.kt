@@ -38,7 +38,7 @@ fun BusinessTypeChooser(store: Store, toast: (String) -> Unit, firstRun: Boolean
     }
     pending?.let { t ->
         val hidden = store.looseCountHiddenBy(t.id)
-        WideAlertDialog(width = 900, 
+        WideAlertDialog(width = 528, 
             onDismissRequest = { pending = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "اطبّق", onClick = { store.setBusinessType(t.id, true); pending = null; toast("نوع النشاط: ${t.label}"); onDone() }) {
@@ -66,7 +66,7 @@ fun BusinessTypeChooser(store: Store, toast: (String) -> Unit, firstRun: Boolean
 fun BusinessTypeFirstRun(store: Store, toast: (String) -> Unit) {
     var later by remember { mutableStateOf(false) }
     if (later) return
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 568, 
         onDismissRequest = { }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
         dismissButton = { TextButton(tip = "اختار بعدين", onClick = { later = true }) { Text("اختار بعدين", fontSize = fs(19), fontFamily = Body) } },

@@ -173,6 +173,7 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
     var limit by remember { mutableStateOf(c?.limit?.takeIf { it > 0 }?.let { money(it).replace(",", "") } ?: "") }
     var err by remember { mutableStateOf("") }
     WideAlertDialog(
+        width = 488,
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "حفظ", onClick = {
@@ -209,7 +210,7 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
     var method by remember { mutableStateOf(Pay.CASH) }
     var err by remember { mutableStateOf("") }
     val amt = amount.toDoubleOrNull() ?: 0.0
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 508, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد التحصيل", onClick = {
@@ -247,7 +248,7 @@ private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, o
     var note by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     val amt = amount.toDoubleOrNull() ?: 0.0
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 508, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد", onClick = {
@@ -276,7 +277,7 @@ private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, o
 private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
     val lines = store.statement(c.id)
     val bal = store.balanceOf(c.id)
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 608, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onDismiss) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("كشف حساب ${c.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },

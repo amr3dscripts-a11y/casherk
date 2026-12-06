@@ -125,7 +125,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
     voidInv?.let { inv ->
         var reason by remember(inv.id) { mutableStateOf("") }
         var err by remember(inv.id) { mutableStateOf("") }
-        WideAlertDialog(width = 900, 
+        WideAlertDialog(width = 528, 
             onDismissRequest = { voidInv = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "إلغاء الفاتورة", onClick = {

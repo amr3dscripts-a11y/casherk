@@ -681,7 +681,7 @@ fun UpdateDialog(latest: pos.update.Update.Latest, onDismiss: () -> Unit) {
         }.start()
     }
     val sizeMb = pos.update.Update.mb(if (latest.size > 0) latest.size else 0)
-    WideAlertDialog(width = 900,
+    WideAlertDialog(width = 568,
         onDismissRequest = { if (progress < 0) onDismiss() },
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {

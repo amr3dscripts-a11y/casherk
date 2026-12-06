@@ -149,7 +149,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, toast: (String) 
     if (pick.isNotEmpty() && t > 0) {
         val move = pick == "move"
         val choices = if (move) (1..store.tablesN()).filter { it != t && store.orderOf(it) == null } else store.db.tableOrders.map { it.table }.filter { it != t }
-        WideAlertDialog(width = 900, 
+        WideAlertDialog(width = 568, 
             onDismissRequest = { pick = "" }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {},
             dismissButton = { androidx.compose.material3.TextButton(onClick = { pick = "" }) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },

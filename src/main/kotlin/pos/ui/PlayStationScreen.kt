@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import pos.data.*
+import pos.ltr
 
 /** التحذير بيبدأ قبل حد الجهاز بكام دقيقة */
 private const val PS_WARN_MIN = 15
@@ -43,6 +44,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     var starting by remember { mutableStateOf<PsDevice?>(null) }
     var editing by remember { mutableStateOf(false) }
     var assetsOpen by remember { mutableStateOf(false) }
+    var dartsFor by remember { mutableStateOf(0L) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
@@ -198,6 +200,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         )
     }
 
+    if (dartsFor > 0) {
+        val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
+        if (ds != null) DartsDialog(store, ds, user, toast, { dartsFor = 0L })
+    }
+
     starting?.let { dev ->
         WideAlertDialog(
             onDismissRequest = { starting = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -252,6 +259,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         val timeTotal = store.psTimeTotal(live.ratePerHour, totalMin)
         val drinks = store.psLinesTotal(live)
         WideAlertDialog(
+            maxHeight = 700,
             onDismissRequest = { closing = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "اقفل", onClick = {
@@ -309,6 +317,18 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             }, Modifier.weight(1f), height = 48)
                         }
                     }
+                    // الدراعات اللي على الجلسة: الأصل بالباركود، والتبديل والكسر من نافذة واحدة
+                    run {
+                        val ds = store.psDarts(live)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            Text(
+                                if (ds.isEmpty()) "الدراعات — مفيش دراع على الجلسة" else "الدراعات · " + ds.joinToString(" · ") { it.barcode },
+                                color = if (ds.isEmpty()) Pal.ink2 else Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                modifier = Modifier.weight(1f), maxLines = 2
+                            )
+                            GhostBtn(if (ds.isEmpty()) "أضف دراع" else "إدارة الدراعات", { dartsFor = live.id }, Modifier.width(dp(180)), height = 48)
+                        }
+                    }
                     if (live.lines.isNotEmpty()) {
                         live.lines.forEach { l ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +338,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         }
                     }
                     if (drinks > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("مشروبات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(if (live.lines.any { it.itemId.startsWith("dart:") }) "بنود الجلسة" else "مشروبات", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
                         Text("${money(drinks)} ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
                     if (store.liveItems.isNotEmpty()) {
@@ -546,4 +566,98 @@ private fun AssetsDialog(store: Store, user: User, onClose: () -> Unit, toast: (
             }
         )
     }
+}
+
+
+/**
+ * دراعات الجهاز: إضافة بالباركود، تبديل، وتسجيل كسر (على العميل بند في الجلسة، أو على المحل).
+ * الدراع أصل بيتتبع بالباركود، فاللي على جلسة مش متاح لغيره، والمكسور بيروح الصيانة.
+ */
+@Composable
+private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    val live = store.db.psSessions.firstOrNull { it.id == session.id } ?: session
+    val darts = store.psDarts(live)
+    val free = store.dartsFree()
+    var scan by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var swapFrom by remember { mutableStateOf<Asset?>(null) }
+    var breakOf by remember { mutableStateOf<Asset?>(null) }
+    var onCustomer by remember { mutableStateOf(true) }
+    var price by remember { mutableStateOf("") }
+
+    fun add() {
+        val e = store.psAddDart(live.id, scan)
+        if (e != null) err = e else { err = ""; toast("الدراع ${scan.trim()} على ${live.deviceName}"); scan = "" }
+    }
+
+    WideAlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("دراعات ${live.deviceName}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${darts.size} دراع على الجلسة", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    Text("${free.size} متاح في القاعة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+                if (darts.isEmpty()) Text("مفيش دراع على الجلسة لسه. اقرا باركوده تحت أو دوس على واحد من المتاحين.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                else ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(190)), verticalArrangement = Arrangement.spacedBy(dp(6)), tail = dp(0)) {
+                    darts.forEach { a ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            Column(Modifier.weight(1f)) {
+                                Text((if (a.name.isBlank()) "دراع" else a.name) + " · " + ltr(a.barcode), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                                Text("العدّاد ${a.hours.toInt()} ساعة" + (if (a.maintLimit > 0) " من ${a.maintLimit.toInt()}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+                            }
+                            GhostBtn("تبديل", { swapFrom = a; breakOf = null; scan = ""; err = "" }, Modifier.width(dp(96)), height = 46)
+                            GhostBtn("اتكسر", { breakOf = a; swapFrom = null; onCustomer = true; price = if (a.breakPrice > 0) money(a.breakPrice) else ""; err = "" }, Modifier.width(dp(96)), height = 46)
+                        }
+                    }
+                }
+                // دراعات متاحة: باركودات بس، دوسة واحدة تنقلها للجلسة
+                if (free.isNotEmpty() && swapFrom == null && breakOf == null) {
+                    Text("متاح: " + free.take(8).joinToString(" · ") { ltr(it.barcode) }, color = Pal.tealDeep, fontSize = fs(14), fontFamily = Body, maxLines = 2)
+                }
+                if (swapFrom == null && breakOf == null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(scan, { v -> scan = v.filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); err = "" }, "باركود الدراع", Modifier.weight(1f), 54, onEnter = { add() })
+                        PrimaryBtn("أضف", { add() }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 54)
+                    }
+                }
+                swapFrom?.let { a ->
+                    Text("تبديل ${ltr(a.barcode)} — اقرا باركود الدراع الجديد", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(scan, { v -> scan = v.filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); err = "" }, "باركود الدراع الجديد", Modifier.weight(1f), 54, onEnter = {
+                            val e = store.psSwapDart(live.id, a.barcode, scan)
+                            if (e != null) err = e else { toast("اتبدل الدراع: ${a.barcode} → ${scan.trim()}"); swapFrom = null; scan = "" }
+                        })
+                        PrimaryBtn("بدّل", {
+                            val e = store.psSwapDart(live.id, a.barcode, scan)
+                            if (e != null) err = e else { toast("اتبدل الدراع: ${a.barcode} → ${scan.trim()}"); swapFrom = null; scan = "" }
+                        }, Modifier.width(dp(110)), color = Pal.tealBtn, height = 54)
+                    }
+                    GhostBtn("إلغاء التبديل", { swapFrom = null; scan = ""; err = "" }, Modifier.fillMaxWidth(), height = 44)
+                }
+                breakOf?.let { a ->
+                    Text("${ltr(a.barcode)} اتكسر — على مين؟", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Chip("على العميل (بند في الحساب)", onCustomer, { onCustomer = true }, Modifier.weight(1f), stretch = true)
+                        Chip("على المحل", !onCustomer, { onCustomer = false }, Modifier.weight(1f), stretch = true)
+                    }
+                    if (onCustomer) BigField(price, { v -> price = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "المبلغ على العميل (ج.م)", Modifier.fillMaxWidth(), 54, keyboardNumbers = true)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        PrimaryBtn("سجّل الكسر", {
+                            val e = store.psBreakDart(live.id, a.barcode, onCustomer, price.toDoubleOrNull() ?: 0.0, user.name)
+                            if (e != null) err = e else {
+                                toast("اتسجل كسر ${a.barcode} وراح الصيانة" + (if (onCustomer && (price.toDoubleOrNull() ?: 0.0) > 0) " · اتحسب على العميل" else ""))
+                                breakOf = null
+                            }
+                        }, Modifier.weight(1f), color = Pal.red, height = 54)
+                        GhostBtn("إلغاء", { breakOf = null; err = "" }, Modifier.weight(1f), height = 54)
+                    }
+                }
+                if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+    )
 }

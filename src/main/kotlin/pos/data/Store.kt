@@ -1178,6 +1178,18 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** ساعات تشغيل بتتضاف على الأصل بعد قفل الجلسة — مش إدخال يدوي */
+    /** نفس عدّاد الساعات بس لأصل بالباركود (دراع، أو أي أصل مش مربوط بجهاز) */
+    fun assetAddHoursBarcode(barcode: String, hours: Double) {
+        if (hours <= 0.0) return
+        val b = barcode.trim()
+        if (b.isEmpty()) return
+        mutate { d ->
+            d.copy(assets = d.assets.map { a ->
+                if (a.barcode.trim().equals(b, ignoreCase = true) && a.active) a.copy(hours = a.hours + hours, totalHours = a.totalHours + hours) else a
+            })
+        }
+    }
+
     fun assetAddHours(deviceId: Long, hours: Double) {
         if (hours <= 0.0) return
         mutate { d ->
@@ -1235,7 +1247,13 @@ class Store(val dir: File = dataDir()) {
             })
         }
         // عدّاد الأصل بيمشي بالساعات الفعلية للجلسة المقفولة (مش إدخال يدوي)
-        closed?.let { c -> if (c.minutes > 0) assetAddHours(c.deviceId, c.minutes / 60.0) }
+        closed?.let { c ->
+            if (c.minutes > 0) {
+                assetAddHours(c.deviceId, c.minutes / 60.0)
+                // الدراعات على الجلسة بتاخد نفس الساعات — العدّاد هو اللي بيحدد صيانتها
+                c.darts.forEach { b -> assetAddHoursBarcode(b, c.minutes / 60.0) }
+            }
+        }
         return closed
     }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }

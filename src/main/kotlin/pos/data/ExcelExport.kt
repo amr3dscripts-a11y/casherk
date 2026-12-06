@@ -25,6 +25,18 @@ object ExcelExport {
 
     private fun methodAr(m: String): String = runCatching { Pay.label(m) }.getOrDefault(m)
 
+    /** الوقت جوه اليوم من ts — بنصدّره عشان الاستيراد يرجّع الساعة زي الأصل (تقارير الورديات) */
+    private fun timeOf(ts: String): String = ts.substringAfter('T', "").take(5)
+
+    private fun kindAr(k: String): String = when (k) {
+        "collect" -> "تحصيل"; "advance" -> "دفعة مقدمة"; "change" -> "باقي محتفظ بيه"
+        "applied" -> "تطبيق رصيد"; "returncredit" -> "رصيد مرتجع"; "refund" -> "رد رصيد"
+        else -> k
+    }
+
+    /** الكمية بالوحدة اللي الناس بتشوفها: 1500 (ألف) للكيلو بتتكتب 1.5 */
+    private fun q(base: Int, scale: Int): Double = Math.round(base.toDouble() * 100.0 / scale.coerceAtLeast(1)) / 100.0
+
     fun methodOf(s: String): String = when (s.trim()) {
         "كاش", "نقدي" -> Pay.CASH
         "فودافون", "فودافون كاش" -> "vodafone"
@@ -58,7 +70,7 @@ object ExcelExport {
             val total = i.qty + i.wqty
             x.row(
                 i.code, i.barcode, i.name, i.group, unitAr(i.unitType),
-                i.qty, i.wqty, total,
+                q(i.qty, i.scale), q(i.wqty, i.scale), q(total, i.scale),
                 i.salePrice, i.buyPrice, i.wholePrice,
                 Math.round(total.toDouble() / i.scale * i.buyPrice * 100.0) / 100.0,
                 i.lowAt, i.soldCount, i.perPack, i.buyDate, i.models.joinToString("، ")
@@ -78,28 +90,60 @@ object ExcelExport {
                 inv.customerName.ifBlank { inv.deliveryName }, inv.lines.size, inv.delivery
             )
         }
-        x.sheet("بنود الفواتير", listOf(10.0, 32.0, 12.0, 10.0, 12.0, 14.0, 22.0))
-        x.head("رقم الفاتورة", "الصنف", "الوحدة", "الكمية", "سعر الوحدة", "إجمالي السطر", "الإضافات")
+        x.sheet("بنود الفواتير", listOf(10.0, 32.0, 12.0, 10.0, 12.0, 14.0, 12.0, 22.0))
+        x.head("رقم الفاتورة", "الصنف", "الوحدة", "الكمية", "سعر الوحدة", "إجمالي السطر", "التكلفة", "الإضافات")
         sales.forEach { inv ->
             inv.lines.forEach { l ->
-                x.row(inv.id, l.name, if (l.isPack) "علبة (${l.unit})" else unitAr(l.unitWord.ifBlank { "piece" }), l.qty, l.price, l.total, l.modsText)
+                x.row(inv.id, l.name, lineUnit(store, l), q(l.qty, l.scale), l.price, l.total, l.cost, l.modsText)
             }
         }
     }
 
+    /** وحدة السطر كما يشوفها الكاشير: «علبة (12)» أو «كيلو» — مش «قطعة» لكل حاجة */
+    private fun lineUnit(store: Store, l: SaleLine): String {
+        if (l.isPack) return "علبة (${l.unit})"
+        val ut = store.db.items.firstOrNull { it.id == l.itemId }?.unitType.orEmpty()
+        return l.unitWord.ifBlank { unitAr(ut) }
+    }
+
     private fun returnsSheet(x: Xlsx, store: Store) {
-        x.sheet("المرتجعات", listOf(10.0, 12.0, 10.0, 22.0, 12.0, 12.0, 12.0, 22.0))
-        x.head("رقم المرتجع", "التاريخ", "الفاتورة", "الكاشير", "القيمة", "اتردّ كاش", "اتخصم من الآجل", "السبب")
+        x.sheet("المرتجعات", listOf(10.0, 12.0, 8.0, 10.0, 22.0, 12.0, 12.0, 12.0, 22.0, 22.0, 14.0, 10.0))
+        x.head("رقم المرتجع", "التاريخ", "الوقت", "الفاتورة", "الكاشير", "القيمة", "اتردّ كاش", "اتخصم من الآجل", "السبب", "العميل", "طريقة الدفع", "تالف")
         store.db.returns.sortedBy { it.ts }.forEach { r ->
-            x.row(r.id, r.date.ifBlank { r.ts.take(10) }, r.invoiceId, r.byName.ifBlank { "—" }, r.amount, r.refund, r.creditReduced, r.reason)
+            val cust = store.db.customers.firstOrNull { it.id == r.customerId }?.name.orEmpty()
+            x.row(r.id, r.date.ifBlank { r.ts.take(10) }, timeOf(r.ts), r.invoiceId, r.byName.ifBlank { "—" }, r.amount, r.refund, r.creditReduced, r.reason, cust, methodAr(r.origMethod), if (r.damaged) "نعم" else "لا")
+        }
+        // بنود المرتجع في صفحة لوحدها: الاستيراد بيرجّع السطور بالكمية والوحدة الصح
+        x.sheet("بنود المرتجعات", listOf(10.0, 32.0, 12.0, 10.0, 12.0, 12.0))
+        x.head("رقم المرتجع", "الصنف", "الوحدة", "الكمية", "سعر الوحدة", "التكلفة")
+        store.db.returns.sortedBy { it.ts }.forEach { r ->
+            r.lines.forEach { l -> x.row(r.id, l.name, lineUnit(store, l), q(l.qty, l.scale), l.price, l.cost) }
         }
     }
 
     private fun purchasesSheet(x: Xlsx, store: Store) {
-        x.sheet("المشتريات", listOf(10.0, 12.0, 24.0, 12.0, 12.0, 14.0, 16.0, 12.0))
-        x.head("رقم العملية", "التاريخ", "المورد", "المكان", "الإجمالي", "طريقة الدفع", "الموظف", "النوع")
+        x.sheet("المشتريات", listOf(10.0, 12.0, 8.0, 24.0, 12.0, 12.0, 14.0, 16.0, 12.0, 44.0, 12.0, 10.0))
+        x.head("رقم العملية", "التاريخ", "الوقت", "المورد", "المكان", "الإجمالي", "طريقة الدفع", "الموظف", "النوع", "الوصف", "كود المورد", "المرتجع")
         store.db.purchases.sortedBy { it.ts }.forEach { p ->
-            x.row(p.id, p.date.ifBlank { p.ts.take(10) }, p.supplier.ifBlank { "—" }, if (p.place == "store") "المخزن" else "المحل", p.total, methodAr(p.payMethod), p.byName, if (p.kind == "return") "مرتجع" else "شراء")
+            x.row(p.id, p.date.ifBlank { p.ts.take(10) }, timeOf(p.ts), p.supplier.ifBlank { "—" }, if (p.place == "wh") "المخزن" else "المحل", p.total, methodAr(p.payMethod), p.byName, if (p.kind == "return") "مرتجع" else "شراء", p.lines.joinToString("، "), p.supplierId, p.returnId)
+        }
+    }
+
+    /** المصروفات: بتتخصم من كاش الدرج، ومنها اللي مربوط بمشتريات بضاعة (بيظهر في المشتريات مش هنا) */
+    private fun expensesSheet(x: Xlsx, store: Store) {
+        x.sheet("المصروفات", listOf(12.0, 12.0, 8.0, 22.0, 12.0, 16.0, 24.0, 34.0, 16.0, 14.0))
+        x.head("رقم المصروف", "التاريخ", "الوقت", "النوع", "المبلغ", "اتدفع من", "اتدفع لمين", "ملاحظة", "الموظف", "مرتبط بمشتريات")
+        store.db.expenses.sortedBy { it.ts }.forEach { e ->
+            x.row(e.id, e.date.ifBlank { e.ts.take(10) }, timeOf(e.ts), e.type, e.amount, methodAr(e.paidFrom), e.paidTo, e.note, e.by, if (e.purchaseId > 0) e.purchaseId else "")
+        }
+    }
+
+    /** تحصيلات وسداد الآجل: بتخصم من رصيد العميل وبتظهر في «آجل اتحصّل» */
+    private fun debtsSheet(x: Xlsx, store: Store) {
+        x.sheet("سداد الآجل", listOf(12.0, 12.0, 8.0, 24.0, 12.0, 14.0, 16.0, 12.0, 16.0, 30.0))
+        x.head("رقم السداد", "التاريخ", "الوقت", "العميل", "المبلغ", "الطريقة", "النوع", "الفاتورة", "الموظف", "ملاحظة")
+        store.db.collections.sortedBy { it.ts }.forEach { p ->
+            x.row(p.id, p.date.ifBlank { p.ts.take(10) }, timeOf(p.ts), p.customerName, p.amount, methodAr(p.method), kindAr(p.kind), if (p.invoiceId > 0) p.invoiceId else "", p.by, p.note)
         }
     }
 
@@ -164,6 +208,8 @@ object ExcelExport {
         "invoices" -> write(store, "invoices") { invoiceSheets(it, store) }
         "purchases" -> write(store, "purchases") { purchasesSheet(it, store) }
         "returns" -> write(store, "returns") { returnsSheet(it, store) }
+        "expenses" -> write(store, "expenses") { expensesSheet(it, store) }
+        "debts" -> write(store, "debts") { debtsSheet(it, store) }
         "reports" -> write(store, "reports") { reportsSheet(it, store) }
         else -> saveAll(store)
     }
@@ -175,6 +221,8 @@ object ExcelExport {
         invoiceSheets(x, store)
         returnsSheet(x, store)
         purchasesSheet(x, store)
+        expensesSheet(x, store)
+        debtsSheet(x, store)
         customersSheet(x, store)
         reportsSheet(x, store)
     }

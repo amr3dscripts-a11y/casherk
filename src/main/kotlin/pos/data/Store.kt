@@ -887,9 +887,11 @@ class Store(val dir: File = dataDir()) {
         invoices: List<Invoice> = emptyList(),
         purchases: List<Purchase> = emptyList(),
         returns: List<ReturnRec> = emptyList(),
+        expenses: List<Expense> = emptyList(),
+        collections: List<DebtPayment> = emptyList(),
         nextInvoice: Long = 0
     ) {
-        if (items.isEmpty() && customers.isEmpty() && invoices.isEmpty() && purchases.isEmpty() && returns.isEmpty()) return
+        if (items.isEmpty() && customers.isEmpty() && invoices.isEmpty() && purchases.isEmpty() && returns.isEmpty() && expenses.isEmpty() && collections.isEmpty()) return
         mutate { d ->
             val maxCode = items.mapNotNull { it.code.substringAfter("-").toIntOrNull() }.maxOrNull() ?: 0
             d.copy(
@@ -898,8 +900,12 @@ class Store(val dir: File = dataDir()) {
                 invoices = d.invoices + invoices,
                 purchases = d.purchases + purchases,
                 returns = d.returns + returns,
+                expenses = d.expenses + expenses,
+                collections = d.collections + collections,
                 nextCode = maxOf(d.nextCode, maxCode + 1),
-                nextInvoice = maxOf(d.nextInvoice, nextInvoice)
+                nextInvoice = maxOf(d.nextInvoice, nextInvoice),
+                nextExpense = maxOf(d.nextExpense, (expenses.map { it.id }.maxOrNull() ?: 0L) + 1),
+                nextCollection = maxOf(d.nextCollection, (collections.map { it.id }.maxOrNull() ?: 0L) + 1)
             )
         }
     }

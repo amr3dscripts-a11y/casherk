@@ -300,10 +300,15 @@ fun BigDialog(
     dismissLabel: String = "إلغاء",
     content: @Composable () -> Unit
 ) {
-    androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismiss) {
+    androidx.compose.material3.BasicAlertDialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
-        Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
-            Column(Modifier.width(dp(width))) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(dp(12)), contentAlignment = Alignment.Center) {
+            val w = minOf(dp(width), maxWidth)
+            Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(22))) {
+                Column(Modifier.width(w)) {
                 Text(title, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(14)))
                 ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { content() }
@@ -319,6 +324,7 @@ fun BigDialog(
                     }
                 }
             }
+        }
         }
         }
     }
@@ -477,10 +483,15 @@ fun WideAlertDialog(
     titleContentColor: androidx.compose.ui.graphics.Color = Pal.ink,
     textContentColor: androidx.compose.ui.graphics.Color = Pal.ink
 ) {
-    androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismissRequest) {
+    androidx.compose.material3.BasicAlertDialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
-        Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(18))) {
-            Column(Modifier.width(dp(width))) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(dp(12)), contentAlignment = Alignment.Center) {
+            val w = minOf(dp(width), maxWidth)
+            Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(18))) {
+                Column(Modifier.width(w)) {
                 title()
                 Spacer(Modifier.height(dp(10)))
                 ScrollCol(Modifier.heightIn(max = dp(maxHeight)), tail = 0.dp) { text() }
@@ -491,6 +502,7 @@ fun WideAlertDialog(
                     confirmButton()
                 }
             }
+        }
         }
         }
     }

@@ -1079,16 +1079,22 @@ class Store(val dir: File = dataDir()) {
         return (h * 60).toInt() - psMinutes(s)
     }
 
+    /** المشروب بينزل من المخزون مرة واحدة وقت ما يتحط على الجلسة، والقفل مش بيخصم تاني */
     fun psAddLine(sessionId: Long, item: Item, qty: Int = 1) {
+        if (qty <= 0) return
         mutate { d ->
-            d.copy(psSessions = d.psSessions.map { s ->
-                if (s.id != sessionId || !s.open) s else {
-                    val ex = s.lines.firstOrNull { it.itemId == item.id }
-                    val lines = if (ex == null) s.lines + PsLine(item.id, item.name, qty, item.salePrice)
-                    else s.lines.map { if (it.itemId == item.id) it.copy(qty = it.qty + qty) else it }
-                    s.copy(lines = lines)
+            val s0 = d.psSessions.firstOrNull { it.id == sessionId }
+            if (s0 == null || !s0.open) return@mutate d
+            val ex = s0.lines.firstOrNull { it.itemId == item.id }
+            val lines = if (ex == null) s0.lines + PsLine(item.id, item.name, qty, item.salePrice)
+            else s0.lines.map { if (it.itemId == item.id) it.copy(qty = it.qty + qty) else it }
+            d.copy(
+                psSessions = d.psSessions.map { s -> if (s.id != sessionId) s else s.copy(lines = lines) },
+                items = d.items.map { i ->
+                    if (i.id != item.id) i
+                    else i.copy(qty = i.qty - qty * i.scale.coerceAtLeast(1), soldCount = i.soldCount + qty)
                 }
-            })
+            )
         }
     }
 
@@ -1125,8 +1131,22 @@ class Store(val dir: File = dataDir()) {
     fun psWifiTotal(s: PsSession, until: String = nowStamp()): Double =
         Math.round(s.wifiRate * psWifiMinutes(s, until) / 60.0 * 100.0) / 100.0
 
+    /** شيل بند من الجلسة قبل القفل: المخزون بيرجع زي ما كان بالظبط. البند اللي مش موجود مبيحركش مخزون (مفيش خصم مزدوج) */
     fun psRemoveLine(sessionId: Long, itemId: String) {
-        mutate { d -> d.copy(psSessions = d.psSessions.map { s -> if (s.id != sessionId) s else s.copy(lines = s.lines.filter { it.itemId != itemId }) }) }
+        mutate { d ->
+            val s = d.psSessions.firstOrNull { it.id == sessionId } ?: return@mutate d
+            if (!s.open) return@mutate d
+            val line = s.lines.firstOrNull { it.itemId == itemId } ?: return@mutate d
+            val it0 = d.items.firstOrNull { it.id == itemId }
+            val back = line.qty * (it0?.scale ?: 1).coerceAtLeast(1)
+            d.copy(
+                psSessions = d.psSessions.map { x -> if (x.id != sessionId) x else x.copy(lines = x.lines.filter { it.itemId != itemId }) },
+                items = if (it0 == null) d.items else d.items.map { i ->
+                    if (i.id != itemId) i
+                    else i.copy(qty = i.qty + back, soldCount = (i.soldCount - line.qty).coerceAtLeast(0))
+                }
+            )
+        }
     }
 
     /** دقايق اللعب من بداية الجلسة لحد دلوقتي (أو لحد وقت معيّن) */
@@ -1467,17 +1487,24 @@ class Store(val dir: File = dataDir()) {
         if (s0.lines.any { it.itemId.startsWith("bundle:") }) return "فيه باكدج على الجلسة بالفعل"
         val free = db.items.firstOrNull { it.id == offer.psItemId }
         mutate { d ->
-            d.copy(psSessions = d.psSessions.map { s ->
-                if (s.id != sessionId) s else {
-                    var lines = s.lines + PsLine("bundle:" + offer.id, offer.name, 1, offer.psPrice)
-                    if (free != null) {
-                        val ex = lines.firstOrNull { it.itemId == free.id }
-                        lines = if (ex == null) lines + PsLine(free.id, free.name + " (مع الباكدج)", 1, 0.0)
-                        else lines.map { if (it.itemId == free.id) it.copy(qty = it.qty + 1) else it }
+            d.copy(
+                psSessions = d.psSessions.map { s ->
+                    if (s.id != sessionId) s else {
+                        var lines = s.lines + PsLine("bundle:" + offer.id, offer.name, 1, offer.psPrice)
+                        if (free != null) {
+                            val ex = lines.firstOrNull { it.itemId == free.id }
+                            lines = if (ex == null) lines + PsLine(free.id, free.name + " (مع الباكدج)", 1, 0.0)
+                            else lines.map { if (it.itemId == free.id) it.copy(qty = it.qty + 1) else it }
+                        }
+                        s.copy(lines = lines, bundleName = offer.name, bundleHours = offer.psHours)
                     }
-                    s.copy(lines = lines, bundleName = offer.name, bundleHours = offer.psHours)
+                },
+                // مشروب الباكدج (بسعر صفر) بينزل من المخزون برضه — وحدة واحدة
+                items = if (free == null) d.items else d.items.map { i ->
+                    if (i.id != free.id) i
+                    else i.copy(qty = i.qty - free.scale.coerceAtLeast(1), soldCount = i.soldCount + 1)
                 }
-            })
+            )
         }
         return null
     }

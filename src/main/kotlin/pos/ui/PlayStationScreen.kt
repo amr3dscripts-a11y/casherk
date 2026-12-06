@@ -446,9 +446,19 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     }
                     if (live.lines.isNotEmpty()) {
                         live.lines.forEach { l ->
+                            val removable = !l.itemId.startsWith("dart:") && !l.itemId.startsWith("bundle:")
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${l.name} × ${l.qty}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
                                 Text("${money(l.price * l.qty)} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                if (removable) {
+                                    Spacer(Modifier.width(dp(8)))
+                                    Box(
+                                        Modifier.size(dp(32)).clip(RoundedCornerShape(dp(8))).background(Pal.chipBg)
+                                            .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(8)))
+                                            .clickable { store.psRemoveLine(live.id, l.itemId) },
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("×", color = Pal.red, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                                }
                             }
                         }
                     }

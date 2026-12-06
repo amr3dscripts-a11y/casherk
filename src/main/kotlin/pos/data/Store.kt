@@ -509,6 +509,70 @@ class Store(val dir: File = dataDir()) {
     fun checkPin(userId: String, pin: String): Boolean =
         db.users.firstOrNull { it.id == userId }?.let { Pins.verify(pin, it.pin) } == true
 
+    // ---------- الحضور والانصراف بكود الموظف ----------
+    // الموظف بيكتب كوده، والنظام بيسجل حضوره أو انصرافه هو — مفيش تسجيل باسم حد تاني من غير مدير.
+    // التسجيل اليدوي للمدير بيتسجل معاه سببه ومين عمله، ومبيتمسحش.
+
+    /** الموظف اللي الكود بتاعه ده (كود الدخول). بيرجع null لو مفيش تطابق */
+    fun userByCode(code: String): User? {
+        val c = code.trim()
+        if (c.isBlank()) return null
+        return db.users.firstOrNull { Pins.verify(c, it.pin) }
+    }
+
+    /** تسجيل اليوم المفتوح لموظف (لو موجود) */
+    fun attOpenOf(userId: String): Attendance? =
+        db.attendance.lastOrNull { it.userId == userId && it.open }
+
+    fun attOfDay(date: String = today()): List<Attendance> = db.attendance.filter { it.date == date }
+
+    /** حضور بكود الموظف. بيرجع رسالة لو مش ممكن، أو null لو اتسجل */
+    fun attIn(user: User, by: String = ""): String? {
+        val open = attOpenOf(user.id)
+        if (open != null) return "${user.name} مسجّل حضور النهاردة الساعة ${open.inTs.substringAfter('T').take(5)} — لازم انصراف الأول"
+        val now = nowStamp()
+        mutate { d ->
+            d.copy(attendance = d.attendance + Attendance(
+                id = d.nextAtt, userId = user.id, userName = user.name, date = today(),
+                inTs = now, byName = by.ifBlank { user.name }
+            ), nextAtt = d.nextAtt + 1)
+        }
+        return null
+    }
+
+    /** انصراف بكود الموظف */
+    fun attOut(user: User, by: String = ""): String? {
+        val open = attOpenOf(user.id) ?: return "${user.name} مش مسجّل حضور النهاردة"
+        mutate { d ->
+            d.copy(attendance = d.attendance.map {
+                if (it.id == open.id) it.copy(outTs = nowStamp(), byName = if (by.isBlank()) it.byName else by) else it
+            })
+        }
+        return null
+    }
+
+    /** تسجيل يدوي من المدير (نسي يبصم أو الجهاز كان مقفول) — بسبب مكتوب ومين عمله */
+    fun attManual(user: User, date: String, inTime: String, outTime: String, reason: String, by: String): String? {
+        if (reason.isBlank()) return "اكتب سبب التسجيل اليدوي"
+        if (inTime.isBlank()) return "وقت الحضور مطلوب"
+        if (outTime.isNotBlank() && outTime <= inTime) return "وقت الانصراف لازم يكون بعد الحضور"
+        mutate { d ->
+            d.copy(attendance = d.attendance + Attendance(
+                id = d.nextAtt, userId = user.id, userName = user.name, date = date,
+                inTs = "${date}T$inTime", outTs = if (outTime.isBlank()) "" else "${date}T$outTime",
+                note = reason.trim(), byName = by, manual = true
+            ), nextAtt = d.nextAtt + 1)
+        }
+        return null
+    }
+
+    /** دقايق الشغل المسجلة في يوم (المفتوح بيتحسب لحد دلوقتي) */
+    fun attMinutes(a: Attendance): Int = try {
+        val from = LocalDateTime.parse(a.inTs)
+        val to = if (a.outTs.isNotBlank()) LocalDateTime.parse(a.outTs) else LocalDateTime.parse(nowStamp())
+        ChronoUnit.MINUTES.between(from, to).toInt().coerceAtLeast(0)
+    } catch (_: Throwable) { 0 }
+
     fun activeOffers(date: String = today()): List<Offer> = db.offers.filter {
         it.active && (it.startDate.isBlank() || it.startDate <= date) && (it.endDate.isBlank() || it.endDate >= date)
     }

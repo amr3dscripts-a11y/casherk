@@ -439,6 +439,9 @@ data class Db(
     val supCredits: List<SupCredit> = emptyList(),
     val supPayments: List<SupPayment> = emptyList(),   // دفعاتنا للموردين (المستحق = فواتير الشراء المتتبعة - المدفوع)
     val shifts: List<Shift> = emptyList(),
+    // الحضور والانصراف بكود الموظف — إضافة جديدة، النسخ القديمة بتتجاهلها
+    val attendance: List<Attendance> = emptyList(),
+    val nextAtt: Long = 1,
     val wastes: List<Waste> = emptyList(),
     val nextCount: Long = 1,
     val mobileCounts: List<MobileCount> = emptyList(),   // جرد وصل من الموبايل مستني مراجعة المدير
@@ -641,6 +644,22 @@ data class Shift(
     val cashTakes: Double = 0.0   // إيراد سحبه المدير من الدرج جوه الشيفت (جزء من المتوقع)
 )
 
+
+/** حضور وانصراف بكود الموظف: كل تسجيل بيتسجل باسم صاحبه ووقته، والمدير يقدر يضيف/يعدّل بسبب مكتوب. */
+@Serializable
+data class Attendance(
+    val id: Long = 0,
+    val userId: String = "",
+    val userName: String = "",
+    val date: String = "",          // yyyy-MM-dd بتوقيت المحل
+    val inTs: String = "",          // وقت الحضور
+    val outTs: String = "",         // وقت الانصراف (فاضي = لسه في الشغل)
+    val note: String = "",          // سبب التسجيل اليدوي أو ملحوظة المدير
+    val byName: String = "",        // مين سجّل الحركة (الموظف بكوده أو المدير)
+    val manual: Boolean = false     // تسجيل يدوي من المدير (مش بكود الموظف)
+) {
+    val open: Boolean get() = inTs.isNotBlank() && outTs.isBlank()
+}
 
 /** إلغاء فاتورة بيع غلط: تصحيح مسجّل باسم المدير (الفاتورة نفسها بتفضل في السجل). التفاصيل المالية في ReturnRec المرتبط. */
 @Serializable

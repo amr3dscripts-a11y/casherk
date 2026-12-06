@@ -532,8 +532,11 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
         "over" -> "عدّى الحد ${-left!!} د"; "near" -> "قرب الحد · $left د"; "run" -> "شغال"
         "late" -> "مجاش!"; "book" -> "محجوز"; "maint" -> "صيانة"; else -> "فاضي"
     }
-    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book" -> Pal.amber; "run" -> Pal.accent; else -> Pal.chipBg }
-    val chipFg = if (state == "free") Pal.ink2 else if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF1B1B1F) else androidx.compose.ui.graphics.Color.White
+    // شيب «فاضي» في الوضع الغامق كان رمادي غامق على كارت غامق — بقى أفتح بتباين واضح
+    val freeChipBg = if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF5D6673) else Pal.chipBg
+    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book" -> Pal.amber; "run" -> Pal.accent; else -> freeChipBg }
+    val chipFg = if (state == "free") (if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else Pal.ink2)
+        else if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF1B1B1F) else androidx.compose.ui.graphics.Color.White
     val quiet = state == "free"
     Column(
         modifier.height(dp(sideDp))

@@ -55,6 +55,16 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     var booksOpen by remember { mutableStateOf(false) }
     var cancelTarget by remember { mutableStateOf(0L) }
 
+    // تعديل الأجهزة والأسعار والمنصات للمدير (أو اللي عنده صلاحية الأسعار) بس.
+    // الكاشير بيفضل معاه: الحجز، ابدأ وقت، دوس للحساب، حساب الجهاز، الدراعات، بدء الجلسة.
+    val canEdit = user.role == "manager" || user.allows("prices")
+    // لو حد وصل للنافذتين بأي طريق من غير تصريح: تتقفل فورًا ورسالة واضحة بالعربي
+    LaunchedEffect(editing, platsOpen, canEdit) {
+        if (!canEdit && (editing || platsOpen)) {
+            editing = false; platsOpen = false
+            toast("الأجهزة والأسعار والمنصات للمدير بس — كلم المدير لو محتاج تعديل")
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
         val devices = store.psDevices()
@@ -72,8 +82,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             )
             val bookCount = store.psBookingsOn().size
             GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(120)), height = 40)
-            if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(105)), height = 40)
-            GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(175)), height = 40)
+            if (canEdit) {
+                if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(105)), height = 40)
+                GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(175)), height = 40)
+            }
         }
         Spacer(Modifier.height(dp(6)))
         // حجز فات وقته: المدير قدامه اختيارين بس — مهلة ١٠ دقايق كمان، أو إلغاء الحجز
@@ -181,7 +193,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         AssetsDialog(store, user, { assetsOpen = false }, toast)
     }
 
-    if (editing) {
+    if (editing && canEdit) {
         var draft by remember { mutableStateOf(store.psDevices()) }
         WideAlertDialog(
             onDismissRequest = { editing = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -253,7 +265,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         )
     }
 
-    if (platsOpen) PlatformsDialog(store, toast, { platsOpen = false })
+    if (platsOpen && canEdit) PlatformsDialog(store, toast, { platsOpen = false })
     if (booksOpen) BookingsDialog(store, user, toast, cancelTarget) { booksOpen = false; cancelTarget = 0L }
 
     if (dartsFor > 0) {

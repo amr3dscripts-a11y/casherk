@@ -259,10 +259,7 @@ private fun PaySupplierDialog(store: Store, s: Supplier, user: User, onDismiss: 
             Column(Modifier.width(dp(440)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 Text("المستحق ليه: ${money(owed)} ج.م", color = Pal.red, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                 BigField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, "المبلغ", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("من الدرج", method == Pay.CASH, { method = Pay.CASH })
-                    store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
-                }
+                PayMethodsRow(store, method, { method = it }, cashLabel = "من الدرج")
                 Text("السداد من الدرج بيتسجل مصروف «سداد مورد» عشان حساب الشيفت يفضل مظبوط.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
         }

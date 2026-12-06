@@ -1001,12 +1001,13 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 Spacer(Modifier.height(dp(10)))
                 Text("طريقة الدفع", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
-                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    (methods + Pay.CREDIT + "split").forEach { m ->
-                        if (m == "split") Chip("مقسّم", splitOn, { splitOn = true })
-                        else Chip(Pay.label(m), method == m && !splitOn, { method = m; splitOn = false })
-                    }
-                }
+                PayMethodsRow(
+                    store, if (splitOn) "split" else method,
+                    { m -> if (m == "split") { splitOn = true; } else { method = m; splitOn = false } },
+                    cashLabel = Pay.label(Pay.CASH),
+                    extra = listOf(Pay.CREDIT to Pay.label(Pay.CREDIT), "split" to "مقسّم"),
+                    columns = 3
+                )
                 Spacer(Modifier.height(dp(6)))
                 // رصيد العميل: سكان باركود العميل أو اختيار من اللي له رصيد
                 run {
@@ -1364,10 +1365,12 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                     if (!failed) {
                         Text("سبب المرتجع" + (if (!isManager) " (إجباري)" else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                         Spacer(Modifier.height(dp(6)))
-                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
-                            listOf("عيب في المنتج", "العميل غيّر رأيه", "غلط في الفاتورة", "أخرى").forEach { r0 ->
-                                Chip(r0, reason == r0, { reason = if (reason == r0) "" else r0 })
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                            listOf("عيب في المنتج", "العميل غيّر رأيه", "غلط في الفاتورة", "أخرى").chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    pair.forEach { r0 -> Chip(r0, reason == r0, { reason = if (reason == r0) "" else r0 }, Modifier.weight(1f), stretch = true) }
+                                    repeat(2 - pair.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                         if (reason == "أخرى") {
@@ -1421,11 +1424,8 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                         Spacer(Modifier.height(dp(10)))
                         Text("تم رد المبلغ ${money(refund)} ج.م: كاش من الدرج أم تحويل؟", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Spacer(Modifier.height(dp(6)))
-                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            Chip("كاش من الدرج", method == Pay.CASH, { method = Pay.CASH })
-                            store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
-                            if (inv != null && inv.customerId.isNotBlank()) Chip("رصيد للعميل", method == "balance", { method = "balance" })
-                        }
+                        PayMethodsRow(store, method, { method = it }, cashLabel = "كاش من الدرج",
+                            extra = if (inv != null && inv.customerId.isNotBlank()) listOf("balance" to "رصيد للعميل") else emptyList())
                     }
                     if (!isManager && !failed && refund + priorRefunds > retLimit) {
                         Spacer(Modifier.height(dp(10)))

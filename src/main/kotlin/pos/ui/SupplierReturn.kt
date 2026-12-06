@@ -100,10 +100,7 @@ fun SupplierReturnDialog(store: Store, user: User?, preSupplier: Supplier? = nul
                 }
                 if (settle == "cash") {
                     Text("الفلوس رجعت فين؟", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Chip("الدرج (كاش)", method == Pay.CASH, { method = Pay.CASH })
-                        store.enabledMethods().filterNot { Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
-                    }
+                    PayMethodsRow(store, method, { method = it })
                 }
                 if (settle == "cash" || settle == "credit") {
                     if (!restricted) BigField(amountTxt, { v -> amountTxt = v.filter { c -> c.isDigit() || c == '.' } }, if (autoVal > 0 && !restricted) "المبلغ (بسعر الشراء ${money(autoVal)})" else "المبلغ", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)

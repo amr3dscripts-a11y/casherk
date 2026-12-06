@@ -213,7 +213,7 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
     val openInv = store.openInvoicesOf(c.id)
     val pickedDue = openInv.firstOrNull { it.first.id == invPick }?.second
     val amt = amount.toDoubleOrNull() ?: 0.0
-    WideAlertDialog(width = 900, 
+    WideAlertDialog(width = 900, maxHeight = 600, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تأكيد التحصيل", onClick = {
@@ -234,7 +234,8 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
                 if (openInv.isNotEmpty()) {
                     Text("عن فاتورة (اختياري)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     if (openInv.size > 3) PageSearchField(invQ, { invQ = it }, "دوّر برقم الفاتورة أو المبلغ", keyLabel = "بحث")
-                    val invShown = if (invQ.isBlank()) openInv.take(4) else openInv.filter { (iv, due) -> searchRow(invQ, due, iv.id.toString(), iv.total.toString()) }.take(8)
+                    // ٣ فواتير بس في العرض الافتراضي عشان صف طرق الدفع يبان من غير سكرول
+                    val invShown = if (invQ.isBlank()) openInv.take(3) else openInv.filter { (iv, due) -> searchRow(invQ, due, iv.id.toString(), iv.total.toString()) }.take(8)
                     if (invQ.isNotBlank() && invShown.isEmpty()) Text("مفيش فاتورة مفتوحة مطابقة لـ «$invQ»", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     invShown.forEach { (iv, due) -> Chip("فاتورة ${ltr("#${iv.id}")}  ·  باقي ${money(due)} ج.م", invPick == iv.id, { invPick = if (invPick == iv.id) 0L else iv.id }, Modifier.fillMaxWidth()) }
                 }
@@ -243,10 +244,7 @@ private fun CollectDialog(store: Store, c: Customer, user: User, onDismiss: () -
                 else if (pickedDue == null && amt > bal + 0.009 && amt > 0) Text("الزيادة ${money(amt - bal.coerceAtLeast(0.0))} ج.م هتتحفظ رصيد للعميل", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body)
                 if (amt > 0 && amt <= bal) Text("هيفضل عليه ${money(bal - amt)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("الدرج (كاش)", method == Pay.CASH, { method = Pay.CASH })
-                    store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
-                }
+                PayMethodsRow(store, method, { method = it })
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }
@@ -279,10 +277,7 @@ private fun AdvanceDialog(store: Store, c: Customer, user: User, mode: String, o
                 if (refund) BigField(note, { note = it.take(80); err = "" }, "السبب (إجباري)", Modifier.fillMaxWidth(), height = 58)
                 else {
                     Text("اتدفع إزاي؟ (الكاش بيدخل الدرج النهاردة، وبيتحسب التزام مش إيراد)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                        Chip("الدرج (كاش)", method == Pay.CASH, { method = Pay.CASH })
-                        store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
-                    }
+                    PayMethodsRow(store, method, { method = it })
                 }
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
             }

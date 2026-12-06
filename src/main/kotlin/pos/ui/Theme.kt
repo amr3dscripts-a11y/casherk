@@ -214,9 +214,9 @@ fun GhostBtn(
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, badge: String = "") {
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, badge: String = "", stretch: Boolean = false) {
     Tip(text, modifier) { Row(
-        Modifier
+        (if (stretch) Modifier.fillMaxWidth() else Modifier)
             .clip(RoundedCornerShape(dp(14)))
             .background(if (selected) Pal.tealSoft else Pal.chipBg)
             .border(BorderStroke(dp(2f), if (selected) Pal.teal else Pal.hair), RoundedCornerShape(dp(14)))
@@ -231,6 +231,37 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             Text(badge, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(16), fontFamily = Body)
         }
     } }
+}
+
+/**
+ * صف أزرار مصدر الدفع: شبكة عمودين بعرض متساوي.
+ * الشيبس في سطر واحد كانت بتطلع بره إطار المودال (أو تنزل سطر وتتقص)، فالطريقة دي مضمونة مع أي عدد طرق دفع.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun PayMethodsRow(
+    store: pos.data.Store,
+    selected: String,
+    onPick: (String) -> Unit,
+    cashLabel: String = "الدرج (كاش)",
+    extra: List<Pair<String, String>> = emptyList(),
+    columns: Int = 2,
+    modifier: Modifier = Modifier
+) {
+    val opts = buildList {
+        add(pos.data.Pay.CASH to cashLabel)
+        store.enabledMethods().filterNot { pos.data.Pay.isCash(it) }.forEach { add(it to pos.data.Pay.label(it)) }
+        addAll(extra)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        val cols = columns.coerceAtLeast(1)
+        opts.chunked(cols).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                pair.forEach { (k, label) -> Chip(label, selected == k, { onPick(k) }, Modifier.weight(1f), stretch = true) }
+                repeat(cols - pair.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 /** كارت اختيار كبير: عنوان واضح، شرح صغير تحته، وتكة وحدود تقيلة لما يكون مختار */

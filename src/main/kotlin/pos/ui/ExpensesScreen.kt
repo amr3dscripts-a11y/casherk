@@ -97,11 +97,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                 }, Modifier.width(dp(150)), color = Pal.tealBtn, height = 58, enabled = type.isNotBlank() && amt > 0 && (!isSupPay || supPay != null))
             }
             Spacer(Modifier.height(dp(12)))
-            Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                Text("اتدفع من:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Chip("الدرج (كاش)", from == Pay.CASH, { from = Pay.CASH })
-                store.enabledMethods().filter { !Pay.isCash(it) }.forEach { m -> Chip(Pay.label(m), from == m, { from = m }) }
-            }
+            Text("اتدفع من:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            PayMethodsRow(store, from, { from = it })
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                 Text("أجور العمال:", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 listOf("يومية", "أسبوعي", "شهري").forEach { t -> Chip(t, type.trim() == t, { type = t }) }

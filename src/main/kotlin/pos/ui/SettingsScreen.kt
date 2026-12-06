@@ -44,7 +44,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             checkFailed = all == null
             lastChecked = java.time.LocalDateTime.now()
             updateChecking = false
-            if (newer != null) updateInfo = newer
+            if (newer != null && manual) updateInfo = newer
             else if (manual) toast(if (all == null) "مقدرناش نتحقق من التحديث — اتأكد من النت" else "إنت على آخر إصدار ✓")
         }.start()
     }

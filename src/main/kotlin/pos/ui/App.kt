@@ -55,20 +55,10 @@ fun App(store: Store) {
     remember { ThemeState.dark = store.db.settings.darkMode; 0 }
     val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
-    // تحديث البرنامج: للمدير بس (اللي معاه صلاحية الإعدادات). الكاشير مابيشوفش إشعار تحديث ومابيقدر يشغّله
-    var updateInfo by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
-    val updUser = store.db.users.firstOrNull { it.id == userId }
-    val canUpdate = updUser != null && updUser.allows("settings")
-    LaunchedEffect(userId) {
-        pos.update.Update.cleanupTemp()
-        if (canUpdate) Thread { updateInfo = pos.update.Update.check() }.start() else updateInfo = null
-    }
+    // تحديث البرنامج بيتظبط من شاشة الإعدادات (كارت «تحديث البرنامج»)، فمفيش فحص تاني هنا:
+    // الفحص هنا كان بيفتح نافذة التحديث مع كل تسجيل دخول، حتى لو المستخدم داخل يبيع بس.
+    LaunchedEffect(Unit) { pos.update.Update.cleanupTemp() }
     val uid = userId
-    if (updateInfo != null && canUpdate) {
-        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
-            AppTheme(scale) { UpdateDialog(updateInfo!!) { updateInfo = null } }
-        }
-    }
     if (store.loadFailed) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) { RecoveryScreen(store) }

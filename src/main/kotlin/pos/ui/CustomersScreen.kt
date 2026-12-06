@@ -88,11 +88,11 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
         CardBox(Modifier.weight(1f).fillMaxWidth(), pad = 10) {
         if (list.isEmpty()) {
             // شاشة فاضية: مفيش عميل لسه — بنملاها بشرح الآجل خطوة خطوة بدل ما تسيب فراغ
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                 totalsRow()
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
-                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(16)),
-                    verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(16), vertical = dp(12)),
+                    verticalArrangement = Arrangement.spacedBy(dp(4))) {
                     Text(if (all.isNotEmpty()) "مفيش حد عليه فلوس دلوقتي." else "مفيش عملاء لسه.",
                         color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Text(if (all.isNotEmpty()) "كل العملاء مسددين. أي آجل جديد هيبان هنا أول ما يتسجل."
@@ -100,19 +100,19 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                          else "مفيش عملاء عليهم آجل لسه. المدير يضيفهم من شاشة العملاء.",
                         color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                 }
-                Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(dp(12))).background(Pal.white)
-                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(16)),
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
+                    .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(16), vertical = dp(12)),
                     ) {
                     Text("إزاي الآجل بيشتغل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    Spacer(Modifier.height(dp(8)))
-                    ScrollCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Spacer(Modifier.height(dp(6)))
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                     HowRow(1, "تسجّل العميل باسمه وتليفونه، وتحدد له حد أقصى للأجل.")
                     HowRow(2, "الكاشير يبيع له «آجل» من شاشة البيع — الرصيد يزيد لوحده.")
                     HowRow(3, "الكاشير ميقدرش يعدّي الحد من غير كود مدير، والتعدية بتتسجل باسمه.")
                     HowRow(4, "لما يدفع، بتسجل التحصيل من هنا — الدرج يزيد والرصيد يقل.")
                     HowRow(5, "كشف الحساب يتطبع أو يتبعت واتساب في أي وقت.")
                     Text("الآجل مش بيتحسب في الدرج غير لما يتحصّل فعلاً — يعني تقرير الدرج بيطابق الفلوس اللي في الإيد.",
-                        color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     }
                 }
             }
@@ -308,10 +308,10 @@ private fun StatementDialog(store: Store, c: Customer, onDismiss: () -> Unit) {
 @Composable
 private fun HowRow(n: Int, text: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(dp(28)).clip(RoundedCornerShape(dp(14))).background(Pal.sand), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(dp(26)).clip(RoundedCornerShape(dp(13))).background(Pal.sand), contentAlignment = Alignment.Center) {
             Text("$n", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
         Spacer(Modifier.width(dp(10)))
-        Text(text, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+        Text(text, color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
     }
 }

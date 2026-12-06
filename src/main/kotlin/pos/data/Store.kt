@@ -66,7 +66,8 @@ fun money(n: Double): String {
     val cents = Math.round((v - whole) * 100).toInt()
     val grouped = whole.toString().reversed().chunked(3).joinToString(",").reversed()
     val body = if (cents == 0) grouped else "$grouped.${cents.toString().padStart(2, '0')}"
-    return if (n < 0 && (whole != 0L || cents != 0)) "-$body" else body
+    // السالب بيتعزل LTR مع الرقم: من غير LRM علامة الناقص بتقف على شمال الرقم في النص العربي («22 -» بدل «-22»)
+    return if (n < 0 && (whole != 0L || cents != 0)) pos.ltr("-$body") else body
 }
 
 class Store(val dir: File = dataDir()) {

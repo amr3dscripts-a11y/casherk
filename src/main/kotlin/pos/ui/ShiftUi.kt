@@ -12,8 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.*
+import pos.ltr
 
-private fun signed(v: Double) = (if (v > 0) "+" else if (v < 0) "−" else "") + money(kotlin.math.abs(v))
+private fun signed(v: Double) = ltr((if (v > 0) "+" else if (v < 0) "−" else "") + money(kotlin.math.abs(v)))
 
 /** بداية شيفت: رصيد أول الدرج (الافتراضي آخر عدّ) */
 @Composable
@@ -56,12 +57,12 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
                 val fv = float.toDoubleOrNull()
                 if (confirmMismatch && fv != null && kotlin.math.abs(fv - lastCount) > 0.004) {
                     val diff = fv - lastCount
-                    Text("تنبيه: الرقم مختلف عن آخر قفلة (${money(lastCount)} ج.م) بفرق ${(if (diff > 0) "+" else "−") + money(kotlin.math.abs(diff))} ج.م. الفرق ده هيظهر للمدير في الورديات.",
+                    Text("تنبيه: الرقم مختلف عن آخر قفلة (${money(lastCount)} ج.م) بفرق ${ltr((if (diff > 0) "+" else "−") + money(kotlin.math.abs(diff)))} ج.م. الفرق ده هيظهر للمدير في الورديات.",
                         color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 if (user.role != "manager" && lastCount > 0 && fv != null && kotlin.math.abs(fv - lastCount) > 50.0) {
                     Text("الفرق أكبر من 50 ج.م — محتاج موافقة المدير:", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Text("آخر قفلة ${money(lastCount)} ج.م · المكتوب ${money(fv)} ج.م · الفرق ${(if (fv - lastCount > 0) "+" else "−") + money(kotlin.math.abs(fv - lastCount))} ج.م",
+                    Text("آخر قفلة ${money(lastCount)} ج.م · المكتوب ${money(fv)} ج.م · الفرق ${ltr((if (fv - lastCount > 0) "+" else "−") + money(kotlin.math.abs(fv - lastCount)))} ج.م",
                         color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     BigField(mgrPin, { v ->
                         mgrPin = v.filter { c -> c.isDigit() }.take(4)

@@ -76,7 +76,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
     val r = store.reportFor(from, to)
     var shiftReport by remember { mutableStateOf<Shift?>(null) }
     var deficitPick by remember { mutableStateOf(false) }
-    fun m(v: Double) = (if (v < 0) "- " + money(-v) else money(v)) + " ج.م"
+    fun m(v: Double) = money(v) + " ج.م"
     // العجز في صافي الربح بيفتح تقرير الوردية اللي وراه: لو فيه ورديات عاجزة كتير بتظهر قايمة (تاريخ، كاشير، عجز)، ولو واحدة بيفتح تقريرها على طول
     fun openDeficit() {
         val defs = r.shifts.filter { !it.auto && it.variance < 0 }.sortedBy { it.variance }
@@ -136,16 +136,16 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
                 RCard("الأرباح", Modifier.fillMaxWidth()) {
                     RLine("المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
-                    RLine("المرتجعات", "- " + m(r.returns))
+                    RLine("المرتجعات", m(-Math.abs(r.returns)))
                     RLine("صافي المبيعات", m(r.net), bold = true)
-                    RLine("تكلفة البضاعة المباعة", "- " + m(r.cogs), sub = "بسعر الشراء وقت البيع")
+                    RLine("تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
                     RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
-                    RLine("المصروفات", "- " + m(r.expensesTotal))
-                    if (r.wasteTotal > 0 || store.db.settings.looseItems) RLine("الهالك والتلف", "- " + m(r.wasteTotal), sub = "بسعر الشراء")
+                    RLine("المصروفات", m(-Math.abs(r.expensesTotal)))
+                    if (r.wasteTotal > 0 || store.db.settings.looseItems) RLine("الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
                     if (r.netProfit < 0) RLine("عجز", m(r.netProfit), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
                     else RLine("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
                     if (r.deliveryCount > 0) RLine("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
-                    if (r.failedCount > 0) RLine("توصيل فاشل", "- " + m(r.failedLoss), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
+                    if (r.failedCount > 0) RLine("توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
                 }
                 if (r.wasteTotal > 0 || store.db.settings.looseItems) RCard("الهالك والتلف", Modifier.fillMaxWidth()) {
                     if (r.waste.isEmpty()) Text("مفيش هالك في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

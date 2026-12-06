@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package pos.ui
 
 import androidx.compose.foundation.BorderStroke
@@ -174,13 +175,13 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
             Text("ابدأ جرد جديد", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("اختار تجرد كل الأصناف أو مجموعة واحدة. تقدر تحفظ وتكمّل بعدين، والبيع يفضل شغال عادي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-            Spacer(Modifier.height(dp(14)))
-            PrimaryBtn("جرد كل الأصناف (${store.liveItems.size})", { store.startCount(user, null, place) }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58, enabled = store.liveItems.isNotEmpty())
+            Spacer(Modifier.height(dp(8)))
+            PrimaryBtn("جرد كل الأصناف (${store.liveItems.size})", { store.startCount(user, null, place) }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 54, enabled = store.liveItems.isNotEmpty())
             if (groups.size > 1) {
-                Spacer(Modifier.height(dp(12)))
+                Spacer(Modifier.height(dp(8)))
                 Text("أو مجموعة واحدة:", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(6)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Spacer(Modifier.height(dp(4)))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     groups.filter { store.groupCount(it) > 0 }.forEach { g -> Chip(g, false, { store.startCount(user, g, place) }, badge = store.groupCount(g).toString()) }
                 }
             }

@@ -1,5 +1,6 @@
 package pos.ui
 
+import pos.ltr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +53,7 @@ fun PurchasesScreen(store: Store, user: User, toast: (String) -> Unit) {
             PrimaryBtn("+ استلام بضاعة", { receiving = true }, Modifier.width(dp(220)), height = 56)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("مشتريات الشهر", (if (monthTotal < 0) "−${money(-monthTotal)}" else money(monthTotal)) + " ج.م", "$monthCount عملية", Modifier.weight(1f), Pal.ink)
+            StatCard("مشتريات الشهر", (if (monthTotal < 0) ltr("−${money(-monthTotal)}") else money(monthTotal)) + " ج.م", "$monthCount عملية", Modifier.weight(1f), Pal.ink)
         }
         PageSearchField(q, { q = it }, "دوّر بالمورد أو الصنف أو رقم العملية أو المبلغ", focusRequester = searchFocus)
         if (q.isNotBlank()) PageSearchCount(shown.size, list.size, shown.sumOf { it.total }, "عملية")
@@ -84,7 +85,7 @@ fun PurchasesScreen(store: Store, user: User, toast: (String) -> Unit) {
                             Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         }
                         if (p.kind == "return" && store.returnOf(p.returnId)?.status == "open") Pill("تبديل معلّق", Pal.amber, Pal.amberSoft)
-                        if (p.total != 0.0) Text(if (p.total < 0) "−${money(-p.total)} ج.م" else "${money(p.total)} ج.م", color = if (p.total < 0) Pal.tealDeep else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        if (p.total != 0.0) Text(if (p.total < 0) ltr("−${money(-p.total)}") + " ج.م" else "${money(p.total)} ج.م", color = if (p.total < 0) Pal.tealDeep else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }
                 }
             }

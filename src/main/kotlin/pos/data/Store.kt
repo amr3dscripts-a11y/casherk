@@ -1034,6 +1034,85 @@ class Store(val dir: File = dataDir()) {
         ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
     } catch (_: Throwable) { 0 }
 
+    // ---------- الأصول والصيانة ----------
+
+    /** الأصول الشغالة. العدّاد بيتقارن بحد الصيانة، والباركود هو الهوية. */
+    fun assets(): List<Asset> = db.assets.filter { it.active }
+
+    fun assetOfPs(deviceId: Long): Asset? = db.assets.firstOrNull { it.psDeviceId == deviceId && it.active }
+
+    fun assetByBarcode(barcode: String): Asset? {
+        val b = barcode.trim()
+        if (b.isEmpty()) return null
+        return db.assets.firstOrNull { it.barcode.trim().equals(b, ignoreCase = true) && it.active }
+    }
+
+    /** أي جهاز في القاعة مالوش أصل بباركود → نعمل واحد تلقائي (PS-001…) */
+    fun psSeedAssets() {
+        val devices = db.psDevices
+        if (devices.isEmpty()) return
+        val missing = devices.filter { dev -> db.assets.none { it.psDeviceId == dev.id } }
+        if (missing.isEmpty()) return
+        mutate { d ->
+            var nid = (d.assets.maxOfOrNull { it.id } ?: 0L) + 1
+            var nbc = d.assets.count { it.kind == "playstation" }
+            val add = missing.map { dev ->
+                nbc++
+                Asset(id = nid++, barcode = "PS-" + nbc.toString().padStart(3, '0'), kind = "playstation", name = dev.name, psDeviceId = dev.id)
+            }
+            d.copy(assets = d.assets + add, nextAsset = nid)
+        }
+    }
+
+    fun assetSave(a: Asset) {
+        mutate { d ->
+            val nextId = (d.assets.maxOfOrNull { it.id } ?: 0L) + 1
+            val rec = if (a.id == 0L) a.copy(id = nextId) else a
+            val exists = d.assets.any { it.id == rec.id }
+            d.copy(assets = if (exists) d.assets.map { if (it.id == rec.id) rec else it } else d.assets + rec,
+                nextAsset = maxOf(d.nextAsset, nextId + 1))
+        }
+    }
+
+    /** ساعات تشغيل بتتضاف على الأصل بعد قفل الجلسة — مش إدخال يدوي */
+    fun assetAddHours(deviceId: Long, hours: Double) {
+        if (hours <= 0.0) return
+        mutate { d ->
+            d.copy(assets = d.assets.map { a ->
+                if (a.psDeviceId == deviceId && a.active) a.copy(hours = a.hours + hours, totalHours = a.totalHours + hours) else a
+            })
+        }
+    }
+
+    /** فاضل كام ساعة لحد الصيانة (سالب = عدّى الحد). null = مفيش حد متسجل */
+    fun assetHoursLeft(a: Asset): Double? = if (a.maintLimit <= 0.0) null else a.maintLimit - a.hours
+
+    /** تسجيل صيانة: بيسجل مين/امتى/العدّاد قبل، وبيرجّع العدّاد صفر لو مطلوب. مفيش تصفير من غيره. */
+    fun maintSave(assetId: Long, work: String, who: String, cost: Double, reset: Boolean, note: String): MaintRec? {
+        val a = db.assets.firstOrNull { it.id == assetId } ?: return null
+        var saved: MaintRec? = null
+        mutate { d ->
+            val nextId = (d.maintRecs.maxOfOrNull { it.id } ?: 0L) + 1
+            val rec = MaintRec(id = nextId, assetId = a.id, barcode = a.barcode, name = a.name, ts = nowStamp(), who = who,
+                work = work, hoursBefore = a.hours, reset = reset, cost = cost, note = note)
+            saved = rec
+            d.copy(
+                maintRecs = d.maintRecs + rec,
+                nextMaint = nextId + 1,
+                assets = d.assets.map {
+                    if (it.id != a.id) it else it.copy(
+                        hours = if (reset) 0.0 else it.hours,
+                        status = "ok"
+                    )
+                }
+            )
+        }
+        return saved
+    }
+
+    fun maintOf(assetId: Long): List<MaintRec> = db.maintRecs.filter { it.assetId == assetId }.sortedByDescending { it.ts }
+
+
     fun psTimeTotal(ratePerHour: Double, minutes: Int): Double = Math.round(ratePerHour * minutes / 60.0 * 100.0) / 100.0
     fun psLinesTotal(s: PsSession): Double = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0
 
@@ -1050,6 +1129,8 @@ class Store(val dir: File = dataDir()) {
                 }
             })
         }
+        // عدّاد الأصل بيمشي بالساعات الفعلية للجلسة المقفولة (مش إدخال يدوي)
+        closed?.let { c -> if (c.minutes > 0) assetAddHours(c.deviceId, c.minutes / 60.0) }
         return closed
     }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }

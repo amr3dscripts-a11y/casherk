@@ -20,6 +20,9 @@ import pos.data.*
 /** التحذير بيبدأ قبل حد الجهاز بكام دقيقة */
 private const val PS_WARN_MIN = 15
 
+/** تحذير «الجهاز تعبان»: قبل حد الصيانة بكام ساعة تشغيل */
+private const val PS_MAINT_WARN_H = 5.0
+
 /**
  * قاعة البلايستيشن: كل جهاز كارت كبير، شغال أو فاضي، بعدّاد وقت حقيقي.
  * الفاضي: دوس عليه تفتح جلسة (فردي أو ملتي). الشغال: بيعرض الوقت والحساب لحد دلوقتي.
@@ -34,10 +37,11 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             tick++
         }
     }
-    LaunchedEffect(Unit) { store.psSeedDevices() }
+    LaunchedEffect(Unit) { store.psSeedDevices(); store.psSeedAssets() }
     var closing by remember { mutableStateOf<PsSession?>(null) }
     var starting by remember { mutableStateOf<PsDevice?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var assetsOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
@@ -74,12 +78,23 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 else "${s.deviceName}: لعب ${m / 60} س ${m % 60} د — فاضل $left د ويوصل الحد$who"
             }
         }
-        if (warnRows.isNotEmpty()) {
-            CardBox(Modifier.fillMaxWidth(), color = Pal.amberSoft, border = Pal.amber, pad = 9) {
+        // تحذير «الجهاز تعبان»: عدّاد ساعات التشغيل التراكمي مقابل حد الصيانة — حاجة تانية خالص عن طول الجلسة
+        val tiredRows = devices.mapNotNull { d ->
+            val a = store.assetOfPs(d.id) ?: return@mapNotNull null
+            val left = store.assetHoursLeft(a) ?: return@mapNotNull null
+            if (left > PS_MAINT_WARN_H) null else {
+                val h = "${a.hours.toInt()} س"
+                val bc = if (a.barcode.isNotBlank()) " (${a.barcode})" else ""
+                if (left <= 0) "${d.name}$bc: عدّاد الصيانة $h — عدّى الحد بـ ${(-left).toInt()} س"
+                else "${d.name}$bc: عدّاد الصيانة $h — فاضل ${left.toInt()} س ويحتاج صيانة"
+            }
+        }
+        if (warnRows.isNotEmpty() || tiredRows.isNotEmpty()) {
+            CardBox(Modifier.fillMaxWidth(), color = Pal.amberSoft, border = Pal.amber, pad = 7) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("أجهزة شغالة فترة طويلة", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(if (tiredRows.isEmpty()) "أجهزة شغالة فترة طويلة" else "تحذيرات الأجهزة", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.width(dp(10)))
-                    Text(warnRows.joinToString("  |  "), color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f))
+                    Text((warnRows + tiredRows).joinToString("  |  "), color = Pal.ink, fontSize = fs(14), fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(dp(8)))
@@ -95,7 +110,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             val gap = 10
             val rows = devices.chunked(cols)
             val avail = maxHeight.value
-            val cardH = (((avail - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt()).coerceIn(150, 215)
+            val cardH = (((avail - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt()).coerceIn(136, 215)
             LazyCol(Modifier.fillMaxSize()) {
                 item {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(gap))) {
@@ -118,6 +133,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
     }
 
+    if (assetsOpen) {
+        AssetsDialog(store, user, { assetsOpen = false }, toast)
+    }
+
     if (editing) {
         var draft by remember { mutableStateOf(store.psDevices()) }
         WideAlertDialog(
@@ -132,22 +151,35 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             dismissButton = { TextButton(tip = "قفل", onClick = { editing = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("الأجهزة والأسعار", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
-                val listH = (draft.size * 60 + 10).coerceAtMost(330)
-                Column(Modifier.width(dp(820)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("السعر بالساعة. «فردي» للاعب واحد و«ملتي» لأكتر من لاعب. «حد الساعات» = أقصى مدة قبل ما يطلع تحذير (بدون = مفيش حد).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+                val listH = (draft.size * 120 + 10).coerceAtMost(340)
+                Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("السعر بالساعة. «فردي» للاعب واحد و«ملتي» لأكتر من لاعب. «حد الساعات» = أقصى مدة قبل ما يطلع تحذير (بدون = مفيش حد).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        GhostBtn("الأصول والصيانة", { assetsOpen = true }, Modifier.width(dp(190)), height = 48)
                         GhostBtn("+ جهاز جديد", {
                             draft = draft + PsDevice(id = 0, name = "جهاز ${draft.size + 1}", kind = "PS5", singleRate = 20.0, multiRate = 30.0)
                         }, Modifier.width(dp(170)), height = 48)
+                        Spacer(Modifier.weight(1f))
                     }
                     ScrollCol(Modifier.fillMaxWidth().height(dp(listH))) {
                         draft.forEachIndexed { i, d ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                BigField(d.name, { v -> draft = draft.toMutableList().also { it[i] = d.copy(name = v) } }, "اسم الجهاز", Modifier.weight(1.2f), 52)
-                                BigField(if (d.kind.isBlank()) "PS5" else d.kind, { v -> draft = draft.toMutableList().also { it[i] = d.copy(kind = v) } }, "النوع", Modifier.weight(0.7f), 52)
-                                BigField(money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "فردي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
-                                BigField(money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "ملتي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
-                                BigField(if (d.maxHours > 0) money(d.maxHours) else "بدون", { v -> draft = draft.toMutableList().also { it[i] = d.copy(maxHours = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "حد الساعات", Modifier.weight(0.9f), 52, keyboardNumbers = true)
+                            // سطرين لكل جهاز: المودال عرضه 560 فالسطر الواحد بيزنق الحقول
+                            Column(Modifier.fillMaxWidth().padding(bottom = dp(10))) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                    BigField(d.name, { v -> draft = draft.toMutableList().also { it[i] = d.copy(name = v) } }, "اسم الجهاز", Modifier.weight(1.3f), 52)
+                                    BigField(if (d.kind.isBlank()) "PS5" else d.kind, { v -> draft = draft.toMutableList().also { it[i] = d.copy(kind = v) } }, "النوع", Modifier.weight(0.7f), 52)
+                                    BigField(if (d.maxHours > 0) money(d.maxHours) else "بدون", { v -> draft = draft.toMutableList().also { it[i] = d.copy(maxHours = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "حد الساعات", Modifier.weight(1f), 52, keyboardNumbers = true)
+                                }
+                                Spacer(Modifier.height(dp(8)))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                    BigField(money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "فردي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
+                                    BigField(money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, "ملتي / ساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
+                                    val ast = store.assetOfPs(d.id)
+                                    Text(
+                                        if (ast != null) "${ast.barcode} · ${ast.hours.toInt()} س" else "بلا أصل",
+                                        color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -325,11 +357,26 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
             val devToday = store.db.psSessions.filter { it.deviceId == dev.id && !it.open }
             Text(dev.kind, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
             Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, textAlign = TextAlign.Start)
+            // آخر سطر: عدّاد الصيانة لو الأصل متسجل، وإلا أسعار الساعة/شغل النهاردة
+            val asset = store.assetOfPs(dev.id)
+            val assetLeft = asset?.let { store.assetHoursLeft(it) }
+            val tired = assetLeft != null && assetLeft <= PS_MAINT_WARN_H
             Text(
-                if (devToday.isEmpty()) "${money(dev.singleRate)} / ${money(dev.multiRate)} ج.م في الساعة · لسه ما اشتغلش النهاردة"
-                else "النهاردة: ${devToday.size} جلسة · ${money(devToday.sumOf { it.timeTotal })} ج.م",
-                color = if (devToday.isEmpty()) Pal.ink2 else Pal.tealDeep,
-                fontSize = fs(13), fontWeight = if (devToday.isEmpty()) FontWeight.Normal else FontWeight.Bold, fontFamily = Body, maxLines = 1
+                when {
+                    asset != null && assetLeft == null && asset.hours > 0 ->
+                        "العدّاد ${asset.hours.toInt()} س · ${asset.barcode}"
+                    asset != null && assetLeft != null && assetLeft <= 0 ->
+                        "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} — عدّى الحد بـ ${(-assetLeft).toInt()} س"
+                    asset != null && assetLeft != null && assetLeft <= PS_MAINT_WARN_H ->
+                        "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} — فاضل ${assetLeft.toInt()} س للصيانة"
+                    asset != null && assetLeft != null ->
+                        "العدّاد ${asset.hours.toInt()} س من ${asset.maintLimit.toInt()} · ${asset.barcode}"
+                    devToday.isEmpty() -> "${money(dev.singleRate)} / ${money(dev.multiRate)} ج.م في الساعة · لسه ما اشتغلش النهاردة"
+                    else -> "النهاردة: ${devToday.size} جلسة · ${money(devToday.sumOf { it.timeTotal })} ج.م"
+                },
+                color = if (tired) Pal.amber else if (asset != null || devToday.isNotEmpty()) Pal.tealDeep else Pal.ink2,
+                fontSize = fs(13), fontWeight = if (tired || devToday.isNotEmpty() || asset != null) FontWeight.Bold else FontWeight.Normal,
+                fontFamily = Body, maxLines = 1
             )
         }
     }
@@ -343,5 +390,118 @@ private fun PsStat(label: String, value: String, hint: String, modifier: Modifie
             Text(value, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
         Text(hint, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, maxLines = 1)
+    }
+}
+
+
+/**
+ * الأصول والصيانة: أي أصل ليه باركود وعدّاد ساعات (جهاز، دراع، طابعة، ميزان).
+ * العدّاد بيمشي من الجلسات المقفولة، ومبيتصفرش غير بتسجيل صيانة (مين/امتى/العدّاد قبل).
+ */
+@Composable
+private fun AssetsDialog(store: Store, user: User, onClose: () -> Unit, toast: (String) -> Unit) {
+    var maintFor by remember { mutableStateOf<Asset?>(null) }
+    val list = store.assets()
+    WideAlertDialog(
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("الأصول والصيانة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text(
+                    "الأصل بيتعرف بالباركود مش بالاسم. العدّاد بيمشي بالساعات الفعلية من الجلسات، وبيتصفر بتسجيل صيانة بس. " +
+                        "«حد الصيانة» = الساعات اللي بعدها الأصل محتاج صيانة (بدون = مفيش حد).",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+                )
+                val listH = (list.size * 118 + 10).coerceAtMost(360)
+                ScrollCol(Modifier.fillMaxWidth().height(dp(listH))) {
+                    list.forEach { a ->
+                        val left = store.assetHoursLeft(a)
+                        val over = left != null && left <= 0
+                        val near = left != null && left > 0 && left <= PS_MAINT_WARN_H
+                        Column(Modifier.fillMaxWidth().padding(bottom = dp(10))) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            BigField(a.barcode, { v -> store.assetSave(a.copy(barcode = v.trim().take(24))) }, "الباركود", Modifier.weight(1f), 52)
+                            BigField(a.name, { v -> store.assetSave(a.copy(name = v.take(40))) }, "الاسم", Modifier.weight(1.2f), 52)
+                        }
+                        Spacer(Modifier.height(dp(8)))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            BigField(
+                                if (a.maintLimit > 0) money(a.maintLimit) else "بدون",
+                                { v -> store.assetSave(a.copy(maintLimit = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0)) },
+                                "حد الصيانة (ساعة)", Modifier.weight(1f), 52, keyboardNumbers = true
+                            )
+                            Column(Modifier.weight(1.4f)) {
+                                Text(
+                                    "${a.hours.toInt()} س من ${if (a.maintLimit > 0) a.maintLimit.toInt().toString() else "بدون"}",
+                                    color = if (over) Pal.red else if (near) Pal.amber else Pal.ink,
+                                    fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1
+                                )
+                                Text(
+                                    when {
+                                        over -> "عدّى الحد — محتاج صيانة"
+                                        near -> "قرب الحد · فاضل ${left!!.toInt()} س"
+                                        else -> "العمر كله: ${a.totalHours.toInt()} س"
+                                    },
+                                    color = if (over) Pal.red else if (near) Pal.amber else Pal.ink2,
+                                    fontSize = fs(13), fontFamily = Body, maxLines = 1
+                                )
+                            }
+                            GhostBtn("صيانة", { maintFor = a }, Modifier.width(dp(110)), height = 48)
+                        }
+                        }
+                    }
+                }
+                if (list.isEmpty()) Text("مفيش أصول متسجلة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+            }
+        }
+    )
+
+    maintFor?.let { asset ->
+        var work by remember(asset.id) { mutableStateOf("صيانة دورية") }
+        var cost by remember(asset.id) { mutableStateOf("") }
+        var note by remember(asset.id) { mutableStateOf("") }
+        var reset by remember(asset.id) { mutableStateOf(true) }
+        WideAlertDialog(
+            onDismissRequest = { maintFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "سجل", onClick = {
+                    store.maintSave(asset.id, work.trim().ifBlank { "صيانة" }, user.name,
+                        cost.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0, reset, note.trim())
+                    maintFor = null
+                    toast("اتسجلت صيانة ${asset.name} — العدّاد كان ${asset.hours.toInt()} س")
+                }) { Text("سجل الصيانة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { maintFor = null }) { Text("رجوع", fontSize = fs(17), fontFamily = Body) } },
+            title = { Text("صيانة ${asset.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("العدّاد قبل الصيانة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text("${asset.hours.toInt()} ساعة · ${asset.barcode}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                    BigField(work, { work = it.take(60) }, "نوع العمل (صيانة دورية / إصلاح / تغيير قطع)", Modifier.fillMaxWidth(), 54)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        BigField(cost, { cost = it.filter { c -> c.isDigit() || c == '.' } }, "التكلفة (اختياري)", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        BigField(note, { note = it.take(60) }, "ملاحظة", Modifier.weight(1.4f), 52)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        GhostBtn(if (reset) "✓ العدّاد يرجع صفر" else "العدّاد يرجع صفر", { reset = true }, Modifier.weight(1f), height = 48)
+                        GhostBtn(if (!reset) "✓ بدون تصفير" else "بدون تصفير", { reset = false }, Modifier.weight(1f), height = 48)
+                    }
+                    Text("التسجيل بيحفظ مين عملها وامتى والعدّاد كان كام. مفيش تصفير للعدّاد من غير السجل ده.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    val hist = store.maintOf(asset.id)
+                    if (hist.isNotEmpty()) {
+                        HLine()
+                        Text("آخر صيانات", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        hist.take(3).forEach { r ->
+                            Text("${r.ts.take(10)} · ${r.work} · ${r.who} · العدّاد كان ${r.hoursBefore.toInt()} س" + (if (r.cost > 0) " · ${money(r.cost)} ج.م" else ""),
+                                color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        )
     }
 }

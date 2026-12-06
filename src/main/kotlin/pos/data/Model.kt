@@ -413,6 +413,11 @@ data class Db(
     val psDevices: List<PsDevice> = emptyList(),
     val psSessions: List<PsSession> = emptyList(),
     val nextPsSession: Long = 1,
+    // أصول بباركود (أجهزة، دراعات، طابعة، ميزان) + سجل صيانتها — إضافة بس، الملفات القديمة بتفتح فاضية
+    val assets: List<Asset> = emptyList(),
+    val maintRecs: List<MaintRec> = emptyList(),
+    val nextAsset: Long = 1,
+    val nextMaint: Long = 1,
     val collections: List<DebtPayment> = emptyList(),
     val nextCollection: Long = 1,
     val stocktake: StockCount? = null,
@@ -653,6 +658,42 @@ data class PsDevice(
     val active: Boolean = true,
     val note: String = "",
     val maxHours: Double = 0.0       // أقصى مدة للجلسة بالساعات (0 = مفيش حد). تحذير قبلها بربع ساعة
+)
+
+// ---------------- أصول بباركود وعدّاد ساعات وصيانة ----------------
+// الأصل بيتعرف بالباركود مش بالاسم: لو الجهاز اتغير اسمه أو اتنقل، العدّاد بيفضل معاه.
+// النوع مفتوح (playstation / controller / printer / scale / other) عشان نفس العدّاد يخدم أي أصل.
+
+/** أصل بيتتبع بالساعات: عدّاد تراكمي + حد صيانة + حالة */
+@Serializable
+data class Asset(
+    val id: Long = 0,
+    val barcode: String = "",            // هوية الأصل — مش الاسم
+    val kind: String = "playstation",
+    val name: String = "",
+    val hours: Double = 0.0,             // الساعات من آخر صيانة (ده اللي بيتقارن بالحد)
+    val totalHours: Double = 0.0,        // عمر الأصل كله (مبيتصفرش)
+    val maintLimit: Double = 0.0,        // حد الصيانة بالساعات (0 = مفيش حد)
+    val status: String = "ok",           // ok / maint (في الصيانة) / broken
+    val note: String = "",
+    val active: Boolean = true,
+    val psDeviceId: Long = 0             // لو الأصل ده هو جهاز في القاعة
+)
+
+/** سجل صيانة: مين عملها وامتى والعدّاد كان كام قبلها — التصفير بيحصل بالتسجيل ده بس */
+@Serializable
+data class MaintRec(
+    val id: Long = 0,
+    val assetId: Long = 0,
+    val barcode: String = "",
+    val name: String = "",
+    val ts: String = "",
+    val who: String = "",
+    val work: String = "",               // صيانة دورية / إصلاح / تغيير قطع
+    val hoursBefore: Double = 0.0,
+    val reset: Boolean = true,           // هل العدّاد رجع صفر
+    val cost: Double = 0.0,
+    val note: String = ""
 )
 
 /** سطر مشروب/سناك على الجلسة */

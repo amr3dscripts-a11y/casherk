@@ -47,12 +47,16 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     var assetsOpen by remember { mutableStateOf(false) }
     var dartsFor by remember { mutableStateOf(0L) }
     var platsOpen by remember { mutableStateOf(false) }
+    var booksOpen by remember { mutableStateOf(false) }
+    var cancelTarget by remember { mutableStateOf(0L) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         val open = store.psOpenSessions()
         ScreenHeader("البلايستيشن", "أجهزة القاعة والوقت اللي شغال دلوقتي") {
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                 Text("${store.psDevices().size} جهاز · ${open.size} شغال", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                val bookCount = store.psBookingsOn().size
+                GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(150)), height = 54)
                 if (store.db.settings.filmSection) GhostBtn("المنصات", { platsOpen = true }, Modifier.width(dp(140)), height = 54)
                 GhostBtn("الأجهزة والأسعار", { editing = true }, Modifier.width(dp(210)), height = 54)
             }
@@ -69,6 +73,29 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 PsStat("وقت اللعب", "${minsToday / 60} س ${minsToday % 60} د", "النهاردة + الجاري", Modifier.weight(1f))
                 PsStat("إجمالي الوقت", "${money(timeMoney)} ج.م", "من غير المشروبات", Modifier.weight(1f))
                 PsStat("شغال دلوقتي", "${open.size}", "أجهزة مفتوحة", Modifier.weight(1f))
+            }
+        }
+        // حجز فات وقته: المدير قدامه اختيارين بس — مهلة ١٠ دقايق كمان، أو إلغاء الحجز
+        val lateBooks = store.psBookLate()
+        if (lateBooks.isNotEmpty()) {
+            Spacer(Modifier.height(dp(8)))
+            CardBox(Modifier.fillMaxWidth(), color = Pal.redSoft, border = Pal.red, pad = 8) {
+                lateBooks.take(2).forEach { b ->
+                    val who = b.customerName.ifBlank { b.customerPhone }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Text(
+                            "حجز فات وقته — ${b.deviceName} · ${b.fromTime} · $who · عدّى ${store.psBookMinutesLate(b)} د" +
+                                (if (b.graceMin > 0) " (خد مهلة ${b.graceMin} د)" else ""),
+                            color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2, modifier = Modifier.weight(1f)
+                        )
+                        GhostBtn("مهلة ١٠ دقايق", {
+                            val e = store.psBookGrace(b.id, user.name)
+                            toast(e ?: "مهلة ١٠ دقايق للحجز — التنبيه هيرجع بعدها")
+                        }, Modifier.width(dp(180)), height = 46)
+                        GhostBtn("إلغاء الحجز", { cancelTarget = b.id; booksOpen = true }, Modifier.width(dp(150)), height = 46)
+                    }
+                    if (b != lateBooks.take(2).last()) Spacer(Modifier.height(dp(6)))
+                }
             }
         }
         Spacer(Modifier.height(dp(8)))
@@ -216,6 +243,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 
     if (platsOpen) PlatformsDialog(store, toast, { platsOpen = false })
+    if (booksOpen) BookingsDialog(store, user, toast, cancelTarget) { booksOpen = false; cancelTarget = 0L }
 
     if (dartsFor > 0) {
         val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
@@ -509,7 +537,18 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
         } else {
             val devToday = store.db.psSessions.filter { it.deviceId == dev.id && !it.open }
             Text(dev.kind, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
-            Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, textAlign = TextAlign.Start)
+            val bk = store.psBookingsOn().firstOrNull { it.deviceId == dev.id }
+            if (bk == null) Text("دوس تبدأ وقت", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, textAlign = TextAlign.Start)
+            else {
+                val gLeft = store.psBookGraceLeft(bk)
+                val lateNow = store.psBookIsLate(bk)
+                Text(
+                    "محجوز ${bk.fromTime} · " + bk.customerName.ifBlank { bk.customerPhone } +
+                        (if (lateNow) " · مجاش!" else if (gLeft > 0 && bk.graceMin > 0) " · مهلة فاضل $gLeft د" else ""),
+                    color = if (lateNow) Pal.red else Pal.amber,
+                    fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.Start, maxLines = 2
+                )
+            }
             // آخر سطر: عدّاد الصيانة لو الأصل متسجل، وإلا أسعار الساعة/شغل النهاردة
             val asset = store.assetOfPs(dev.id)
             val assetLeft = asset?.let { store.assetHoursLeft(it) }
@@ -806,6 +845,153 @@ private fun PlatformsDialog(store: Store, toast: (String) -> Unit, onClose: () -
                         }
                     }
                 }
+            }
+        }
+    )
+}
+
+/**
+ * نافذة الحجز: حجز جهاز بيوم وساعة من غير عربون، وقايمة حجوزات النهاردة والجاي.
+ * الكاشير/المدير يقدر يحوّل الحجز لجلسة، يسجّل إن العميل مجاش، أو يلغي بسبب مكتوب.
+ */
+@Composable
+private fun BookingsDialog(store: Store, user: User, toast: (String) -> Unit, cancelId: Long, onClose: () -> Unit) {
+    val devices = store.psDevices()
+    var devId by remember { mutableStateOf(devices.firstOrNull()?.id ?: 0L) }
+    var date by remember { mutableStateOf(today()) }
+    var time by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var hours by remember { mutableStateOf("1") }
+    var err by remember { mutableStateOf("") }
+    var cancelFor by remember { mutableStateOf(cancelId) }
+    var reason by remember { mutableStateOf("") }
+    val todayList = store.psBookingsOn()
+    val upcoming = store.psBookingsUpcoming()
+
+    WideAlertDialog(
+        maxHeight = 720,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("الحجز", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(520)).heightIn(max = dp(540)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("الحجز من غير عربون — بيمسك الجهاز في الميعاد. لو العميل مجاش بعد ١٠ دقايق بيطلع تنبيه للمدير.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+
+                Text("الجهاز", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                devices.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                        row.forEach { d -> Chip(d.name, devId == d.id, { devId = d.id }, Modifier.weight(1f), stretch = true) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Column(Modifier.weight(1.4f)) {
+                        Text("اليوم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Spacer(Modifier.height(dp(4)))
+                        BigField(date, { date = it }, today(), Modifier.fillMaxWidth(), 50, keyboardNumbers = true, textSize = 17)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("الساعة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Spacer(Modifier.height(dp(4)))
+                        BigField(time, { time = it.filter { c -> c.isDigit() || c == ':' }.take(5) }, "20:30", Modifier.fillMaxWidth(), 50, keyboardNumbers = true, textSize = 18)
+                    }
+                    Column(Modifier.weight(0.8f)) {
+                        Text("ساعات", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Spacer(Modifier.height(dp(4)))
+                        BigField(hours, { hours = it.filter { c -> c.isDigit() || c == '.' } }, "1", Modifier.fillMaxWidth(), 50, keyboardNumbers = true, textSize = 18)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Column(Modifier.weight(1f)) {
+                        Text("اسم العميل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Spacer(Modifier.height(dp(4)))
+                        BigField(name, { name = it.take(40) }, "مثال: عمرو", Modifier.fillMaxWidth(), 50)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("التليفون", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Spacer(Modifier.height(dp(4)))
+                        BigField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "01…", Modifier.fillMaxWidth(), 50, keyboardNumbers = true)
+                    }
+                }
+                PrimaryBtn("احجز الجهاز", {
+                    val d = devices.firstOrNull { it.id == devId }
+                    val e = store.psBookSave(PsBooking(
+                        deviceId = devId, deviceName = d?.name ?: "", date = date.trim(), fromTime = time.trim(),
+                        hours = hours.toDoubleOrNull() ?: 1.0, customerName = name.trim(), customerPhone = phone.trim(),
+                        byName = user.name
+                    ))
+                    if (e != null) err = e else {
+                        err = ""
+                        toast("الحجز اتسجل — ${d?.name} · ${date.trim()} ${time.trim()}")
+                        time = ""; name = ""; phone = ""
+                    }
+                }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 54)
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+
+                HLine()
+                Text("حجوزات النهاردة (${todayList.size})", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                if (todayList.isEmpty()) Text("مفيش حجوزات النهاردة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                todayList.forEach { b ->
+                    val late = store.psBookIsLate(b)
+                    val gLeft = store.psBookGraceLeft(b)
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
+                            .background(if (late) Pal.redSoft else Pal.sand)
+                            .border(BorderStroke(dp(1.2f), if (late) Pal.red else Pal.hair), RoundedCornerShape(dp(12)))
+                            .padding(horizontal = dp(10), vertical = dp(8))
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${b.deviceName} · ${b.fromTime} · " + b.customerName.ifBlank { "بدون اسم" } + (if (b.customerPhone.isNotBlank()) " · ${b.customerPhone}" else ""),
+                                color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f)
+                            )
+                            if (late) Pill("فات وقته ${store.psBookMinutesLate(b)} د", Pal.red, Pal.redSoft)
+                            else if (gLeft > 0) Pill(if (b.graceMin > 0) "مهلة فاضل $gLeft د" else "فاضل $gLeft د", Pal.amber, Pal.amberSoft)
+                        }
+                        if (b.graceLog.isNotBlank()) Text("مهلة: ${b.graceLog}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        if (cancelFor == b.id) {
+                            Spacer(Modifier.height(dp(6)))
+                            BigField(reason, { reason = it.take(80) }, "سبب الإلغاء (إجباري)", Modifier.fillMaxWidth(), 48)
+                            Spacer(Modifier.height(dp(6)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                GhostBtn("أكد الإلغاء", {
+                                    val e = store.psBookCancel(b.id, reason, user.name)
+                                    if (e != null) err = e else { toast("الحجز اتلغى"); cancelFor = 0; reason = "" }
+                                }, Modifier.weight(1f), height = 46)
+                                GhostBtn("رجوع", { cancelFor = 0; reason = "" }, Modifier.weight(1f), height = 46)
+                            }
+                        } else {
+                            Spacer(Modifier.height(dp(6)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                                GhostBtn("قعد", {
+                                    val e = store.psBookSeat(b.id, user.name)
+                                    if (e != null) err = e else { toast("الحجز اتحول لجلسة على ${b.deviceName}"); onClose() }
+                                }, Modifier.weight(1f), height = 46)
+                                GhostBtn("مجاش", {
+                                    val e = store.psBookNoShow(b.id, user.name)
+                                    if (e != null) err = e else toast("اتسجل إن ${b.customerName.ifBlank { "العميل" }} مجاش")
+                                }, Modifier.weight(1f), height = 46)
+                                GhostBtn("إلغاء", { cancelFor = b.id; reason = "" }, Modifier.weight(1f), height = 46)
+                            }
+                        }
+                    }
+                }
+                if (upcoming.isNotEmpty()) {
+                    HLine()
+                    Text("جاي بعد كده (${upcoming.size})", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    upcoming.take(10).forEach { b ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${b.date} · ${b.fromTime} · ${b.deviceName} · " + b.customerName.ifBlank { b.customerPhone },
+                                color = Pal.ink, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f)
+                            )
+                            GhostBtn("إلغاء", { cancelFor = b.id; reason = "" }, Modifier.width(dp(90)), height = 42)
+                        }
+                    }
+                }
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }
     )

@@ -668,7 +668,10 @@ data class PsBooking(
     val byName: String = "",          // مين سجّل الحجز
     val createdTs: String = "",
     val sessionId: Long = 0,          // الجلسة اللي الحجز اتحول عليها
-    val cancelReason: String = ""     // سبب الإلغاء — مبيتمسحش
+    val cancelReason: String = "",    // سبب الإلغاء — مبيتمسحش
+    // مهلة إضافية: المدير بيدي ١٠ دقايق كمان لو الظروف تسمح، والتنبيه بيرجع بعدها
+    val graceMin: Int = 0,
+    val graceLog: String = ""         // كل مهلة اتاخدت: الساعة + مين داها
 )
 
 /** حضور وانصراف بكود الموظف: كل تسجيل بيتسجل باسم صاحبه ووقته، والمدير يقدر يضيف/يعدّل بسبب مكتوب. */

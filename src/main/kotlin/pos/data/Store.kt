@@ -1217,9 +1217,33 @@ class Store(val dir: File = dataDir()) {
         return null
     }
 
-    /** حجوزات عدّى ميعادها ١٠ دقايق والعميل مجاش — دي اللي بتطلّع تنبيه للمدير */
-    fun psBookLate(): List<PsBooking> =
-        psBookingsOn().filter { psBookMinutesLate(it) >= 10 }
+    /**
+     * المدير بيدي مهلة ١٠ دقايق كمان للحجز اللي فات وقته.
+     * المهلة بتتسجل بالساعة ومين داها، والتنبيه بيرجع تاني لما الـ١٠ دقايق دول يخلصوا.
+     */
+    fun psBookGrace(id: Long, by: String): String? {
+        val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
+        if (b.status != "booked") return "الحجز مش قايم"
+        val stamp = nowStamp().substringAfter('T').take(5)
+        mutate { d ->
+            d.copy(psBookings = d.psBookings.map {
+                if (it.id != id) it else it.copy(
+                    graceMin = it.graceMin + 10,
+                    graceLog = (if (it.graceLog.isBlank()) "" else it.graceLog + " · ") + "$stamp +10 د" + (if (by.isNotBlank()) " ($by)" else "")
+                )
+            })
+        }
+        return null
+    }
+
+    /** الحجز فات وقته؟ أول تنبيه بعد ١٠ دقايق، وكل مهلة المدير بيدّيها بتزوّد ١٠ كمان */
+    fun psBookIsLate(b: PsBooking): Boolean = psBookMinutesLate(b) >= 10 + b.graceMin
+
+    /** حجوزات فات وقتها والعميل مجاش (بعد المهل اللي المدير داها) */
+    fun psBookLate(): List<PsBooking> = psBookingsOn().filter { psBookIsLate(it) }
+
+    /** فاضل كام دقيقة لحد ما التنبيه يرجع تاني (0 = التنبيه شغال دلوقتي) */
+    fun psBookGraceLeft(b: PsBooking): Int = (10 + b.graceMin - psBookMinutesLate(b)).coerceAtLeast(0)
 
     // ---------- الدراعات على الجلسة ----------
     // الدراع أصل (kind = controller) بيتعرف بالباركود. اللي على جلسة مفتوحة مش متاح لغيره،

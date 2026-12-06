@@ -1294,7 +1294,6 @@ class Store(val dir: File = dataDir()) {
         val a = assetByBarcode(b) ?: return "مفيش أصل بالباركود ده"
         if (a.kind != "controller") return "الأصل ده مش دراع"
         if (a.status == "maint") return "الدراع في الصيانة — مش بيطلع للقاعة"
-        if (a.status == "broken") return "الدراع متكسر — سجّل صيانته الأول"
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
         if (s0.darts.any { it.trim().equals(b, ignoreCase = true) }) return null

@@ -584,7 +584,8 @@ class StoreTest {
         assertNotNull(s.collect("c1", 100.0, Pay.CASH, m, 999L))
         assertNull(s.collect("c1", 700.0, Pay.CASH, m, inv))
         val st = s.statement("c1").map { it.text }
-        assertTrue(st.contains("تحصيل فاتورة #$inv")); assertTrue(st.contains("زيادة تحصيل فاتورة #$inv"))
+        // نص الكشف بيمشي على ltr() عشان علامة # ورقم الفاتورة في RTL — الاختبار لازم يقارن بنفس النص
+        assertTrue(st.contains("تحصيل فاتورة ${ltr("#$inv")}")); assertTrue(st.contains("زيادة تحصيل فاتورة ${ltr("#$inv")}"))
         assertEquals(-100.0, s.balanceOf("c1"), 0.001)
         assertEquals(0, s.openInvoicesOf("c1").size)
         assertNull(s.collect("c1", 50.0, Pay.CASH, m))

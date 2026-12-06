@@ -1136,6 +1136,91 @@ class Store(val dir: File = dataDir()) {
         ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
     } catch (_: Throwable) { 0 }
 
+    // ---------- الحجز المسبق (من غير عربون) ----------
+    // الحجز بيمسك جهاز في يوم وساعة. العميل مبيقطعش عربون، فالحجز مش بيمنع البيع —
+    // بس لو الميعاد عدّى ١٠ دقايق والعميل مجاش، النظام بينبّه المدير عشان يقرر: يستنى أو يفضي الجهاز.
+
+    fun psBookMinutesLate(b: PsBooking): Int = try {
+        val at = LocalDateTime.parse("${b.date}T${b.fromTime}")
+        ChronoUnit.MINUTES.between(at, LocalDateTime.parse(nowStamp())).toInt()
+    } catch (_: Throwable) { 0 }
+
+    /** حجوزات يوم لسه قايمة (مش اتقعدت ولا اتلغت)، بترتيب الساعة */
+    fun psBookingsOn(date: String = today()): List<PsBooking> =
+        db.psBookings.filter { it.date == date && it.status == "booked" }.sortedBy { it.fromTime }
+
+    /** حجوزات جاية بعد النهاردة — للمدير يشوف الأيام الجاية */
+    fun psBookingsUpcoming(): List<PsBooking> =
+        db.psBookings.filter { it.status == "booked" && it.date > today() }.sortedBy { it.date + it.fromTime }
+
+    /** حجز جهاز معين في نفس اليوم والساعة (تعارض) */
+    fun psBookClash(b: PsBooking): PsBooking? = db.psBookings.firstOrNull {
+        it.status == "booked" && it.id != b.id && it.deviceId == b.deviceId && it.date == b.date && it.fromTime == b.fromTime
+    }
+
+    /** إضافة أو تعديل حجز. بيرجع رسالة لو مش ممكن، أو null */
+    fun psBookSave(b: PsBooking): String? {
+        if (b.date.isBlank() || b.fromTime.isBlank()) return "اليوم والساعة مطلوبين"
+        if (b.deviceId <= 0) return "اختار الجهاز"
+        if (b.customerName.isBlank() && b.customerPhone.isBlank()) return "اكتب اسم العميل أو تليفونه"
+        psBookClash(b)?.let { return "الجهاز محجوز في نفس الميعاد (${it.customerName.ifBlank { it.customerPhone }})" }
+        mutate { d ->
+            if (b.id > 0 && d.psBookings.any { it.id == b.id }) {
+                d.copy(psBookings = d.psBookings.map { if (it.id == b.id) b else it })
+            } else {
+                val id = d.nextPsBooking
+                d.copy(psBookings = d.psBookings + b.copy(id = id, createdTs = nowStamp()),
+                    nextPsBooking = id + 1)
+            }
+        }
+        return null
+    }
+
+    /** إلغاء حجز بسبب مكتوب — السبب بيفضل في السجل */
+    fun psBookCancel(id: Long, reason: String, by: String): String? {
+        if (reason.isBlank()) return "اكتب سبب الإلغاء"
+        val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
+        if (b.status != "booked") return "الحجز مش قايم"
+        mutate { d ->
+            d.copy(psBookings = d.psBookings.map {
+                if (it.id == id) it.copy(status = "cancelled", cancelReason = reason.trim() + (if (by.isNotBlank()) " — $by" else "")) else it
+            })
+        }
+        return null
+    }
+
+    /** العميل مجاش: الحجز بيتقفل كـ «مجاش» والسبب بيفضل مسجل */
+    fun psBookNoShow(id: Long, by: String): String? {
+        val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
+        if (b.status != "booked") return "الحجز مش قايم"
+        mutate { d ->
+            d.copy(psBookings = d.psBookings.map {
+                if (it.id == id) it.copy(status = "noshow", cancelReason = "العميل مجاش" + (if (by.isNotBlank()) " — $by" else "")) else it
+            })
+        }
+        return null
+    }
+
+    /** تحويل الحجز لجلسة على نفس الجهاز، ببيانات العميل المحجوز */
+    fun psBookSeat(id: Long, user: String): String? {
+        val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
+        if (b.status != "booked") return "الحجز مش قايم"
+        val dev = psDevices().firstOrNull { it.id == b.deviceId } ?: return "الجهاز مش موجود"
+        if (psOpenOf(dev.id) != null) return "${dev.name} مشغول دلوقتي — اقفل الجلسة الأول أو حوّل الحجز لجهاز تاني"
+        val sid = psStart(dev, false, user, b.customerName, b.customerPhone)
+        if (sid <= 0) return "مش هينفع أبدأ الجلسة"
+        mutate { d ->
+            d.copy(psBookings = d.psBookings.map {
+                if (it.id == id) it.copy(status = "seated", sessionId = sid) else it
+            })
+        }
+        return null
+    }
+
+    /** حجوزات عدّى ميعادها ١٠ دقايق والعميل مجاش — دي اللي بتطلّع تنبيه للمدير */
+    fun psBookLate(): List<PsBooking> =
+        psBookingsOn().filter { psBookMinutesLate(it) >= 10 }
+
     // ---------- الدراعات على الجلسة ----------
     // الدراع أصل (kind = controller) بيتعرف بالباركود. اللي على جلسة مفتوحة مش متاح لغيره،
     // والمكسور بيروح الصيانة، ولو العميل هو اللي كسره بيتحسب بند على الجلسة.

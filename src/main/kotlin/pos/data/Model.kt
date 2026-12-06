@@ -442,6 +442,9 @@ data class Db(
     // الحضور والانصراف بكود الموظف — إضافة جديدة، النسخ القديمة بتتجاهلها
     val attendance: List<Attendance> = emptyList(),
     val nextAtt: Long = 1,
+    // حجوزات الأجهزة المسبقة — إضافة جديدة، النسخ القديمة بتتجاهلها
+    val psBookings: List<PsBooking> = emptyList(),
+    val nextPsBooking: Long = 1,
     val wastes: List<Waste> = emptyList(),
     val nextCount: Long = 1,
     val mobileCounts: List<MobileCount> = emptyList(),   // جرد وصل من الموبايل مستني مراجعة المدير
@@ -644,6 +647,29 @@ data class Shift(
     val cashTakes: Double = 0.0   // إيراد سحبه المدير من الدرج جوه الشيفت (جزء من المتوقع)
 )
 
+
+/**
+ * حجز جهاز مسبقًا (أيام الذروة): يوم وساعة واسم العميل — من غير عربون.
+ * الحجز بيفضل «محجوز» لحد ما العميل يقعد (بيتحول لجلسة) أو يتلغي بسبب،
+ * ولو الميعاد عدّى ١٠ دقايق والعميل مجاش بيطلع تنبيه للمدير.
+ */
+@Serializable
+data class PsBooking(
+    val id: Long = 0,
+    val deviceId: Long = 0,
+    val deviceName: String = "",
+    val date: String = "",            // yyyy-MM-dd
+    val fromTime: String = "",        // HH:mm
+    val hours: Double = 1.0,          // المدة المحجوزة (للعلم، الحساب وقت القعدة)
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val note: String = "",
+    val status: String = "booked",    // booked | seated | cancelled | noshow
+    val byName: String = "",          // مين سجّل الحجز
+    val createdTs: String = "",
+    val sessionId: Long = 0,          // الجلسة اللي الحجز اتحول عليها
+    val cancelReason: String = ""     // سبب الإلغاء — مبيتمسحش
+)
 
 /** حضور وانصراف بكود الموظف: كل تسجيل بيتسجل باسم صاحبه ووقته، والمدير يقدر يضيف/يعدّل بسبب مكتوب. */
 @Serializable

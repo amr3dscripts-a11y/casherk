@@ -651,7 +651,8 @@ data class PsDevice(
     val singleRate: Double = 0.0,     // سعر الساعة فردي
     val multiRate: Double = 0.0,      // سعر الساعة ملتي (أكتر من لاعب)
     val active: Boolean = true,
-    val note: String = ""
+    val note: String = "",
+    val maxHours: Double = 0.0       // أقصى مدة للجلسة بالساعات (0 = مفيش حد). تحذير قبلها بربع ساعة
 )
 
 /** سطر مشروب/سناك على الجلسة */
@@ -673,5 +674,7 @@ data class PsSession(
     val minutes: Int = 0,             // المدة اللي اتحسبت عند القفل
     val timeTotal: Double = 0.0,      // قيمة الوقت عند القفل
     val invoiceId: Long = 0,
-    val user: String = ""
+    val user: String = "",
+    val customerName: String = "",   // مين قاعد على الجهاز — للرجوع له لو حاجة ضاعت
+    val customerPhone: String = ""
 )

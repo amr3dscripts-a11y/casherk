@@ -980,7 +980,7 @@ class Store(val dir: File = dataDir()) {
     fun psOpenSessions(): List<PsSession> = db.psSessions.filter { it.open }
 
     /** فتح جلسة على جهاز. بيرجع رقم الجلسة، أو 0 لو الجهاز مشغول. */
-    fun psStart(device: PsDevice, multi: Boolean, user: String): Long {
+    fun psStart(device: PsDevice, multi: Boolean, user: String, customerName: String = "", customerPhone: String = ""): Long {
         if (psOpenOf(device.id) != null) return 0
         var id = 0L
         mutate { d ->
@@ -988,11 +988,26 @@ class Store(val dir: File = dataDir()) {
             val s = PsSession(
                 id = id, deviceId = device.id, deviceName = device.name, multi = multi,
                 ratePerHour = if (multi) device.multiRate else device.singleRate,
-                startTs = nowStamp(), open = true, user = user
+                startTs = nowStamp(), open = true, user = user,
+                customerName = customerName.trim(), customerPhone = customerPhone.trim()
             )
             d.copy(psSessions = d.psSessions + s, nextPsSession = id + 1)
         }
         return id
+    }
+
+    /** بيانات العميل على جلسة (تتكتب وقت الفتح أو وقت الحساب لو اتنسيت) */
+    fun psSetCustomer(sessionId: Long, name: String, phone: String) {
+        mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
+            if (s.id != sessionId) s else s.copy(customerName = name.trim(), customerPhone = phone.trim())
+        }) }
+    }
+
+    /** دقايق فاضلة لحد حد الجهاز (سالب = عدّى الحد). null = الجهاز ملوش حد */
+    fun psMinutesLeft(s: PsSession, device: PsDevice?): Int? {
+        val h = device?.maxHours ?: 0.0
+        if (h <= 0.0) return null
+        return (h * 60).toInt() - psMinutes(s)
     }
 
     fun psAddLine(sessionId: Long, item: Item, qty: Int = 1) {

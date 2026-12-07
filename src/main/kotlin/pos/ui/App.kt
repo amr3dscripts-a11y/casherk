@@ -519,9 +519,11 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
             Modifier.width(dp(480)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            BrandMark(76)
+            Spacer(Modifier.height(dp(6)))
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
             Text(AppInfo.SUB, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-            Spacer(Modifier.height(dp(22)))
+            Spacer(Modifier.height(dp(18)))
             Text("تسجيل الدخول", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.height(dp(16)))
             Text("اسم الدخول", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
@@ -575,6 +577,8 @@ private fun SetupScreen(store: Store) {
             Modifier.width(dp(520)).clip(RoundedCornerShape(dp(20))).background(Pal.white).verticalScroll(rememberScrollState()).padding(dp(22)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            BrandMark(64)
+            Spacer(Modifier.height(dp(4)))
             Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("أول مرة؟ جهّز المحل في دقيقة", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -296,7 +296,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             Text("تحديث البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("النسخة اللي عندك ${pos.update.Update.currentText()}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
-                modifier = Modifier.clickable { ownerTaps++; if (ownerTaps >= 5) { ownerTaps = 0; ownerOpen = true } })
+                modifier = Modifier.clickable { if (pos.BuildFlags.TEST) { ownerTaps++; if (ownerTaps >= 5) { ownerTaps = 0; ownerOpen = true } } })
             if (ownerOpen) OwnerTypeSwitchDialog(store, toast) { ownerOpen = false }
             Spacer(Modifier.height(dp(8)))
             val tt = lastChecked?.let { String.format("%02d:%02d", it.hour, it.minute) }
@@ -313,6 +313,29 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 PrimaryBtn(if (updateChecking) "بيدوّر…" else "التحقق عن تحديث", { checkNow(true) }, Modifier.width(dp(220)), height = 56, enabled = !updateChecking)
                 if (newerPub != null) PrimaryBtn("حدّث دلوقتي", { updateInfo = newerPub }, Modifier.width(dp(180)), height = 56)
             }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("عن البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(10)))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BrandMark(72)
+                Spacer(Modifier.width(dp(14)))
+                Column {
+                    Text(pos.AppInfo.NAME, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(pos.AppInfo.SUB, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("نسخة ${pos.update.Update.currentText()}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+            }
+            Spacer(Modifier.height(dp(12)))
+            Text("الدعم والاستفسار: ${pos.AppInfo.PHONE}", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                PrimaryBtn("اتصال", { openLink("tel:${pos.AppInfo.PHONE_TEL}", toast) }, Modifier.width(dp(170)), height = 54)
+                GhostBtn("واتساب", { openLink("https://wa.me/${pos.AppInfo.PHONE_WA}", toast) }, Modifier.width(dp(170)), height = 54)
+            }
+            Spacer(Modifier.height(dp(10)))
+            Text(pos.AppInfo.MADE_BY, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
@@ -772,4 +795,13 @@ private fun ImportPickDialog(store: Store, section: String, onClose: () -> Unit,
             }
         }
     )
+}
+
+/** فتح رابط (اتصال/واتساب) من غير ما البرنامج يقع لو الجهاز ماعندهوش برنامج للروابط */
+private fun openLink(url: String, toast: (String) -> Unit) {
+    try {
+        if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE))
+            java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+        else toast("افتح الرابط من المتصفح: $url")
+    } catch (_: Throwable) { toast("مقدرتش أفتح الرابط") }
 }

@@ -37,7 +37,7 @@ object Printers {
         g.font = Receipt.font(38f, true)
         drawRtl(g, "تجربة طباعة", w - 24, 70)
         g.font = Receipt.font(26f, false)
-        drawRtl(g, if (shopName.isBlank()) "كاشيرك المحلات" else shopName, w - 24, 120)
+        drawRtl(g, if (shopName.isBlank()) "OdyCash" else shopName, w - 24, 120)
         val stamp = nowStamp().let { it.replace("T", " ").take(16) }
         drawRtl(g, stamp, w - 24, 160)
         drawRtl(g, "لو الورقة دي طلعت، الطباعة شغالة", w - 24, 200)

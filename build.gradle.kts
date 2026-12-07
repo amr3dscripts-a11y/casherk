@@ -20,24 +20,37 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+// نسخة الاختبار: gradle -PtestBuild=true. فيها مفتاح تغيير نوع النشاط بكود المالك.
+// نسخة العميل (بدون الخاصية) مابتوبنهاش الملفات دي خالص، فمفيش كود ولا كود مالك جوه الملف النهائي.
+val testBuild: Boolean = (findProperty("testBuild") as String?) == "true"
+
 kotlin {
     jvmToolchain(17)
     sourceSets["main"].kotlin.srcDir(layout.buildDirectory.dir("gen"))
+    if (testBuild) sourceSets["main"].kotlin.srcDir("src/testbuild/kotlin")
 }
 
 // رقم الإصدار بيتكتب في ملف كود عشان يظهر في البرنامج
 val genVersion = tasks.register("genVersion") {
     val out = layout.buildDirectory.file("gen/pos/BuildVer.kt")
+    val outFlags = layout.buildDirectory.file("gen/pos/BuildFlags.kt")
     val v = appVersion
+    val tb = testBuild
     inputs.property("v", v)
-    outputs.file(out)
+    inputs.property("tb", tb)
+    outputs.files(out, outFlags)
     doLast {
         val f = out.get().asFile
         f.parentFile.mkdirs()
         f.writeText("package pos\n\nobject BuildVer { const val V = \"$v\" }\n")
+        outFlags.get().asFile.writeText("package pos\n\n/** نسخة اختبار (بتتبني بـ -PtestBuild=true) ولا نسخة عميل */\nobject BuildFlags { const val TEST = $tb }\n")
     }
 }
 tasks.matching { it.name.startsWith("compileKotlin") }.configureEach { dependsOn(genVersion) }
+// في نسخة الاختبار بنشيل نسخة العميل الفاضية، وفي نسخة العميل بنشيل نسخة الاختبار
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (testBuild) exclude("**/OwnerSwitchRelease.kt") else exclude("**/OwnerSwitchTest.kt")
+}
 
 tasks.test { useJUnitPlatform() }
 
@@ -46,12 +59,12 @@ compose.desktop {
         mainClass = "pos.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
-            packageName = "Casherk"
+            packageName = "OdyCash"
             packageVersion = appVersion
-            description = "Casherk - mobile shop cashier"
+            description = "OdyCash - mobile shop cashier"
             modules("java.net.http", "jdk.httpserver", "java.sql", "java.naming", "jdk.unsupported", "java.logging", "java.xml", "jdk.localedata", "java.desktop")
             windows {
-                menuGroup = "Casherk"
+                menuGroup = "OdyCash"
                 shortcut = true
                 perUserInstall = true
                 upgradeUuid = "b7d41c2e-58a3-4f16-9c2d-7e1a6b0f3d84"

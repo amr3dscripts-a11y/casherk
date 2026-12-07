@@ -234,6 +234,11 @@ private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (St
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("الوزن (جرام)", Modifier.width(dp(180)), color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("مصنعية الجرام", Modifier.width(dp(180)), color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("مصنعية القطعة", Modifier.width(dp(180)), color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     BigField(weight, { v -> weight = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "الوزن (جرام)", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)
                     BigField(making, { v -> making = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "مصنعية الجرام", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)
                     BigField(makingFix, { v -> makingFix = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "مصنعية القطعة", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)

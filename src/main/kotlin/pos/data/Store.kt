@@ -1049,6 +1049,78 @@ class Store(val dir: File = dataDir()) {
         return item
     }
 
+    // ---------- مصفوفة المقاسات والألوان (ملابس/أحذية) ----------
+    /**
+     * بتبني مصفوفة مقاسات × ألوان. الخلايا القديمة بتفضل بكمياتها، والجديدة بتبدأ صفر،
+     * وكمية الصنف بتتظبط على مجموع الخلايا عشان باقي البرنامج (المخزون، التنبيهات، التقارير) يفضل شغال زي ما هو.
+     */
+    fun setMatrix(itemId: String, sizes: List<String>, colors: List<String>): String? {
+        val sz = sizes.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val cl = colors.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (sz.isEmpty()) return "اكتب مقاس واحد على الأقل"
+        if (cl.isEmpty()) return "اكتب لون واحد على الأقل"
+        if (db.items.none { it.id == itemId }) return "الصنف مش موجود"
+        mutate { d -> d.copy(items = d.items.map { i ->
+            if (i.id != itemId) i else {
+                val old = i.variants.associateBy { v -> v.size + "|" + v.color }
+                val cells = sz.flatMap { s -> cl.map { c -> old[s + "|" + c]?.copy(size = s, color = c) ?: Variant(size = s, color = c) } }
+                i.copy(variants = cells, qty = cells.sumOf { it.qty })
+            }
+        }) }
+        return null
+    }
+
+    /**
+     * كمية خلية واحدة. الزيادة بتسجّل طبقة تكلفة بسعر الشراء (زي زرار +)،
+     * والنقص بياكل من الطبقات عشان مجموع الطبقات يفضل = الرصيد.
+     */
+    fun setVariantQty(itemId: String, size: String, color: String, qty: Int, price: Double = 0.0, barcode: String = ""): String? {
+        val i0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        if (!i0.matrix) return "الصنف ده مفيهوش مصفوفة — اعمل المصفوفة الأول"
+        val cell = i0.variants.firstOrNull { it.size == size && it.color == color } ?: return "الخلية «$size / $color» مش في المصفوفة"
+        val want = qty.coerceAtLeast(0)
+        val delta = want - cell.qty
+        mutate { d ->
+            val i1 = d.items.firstOrNull { it.id == itemId } ?: return@mutate d
+            val vs = i1.variants.map { v -> if (v.size == size && v.color == color) v.copy(qty = want, price = price, barcode = barcode.trim()) else v }
+            val layers = if (delta > 0) d.layers + CostLayer(d.nextLayer, itemId, nowStamp(), delta, delta, i1.buyPrice, "shop") else eatLayers(d.layers, itemId, -delta)
+            d.copy(items = d.items.map { i -> if (i.id == itemId) i.copy(variants = vs, qty = vs.sumOf { it.qty }) else i },
+                layers = layers, nextLayer = if (delta > 0) d.nextLayer + 1 else d.nextLayer)
+        }
+        return null
+    }
+
+    /** بيع من خلية: بتنقص من الخلية بس، ومجموع كمية الصنف بينقص معاها. مش بتسجّل فاتورة — دي للاختبارات ولأي مسار بيع بيعرف المقاس واللون */
+    fun sellVariant(itemId: String, size: String, color: String, qty: Int = 1): String? {
+        if (qty <= 0) return "الكمية لازم تكون أكبر من صفر"
+        val i0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        val cell = i0.variants.firstOrNull { it.size == size && it.color == color } ?: return "الخلية «$size / $color» مش في المصفوفة"
+        if (cell.qty < qty) return "مفيش كفاية من «$size / $color» — اللي فاضل ${cell.qty}"
+        mutate { d -> d.copy(items = d.items.map { i ->
+            if (i.id != itemId) i else {
+                val vs = i.variants.map { v -> if (v.size == size && v.color == color) v.copy(qty = v.qty - qty) else v }
+                i.copy(variants = vs, qty = vs.sumOf { it.qty })
+            }
+        }) }
+        return null
+    }
+
+    /** بتشيل كمية من طبقات التكلفة من الأحدث للأقدم */
+    private fun eatLayers(layers: List<CostLayer>, itemId: String, n: Int): List<CostLayer> {
+        if (n <= 0) return layers
+        var left = n
+        val out = layers.toMutableList()
+        for (i in out.indices.reversed()) {
+            if (left <= 0) break
+            val l = out[i]
+            if (l.itemId != itemId || l.qtyLeft <= 0) continue
+            val take = minOf(l.qtyLeft, left)
+            out[i] = l.copy(qtyLeft = l.qtyLeft - take)
+            left -= take
+        }
+        return out
+    }
+
     /** زيادة كمية يدوية (زرار +): بتتسجل طبقة تكلفة بسعر الشراء الحالي (أو السعر الجديد لو اتكتب) عشان الطبقات تفضل = الرصيد */
     fun restock(id: String, add: Int, cost: Double = -1.0) = mutate { d ->
         val it0 = d.items.firstOrNull { it.id == id } ?: return@mutate d
@@ -2212,7 +2284,7 @@ class Store(val dir: File = dataDir()) {
         d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap())).sortedBy { it.table })
     }
     /** مفتاح السطر للمطبخ: نفس الصنف بنفس السعر والوحدة = نفس السطر */
-    fun lineKey(l: SaleLine): String = l.itemId + "|" + l.price + "|" + l.unit + "|" + l.mods.joinToString(",") { it.name }
+    fun lineKey(l: SaleLine): String = l.itemId + "|" + l.price + "|" + l.unit + "|" + l.mods.joinToString(",") { it.name } + "|" + l.size + "|" + l.color
     /** اللي لسه ما راحش للمطبخ: كل سطر بكميته ناقص اللي اتبعت قبل كده */
     fun kitchenPending(table: Int): List<SaleLine> {
         val o = orderOf(table) ?: return emptyList()

@@ -18,6 +18,16 @@ fun raisedPrice(old: Double, percent: Double, round5: Boolean): Double {
 @Serializable
 data class ItemMod(val name: String, val price: Double = 0.0)
 
+/** خلية في مصفوفة المقاسات والألوان (ملابس): مقاس × لون بكميتها. كمية الصنف هي مجموع الخلايا */
+@Serializable
+data class Variant(
+    val size: String = "",
+    val color: String = "",
+    val qty: Int = 0,
+    val price: Double = 0.0,     // سعر الخلية لو مختلف عن سعر الصنف (0 = سعر الصنف)
+    val barcode: String = ""     // باركود الخلية (فاضي = مفيش)
+)
+
 @Serializable
 data class Item(
     val id: String,
@@ -43,9 +53,16 @@ data class Item(
     val wholePrice: Double = 0.0,             // سعر الجملة للمحلات (0 = مفيش، بيتباع بسعر البيع)
     val warrantyMonths: Int = 0,              // ضمان بالشهور (0 = من غير ضمان)
     val mods: List<ItemMod> = emptyList(),    // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
-    val addedAt: String = ""                  // تاريخ إضافته للمحل (فاضي = صنف قديم قبل التحديث). بيحمي تقرير الراكد من إنه يعلّم الأصناف الجديدة
+    val addedAt: String = "",                 // تاريخ إضافته للمحل (فاضي = صنف قديم قبل التحديث). بيحمي تقرير الراكد من إنه يعلّم الأصناف الجديدة
+    val variants: List<Variant> = emptyList() // مصفوفة المقاسات والألوان (ملابس/أحذية). qty بيفضل مجموع الخلايا
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
+    /** صنف بمصفوفة مقاسات وألوان؟ */
+    val matrix: Boolean get() = variants.isNotEmpty()
+    /** سعر الخلية: سعرها لو محدد، وإلا سعر الصنف */
+    fun cellPrice(v: Variant): Double = if (v.price > 0) v.price else salePrice
+    /** كمية خلية معينة */
+    fun cellQty(size: String, color: String): Int = variants.firstOrNull { it.size == size && it.color == color }?.qty ?: 0
     val scale: Int get() = when (unitType) { "kg", "l" -> 1000; "m" -> 100; else -> 1 }
     val unitWord: String get() = when (unitType) { "kg" -> "كيلو"; "l" -> "لتر"; "m" -> "متر"; else -> "قطعة" }
     val hasPack: Boolean get() = perPack > 1 && !loose
@@ -81,14 +98,20 @@ data class SaleLine(
     val unitWord: String = "",
     val fromUnit: Int = 0,     // مرتجع قطع من سطر علبة: عدد القطع في العلبة الأصلية
     val cost: Double = -1.0,   // تكلفة الوحدة الصغرى وقت البيع (ثابتة، عشان تغيير سعر الشراء بعدين ميغيرش أرباح زمان). -1 = قديمة
-    val mods: List<ItemMod> = emptyList()   // الإضافات اللي اتختارت على السطر ده (سعرها داخل في إجمالي السطر)
+    val mods: List<ItemMod> = emptyList(),  // الإضافات اللي اتختارت على السطر ده (سعرها داخل في إجمالي السطر)
+    val size: String = "",                 // المقاس المختار من المصفوفة (ملابس)
+    val color: String = ""                 // اللون المختار من المصفوفة
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
     val label: String get() = if (isPack) "$name (علبة)" else name
     val total: Double get() = (price + mods.sumOf { it.price }) * qty / scale
     /** مفتاح السطر في السلة: نفس الصنف بنفس الوحدة وبنفس الإضافات = سطر واحد */
-    val lineKey: String get() = itemId + "|" + unit + "|" + mods.joinToString(",") { it.name }
+    /** المقاس واللون كنص للطباعة: «M / أحمر» */
+    val variantText: String get() = listOf(size, color).filter { it.isNotBlank() }.joinToString(" / ")
+    /** الاسم كامل مع المقاس واللون */
+    val fullLabel: String get() = if (variantText.isBlank()) label else label + " (" + variantText + ")"
+    val lineKey: String get() = itemId + "|" + unit + "|" + mods.joinToString(",") { it.name } + "|" + size + "|" + color
     /** الإضافات كنص للطباعة: «سكر زيادة، حليب» */
     val modsText: String get() = mods.joinToString("، ") { it.name }
     val qtyText: String get() = if (scale > 1) fmtQty(qty, scale, unitWord) else "$qty"

@@ -726,7 +726,11 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
 
 @Composable
 fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose: () -> Unit, toast: (String) -> Unit) {
-    val img = remember(name, price, code) { pos.print.Label.render(name, price, code) }
+    val labelMm = store.db.settings.labelMm
+    val img = remember(name, price, code, labelMm) {
+        pos.print.Label.widthMm = labelMm.toDouble()      // مقاس الليبل من الإعدادات (للمدير)
+        pos.print.Label.render(name, price, code)
+    }
     val bytes = remember(img) { pos.print.Receipt.toPngBytes(img) }
     val bmp = remember(bytes) { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }
     WideAlertDialog(

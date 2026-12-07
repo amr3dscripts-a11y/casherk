@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import pos.data.money
 import pos.data.Pay
 import pos.data.fmtQty
@@ -276,7 +277,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             val testPrint: () -> Unit = {
                 val st = store.db.settings
                 Thread {
-                    val err = pos.print.Printers.print(pos.print.Printers.testImage(st.shopName), st)
+                    val err = pos.print.Printers.print(pos.print.Printers.testImage(st.shopName, st.paperMm), st)
                     toast(err ?: "اتبعتت للطابعة")
                 }.start()
             }
@@ -303,6 +304,74 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             if (s.printMode != "driver") {
                 Spacer(Modifier.height(dp(10)))
                 Chip("توافق أقدم (ESC *)", s.printLegacy, { store.updateSettings { it.copy(printLegacy = !it.printLegacy) } })
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("مقاس الورق وعناصر الفاتورة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            if (me.role != "manager") {
+                Spacer(Modifier.height(dp(6)))
+                Text("إعدادات الطباعة للمدير بس — اللي بتتطبع دلوقتي هي اللي المدير ظابطها.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                return@CardBox
+            }
+            Spacer(Modifier.height(dp(6)))
+            Text("مقاس الورق بيحدد عرض البون: 80 مم (الافتراضي) أو 58 مم للطابعات الصغيرة. العناصر اللي تقفلها مش هتتطبع، والمعاينة على الشمال بتتغير على طول قبل أي طباعة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                Text("عرض الورق:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Chip("80 مم", s.paperMm == 80, { store.updateSettings { it.copy(paperMm = 80) } })
+                Chip("58 مم", s.paperMm == 58, { store.updateSettings { it.copy(paperMm = 58) } })
+            }
+            Spacer(Modifier.height(dp(10)))
+            Text("عناصر الفاتورة:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(6)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Chip("الشعار", s.printLogo, { store.updateSettings { it.copy(printLogo = !it.printLogo) } })
+                Chip("اسم المحل", s.printShopName, { store.updateSettings { it.copy(printShopName = !it.printShopName) } })
+                Chip("العنوان والتليفون", s.printSub, { store.updateSettings { it.copy(printSub = !it.printSub) } })
+                Chip("البائع", s.printSeller, { store.updateSettings { it.copy(printSeller = !it.printSeller) } })
+            }
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Chip("وقت الفاتورة", s.printTime, { store.updateSettings { it.copy(printTime = !it.printTime) } })
+                Chip("طريقة الدفع", s.printPayMethod, { store.updateSettings { it.copy(printPayMethod = !it.printPayMethod) } })
+                Chip("التذييل والباركود", s.printFooter, { store.updateSettings { it.copy(printFooter = !it.printFooter) } })
+            }
+            Spacer(Modifier.height(dp(10)))
+            var foot by remember { mutableStateOf(s.printFooterText) }
+            BigField(foot, { foot = it.take(70); store.updateSettings { st -> st.copy(printFooterText = foot) } }, "سطر زيادة تحت في البون (اختياري) — مثل: التوصيل 01000000000", Modifier.fillMaxWidth(), height = 54)
+            Spacer(Modifier.height(dp(6)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                Text("مقاس ليبل الباركود:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Chip("40 مم", s.labelMm == 40, { store.updateSettings { it.copy(labelMm = 40) } })
+                Chip("50 مم", s.labelMm == 50, { store.updateSettings { it.copy(labelMm = 50) } })
+                Chip("58 مم", s.labelMm == 58, { store.updateSettings { it.copy(labelMm = 58) } })
+            }
+            Spacer(Modifier.height(dp(12)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(16)), verticalAlignment = Alignment.Top) {
+                val pvBytes = remember(s.paperMm, s.printLogo, s.printShopName, s.printSub, s.printSeller, s.printTime,
+                    s.printPayMethod, s.printFooter, s.printFooterText, s.shopName, s.brandMode, s.logoPng) {
+                    try {
+                        pos.print.Receipt.toPngBytes(pos.print.SampleReceipt.preview(s.shopName, pos.ui.Logo.buffered(s.logoPng), s.brandMode, pos.print.PrintOpts.of(s)))
+                    } catch (_: Throwable) { null }
+                }
+                Column(Modifier.width(dp(300))) {
+                    Text("معاينة البون", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    if (pvBytes == null) Text("المعاينة مش متاحة دلوقتي", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                    else {
+                        val bmp = remember(pvBytes) { org.jetbrains.skia.Image.makeFromEncoded(pvBytes).toComposeImageBitmap() }
+                        androidx.compose.foundation.Image(bmp, "معاينة البون", Modifier.fillMaxWidth().height(dp(500)).clip(RoundedCornerShape(dp(8))).border(BorderStroke(dp(1f), Pal.hair), RoundedCornerShape(dp(8))).background(Pal.white), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("اطبع ورقة تجربة على المقاس ده قبل ما تبيع أول فاتورة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    PrimaryBtn("اطبع تجربة", {
+                        val st = store.db.settings
+                        Thread { val err = pos.print.Printers.print(pos.print.Printers.testImage(st.shopName, st.paperMm), st); toast(err ?: "اتبعتت للطابعة") }.start()
+                    }, Modifier.width(dp(220)), height = 56)
+                }
             }
         }
         Spacer(Modifier.height(dp(14)))

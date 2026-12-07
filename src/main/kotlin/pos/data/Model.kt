@@ -318,7 +318,18 @@ data class Settings(
     val setupDone: Boolean = false,           // خلّص شاشة «جهّز محلك» (أصناف + أول بيعة)
     val firstSaleSeen: Boolean = false,       // اتفرج على ملخص «شغلك جاهز» بعد أول فاتورة (مرة واحدة في عمر المحل)
     val goldPrice24: Double = 0.0,            // سعر جرام الذهب عيار ٢٤ (سعر اليوم) — أسعار باقي العيارات بتتحسب منه
-    val goldMakingDefault: Double = 0.0       // مصنعية الجرام الافتراضية لأي قطعة ذهب جديدة
+    val goldMakingDefault: Double = 0.0,      // مصنعية الجرام الافتراضية لأي قطعة ذهب جديدة
+    // ---------- إعدادات الطباعة (للمدير بس) ----------
+    val paperMm: Int = 80,                    // عرض ورق الطابعة بالمم: 58 أو 80 (بيغيّر عرض صورة الإيصال)
+    val printLogo: Boolean = true,            // طباعة شعار المحل
+    val printShopName: Boolean = true,        // طباعة اسم المحل
+    val printSub: Boolean = true,             // طباعة العنوان والتليفون تحت الاسم
+    val printSeller: Boolean = true,          // طباعة اسم البائع
+    val printTime: Boolean = true,            // طباعة وقت الفاتورة جنب الرقم
+    val printPayMethod: Boolean = true,       // طباعة طريقة الدفع
+    val printFooter: Boolean = true,          // طباعة التذييل (الشكر + الباركود + سياسة الاستبدال)
+    val printFooterText: String = "",         // سطر زيادة من المحل في التذييل (فاضي = مفيش)
+    val labelMm: Int = 40                     // عرض ليبل الباركود بالمم
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */

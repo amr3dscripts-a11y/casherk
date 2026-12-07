@@ -65,27 +65,30 @@ object Receipt {
         return out
     }
 
-    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null): BufferedImage {
+    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null, opts: PrintOpts = PrintOpts()): BufferedImage {
+        val W = opts.widthPx
         // مرّة قياس عشان نعرف الطول، ومرّة رسم على صورة بالطول المظبوط — مفيش قصّ مهما كانت الفاتورة طويلة
         val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
-        val h = draw(mg, inv, shopName, sub, logo, brandMode, acctBal).coerceAtLeast(120)
+        val h = draw(mg, inv, shopName, sub, logo, brandMode, acctBal, opts).coerceAtLeast(120)
         mg.dispose()
-        val img = BufferedImage(WIDTH_PX, h, BufferedImage.TYPE_INT_RGB)
+        val img = BufferedImage(W, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.color = Color.WHITE
-        g.fillRect(0, 0, WIDTH_PX, h)
-        draw(g, inv, shopName, sub, logo, brandMode, acctBal)
+        g.fillRect(0, 0, W, h)
+        draw(g, inv, shopName, sub, logo, brandMode, acctBal, opts)
         g.dispose()
         return img
     }
 
     /** يرسم الإيصال ويرجع الطول المطلوب بالبكسل */
-    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null): Int {
+    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null, opts: PrintOpts = PrintOpts()): Int {
+        val W = opts.widthPx
+        val k = W / 576.0
         g.color = Color.BLACK
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
 
-        val right = WIDTH_PX - MARGIN
+        val right = W - MARGIN
         val left = MARGIN
         var y = 46
 
@@ -112,7 +115,7 @@ object Receipt {
 
         fun rightText(s: String, yy: Int, font: Font, x: Int = right, maxW: Int = 0) = textAt(s, x, yy, font, 2, maxW)
         fun leftText(s: String, yy: Int, font: Font, x: Int = left) = textAt(s, x, yy, font, 0)
-        fun centerText(s: String, yy: Int, font: Font) = textAt(s, WIDTH_PX / 2, yy, font, 1)
+        fun centerText(s: String, yy: Int, font: Font) = textAt(s, W / 2, yy, font, 1)
 
         fun dashed(yy: Int) {
             g.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER,
@@ -129,32 +132,32 @@ object Receipt {
         }
         doubleRule(y - 34); y += 4
         centerText("— برقية بيع —", y, f(22f, false)); y += 44
-        val showLogo = logo != null && brandMode != "name"
-        val showName = !(showLogo && brandMode == "image")
+        val showLogo = opts.logo && logo != null && brandMode != "name"
+        val showName = opts.shopName && !(showLogo && brandMode == "image")
         if (showLogo && logo != null) {
             // الشعار بيتصغّر مرة واحدة وبيتخزن، مش في كل طباعة (الرسم بيحصل مرتين: قياس + رسم)
-            val fitted = fitted(logo, (WIDTH_PX * 0.5).toInt(), 150)
+            val fitted = fitted(logo, (W * 0.5).toInt(), 150)
             val lw = fitted.width; val lh = fitted.height
-            g.drawImage(fitted, (WIDTH_PX - lw) / 2, y - 6, java.awt.Color.WHITE, null)
+            g.drawImage(fitted, (W - lw) / 2, y - 6, java.awt.Color.WHITE, null)
             y += lh + (if (showName) 56 else 22)
         }
         if (showName) { centerText(shopName, y, f(40f, true)); y += 40 }
-        centerText(sub, y, f(22f, false)); y += 24
+        if (opts.sub) { centerText(sub, y, f(22f, false)); y += 24 }
         y += 10
         doubleRule(y); y += 38
 
         // ---------- بيانات الفاتورة ----------
         rightText("الرقم: ${inv.id}", y, f(27f, true))
-        leftText(fmtTime(inv.ts), y, f(26f, false))
+        if (opts.time) leftText(fmtTime(inv.ts), y, f(26f, false))
         y += 30
         // الطاولة أو السفري: تحت رقم الفاتورة على طول، عشان تبان من أول نظرة
         if (inv.table > 0) {
             rightText(if (inv.table >= pos.data.TAKE_FROM) "سفري" else "طاولة ${inv.table}", y, f(30f, true)); y += 34
         }
         rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false))
-        if (inv.sellerName.isNotBlank()) leftText("البائع: ${inv.sellerName}", y, f(23f, false))
+        if (opts.seller && inv.sellerName.isNotBlank()) leftText("البائع: ${inv.sellerName}", y, f(23f, false))
         y += 28
-        rightText("الدفع: " + (if (inv.parts.size > 1) "مقسّم" else Pay.label(inv.payMethod)), y, f(23f, false)); y += 28
+        if (opts.payMethod) { rightText("الدفع: " + (if (inv.parts.size > 1) "مقسّم" else Pay.label(inv.payMethod)), y, f(23f, false)); y += 28 }
         y += 4
         dashed(y); y += 30
 
@@ -165,9 +168,9 @@ object Receipt {
         val qtyFont = f(24f, false)
         val totalFont = f(24f, true)
         val priceFont = f(20f, false)
-        val qtyCX = left + 178            // مركز عمود الكمية الثابت
-        val qtyMaxW = 150                 // أقصى عرض لنص الكمية
-        val nameLeft = left + 270         // بداية عمود الصنف
+        val qtyCX = left + (178 * k).toInt()            // مركز عمود الكمية الثابت
+        val qtyMaxW = (150 * k).toInt()                 // أقصى عرض لنص الكمية
+        val nameLeft = left + (270 * k).toInt()         // بداية عمود الصنف
         val nameW = right - nameLeft
 
         /** يلف الاسم على maxLines سطر جوه عرض ثابت، ويحط … لو فضل كلام */
@@ -279,16 +282,19 @@ object Receipt {
         doubleRule(y); y += 38
 
         // ---------- التذييل ----------
+        if (opts.footer) {
+        if (opts.footerText.isNotBlank()) { centerText(opts.footerText, y, f(23f, true)); y += 34 }
         centerText("انتهت البرقية — شكرًا لتعاملكم معنا", y, f(25f, true)); y += 32
         centerText("وصلتكم البضاعة ووصلنا حقنا، ودا أحسن اتفاق", y, f(21f, false)); y += 22
         y += 14
-        val bw = drawBarcode(g, inv.id.toString(), WIDTH_PX / 2, y, 52)
+        val bw = drawBarcode(g, inv.id.toString(), W / 2, y, 52)
         y += 52 + 22
         if (bw > 0) centerText(inv.id.toString(), y, f(17f, false))
         y += 30
         centerText("الاستبدال أو الإرجاع خلال 14 يوم بفاتورة الشراء", y, f(19f, false)); y += 26
         y += 6
         doubleRule(y); y += 30
+        }
 
         return y
     }

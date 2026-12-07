@@ -25,8 +25,8 @@ object Printers {
     }
 
     /** ورق تجربة صغير: بيتطبع من الإعدادات للتأكد إن الطابعة بتستقبل */
-    fun testImage(shopName: String): BufferedImage {
-        val w = Receipt.WIDTH_PX
+    fun testImage(shopName: String, paperMm: Int = 80): BufferedImage {
+        val w = PrintOpts(paperMm = paperMm).widthPx
         val h = 260
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()

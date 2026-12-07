@@ -3085,8 +3085,16 @@ class Store(val dir: File = dataDir()) {
         mutate { d ->
             val pcs = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             // تالف: مابيرجعش للمخزون، بيتسجل هالك بتكلفته
+            // المرتجع بيرجع للخلية بتاعتها كمان (مقاس/لون)، مش لكمية الصنف بس
+            val cells = real.filter { it.size.isNotBlank() || it.color.isNotBlank() }
+                .groupBy { it.size to it.color }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+            fun backVariants(item: pos.data.Item): List<pos.data.Variant> =
+                if (cells.isEmpty() || item.variants.isEmpty()) item.variants else item.variants.map { v ->
+                    val b = cells[v.size to v.color] ?: 0
+                    if (b > 0) v.copy(qty = v.qty + b) else v
+                }
             val items = if (damaged) d.items.map { item -> val n = pcs[item.id]; if (n == null) item else item.copy(soldCount = (item.soldCount - n).coerceAtLeast(0)) }
-                else d.items.map { item -> val n = pcs[item.id]; if (n == null) item else item.copy(qty = item.qty + n, soldCount = (item.soldCount - n).coerceAtLeast(0)) }
+                else d.items.map { item -> val n = pcs[item.id]; if (n == null) item else item.copy(qty = item.qty + n, variants = backVariants(item), soldCount = (item.soldCount - n).coerceAtLeast(0)) }
             // المرتجع السليم بيرجع للمحل بطبقة تكلفة بسعر تكلفة سطر البيع الأصلي
             var layers = d.layers; var nextL = d.nextLayer
             if (!damaged) real.forEach { l ->

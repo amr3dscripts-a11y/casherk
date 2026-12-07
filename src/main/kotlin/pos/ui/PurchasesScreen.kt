@@ -142,7 +142,7 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                     BigField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "المبلغ", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                     Text("اتدفعت من:", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    PayMethodsRow(store, from, { from = it })
+                    PayMethodsRow(store, from, { from = it }, cashLabel = "من الدرج", extra = listOf(Pay.OUTSIDE to "اتدفع من بره الدرج"))
                     if (from == Pay.CASH) Text("المتاح في الدرج دلوقتي: ${money(drawer)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     if (overDrawer) Text("المبلغ أكبر من الكاش الموجود في الدرج — قلّل المبلغ أو اختار طريقة تانية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("بتتسجل مصروف نوعه «مكافأة» واسم الموظف مكتوب كمستلم.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
@@ -152,8 +152,8 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
             onDismissRequest = { confirming = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "تأكيد المكافأة", onClick = {
-                    store.addExpense("مكافأة", amt, "مكافأة $mName", user, from, who)
-                    toast("اتسجلت مكافأة ${money(amt)} ج.م لـ $who"); bonusFor = null
+                    val err = store.addExpense("مكافأة", amt, "مكافأة $mName", user, from, who)
+                    if (err != null) toast(err) else { toast("اتسجلت مكافأة ${money(amt)} ج.م لـ $who"); bonusFor = null }
                 }) { Text("تأكيد المكافأة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
             },
             dismissButton = { TextButton(tip = "رجوع", onClick = { confirming = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },

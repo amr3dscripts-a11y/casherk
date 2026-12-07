@@ -1847,6 +1847,7 @@ class Store(val dir: File = dataDir()) {
         val payNow = total - cu
         val paidNow = if (paidNow0 < 0) payNow else (Math.round(paidNow0 * 100.0) / 100.0).coerceIn(0.0, payNow)
         if (payNow - paidNow > 0.004 && supplierId.isBlank()) return "الدفع الجزئي محتاج مورد معروف عشان يتسجل آجل عليه"
+        if (Pay.isCash(payMethod) && paidNow > 0.004) cashOutBlocked(paidNow, "المدفوع للمورد", "قلّل المدفوع، أو اختار «اتدفع من بره الدرج»، أو سجّله آجل.", needShift = false)?.let { return it }
         val names = real.joinToString("، ") { l -> db.items.firstOrNull { it.id == l.itemId }?.name ?: "" }
         val rest0 = payNow - paidNow
         val desc = real.map { l -> (db.items.firstOrNull { it.id == l.itemId }?.name ?: "") + " × " + fmtQ(l.units, l.scale) + (if (l.unit > 1) " علبة" else "") + (if (l.cost > 0) " (${money(l.cost)})" else "") } +
@@ -2261,8 +2262,13 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- مصروفات ----------
-    fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = "") = mutate { d ->
-        d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp(), 0L, workDay()), nextExpense = d.nextExpense + 1)
+    fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = ""): String? {
+        // أي فلوس بتخرج من الدرج لازم تكون موجودة فيه فعلًا
+        if (Pay.isCash(paidFrom)) cashOutBlocked(amount, "المصروف")?.let { return it }
+        mutate { d ->
+            d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp(), 0L, workDay()), nextExpense = d.nextExpense + 1)
+        }
+        return null
     }
     /** يوم المصروف لسه مفتوح؟ (وردية مفتوحة، والمصروف على نفس يوم العمل) — غير كده المسح ممنوع، يتعمل عكس */
     fun expenseDayOpen(e: Expense): Boolean = anyOpenShift() != null && dayKey(e.workDay, e.date) == workDay()
@@ -2337,6 +2343,7 @@ class Store(val dir: File = dataDir()) {
     /** سحوبات الإيراد من الدرج (المدير) */
     fun addCashTake(amount: Double, note: String, by: User): String? {
         if (amount <= 0.0) return "اكتب مبلغ صحيح أكبر من صفر"
+        cashOutBlocked(amount, "السحب")?.let { return it }
         mutate { d -> d.copy(cashTakes = d.cashTakes + CashTake(d.nextCashTake, nowStamp(), amount, note.trim(), by.id, by.name, workDay()), nextCashTake = d.nextCashTake + 1) }
         return null
     }
@@ -2349,6 +2356,23 @@ class Store(val dir: File = dataDir()) {
         val start = last?.endTs ?: ""
         val float = if (last == null) db.shifts.lastOrNull { !it.closed }?.openFloat ?: 0.0 else 0.0
         return base + float + shiftFigures(start, nowStamp(), 0.0).expected
+    }
+
+    /**
+     * بوابة الكاش: أي مبلغ خارج من الدرج لازم يكون متاح فيه فعلًا.
+     * مفيش وردية مفتوحة = مفيش درج أتحاسب عليه، فبنرفض بدل ما نسجّل رقم مش حقيقي.
+     */
+    fun cashOutBlocked(amount: Double, what: String = "المبلغ", alt: String = "قلّل المبلغ، أو اختار «اتدفع من بره الدرج».", needShift: Boolean = true): String? {
+        val amt = Math.round(amount * 100.0) / 100.0
+        if (amt <= 0.004) return null
+        if (needShift && anyOpenShift() == null) return "مفيش وردية مفتوحة، فمفيش درج أتحاسب عليه. افتح وردية الأول. $alt"
+        if (anyOpenShift() == null) return null   // مفيش درج بيتحاسب أصلاً (استلام بضاعة): مابنوقفش الشغل
+        val now = Math.round(drawerNow() * 100.0) / 100.0
+        if (amt > now + 0.004) {
+            val short = Math.round((amt - now) * 100.0) / 100.0
+            return "اللي في الدرج ${money(now)} ج.م بس، و$what ${money(amt)} ج.م — ناقص ${money(short)} ج.م. $alt"
+        }
+        return null
     }
     fun expensesVia(method: String, date: String = reportDay()): Double = expensesOf(date).filter { it.paidFrom == method }.sumOf { it.amount }
     /** مصروفات سجلها مدير تاني ومشفتهاش */
@@ -2377,6 +2401,7 @@ class Store(val dir: File = dataDir()) {
         if (by != null && !by.allows("suppliers")) return "مش مسموحلك تسدد للمورد"
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
+        if (Pay.isCash(method)) cashOutBlocked(amount, "السداد", "قلّل المبلغ، أو سدّد بتحويل.")?.let { return it }
         val max = if (purchaseId > 0) owedOn(db.purchases.firstOrNull { it.id == purchaseId } ?: return "الفاتورة مش موجودة") else owedTo(s.id)
         val settle = minOf(amount, max)
         val extra = Math.round((amount - settle) * 100.0) / 100.0
@@ -2393,6 +2418,7 @@ class Store(val dir: File = dataDir()) {
     fun paySupplierExpense(s: Supplier, amount0: Double, note: String, method: String, by: User?): String? {
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
+        if (Pay.isCash(method)) cashOutBlocked(amount, "السداد", "قلّل المبلغ، أو سدّد بتحويل.")?.let { return it }
         val owed = owedTo(s.id)
         val settle = minOf(amount, owed)
         val extra = Math.round((amount - settle) * 100.0) / 100.0
@@ -2967,6 +2993,8 @@ class Store(val dir: File = dataDir()) {
         }
         val amount = Math.round((overrideAmount ?: Math.min(returnValue(inv, real), remaining)) * 100.0) / 100.0
         val (red, refund) = creditSplit(inv, amount)
+        // مرتجع كاش بيمشي من الدرج: لازم يكون فيه
+        if (Pay.isCash(refundMethod) && refund > 0.004) cashOutBlocked(refund, "المرتجع", "قلّل المبلغ، أو رد بفيزا/فودافون أو رصيد للعميل.")?.let { return it }
         // مرتجع كرصيد: الفلوس مابتخرجش من الدرج، بتتحفظ رصيد للعميل (لازم الفاتورة تكون على عميل)
         val toBalance = refundMethod == "balance" && refund > 0.004
         if (refundMethod == "balance" && inv.customerId.isBlank()) return "الفاتورة مش على عميل، مينفعش رصيد"

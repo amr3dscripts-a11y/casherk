@@ -181,7 +181,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                     if (rest > 0.004 && supObj == null) Text("اختار المورد من فوق عشان الآجل يتسجل عليه", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     if (paidNow > 0) {
                         Text("اتدفع إزاي؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                        PayMethodsRow(store, pay, { pay = it }, cashLabel = "من الدرج")
+                        PayMethodsRow(store, pay, { pay = it }, cashLabel = "من الدرج", extra = listOf(Pay.OUTSIDE to "اتدفع من بره الدرج"))
                         if (!restricted) Text("المدفوع بيتسجل مصروف «مشتريات بضاعة» وسعر الشراء بيتحدّث للصنف.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                         else Text("المدفوع بيتسجل مصروف «مشتريات بضاعة»، والباقي (لو فيه) آجل على المورد.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }

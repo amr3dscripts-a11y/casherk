@@ -616,6 +616,8 @@ object Pay {
     const val INSTAPAY = "instapay"
     const val VISA = "visa"
     const val CREDIT = "credit"   // آجل: مش جوه all عشان مش طريقة قبض
+    // مصروف اتدفع من بره الدرج (كارت أو المالك دفع من جيبه): مابيلمسش رصيد الدرج خالص
+    const val OUTSIDE = "outside"
 
     val all = listOf(CASH, VODAFONE, INSTAPAY, VISA)
 
@@ -625,6 +627,7 @@ object Pay {
         INSTAPAY -> "إنستاباي"
         VISA -> "فيزا"
         CREDIT -> "آجل"
+        OUTSIDE -> "اتدفع من بره الدرج"
         else -> m
     }
 
@@ -634,6 +637,7 @@ object Pay {
         INSTAPAY -> "إنستاباي"
         VISA -> "فيزا"
         CREDIT -> "آجل"
+        OUTSIDE -> "من بره الدرج"
         else -> m
     }
 
@@ -645,6 +649,7 @@ object Pay {
         CASH -> "في الدرج"
         VISA -> "ماكينة"
         CREDIT -> "دين على العميل"
+        OUTSIDE -> "من بره الدرج"
         else -> "تحويل"
     }
 }

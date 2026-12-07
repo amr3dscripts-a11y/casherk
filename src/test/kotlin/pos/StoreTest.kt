@@ -170,6 +170,7 @@ class StoreTest {
     // المرتجع السليم بيرجع بطبقة بتكلفة سطر البيع
     @Test fun returnRestoresLayerAtSaleCost() {
         val s = newStore(); val m = manager(s)
+        s.startShift(m, 5000.0)   // المرتجع كاش بيمشي من الدرج، فلازم وردية مفتوحة فيها فلوس
         val item = s.addItem("كفر", "كفرات", 100.0, 60.0, "2026-01-01", 0, 1)
         s.receiveGoods(listOf(GoodsLine(item.id, 10, 1, 60.0)), "shop", "", Pay.CASH, m)
         val id = s.sell(listOf(SaleLine(item.id, item.name, 100.0, 4)), m, null, Pay.CASH, 400.0)
@@ -347,6 +348,7 @@ class StoreTest {
     // إلغاء فاتورة: تصحيح مسجّل، المخزون والفلوس بيرجعوا، ومينفعش مرتين ولا لموظف
     @Test fun voidInvoiceRestoresStockAndMoney() {
         val s = newStore(); val m = manager(s); val e = employee(s)
+        s.startShift(m, 5000.0)   // إلغاء فاتورة كاش بيرجّع الفلوس من الدرج
         val item = s.addItem("سكر", "بقالة", 50.0, 10.0, "2026-01-01", 0, 1)
         s.receiveGoods(listOf(GoodsLine(item.id, 10, 1, 10.0)), "shop", "", Pay.CASH, m)
         val id = s.sell(listOf(SaleLine(item.id, item.name, 50.0, 4)), m, null, Pay.CASH, 200.0)
@@ -477,6 +479,7 @@ class StoreTest {
         val s = newStore(); val m = manager(s); val e = employee(s)
         val item = s.addItem("سكر", "بقالة", 100.0, 80.0, "2026-01-01", 0, 1)
         val sup = s.newSupplier("مورد السكر", "0100", "")
+        s.startShift(m, 2000.0)   // السداد كاش بيمشي من الدرج
         // استلام آجل كامل: المستحق = 800
         assertNull(s.receiveGoods(listOf(GoodsLine(item.id, 10, 1, 80.0)), "shop", sup.name, Pay.CASH, m, sup.id, 0.0, 0L, 0.0))
         assertEquals(800.0, s.owedTo(sup.id), 0.0001)

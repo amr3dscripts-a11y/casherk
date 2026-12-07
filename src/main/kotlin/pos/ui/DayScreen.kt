@@ -103,6 +103,8 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                 Text("الكاش اللي في الدرج ${money(cashTotal - expToday - takesToday)} ج.م" + (if (expToday > 0) " (بعد مصروفات الدرج ${money(expToday)})" else "") + (if (takesToday > 0) " (بعد سحب إيراد ${money(takesToday)})" else "") + " · التحويلات والماكينة ${money(transferTotal)} ج.م" +
                         (if (commTotal > 0) " · عمولات ${money(commTotal)} ج.م" else ""),
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                val outToday = store.expensesVia(Pay.OUTSIDE)
+                if (outToday > 0) Text("مصروفات اتدفعت من بره الدرج ${money(outToday)} ج.م (مش من فلوس الدرج)", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
             Spacer(Modifier.height(dp(10)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {

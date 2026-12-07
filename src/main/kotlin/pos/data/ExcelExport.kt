@@ -42,6 +42,7 @@ object ExcelExport {
         "فودافون", "فودافون كاش" -> "vodafone"
         "انستاباي", "إنستاباي" -> "instapay"
         "فيزا", "بطاقة" -> "visa"
+        "اتدفع من بره الدرج", "من بره الدرج" -> Pay.OUTSIDE
         "آجل" -> "credit"
         else -> Pay.CASH
     }

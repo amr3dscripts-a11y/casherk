@@ -94,15 +94,16 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (err != null) toast(err)
                         else { toast("اتسجل سداد ${money(amt)} ج.م لـ ${s.name} · الباقي عليه ${money(store.owedTo(s.id))} ج.م"); type = ""; amount = ""; note = ""; supPay = null }
                     } else {
-                        store.addExpense(type, amt, note, user, from, paidTo)
-                        toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}")
-                        type = ""; amount = ""; note = ""; paidTo = ""
+                        val err = store.addExpense(type, amt, note, user, from, paidTo)
+                        if (err != null) toast(err)
+                        else { toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}"); type = ""; amount = ""; note = ""; paidTo = "" }
                     }
                 }, Modifier.width(dp(150)), color = Pal.tealBtn, height = 58, enabled = type.isNotBlank() && amt > 0 && (!isSupPay || supPay != null))
             }
             Spacer(Modifier.height(dp(12)))
-            Text("اتدفع من:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-            PayMethodsRow(store, from, { from = it })
+            Text("مصدر الفلوس:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            PayMethodsRow(store, from, { from = it }, cashLabel = "من الدرج", extra = listOf(Pay.OUTSIDE to "اتدفع من بره الدرج"))
+            if (from == Pay.CASH) Text("اللي في الدرج دلوقتي: ${money(store.drawerNow())} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                 Text("أجور العمال:", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 listOf("يومية", "أسبوعي", "شهري").forEach { t -> Chip(t, type.trim() == t, { type = t }) }

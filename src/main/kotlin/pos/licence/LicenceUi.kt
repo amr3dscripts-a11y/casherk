@@ -76,7 +76,7 @@ object LicenceFlow {
                 "revoked" -> { Licence.setServerPhase(LicPhase.REVOKED); "الترخيص موقوف من الإدارة." }
                 "expired" -> { Licence.setServerPhase(LicPhase.EXPIRED); "انتهى الترخيص — محتاج تجديد." }
                 else -> {
-                    Licence.evaluate(hasData = true)
+                    Licence.evaluate(hasData = !store.needsSetup)
                     "مفيش ترخيص على السيرفر للجهاز ده. ابعته للمدير."
                 }
             }

@@ -117,6 +117,7 @@ object Licence {
         } catch (_: Throwable) { st = LicState() }
         if (st.fingerprint.isBlank()) { st = st.copy(fingerprint = UUID.randomUUID().toString()); save() }
         if (marker().isFile) st = st.copy(activatedOnce = true)
+        pendingId = st.requestId
         // لو التوكن المحلي اتمسح بعد ما الجهاز اتفعّل، العلامة دي بتمنع الرجوع لـ«مفعلش ولا مرة»
         if (st.activatedOnce) markMarker()
     }

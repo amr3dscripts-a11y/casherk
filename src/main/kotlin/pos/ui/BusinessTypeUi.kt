@@ -66,10 +66,11 @@ fun BusinessTypeChooser(store: Store, toast: (String) -> Unit, firstRun: Boolean
 fun BusinessTypeFirstRun(store: Store, toast: (String) -> Unit) {
     var later by remember { mutableStateOf(false) }
     if (later) return
+    // مفيش «اختار بعدين»: النوع بيتحدد مرة واحدة وقت التثبيت، ومفيش طريق تاني لتغييره في نسخة العميل
     WideAlertDialog(width = 568, 
         onDismissRequest = { }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
-        dismissButton = { TextButton(tip = "اختار بعدين", onClick = { later = true }) { Text("اختار بعدين", fontSize = fs(19), fontFamily = Body) } },
+        dismissButton = {},
         title = { Text("نشاط المحل إيه؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = { Column(Modifier.width(dp(520))) { BusinessTypeChooser(store, toast, firstRun = true, onDone = { later = true }) } }
     )

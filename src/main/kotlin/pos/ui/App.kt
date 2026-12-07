@@ -100,7 +100,7 @@ fun App(store: Store) {
                 Column(Modifier.fillMaxSize().background(Pal.sand)) {
                     pos.licence.LicenceBanner(licPhase) { showLic = true }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (store.needsSetup) SetupScreen(store) else LoginScreen(store) { userId = it.id }
+                        if (store.needsSetup) FirstRunSetup(store) else LoginScreen(store) { userId = it.id }
                         Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
                     }
                 }
@@ -192,8 +192,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (user.allows("invoices")) "invoices" to "الفواتير" else null,
                 if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
                 if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null),
+            // الحضور للمدير بس — الموظف مابيشوفهوش خالص
             "الفريق" to listOfNotNull(
-                "attendance" to "الحضور",
                 if (user.allows("staff")) "staff" to "ترتيب الموظفين" else null, if (user.allows("offers")) "offers" to "العروض" else null,
                 if (user.allows("prices")) "raise" to "رفع الأسعار" else null),
             "الإعدادات" to (if (user.allows("settings")) listOf("settings" to "الإعدادات", "perms" to "الصلاحيات") else emptyList())

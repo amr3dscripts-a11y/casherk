@@ -19,7 +19,9 @@ class StoreTest {
     @Test fun moneyFormats() {
         assertEquals("0", money(0.0))
         assertEquals("1,234.50", money(1234.5))
-        assertEquals("-250.25", money(-250.25))
+        // السالب بيطلع معزول LTR (علامة LRM قبل الرقم) عشان الناقص مايقفش على الشمال في النص العربي
+        assertEquals("-250.25", money(-250.25).replace("\u200E", ""))
+        assertTrue(money(-250.25).startsWith("\u200E"), "الناقص لازم يطلع معزول LTR")
     }
 
     // 5ب) الخصم من الطبقات بالتاريخ (الأقدم أولًا) مش بترتيب القايمة: طبقة منقولة من المخزن بتاريخ أقدم تتاخد قبل استلام أحدث للمحل

@@ -36,6 +36,9 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     var importResult by remember { mutableStateOf<pos.data.ImportResult?>(null) }
     var labelItem by remember { mutableStateOf<Pair<pos.data.Item, String>?>(null) }
     var pickFor by remember { mutableStateOf<String?>(null) }
+    // بوابة المدير للتصدير والاستيراد: (عنوان العملية) + اللي هيتنفذ بالكود
+    var gateAsk by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
+    var gatePin by remember { mutableStateOf("") }
 
     fun checkNow(manual: Boolean) {
         if (updateChecking) return
@@ -328,40 +331,49 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 "settings" to "الإعدادات (بتقول كل إعداد اتغيّر)"
             )
             var busy by remember { mutableStateOf("") }
-            fun exportNow(section: String) {
+            fun exportNow(section: String, pin: String) {
                 if (busy.isNotBlank()) return
                 busy = section
                 Thread {
                     try {
-                        val f = pos.data.ExcelExport.saveSection(store, section)
-                        toast("اتحفظ: " + f.name)
-                        try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (_: Throwable) {}
+                        val f = pos.data.ExcelExport.saveSection(store, section, pin)
+                        if (f == null) toast("كود المدير غلط — مفيش ملف اتصدّر")
+                        else {
+                            toast("اتحفظ: " + f.name)
+                            try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (_: Throwable) {}
+                        }
                     } catch (t: Throwable) { toast("معرفش يصدّر الملف") }
                     busy = ""
                 }.start()
             }
-            fun importNow(section: String) {
-                if (busy.isBlank()) pickFor = section
+            // كل تصدير واستيراد بيعدّي على كود المدير الأول — مفيش ملف بيتكتب ولا بيتقرا قبل كده
+            fun askExport(section: String, title: String) {
+                if (busy.isNotBlank()) return
+                gateAsk = "تصدير $title" to { pin -> exportNow(section, pin) }
+            }
+            fun importNow(section: String, title: String) {
+                if (busy.isNotBlank()) return
+                gateAsk = "استيراد $title" to { pin -> gatePin = pin; pickFor = section }
             }
             sections.forEach { (key, title) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                     if (busy == key) Text("شغال…", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                    GhostBtn("تصدير", { exportNow(key) }, Modifier.width(dp(110)), height = 46)
+                    GhostBtn("تصدير", { askExport(key, title) }, Modifier.width(dp(110)), height = 46)
                     Spacer(Modifier.width(dp(8)))
-                    GhostBtn("استيراد", { importNow(key) }, Modifier.width(dp(110)), height = 46)
+                    GhostBtn("استيراد", { importNow(key, title) }, Modifier.width(dp(110)), height = 46)
                 }
                 HLine()
             }
             Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
                 Text("التقارير (تصدير بس — بتتحسب من البيانات)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-                GhostBtn("تصدير", { exportNow("reports") }, Modifier.width(dp(110)), height = 46)
+                GhostBtn("تصدير", { askExport("reports", "التقارير") }, Modifier.width(dp(110)), height = 46)
                 Spacer(Modifier.width(dp(110 + 8)))
             }
             HLine()
             Spacer(Modifier.height(dp(8)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                GhostBtn("تصدير الكل في ملف واحد", { exportNow("all") }, Modifier.width(dp(280)), height = 50)
+                GhostBtn("تصدير الكل في ملف واحد", { askExport("all", "الكل في ملف واحد") }, Modifier.width(dp(280)), height = 50)
                 Text("للمحاسب أو للنقل لبرنامج تاني — مش للاستيراد", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
             Spacer(Modifier.height(dp(8)))
@@ -378,11 +390,35 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }
     }
 
+    gateAsk?.let { (label, action) ->
+        var pin by remember(label) { mutableStateOf("") }
+        var err by remember(label) { mutableStateOf("") }
+        WideAlertDialog(width = 560,
+            onDismissRequest = { gateAsk = null; toast("اتلغى — مفيش حاجة اتعملت") },
+            containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "كمّل", onClick = {
+                    val e = store.managerGate(pin)
+                    if (e != null) err = e else { gateAsk = null; action(pin) }
+                }) { Text("كمّل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { gateAsk = null; toast("اتلغى — مفيش حاجة اتعملت") }) {
+                Text("إلغاء", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink2) } },
+            title = { Text(label, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("التصدير والاستيراد بكود مدير.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Text("كود المدير", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); err = "" }, "٤ أرقام", Modifier.width(dp(220)), height = 58, keyboardNumbers = true, password = true)
+                    if (err.isNotBlank()) Text(err + " — مفيش حاجة اتعملت", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
+    }
     pickFor?.let { section ->
         ImportPickDialog(store, section, onClose = { pickFor = null }, onPicked = { file ->
             pickFor = null
             Thread {
-                val r = pos.data.ExcelImport.run(store, section, file)
+                val r = pos.data.ExcelImport.run(store, section, file, gatePin)
                 importResult = r
             }.start()
         })

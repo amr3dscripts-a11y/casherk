@@ -2254,6 +2254,12 @@ class Store(val dir: File = dataDir()) {
         return err
     }
 
+    /**
+     * بوابة المدير لأي تصدير أو استيراد (Excel): بتتراجع قبل أي ملف يتكتب أو يتقرأ، جوه طبقة البيانات
+     * نفسها عشان مفيش مسار يعديها. بترجع رسالة الخطأ، أو null لو الكود صح.
+     */
+    fun managerGate(pin: String): String? = if (tryManagerPin(pin) != null) null else "كود المدير غلط"
+
     /** سجل المسح/العكس لمصروف، أو السجل كله */
     fun expenseHistory(id: Long = 0): List<ExpenseLog> =
         db.expenseLog.filter { id == 0L || it.expenseId == id }.sortedByDescending { it.id }

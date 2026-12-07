@@ -726,7 +726,14 @@ object ExcelImport {
         else -> "collect"
     }
 
-    fun run(store: Store, section: String, file: File): ImportResult = try {        // الأول: نتأكد إن الملف بتاع القسم ده، ونرفض بكلام واضح بدل ما نستورد الغلط
+    /** استيراد قسم. محتاج كود مدير — والمراجعة قبل ما الملف يتقرأ خالص. كود غلط = مفيش حاجة بتحصل. */
+    fun run(store: Store, section: String, file: File, managerPin: String): ImportResult {
+        val gate = store.managerGate(managerPin)
+        if (gate != null) return ImportResult(section, file.name, issues = listOf(ImportIssue(0, gate + " — مفيش حاجة اتستوردت، والملف ماتقريش.")))
+        return runChecked(store, section, file)
+    }
+
+    private fun runChecked(store: Store, section: String, file: File): ImportResult = try {        // الأول: نتأكد إن الملف بتاع القسم ده، ونرفض بكلام واضح بدل ما نستورد الغلط
         val refusal = run {
             val want = sheetOf(section)
             val names = if (want != null) sheetsOf(file) else emptyList()

@@ -49,10 +49,11 @@ class RestoreTest {
 
         val b = Files.createTempDirectory("dst").toFile()
         val B = Store(b)
+        B.upsertUser(User("m1", "مدير", "manager", "1111", "manager"))   // الاستيراد بكود مدير
 
         for (s in sections) {
-            val f = ExcelExport.saveSection(A, s)
-            val r = ExcelImport.run(B, s, f)
+            val f = ExcelExport.saveSection(A, s, "1111")!!
+            val r = ExcelImport.run(B, s, f, "1111")
             println("[$s] added=${r.added} skipped=${r.skipped} issues=${r.issues.map { it.text }}")
             assertTrue(r.issues.none { it.row == 0 }, "القسم $s اترفض: ${r.issues.map { it.text }}")
         }
@@ -153,8 +154,8 @@ class RestoreTest {
         // الاستيراد التاني: كله يتخطى، ومفيش حاجة تزيد
         val before = B.db.invoices.size + B.db.items.size + B.db.expenses.size + B.db.wastes.size + B.db.shifts.size
         for (s in sections) {
-            val f = ExcelExport.saveSection(A, s)
-            val r = ExcelImport.run(B, s, f)
+            val f = ExcelExport.saveSection(A, s, "1111")!!
+            val r = ExcelImport.run(B, s, f, "1111")
             assertEquals(0, r.added, "الاستيراد التاني ضاف في $s")
         }
         val after = B.db.invoices.size + B.db.items.size + B.db.expenses.size + B.db.wastes.size + B.db.shifts.size

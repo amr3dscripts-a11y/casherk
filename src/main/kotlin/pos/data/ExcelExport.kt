@@ -303,8 +303,13 @@ object ExcelExport {
         return f
     }
 
-    /** تصدير قسم واحد. section: items | customers | invoices | purchases | returns | reports */
-    fun saveSection(store: Store, section: String): File = when (section) {
+    /**
+     * تصدير قسم واحد. section: items | customers | invoices | purchases | returns | reports | all
+     * محتاج كود مدير — والمراجعة هنا قبل أي ملف يتكتب (مش في الشاشة بس). null = الكود غلط، مفيش ملف.
+     */
+    fun saveSection(store: Store, section: String, managerPin: String): File? {
+        if (store.managerGate(managerPin) != null) return null
+        return when (section) {
         "items" -> write(store, "items") { itemsSheet(it, store) }
         "customers" -> write(store, "customers") { customersSheet(it, store) }
         "invoices" -> write(store, "invoices") { invoiceSheets(it, store) }
@@ -318,11 +323,17 @@ object ExcelExport {
         "suppliers" -> write(store, "suppliers") { suppliersSheets(it, store) }
         "settings" -> write(store, "settings") { settingsSheet(it, store) }
         "reports" -> write(store, "reports") { reportsSheet(it, store) }
-        else -> saveAll(store)
+        else -> saveAllUnchecked(store)
+        }
     }
 
-    /** ملف واحد فيه كل حاجة — للمحاسب أو للنقل لبرنامج تاني */
-    fun saveAll(store: Store): File = write(store, "all") { x ->
+    /** ملف واحد فيه كل حاجة — للمحاسب أو للنقل لبرنامج تاني (محتاج كود مدير) */
+    fun saveAll(store: Store, managerPin: String): File? {
+        if (store.managerGate(managerPin) != null) return null
+        return saveAllUnchecked(store)
+    }
+
+    private fun saveAllUnchecked(store: Store): File = write(store, "all") { x ->
         shopSheet(x, store)
         itemsSheet(x, store)
         invoiceSheets(x, store)

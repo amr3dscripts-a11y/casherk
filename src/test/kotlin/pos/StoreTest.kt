@@ -17,6 +17,29 @@ class StoreTest {
     private fun employee(s: Store) = User("e1", "موظف", "employee", "2222", "emp").also { s.upsertUser(it) }
     private fun layersOf(s: Store, itemId: String, place: String) = s.db.layers.filter { it.itemId == itemId && it.place == place }.sumOf { it.qtyLeft }
 
+    // ١٥) التصدير والاستيراد بكود مدير: كود غلط أو فاضي = مفيش ملف ومفيش استيراد
+    @Test fun exportImportNeedManagerCode() {
+        val s = newStore(); val m = manager(s)
+        s.addItem("شاي", "بقالة", 20.0, 10.0, "2026-01-01", 0, 1)
+        // تصدير: فاضي أو غلط = مفيش ملف
+        assertNull(pos.data.ExcelExport.saveSection(s, "items", ""))
+        assertNull(pos.data.ExcelExport.saveSection(s, "items", "9999"))
+        assertNull(pos.data.ExcelExport.saveAll(s, "9999"))
+        val f = pos.data.ExcelExport.saveSection(s, "items", "1111")
+        assertNotNull(f)
+        assertTrue(f!!.exists() && f.length() > 0)
+        // استيراد: كود غلط = مفيش حاجة اتستوردت والملف ماتقريش
+        val empty = newStore()
+        manager(empty)   // المحل التاني ليه مدير بكوده، وإلا الاستيراد بيترفض
+        val bad = pos.data.ExcelImport.run(empty, "items", f, "")
+        assertEquals(0, empty.db.items.size)
+        assertTrue(bad.issues.isNotEmpty())
+        assertTrue(bad.issues.first().text.contains("كود المدير"))
+        val good = pos.data.ExcelImport.run(empty, "items", f, "1111")
+        assertEquals(1, empty.db.items.size)
+        assertTrue(good.added >= 1)
+    }
+
     // ١٢) يوم العمل: وردية بتعدّي نص الليل — الفواتير والمصروفات بتتحسب على يوم بداية الوردية مش على الساعة
     @Test fun workDayFollowsShiftAcrossMidnight() {
         val dir = Files.createTempDirectory("postest").toFile()

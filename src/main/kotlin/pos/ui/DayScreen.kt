@@ -161,7 +161,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                                 Column(Modifier.weight(1f)) {
                                     Text("فاتورة ${ltr("#${inv.id}")}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                     Text(
-                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qtyText}" } +
+                                        fmtTime(inv.ts) + " — " + inv.lines.joinToString("، ") { "${it.fullLabel} ×${it.qtyText}" } +
                                             (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
                                             (if (inv.offerName.isNotBlank()) " — ${inv.offerName} (−${money(inv.discount)})" else "") +
                                             (if (inv.commission > 0) " — عمولة ${money(inv.commission)}" else "") +

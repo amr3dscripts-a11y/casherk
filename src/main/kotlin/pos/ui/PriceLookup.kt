@@ -51,7 +51,7 @@ fun PriceLookupDialog(store: Store, onClose: () -> Unit) {
     }
     val invs = remember(q) {
         if (q.isBlank()) emptyList() else store.db.invoices.filter { inv ->
-            searchRow(q, inv.total, inv.id.toString(), inv.customerName, inv.sellerName, inv.lines.joinToString(" ") { it.label })
+            searchRow(q, inv.total, inv.id.toString(), inv.customerName, inv.sellerName, inv.lines.joinToString(" ") { it.fullLabel })
         }.sortedByDescending { it.id }.take(8)
     }
     val custs = remember(q) {
@@ -137,7 +137,7 @@ fun PriceLookupDialog(store: Store, onClose: () -> Unit) {
                         is RInv -> Row(card, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("فاتورة ${ltr("#${row.it.id}")}" + (if (row.it.customerName.isNotBlank()) " · ${row.it.customerName}" else ""), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
-                                Text(fmtDate(row.it.ts.take(10)) + " " + fmtTime(row.it.ts) + " · " + row.it.lines.joinToString("، ") { it.label }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+                                Text(fmtDate(row.it.ts.take(10)) + " " + fmtTime(row.it.ts) + " · " + row.it.lines.joinToString("، ") { it.fullLabel }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
                             }
                             Text("${money(row.it.total)} ج.م", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                         }

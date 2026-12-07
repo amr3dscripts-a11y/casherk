@@ -163,6 +163,7 @@ fun SaleLineRow(
                 line.name + nameSuffix, color = Pal.ink, fontSize = fs(18),
                 fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            if (line.variantText.isNotBlank()) Text(line.variantText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // سطر السعر × الكمية للأصناف اللي بتتجزأ بس (كيلو/لتر/متر) — القطعة بتظهر بإجماليها بس
             if (line.scale > 1) {

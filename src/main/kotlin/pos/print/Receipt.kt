@@ -203,7 +203,7 @@ object Receipt {
         inv.lines.forEach { line ->
             textAt(line.qtyText, qtyCX, y, qtyFont, 1, maxW = qtyMaxW)
             leftText(money(line.total), y, totalFont)
-            wrapName(line.label, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
+            wrapName(line.fullLabel, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
             if (line.mods.isNotEmpty()) {
                 val mt = line.mods.joinToString("، ") { if (it.price > 0) it.name + " +" + money(it.price) else it.name }
                 rightText(mt, y, f(19f, false), maxW = nameW); y += 24

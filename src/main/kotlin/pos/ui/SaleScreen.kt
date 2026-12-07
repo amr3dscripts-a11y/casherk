@@ -1358,7 +1358,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                         Row(Modifier.fillMaxWidth().clickable { sel = i }.padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("فاتورة ${ltr("#${i.id}")} — ${money(i.total)} ج.م · ${Pay.label(i.payMethod)}" + (if (i.delivery) " · توصيل: ${i.deliveryName}" else ""), fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                Text(fmtTime(i.ts) + " — " + i.lines.joinToString("، ") { it.label }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                Text(fmtTime(i.ts) + " — " + i.lines.joinToString("، ") { it.fullLabel }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             Text("اختار", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                         }

@@ -41,7 +41,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
             val d = inv.ts.take(10)
             d >= from.toString() && d <= to.toString() &&
                 (query.isEmpty() || searchRow(query, inv.total, inv.id.toString(), inv.customerName, inv.sellerName,
-                    inv.lines.joinToString(" ") { it.label }))
+                    inv.lines.joinToString(" ") { it.fullLabel }))
         }
         .sortedByDescending { it.id }
     var detail by remember { mutableStateOf<Invoice?>(null) }
@@ -96,7 +96,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                                     fmtDate(inv.ts.take(10)) + " " + fmtTime(inv.ts) +
                                         (if (inv.sellerName.isNotBlank()) " — ${inv.sellerName}" else "") +
                                         (if (inv.customerName.isNotBlank()) " — العميل: ${inv.customerName}" else "") +
-                                        " — " + inv.lines.joinToString("، ") { "${it.label} ×${it.qtyText}" },
+                                        " — " + inv.lines.joinToString("، ") { "${it.fullLabel} ×${it.qtyText}" },
                                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             Column(horizontalAlignment = Alignment.End) {

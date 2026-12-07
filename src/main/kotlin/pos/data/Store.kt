@@ -3218,7 +3218,7 @@ class Store(val dir: File = dataDir()) {
             sb.appendLine()
         }
         sb.appendLine("الأصناف المباعة:")
-        val sold = sales.flatMap { it.lines }.groupBy { it.label }
+        val sold = sales.flatMap { it.lines }.groupBy { it.fullLabel }
         sold.forEach { (name, lines) ->
             val q = lines.sumOf { it.qty }
             val t = lines.sumOf { it.total }

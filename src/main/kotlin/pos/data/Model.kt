@@ -119,7 +119,8 @@ data class Invoice(
     val owed: Double = 0.0,          // جزء من الفاتورة اتسجل آجل على العميل (دفع جزء والباقي عليه)
     val service: Double = 0.0,       // رسوم الخدمة (مطاعم: للأكل في المطعم بس)، جوه total
     val table: Int = 0,              // رقم الطاولة (مطاعم). 0 = مش طاولة، ومن TAKE_FROM وطالع = سفري
-    val parts: List<PayPart> = emptyList() // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
+    val parts: List<PayPart> = emptyList(), // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
+    val workDay: String = ""    // يوم العمل اللي الحركة اتسجلت فيه (بيبدأ من الوردية المفتوحة). فاضي = بيانات قديمة، بنحسبها بتاريخها
 ) {
     /** اللي اتدفع بالطريقة دي (بعد التقسيم) */
     fun viaMethod(m: String): Double = if (parts.isEmpty()) (if (payMethod == m) paidNow else 0.0) else parts.filter { it.method == m }.sumOf { it.amount }
@@ -149,7 +150,8 @@ data class Txn(
     val commission: Double = 0.0,   // عمولة التحويل
     val total: Double = 0.0,        // amount + commission
     val seller: String = "",
-    val lines: Int = 1              // عدد السطور اللي بتتخصم من حد الشهر
+    val lines: Int = 1,             // عدد السطور اللي بتتخصم من حد الشهر
+    val workDay: String = ""        // يوم العمل وقت العملية
 )
 
 @Serializable
@@ -379,7 +381,8 @@ data class ReturnRec(
     val deliveryLoss: Double = 0.0,       // اللي المحل دفعه للمندوب (مصروف)
     val reason: String = "",             // سبب المرتجع
     val damaged: Boolean = false,         // تالف: بيتسجل هالك ومابيرجعش للمخزون
-    val overrideBy: String = ""          // مدير وافق على مرتجع فوق الحد
+    val overrideBy: String = "",         // مدير وافق على مرتجع فوق الحد
+    val workDay: String = ""             // يوم العمل وقت المرتجع
 )
 
 /** أرقام الطلبات من هنا وطالع = سفري (من غير طاولة)؛ أقل من كده أرقام طاولات */
@@ -394,6 +397,17 @@ data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleL
 
 @Serializable
 data class CartDraft(val userId: String, val userName: String = "", val ts: String = "", val lines: List<SaleLine> = emptyList())
+
+/** سجل مسح/عكس المصروفات: مين، امتى، ليه — مابيتشالش أبدًا */
+@Serializable
+data class ExpenseLog(
+    val id: Long, val ts: String, val expenseId: Long,
+    val action: String,            // delete | reverse
+    val amount: Double = 0.0, val type: String = "",
+    val byId: String = "", val byName: String = "",
+    val managerName: String = "", val reason: String = "",
+    val workDay: String = ""
+)
 
 @Serializable
 data class Db(
@@ -411,6 +425,7 @@ data class Db(
     val orders: List<PurchaseOrder> = emptyList(),
     val nextOrder: Long = 1,
     val expenses: List<Expense> = emptyList(),
+    val expenseLog: List<ExpenseLog> = emptyList(),   // سجل المسح/العكس — إضافة بس
     val cashTakes: List<CashTake> = emptyList(),   // سحوبات الإيراد من الدرج (المدير)
     val nextCashTake: Long = 1,
     val nextExpense: Long = 1,
@@ -502,7 +517,7 @@ data class Customer(val id: String, val name: String, val phone: String = "", va
 /** تحصيل من عميل: بيدخل الدرج (cash) أو طريقة تحويل */
 @Serializable
 data class DebtPayment(val id: Long, val customerId: String, val customerName: String, val ts: String, val date: String,
-                      val amount: Double, val method: String = "cash", val by: String = "", val kind: String = "collect", val note: String = "", val invoiceId: Long = 0)   // kind: collect تحصيل | advance دفعة مقدمة | change باقي محتفظ بيه رصيد
+                      val amount: Double, val method: String = "cash", val by: String = "", val kind: String = "collect", val note: String = "", val invoiceId: Long = 0, val workDay: String = "")   // kind: collect تحصيل | advance دفعة مقدمة | change باقي محتفظ بيه رصيد
 
 /** جرد شغال: لكل صنف اللي اتعد فعلًا واللي كان في النظام وقت العد */
 @Serializable
@@ -529,14 +544,16 @@ data class Expense(
     val paidFrom: String = "cash",   // cash = من الدرج، أو طريقة دفع (vodafone / instapay / visa)
     val paidTo: String = "",         // اتدفعت لمين (كلام حر)
     val byId: String = "", val ts: String = "",   // بيانات الحدث: تصلح لإشعار موبايل بعدين
-    val purchaseId: Long = 0                      // لو المصروف ده دفع مشتريات بضاعة، بيظهر في المشتريات مش المصروفات
+    val purchaseId: Long = 0,                     // لو المصروف ده دفع مشتريات بضاعة، بيظهر في المشتريات مش المصروفات
+    val workDay: String = "",                     // يوم العمل وقت التسجيل
+    val reversalOf: Long = 0                      // لو ده قيد عكسي لمصروف اتقفل يومه، ده رقم المصروف الأصلي
 )
 
 /** سحب إيراد من الدرج: المدير بياخد فلوس من الدرج كإيراد المحل (مش مصروف). مسجّلة بمين وامتى. */
 @Serializable
 data class CashTake(
     val id: Long, val ts: String, val amount: Double, val note: String = "",
-    val byId: String = "", val byName: String = ""
+    val byId: String = "", val byName: String = "", val workDay: String = ""
 )
 
 /** مورد: اسم + تليفون + بيجيب إيه */

@@ -506,22 +506,12 @@ private val navTitles = setOf("الحضور", "البيع", "المخزون", "�
 private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
     var username by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    var fails by remember { mutableStateOf(0) }
-    var lockedUntil by remember { mutableStateOf(0L) }
-    var locked by remember { mutableStateOf(false) }
-    LaunchedEffect(locked) {
-        if (locked) {
-            kotlinx.coroutines.delay((lockedUntil - System.currentTimeMillis()).coerceAtLeast(0))
-            locked = false; fails = 0
-        }
-    }
+    // القفل نفسه جوه store.loginChecked (محفوظ على القرص) — الشاشة بتعرض الرسالة بس
+    var errMsg by remember { mutableStateOf("") }
     fun submit() {
-        if (locked) return
-        val u = store.login(username, pin)
+        val (u, msg) = store.loginChecked(username, pin)
         if (u != null) { onLogin(u); return }
-        wrong = true; pin = ""; fails++
-        if (fails >= 5) { lockedUntil = System.currentTimeMillis() + 30_000; locked = true }
+        errMsg = msg.ifBlank { "البيانات غلط" }; pin = ""
     }
     Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
         Column(
@@ -535,21 +525,18 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
             Spacer(Modifier.height(dp(16)))
             Text("اسم الدخول", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(dp(6)))
-            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; wrong = false }, "اسم الدخول", Modifier.fillMaxWidth(), height = 62)
+            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; errMsg = "" }, "اسم الدخول", Modifier.fillMaxWidth(), height = 62)
             Spacer(Modifier.height(dp(12)))
             Text("الكود", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(dp(6)))
-            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); wrong = false }, "٤ أرقام", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true, password = true)
-            if (locked) {
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); errMsg = "" }, "٤ أرقام", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true, password = true)
+            if (errMsg.isNotBlank()) {
                 Spacer(Modifier.height(dp(8)))
-                Text("محاولات كتير غلط، استنى نص دقيقة وجرب تاني", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-            } else if (wrong) {
-                Spacer(Modifier.height(dp(8)))
-                Text("البيانات غلط", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text(errMsg, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
             Spacer(Modifier.height(dp(16)))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(if (locked) Pal.ink2 else Pal.tealBtn)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn)
                     .clickable { submit() }.padding(vertical = dp(16)),
                 contentAlignment = Alignment.Center
             ) { Text("دخول", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }

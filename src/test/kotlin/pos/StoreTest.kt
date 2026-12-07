@@ -3,6 +3,7 @@ package pos
 import pos.data.*
 import kotlinx.serialization.json.*
 import java.nio.file.Files
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -15,6 +16,91 @@ class StoreTest {
     private fun manager(s: Store) = User("m1", "مدير", "manager", "1111", "manager").also { s.upsertUser(it) }
     private fun employee(s: Store) = User("e1", "موظف", "employee", "2222", "emp").also { s.upsertUser(it) }
     private fun layersOf(s: Store, itemId: String, place: String) = s.db.layers.filter { it.itemId == itemId && it.place == place }.sumOf { it.qtyLeft }
+
+    // ١٢) يوم العمل: وردية بتعدّي نص الليل — الفواتير والمصروفات بتتحسب على يوم بداية الوردية مش على الساعة
+    @Test fun workDayFollowsShiftAcrossMidnight() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val s = Store(dir)
+        val m = manager(s)
+        val item = s.addItem("شاي", "بقالة", 20.0, 10.0, "2026-01-01", 0, 1)
+        s.startShift(m, 100.0)
+        // بنرجّع بداية الوردية ٥ عصر أمس (زي وردية عدّت نص الليل) — من الملف نفسه، وبنعيد تحميل المحل
+        val wd = LocalDate.now().minusDays(1).toString()
+        val startedAt = s.db.shifts.last().startTs
+        val f = java.io.File(dir, "shop.json")
+        val raw = f.readText()
+        val patched = Regex("\"startTs\"\\s*:\\s*\"${Regex.escape(startedAt)}\"").replaceFirst(raw, "\"startTs\":\"${wd}T17:00:00\"")
+        assertTrue(patched != raw, "مش لاقي بداية الوردية في الملف")
+        f.writeText(patched)
+        val s2 = Store(dir)
+        assertEquals(wd, s2.workDay())
+        s2.receiveGoods(listOf(GoodsLine(item.id, 100, 1, 10.0)), "shop", "", Pay.CASH, m)
+        val invId = s2.sell(listOf(SaleLine(item.id, item.name, 20.0, 2)), m, null, Pay.CASH, 40.0)
+        assertTrue(invId > 0)
+        s2.addExpense("بوفيه", 15.0, "عشاء", m)
+        val exp = s2.db.expenses.last()
+        assertEquals(wd, s2.db.invoices.first { it.id == invId }.workDay)   // الساعة النهاردة، بس الحركة على يوم الوردية
+        assertEquals(wd, exp.workDay)
+        assertEquals(listOf(invId), s2.dayInvoices(wd).map { it.id })
+        assertTrue(s2.dayInvoices(today()).isEmpty(), "فاتورة بعد نص الليل ماينفعش تتحسب على النهاردة")
+        assertEquals(15.0, s2.expensesOf(wd).first { it.type == "بوفيه" }.amount, 0.000001)
+        assertTrue(s2.expensesOf(today()).isEmpty(), "مصروف بعد نص الليل ماينفعش يتحسب على النهاردة")
+        assertEquals(40.0, s2.revenueOf(wd), 0.000001)
+        s2.closeShift(m, 125.0)
+        s2.closeDay()
+        assertEquals(wd, s2.db.settings.lastDayClose)                       // قفل اليوم اتسجل على يوم العمل
+        s2.startShift(m, 0.0)                                              // وردية جديدة النهاردة
+        assertEquals(today(), s2.workDay())
+    }
+
+    // ١٣) مصروف في وردية اتقفلت: مفيش مسح (حتى بكود مدير)، ولازم عكس بقيد عكسي بسبب — والأصل بيفضل ظاهر
+    @Test fun expenseInClosedShiftCannotBeDeletedOnlyReversed() {
+        val s = newStore(); val m = manager(s)
+        s.startShift(m, 100.0)
+        s.addExpense("بوفيه", 30.0, "غدا", m)
+        s.addExpense("نقل", 20.0, "توصيل", m)
+        val openExp = s.db.expenses.first { it.type == "بوفيه" }
+        val closedExp = s.db.expenses.first { it.type == "نقل" }
+        // يوم مفتوح: المسح بكود مدير، وميتسجلش مين مسحه
+        assertNotNull(s.deleteExpense(openExp.id, null, "0000"))
+        assertTrue(s.db.expenses.any { it.id == openExp.id })
+        assertNull(s.deleteExpense(openExp.id, m))
+        assertFalse(s.db.expenses.any { it.id == openExp.id })
+        val dl = s.expenseHistory(openExp.id).first()
+        assertEquals("delete", dl.action)
+        assertEquals(m.name, dl.managerName)
+        // الوردية قفلت
+        s.closeShift(m, 50.0)
+        assertNotNull(s.deleteExpense(closedExp.id, m))                    // المسح مرفوض حتى للمدير
+        assertTrue(s.db.expenses.any { it.id == closedExp.id })
+        assertNotNull(s.reverseExpense(closedExp.id, "", m))               // السبب إلزامي
+        assertNotNull(s.reverseExpense(closedExp.id, "اتسجل بالغلط", null, "9999"))  // كود المدير مطلوب
+        assertNull(s.reverseExpense(closedExp.id, "اتسجل بالغلط", m))
+        val rev = s.db.expenses.first { it.reversalOf == closedExp.id }
+        assertEquals(-20.0, rev.amount, 0.000001)
+        assertTrue(s.db.expenses.any { it.id == closedExp.id })            // الأصل لسه ظاهر
+        assertNotNull(s.reverseExpense(closedExp.id, "تاني", m))           // مفيش عكس مرتين
+        assertEquals(0.0, s.db.expenses.sumOf { it.amount }, 0.000001)     // صافي المصروفات رجع صفر
+        assertEquals("reverse", s.expenseHistory(closedExp.id).first().action)
+    }
+
+    // ١٤) قفل الدخول: ٥ محاولات غلط = دقيقة، محفوظ على القرص (بيعدّي إعادة التشغيل)، وبيتصفّر بالدخول الصح
+    @Test fun loginLocksAfterFiveAndPersists() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val s = Store(dir)
+        manager(s)
+        repeat(4) { assertNull(s.login("manager", "0000")) }
+        val (u5, msg5) = s.loginChecked("manager", "0000")
+        assertNull(u5)
+        assertTrue(msg5.contains("استنى"), msg5)
+        assertTrue(s.loginLockedSeconds("manager") in 55..60)
+        assertNull(s.login("manager", "1111"))                             // الكود الصح مرفوض وقت القفل
+        // نفس القفل بعد إعادة تشغيل البرنامج (العداد محفوظ على القرص)
+        val s2 = Store(dir)
+        assertTrue(s2.loginLockedSeconds("manager") > 0)
+        assertNull(s2.login("manager", "1111"))
+        assertTrue(s2.loginChecked("manager", "1111").second.contains("استنى"))
+    }
 
     @Test fun moneyFormats() {
         assertEquals("0", money(0.0))

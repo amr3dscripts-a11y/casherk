@@ -25,9 +25,13 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var paidTo by remember { mutableStateOf("") }
     var supPay by remember { mutableStateOf<Supplier?>(null) }
     var from by remember { mutableStateOf(Pay.CASH) }
+    var askDel by remember { mutableStateOf<Expense?>(null) }
+    var askRev by remember { mutableStateOf<Expense?>(null) }
     LaunchedEffect(store.db.expenses.size) { store.markExpensesSeen(user.id) }
     val isSupPay = type.trim() == "سداد مورد"
     LaunchedEffect(isSupPay) { if (!isSupPay) supPay = null }
+    val day = store.reportDay()
+    val dayLabel = if (day == today()) "النهاردة" else fmtDate(day)
     val list = store.expensesOnly()
     val total = list.sumOf { it.amount }
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -37,7 +41,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
         ScreenHeader("المصروفات", "من الدرج أو بتحويل، وبتظهر في آخر اليوم") {}
         Spacer(Modifier.height(dp(8)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("مصروفات النهاردة", "${money(total)} ج.م", "${list.size} مصروف", Modifier.weight(1f), if (total > 0) Pal.red else Pal.ink)
+            StatCard("مصروفات $dayLabel", "${money(total)} ج.م", "${list.size} مصروف", Modifier.weight(1f), if (total > 0) Pal.red else Pal.ink)
         }
         Spacer(Modifier.height(dp(8)))
         // كارت التسجيل بيسكرول لوحده، وقايمة مصروفات النهاردة بتاخد باقي الشاشة وتسكرول جوه إطارها
@@ -130,11 +134,11 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         if (list.isEmpty()) {
             Spacer(Modifier.height(dp(6)))
-            Text("مفيش مصروفات النهاردة.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Text("مفيش مصروفات $dayLabel.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
         } else {
         Spacer(Modifier.height(dp(6)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("مصروفات النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("مصروفات $dayLabel", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
             Text("${list.size} مصروف · ${money(total)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
@@ -153,11 +157,77 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     }
                     Text("${money(e.amount)} ج.م", color = Pal.red, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    if (user.allows("reports")) GhostBtn("مسح", { store.deleteExpense(e.id); toast("اتمسح المصروف") }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
+                    if (user.allows("reports")) {
+                        val revd = store.reversedExpense(e.id) != null
+                        when {
+                            e.reversalOf != 0L -> Text("قيد عكسي", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            revd -> Text("اتعمله عكس", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            // يوم مفتوح: مسح بكود مدير. يوم/وردية مقفولة: مفيش مسح، عكس المصروف بسبب
+                            store.expenseDayOpen(e) -> GhostBtn("مسح", { askDel = e }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
+                            else -> GhostBtn("عكس المصروف", { askRev = e }, Modifier.width(dp(140)), height = 44, tint = Pal.red)
+                        }
+                    }
                 }
             }
             }
         }
         }
+    }
+
+    // مسح مصروف في يوم مفتوح: كود مدير إلزامي (لو اللي داخل مش مدير)، والسجل بيحفظ مين مسحه
+    askDel?.let { e ->
+        var pin by remember(e.id) { mutableStateOf("") }
+        var err by remember(e.id) { mutableStateOf("") }
+        WideAlertDialog(width = 560,
+            onDismissRequest = { askDel = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "امسح المصروف", onClick = {
+                    val m = store.deleteExpense(e.id, user, pin)
+                    if (m != null) err = m else { askDel = null; toast("اتمسح المصروف") }
+                }) { Text("امسح", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { askDel = null }) { Text("رجوع", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            title = { Text("مسح مصروف", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("${e.type} · ${money(e.amount)} ج.م" + (if (e.note.isNotBlank()) " · ${e.note}" else ""), color = Pal.ink, fontSize = fs(18), fontFamily = Body)
+                    Text("المسح بيتسجل باسم اللي مسحه ووقته، وبيتشال من تقرير اليوم.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    if (user.role != "manager") {
+                        Text("كود المدير", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); err = "" }, "٤ أرقام", Modifier.width(dp(220)), height = 58, keyboardNumbers = true, password = true)
+                    }
+                    if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
+    }
+
+    // عكس مصروف في يوم/وردية مقفولة: سبب إلزامي + مدير، والأصل بيفضل ظاهر
+    askRev?.let { e ->
+        var reason by remember(e.id) { mutableStateOf("") }
+        var pin by remember(e.id) { mutableStateOf("") }
+        var err by remember(e.id) { mutableStateOf("") }
+        WideAlertDialog(width = 600,
+            onDismissRequest = { askRev = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "اعكس المصروف", onClick = {
+                    val m = store.reverseExpense(e.id, reason, user, pin)
+                    if (m != null) err = m else { askRev = null; toast("اتعمل قيد عكسي للمصروف") }
+                }) { Text("اعكس", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { askRev = null }) { Text("رجوع", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            title = { Text("عكس مصروف", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("${e.type} · ${money(e.amount)} ج.م" + (if (e.date.isNotBlank()) " · ${e.date}" else ""), color = Pal.ink, fontSize = fs(18), fontFamily = Body)
+                    Text("يوم المصروف اتقفل، فمفيش مسح. القيد العكسي بيسجّل مبلغ بالسالب بسبب، والمصروف الأصلي بيفضل ظاهر في السجل.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("السبب (إلزامي)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    BigField(reason, { reason = it; err = "" }, "ليه بتعكسه؟", Modifier.fillMaxWidth(), height = 58)
+                    if (user.role != "manager") {
+                        Text("كود المدير", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); err = "" }, "٤ أرقام", Modifier.width(dp(220)), height = 58, keyboardNumbers = true, password = true)
+                    }
+                    if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
     }
 }

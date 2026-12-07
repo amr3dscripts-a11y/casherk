@@ -368,9 +368,66 @@ class Store(val dir: File = dataDir()) {
     fun usernameTaken(username: String, exceptUserId: String = ""): Boolean =
         db.users.any { it.username.trim().lowercase() == username.trim().lowercase() && it.id != exceptUserId }
 
-    /** دخول بالاسم والكود. نفس النتيجة (null) لو الاسم أو الكود غلط */
-    fun login(username: String, pin: String): User? =
-        db.users.firstOrNull { it.username.trim().lowercase() == username.trim().lowercase() && Pins.verify(pin, it.pin) && username.isNotBlank() }
+    // قفل تخمين كود الدخول: ٥ محاولات غلط = دقيقة، محفوظ على القرص (مابيتصفّرش بقفل البرنامج ولا بإعادة التشغيل)
+    private val loginLockFile: java.io.File get() = java.io.File(dir, "login-lock.txt")
+    private var loginFails: MutableMap<String, Int> = mutableMapOf()
+    private var loginLockUntil: MutableMap<String, Long> = mutableMapOf()
+    private var loginLockLoaded = false
+    private fun loadLoginLock() {
+        if (loginLockLoaded) return; loginLockLoaded = true
+        try {
+            loginLockFile.readLines().filter { it.contains('|') }.forEach { line ->
+                val p = line.split('|')
+                if (p.size >= 3) {
+                    loginFails[p[0]] = p[1].toIntOrNull() ?: 0
+                    val until = p[2].toLongOrNull() ?: 0L
+                    if (until > System.currentTimeMillis()) loginLockUntil[p[0]] = until
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+    private fun saveLoginLock() {
+        try {
+            loginLockFile.writeText((loginFails.keys + loginLockUntil.keys).distinct().joinToString("\n") { k ->
+                "$k|${loginFails[k] ?: 0}|${loginLockUntil[k] ?: 0L}"
+            })
+        } catch (_: Throwable) {}
+    }
+    /** فاضل كام ثانية قفل على اسم الدخول ده */
+    fun loginLockedSeconds(username: String): Int {
+        loadLoginLock()
+        val k = username.trim().lowercase()
+        val until = loginLockUntil[k] ?: 0L
+        val left = ((until - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+        if (left == 0 && until != 0L) { loginLockUntil.remove(k); saveLoginLock() }
+        return left
+    }
+
+    /** دخول بالاسم والكود + القفل. بيرجع (المستخدم، رسالة الخطأ) */
+    fun loginChecked(username: String, pin: String): Pair<User?, String> {
+        loadLoginLock()
+        val k = username.trim().lowercase()
+        if (k.isBlank()) return null to ""
+        val left = loginLockedSeconds(k)
+        if (left > 0) return null to "محاولات كتير غلط — استنى $left ثانية"
+        val u = db.users.firstOrNull { it.username.trim().lowercase() == k && Pins.verify(pin, it.pin) }
+        if (u != null) {
+            if ((loginFails[k] ?: 0) != 0 || loginLockUntil.containsKey(k)) { loginFails[k] = 0; loginLockUntil.remove(k); saveLoginLock() }
+            return u to ""
+        }
+        val f = (loginFails[k] ?: 0) + 1
+        if (f >= 5) {
+            loginFails[k] = 0
+            loginLockUntil[k] = System.currentTimeMillis() + 60_000
+            saveLoginLock()
+            return null to "الكود غلط ٥ مرات — استنى دقيقة"
+        }
+        loginFails[k] = f; saveLoginLock()
+        return null to ""
+    }
+
+    /** دخول بالاسم والكود. نفس النتيجة (null) لو الاسم أو الكود غلط أو الاسم مقفول */
+    fun login(username: String, pin: String): User? = loginChecked(username, pin).first
 
     private fun defaultUsers(): List<User> = listOf(
         hashUser(User(id = "u-mgr", name = "أحمد", role = "manager", pin = "1111", username = "manager")),
@@ -415,7 +472,7 @@ class Store(val dir: File = dataDir()) {
         })
     }
 
-    fun methodTotals(date: String = today()): List<MethodTotal> {
+    fun methodTotals(date: String = reportDay()): List<MethodTotal> {
         val sales = salesOf(date)
         val on = enabledMethods()
         return Pay.all.filter { m -> on.contains(m) || sales.any { it.payMethod == m } }.map { m ->
@@ -425,10 +482,10 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** إجمالي العمولات المحصلة النهاردة (منفصلة عن المبيعات) */
-    fun commissionOf(date: String = today()): Double = salesOf(date).sumOf { it.commission }
+    fun commissionOf(date: String = reportDay()): Double = salesOf(date).sumOf { it.commission }
 
     /** المبلغ اللي المفروض يبان في المحفظة/البنك = التحويلات + العمولات */
-    fun transfersTotal(date: String = today()): Double =
+    fun transfersTotal(date: String = reportDay()): Double =
         salesOf(date).sumOf { it.paidNow - it.viaMethod(Pay.CASH) + it.commission }
 
     fun setCommDefault(method: String, value: Double) = mutate { d ->
@@ -442,7 +499,7 @@ class Store(val dir: File = dataDir()) {
     private fun sellerKey(inv: Invoice): String = inv.sellerId.ifBlank { inv.sellerName.ifBlank { "غير معروف" } }
     private fun sellerLabel(key: String): String = db.users.firstOrNull { it.id == key }?.name ?: key
 
-    fun sellerTotals(date: String = today()): List<SellerTotal> =
+    fun sellerTotals(date: String = reportDay()): List<SellerTotal> =
         salesOf(date).groupBy { sellerKey(it) }.map { (key, invs) ->
             SellerTotal(
                 name = sellerLabel(key),
@@ -454,7 +511,7 @@ class Store(val dir: File = dataDir()) {
             )
         }.sortedByDescending { it.total }
 
-    fun methodTotal(method: String, date: String = today()): Double =
+    fun methodTotal(method: String, date: String = workDay()): Double =
         salesOf(date).sumOf { if (method == Pay.CREDIT) it.onCredit else it.viaMethod(method) }
 
     fun upsertUser(u: User) = mutate { d ->
@@ -1009,15 +1066,15 @@ class Store(val dir: File = dataDir()) {
         mutate { d ->
             var n = d.nextCollection
             val add = ArrayList<DebtPayment>()
-            if (part > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), part, method, by?.name ?: "", "collect", "", inv?.id ?: 0L)
-            if (excess > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), excess, method, by?.name ?: "", "overpay", "", inv?.id ?: 0L)
+            if (part > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), part, method, by?.name ?: "", "collect", "", inv?.id ?: 0L, workDay())
+            if (excess > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), excess, method, by?.name ?: "", "overpay", "", inv?.id ?: 0L, workDay())
             d.copy(collections = d.collections + add, nextCollection = n)
         }
         return null
     }
-    fun creditSalesOf(date: String = today()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
-    fun collectionsOf(date: String = today()): List<DebtPayment> = db.collections.filter { it.date == date && it.kind != "applied" && it.kind != "returncredit" }
-    fun collectedVia(method: String, date: String = today()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
+    fun creditSalesOf(date: String = reportDay()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
+    fun collectionsOf(date: String = reportDay()): List<DebtPayment> = db.collections.filter { dayKey(it.workDay, it.date) == date && it.kind != "applied" && it.kind != "returncredit" }
+    fun collectedVia(method: String, date: String = workDay()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
     fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.onCredit > 0.004 && it.status == "sale" }.sortedByDescending { it.id }
 
     // ---------- قطع غيار: بيتجرب دلوقتي ----------
@@ -1624,6 +1681,30 @@ class Store(val dir: File = dataDir()) {
     // ---------- شيفت ----------
     fun openShiftOf(u: User): Shift? = db.shifts.lastOrNull { !it.closed && it.userId == u.id }
 
+    /** الوردية المفتوحة دلوقتي (أي موظف) — أساس يوم العمل */
+    fun anyOpenShift(): Shift? = db.shifts.lastOrNull { !it.closed }
+
+    /**
+     * يوم العمل: بيبدأ من أول وردية اتفتحت ويفضل لحد ما الورديات كلها تتقفل.
+     * محل بيقفل ١ بالليل: الفواتير من ٥ عصر لـ ١ صبح كلها في يوم عمل واحد (يوم ١٧:٠٠).
+     * مفيش وردية مفتوحة = النهارده.
+     */
+    fun workDay(): String = anyOpenShift()?.startTs?.take(10) ?: today()
+
+    /**
+     * يوم التقرير: نفس يوم العمل، وبعد ما الورديات تقفل (المحل قفل ١ بالليل مثلًا) بيفضل يوم آخر وردية
+     * لحد ما المدير يقفل اليوم من «آخر اليوم» — عشان تقرير الليلة مايبقاش فاضي بعد قفل الوردية.
+     */
+    fun reportDay(): String {
+        anyOpenShift()?.let { return it.startTs.take(10) }
+        val last = db.shifts.lastOrNull { it.closed && it.endTs.isNotBlank() } ?: return today()
+        val d = last.startTs.take(10)
+        return if (last.endTs.take(10) == today() && db.settings.lastDayClose != d) d else today()
+    }
+
+    /** يوم الحركة في التقرير: يوم العمل اللي اتسجل وقتها، وإلا تاريخها (البيانات القديمة زي ما هي) */
+    private fun dayKey(workDay: String, date: String): String = workDay.ifBlank { date }
+
     /** فيه وردية مفتوحة لموظف (مش مدير)؟ قفل البرنامج وقتها ممنوع — المدير مش بيتقفل عليه، بيدخل فلوس الدرج من الإعدادات */
     fun hasOpenEmployeeShift(): Boolean {
         val mgrs = db.users.filter { it.role == "manager" }.map { it.id }.toSet()
@@ -1666,20 +1747,20 @@ class Store(val dir: File = dataDir()) {
         fun shiftOf(ts: String): Shift? = db.shifts.filter { it.startTs.isNotBlank() && ts >= it.startTs && (it.endTs.isBlank() || ts <= it.endTs) }.maxByOrNull { it.startTs }
         fun tag(s: Shift?) = s?.userName ?: ""
         db.shifts.filter { it.startTs.take(10) == day }.forEach { out += DrawerMove(it.startTs, "فتح درج", "بداية شيفت", it.openFloat, it.userName, it.userName) }
-        db.invoices.filter { it.status == "sale" && it.ts.take(10) == day }.forEach { inv ->
+        db.invoices.filter { it.status == "sale" && dayKey(it.workDay, it.ts.take(10)) == day }.forEach { inv ->
             val c = inv.viaMethod(Pay.CASH)
             if (c > 0.004) out += DrawerMove(inv.ts, "بيع", "فاتورة ${ltr("#${inv.id}")}", c, inv.sellerName, tag(shiftOf(inv.ts)))
         }
-        db.collections.filter { it.ts.take(10) == day && it.method == Pay.CASH && it.amount > 0.004 }.forEach { c ->
+        db.collections.filter { dayKey(it.workDay, it.ts.take(10)) == day && it.method == Pay.CASH && it.amount > 0.004 }.forEach { c ->
             out += DrawerMove(c.ts, "تحصيل", "من ${c.customerName}", c.amount, c.by, tag(shiftOf(c.ts)))
         }
-        db.returns.filter { it.ts.take(10) == day && it.refundMethod == Pay.CASH && it.refund > 0.004 }.forEach { r ->
+        db.returns.filter { dayKey(it.workDay, it.ts.take(10)) == day && it.refundMethod == Pay.CASH && it.refund > 0.004 }.forEach { r ->
             out += DrawerMove(r.ts, "مرتجع", "فاتورة ${ltr("#${r.invoiceId}")}", -r.refund, r.byName, tag(shiftOf(r.ts)))
         }
-        db.expenses.filter { it.ts.take(10) == day && it.paidFrom == Pay.CASH }.forEach { e ->
+        db.expenses.filter { dayKey(it.workDay, it.ts.take(10)) == day && it.paidFrom == Pay.CASH }.forEach { e ->
             out += DrawerMove(e.ts, "مصروف", (if (e.type.isNotBlank()) e.type else "مصروف") + (if (e.note.isNotBlank()) " · ${e.note}" else ""), -e.amount, e.by, tag(shiftOf(e.ts)))
         }
-        db.cashTakes.filter { it.ts.take(10) == day }.forEach { t ->
+        db.cashTakes.filter { dayKey(it.workDay, it.ts.take(10)) == day }.forEach { t ->
             out += DrawerMove(t.ts, "سحب إيراد", if (t.note.isNotBlank()) t.note else "سحب من الدرج", -t.amount, t.byName, tag(shiftOf(t.ts)))
         }
         return out.sortedBy { it.ts }
@@ -1744,7 +1825,7 @@ class Store(val dir: File = dataDir()) {
             val purchase = Purchase(pid, nowStamp(), today(), effPlace, supplier.trim(), desc, total, if (payNowF > 0) payMethod else "", by?.name ?: "", supplierId = supplierId, paidNow = paidNow)
             val credits = if (cu > 0) d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), supplierId, -cu, "خصم من مشتريات ${ltr("#$pid")}") else d.supCredits
             val returns2 = if (exchangeId > 0) d.supplierReturns.map { if (it.id == exchangeId && it.status == "open") it.copy(status = "done") else it } else d.supplierReturns
-            val expense = if (payNowF > 0) listOf(Expense(d.nextExpense, today(), "مشتريات بضاعة", payNowF, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid)) else emptyList()
+            val expense = if (payNowF > 0) listOf(Expense(d.nextExpense, today(), "مشتريات بضاعة", payNowF, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid, workDay())) else emptyList()
             d.copy(items = newItems, purchases = d.purchases + purchase, supCredits = credits, supplierReturns = returns2,
                 layers = layers, nextLayer = nextL,
                 expenses = d.expenses + expense, nextExpense = d.nextExpense + expense.size)
@@ -2122,21 +2203,72 @@ class Store(val dir: File = dataDir()) {
 
     // ---------- مصروفات ----------
     fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = "") = mutate { d ->
-        d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp()), nextExpense = d.nextExpense + 1)
+        d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp(), 0L, workDay()), nextExpense = d.nextExpense + 1)
     }
-    fun deleteExpense(id: Long) = mutate { d -> d.copy(expenses = d.expenses.filterNot { it.id == id }) }
-    fun expensesOf(date: String = today()): List<Expense> = db.expenses.filter { it.date == date }.sortedByDescending { it.id }
-    fun expensesTotal(date: String = today()): Double = expensesOf(date).sumOf { it.amount }
+    /** يوم المصروف لسه مفتوح؟ (وردية مفتوحة، والمصروف على نفس يوم العمل) — غير كده المسح ممنوع، يتعمل عكس */
+    fun expenseDayOpen(e: Expense): Boolean = anyOpenShift() != null && dayKey(e.workDay, e.date) == workDay()
+
+    /** اتعمل عكس للمصروف ده؟ */
+    fun reversedExpense(id: Long): Expense? = db.expenses.firstOrNull { it.reversalOf == id }
+
+    private fun logExpense(d: Db, e: Expense, action: String, by: User?, mgr: String, reason: String): Db {
+        val log = ExpenseLog((d.expenseLog.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), e.id, action, e.amount, e.type,
+            by?.id ?: "", by?.name ?: "", mgr, reason.trim(), workDay())
+        return d.copy(expenseLog = d.expenseLog + log)
+    }
+
+    /** المدير المسؤول: اللي مسجل دخول مدير، أو بكود مدير. الكود بيتحقق هنا جوه المخزن مش في الشاشة */
+    private fun managerFor(by: User?, managerPin: String): User? =
+        if (by != null && by.role == "manager") by else tryManagerPin(managerPin)
+
+    /**
+     * مسح مصروف — مسموح بس لو يومه لسه مفتوح (وردية مفتوحة على نفس يوم العمل)، وبكود مدير،
+     * وبيسجل مين مسحه وامتى. مصروف في وردية/يوم مقفول: ممنوع يتمسح، يتعمل «عكس المصروف».
+     */
+    fun deleteExpense(id: Long, by: User? = null, managerPin: String = ""): String? {
+        val e = db.expenses.firstOrNull { it.id == id } ?: return "المصروف مش موجود"
+        if (e.reversalOf != 0L) return "القيد العكسي مايتمسحش — ده أثر مصروف اتقفل يومه"
+        if (!expenseDayOpen(e)) return "يوم المصروف اتقفل — مفيش مسح. اعمل «عكس المصروف» بسبب"
+        val mgr = managerFor(by, managerPin) ?: return "كود المدير غلط"
+        mutate { d -> logExpense(d.copy(expenses = d.expenses.filterNot { it.id == id }), e, "delete", by ?: mgr, mgr.name, "") }
+        return null
+    }
+
+    /**
+     * عكس مصروف في وردية/يوم مقفول: قيد جديد بالمبلغ بالسالب، بسبب إلزامي، باسم المدير — والأصل بيفضل ظاهر.
+     */
+    fun reverseExpense(id: Long, reason: String, by: User? = null, managerPin: String = ""): String? {
+        val e = db.expenses.firstOrNull { it.id == id } ?: return "المصروف مش موجود"
+        if (e.reversalOf != 0L) return "ده قيد عكسي أصلاً — مايتعكش تاني"
+        if (reversedExpense(id) != null) return "المصروف ده اتعمله عكس قبل كده"
+        if (reason.isBlank()) return "اكتب سبب العكس (إلزامي)"
+        val mgr = managerFor(by, managerPin) ?: return "كود المدير غلط"
+        var err: String? = null
+        mutate { d ->
+            if (d.expenses.any { it.reversalOf == id }) { err = "المصروف ده اتعمله عكس قبل كده"; return@mutate d }
+            // القيد العكسي بيتسجل على يوم المصروف الأصلي — عشان يبان جنبه في نفس تقرير اليوم ويصحّح مجموعه
+            val rev = Expense(d.nextExpense, today(), e.type, -e.amount,
+                "عكس مصروف ${ltr("#$id")}: ${reason.trim()}", by?.name ?: mgr.name, e.paidFrom, e.paidTo, by?.id ?: "", nowStamp(), 0L, dayKey(e.workDay, e.date), id)
+            logExpense(d.copy(expenses = d.expenses + rev, nextExpense = d.nextExpense + 1), e, "reverse", by ?: mgr, mgr.name, reason)
+        }
+        return err
+    }
+
+    /** سجل المسح/العكس لمصروف، أو السجل كله */
+    fun expenseHistory(id: Long = 0): List<ExpenseLog> =
+        db.expenseLog.filter { id == 0L || it.expenseId == id }.sortedByDescending { it.id }
+    fun expensesOf(date: String = reportDay()): List<Expense> = db.expenses.filter { dayKey(it.workDay, it.date) == date }.sortedByDescending { it.id }
+    fun expensesTotal(date: String = reportDay()): Double = expensesOf(date).sumOf { it.amount }
     /** المصروفات اللي طالعة من الدرج بس */
-    fun drawerExpenses(date: String = today()): Double = expensesOf(date).filter { it.paidFrom == Pay.CASH }.sumOf { it.amount }
+    fun drawerExpenses(date: String = reportDay()): Double = expensesOf(date).filter { it.paidFrom == Pay.CASH }.sumOf { it.amount }
     /** سحوبات الإيراد من الدرج (المدير) */
     fun addCashTake(amount: Double, note: String, by: User): String? {
         if (amount <= 0.0) return "اكتب مبلغ صحيح أكبر من صفر"
-        mutate { d -> d.copy(cashTakes = d.cashTakes + CashTake(d.nextCashTake, nowStamp(), amount, note.trim(), by.id, by.name), nextCashTake = d.nextCashTake + 1) }
+        mutate { d -> d.copy(cashTakes = d.cashTakes + CashTake(d.nextCashTake, nowStamp(), amount, note.trim(), by.id, by.name, workDay()), nextCashTake = d.nextCashTake + 1) }
         return null
     }
-    fun cashTakesOf(date: String = today()): List<CashTake> = db.cashTakes.filter { it.ts.startsWith(date) }.sortedByDescending { it.id }
-    fun drawerCashTakes(date: String = today()): Double = cashTakesOf(date).sumOf { it.amount }
+    fun cashTakesOf(date: String = reportDay()): List<CashTake> = db.cashTakes.filter { dayKey(it.workDay, it.ts.take(10)) == date }.sortedByDescending { it.id }
+    fun drawerCashTakes(date: String = reportDay()): Double = cashTakesOf(date).sumOf { it.amount }
     /** الكاش المفروض يكون في الدرج دلوقتي: آخر عدّة مؤكدة + حركة الكاش من ساعتها */
     fun drawerNow(): Double {
         val last = db.shifts.lastOrNull { it.closed && !it.auto }
@@ -2145,13 +2277,13 @@ class Store(val dir: File = dataDir()) {
         val float = if (last == null) db.shifts.lastOrNull { !it.closed }?.openFloat ?: 0.0 else 0.0
         return base + float + shiftFigures(start, nowStamp(), 0.0).expected
     }
-    fun expensesVia(method: String, date: String = today()): Double = expensesOf(date).filter { it.paidFrom == method }.sumOf { it.amount }
+    fun expensesVia(method: String, date: String = workDay()): Double = expensesOf(date).filter { it.paidFrom == method }.sumOf { it.amount }
     /** مصروفات سجلها مدير تاني ومشفتهاش */
     fun unseenExpenses(userId: String): Int { val seen = db.expSeen[userId] ?: 0L; return db.expenses.count { it.id > seen && it.byId != userId } }
     fun markExpensesSeen(userId: String) { val last = db.expenses.maxOfOrNull { it.id } ?: 0L; if ((db.expSeen[userId] ?: 0L) < last) mutate { d -> d.copy(expSeen = d.expSeen + (userId to last)) } }
     val expensePayees: List<String> get() = (db.expenses.asReversed().map { it.paidTo } + db.users.map { it.name }).filter { it.isNotBlank() }.distinct()
     /** مصروفات من غير مشتريات البضاعة (دي ليها صفحة لوحدها) */
-    fun expensesOnly(date: String = today()): List<Expense> = expensesOf(date).filter { it.purchaseId == 0L }
+    fun expensesOnly(date: String = reportDay()): List<Expense> = expensesOf(date).filter { it.purchaseId == 0L }
     fun creditOf(supplierId: String): Double = db.supCredits.filter { it.supplierId == supplierId }.sumOf { it.amount }
 
     // ---------- مستحقات الموردين (احنا علينا) ----------
@@ -2179,7 +2311,7 @@ class Store(val dir: File = dataDir()) {
             var dd = d
             if (settle > 0.004) dd = dd.copy(supPayments = dd.supPayments + SupPayment((dd.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, purchaseId, settle, method, by?.name ?: "", by?.id ?: ""))
             if (extra > 0.004) dd = dd.copy(supCredits = dd.supCredits + SupCredit((dd.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), s.id, extra, "زيادة سداد"))
-            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء ${ltr("#$purchaseId")}" else " (على الحساب)") + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء ${ltr("#$purchaseId")}" else " (على الحساب)") + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L, workDay())
             dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
         return null
@@ -2195,7 +2327,7 @@ class Store(val dir: File = dataDir()) {
             var dd = d
             if (settle > 0.004) dd = dd.copy(supPayments = dd.supPayments + SupPayment((dd.supPayments.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), s.id, s.name, 0L, settle, method, by?.name ?: "", by?.id ?: ""))
             if (extra > 0.004) dd = dd.copy(supCredits = dd.supCredits + SupCredit((dd.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), s.id, extra, "زيادة سداد من المصروفات"))
-            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, (note.trim().ifBlank { "دفعة لـ ${s.name} (على الحساب)" }) + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L)
+            val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, (note.trim().ifBlank { "دفعة لـ ${s.name} (على الحساب)" }) + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L, workDay())
             dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
         return null
@@ -2230,7 +2362,7 @@ class Store(val dir: File = dataDir()) {
                 val fb = d.items.firstOrNull { it.id == iid }?.buyPrice ?: 0.0
                 layers = fifoTake(layers, iid, place, n, fb).first
             }
-            val expense = if (settle == "cash") listOf(Expense(d.nextExpense, today(), "مرتجع لمورد", -amt, sp.name, by?.name ?: "", method, sp.name, by?.id ?: "", nowStamp(), pid)) else emptyList()
+            val expense = if (settle == "cash") listOf(Expense(d.nextExpense, today(), "مرتجع لمورد", -amt, sp.name, by?.name ?: "", method, sp.name, by?.id ?: "", nowStamp(), pid, workDay())) else emptyList()
             val credits = if (settle == "credit") d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), sp.id, amt, "مرتجع ${ltr("#$rid")}") else d.supCredits
             d.copy(
                 items = newItems,
@@ -2504,15 +2636,16 @@ class Store(val dir: File = dataDir()) {
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
+                    workDay = workDay(),
                 ),
                 txns = if (sp.isNotEmpty()) d.txns + sp.mapIndexed { i, p -> Txn(
                     id = d.nextTxn + i, ts = nowStamp(), invoiceId = id, kind = "payment", method = p.method,
                     amount = p.amount, commission = p.commission, total = p.amount + p.commission,
-                    seller = seller?.name ?: "", lines = 1) }
+                    seller = seller?.name ?: "", lines = 1, workDay = workDay()) }
                 else if (credit || total - minOf(owedIn, total) <= 0.004) d.txns else d.txns + Txn(
                     id = d.nextTxn, ts = nowStamp(), invoiceId = id, kind = "payment", method = mEff,
                     amount = total - minOf(owedIn, total), commission = comm, total = total - minOf(owedIn, total) + comm,
-                    seller = seller?.name ?: "", lines = 1
+                    seller = seller?.name ?: "", lines = 1, workDay = workDay()
                 )
             )
         }
@@ -2530,7 +2663,7 @@ class Store(val dir: File = dataDir()) {
         if (amount <= 0.004) return "اكتب مبلغ"
         if (amount > 1_000_000) return "المبلغ كبير بشكل غريب"
         mutate { d -> d.copy(
-            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), amount, method, by?.name ?: "", kind, note),
+            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), amount, method, by?.name ?: "", kind, note, workDay = workDay()),
             nextCollection = d.nextCollection + 1) }
         return null
     }
@@ -2543,7 +2676,7 @@ class Store(val dir: File = dataDir()) {
         if (amount <= 0.004 || amount > custCredit(customerId) + 0.009) return "المبلغ أكبر من رصيد العميل"
         // تسوية = رصيد بيتشال من غير حركة فلوس: بنسجلها كمرتجع رصيد سالب؟ لا. بنسجل صرف الرصيد نقدًا من الدرج (العميل خد فلوسه).
         mutate { d -> d.copy(
-            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), -amount, Pay.CASH, by.name, "refund", reason.trim()),
+            collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), -amount, Pay.CASH, by.name, "refund", reason.trim(), workDay = workDay()),
             nextCollection = d.nextCollection + 1) }
         return null
     }
@@ -2660,7 +2793,7 @@ class Store(val dir: File = dataDir()) {
     fun dropHeld(id: Long) = mutate { d -> d.copy(invoices = d.invoices.filterNot { it.id == id && it.status == "held" }) }
 
     // ---------- سجل العمليات ----------
-    fun txnsOf(date: String = today()): List<Txn> = db.txns.filter { it.ts.startsWith(date) }
+    fun txnsOf(date: String = reportDay()): List<Txn> = db.txns.filter { dayKey(it.workDay, it.ts.take(10)) == date }
 
     /** سطور الشهر الحالي — دي اللي بتتحسب على حد السطور */
     fun monthLines(date: String = today()): Int =
@@ -2690,20 +2823,20 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- اليوم ----------
-    fun dayInvoices(date: String = today()): List<Invoice> =
-        db.invoices.filter { it.ts.startsWith(date) }
+    fun dayInvoices(date: String = reportDay()): List<Invoice> =
+        db.invoices.filter { dayKey(it.workDay, it.ts.take(10)) == date }
 
-    fun salesOf(date: String = today()): List<Invoice> =
+    fun salesOf(date: String = reportDay()): List<Invoice> =
         dayInvoices(date).filter { it.status == "sale" }
 
-    fun returnsOf(date: String = today()): List<Invoice> =
+    fun returnsOf(date: String = reportDay()): List<Invoice> =
         dayInvoices(date).filter { it.status == "return" }
-    fun returnCount(date: String = today()): Int = returnsOf(date).size + returnRecs(date).size
+    fun returnCount(date: String = reportDay()): Int = returnsOf(date).size + returnRecs(date).size
 
-    fun revenueOf(date: String = today()): Double = salesOf(date).sumOf { it.total } - returnRecs(date).sumOf { it.amount }
+    fun revenueOf(date: String = reportDay()): Double = salesOf(date).sumOf { it.total } - returnRecs(date).sumOf { it.amount }
 
     // ---------- مرتجعات (جزئي أو كلي) ----------
-    fun returnRecs(date: String = today()): List<ReturnRec> = db.returns.filter { it.date == date }
+    fun returnRecs(date: String = reportDay()): List<ReturnRec> = db.returns.filter { dayKey(it.workDay, it.date) == date }
     /** اللي اترجع قبل كده من السطر ده */
     fun returnedPieces(invId: Long, line: SaleLine): Int =
         db.returns.filter { it.invoiceId == invId }.flatMap { it.lines }.filter {
@@ -2736,9 +2869,9 @@ class Store(val dir: File = dataDir()) {
         return db.returns.filter { !it.failedDelivery && it.byName == u.name && it.ts >= sh.startTs }.sumOf { it.refund }
     }
     /** الكاش اللي خرج من الدرج في مرتجعات النهاردة (أيًا كانت طريقة دفع الفاتورة) */
-    fun drawerRefunds(date: String = today()): Double = returnRecs(date).filter { it.refundMethod == Pay.CASH }.sumOf { it.refund }
-    fun refundsVia(method: String, date: String = today()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
-    fun returnedOrig(method: String, date: String = today()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
+    fun drawerRefunds(date: String = reportDay()): Double = returnRecs(date).filter { it.refundMethod == Pay.CASH }.sumOf { it.refund }
+    fun refundsVia(method: String, date: String = workDay()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
+    fun returnedOrig(method: String, date: String = workDay()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
 
     fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?, overrideAmount: Double? = null, failedDelivery: Boolean = false, deliveryLoss: Double = 0.0, reason: String = "", damaged: Boolean = false, overrideBy: String = ""): String? {
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
@@ -2787,14 +2920,14 @@ class Store(val dir: File = dataDir()) {
                     "مرتجع تالف فاتورة ${ltr("#$invId")}" + (if (reason.isNotBlank()) " ($reason)" else ""), Math.round(lineCost(l) * 100.0) / 100.0, by?.name ?: "")
             }
             val loss = if (failedDelivery) Math.round(deliveryLoss * 100.0) / 100.0 else 0.0
-            val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy)
-            val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة ${ltr("#${inv.id}")}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L)) else emptyList()
-            val balColl = if (toBalance) listOf(DebtPayment(d.nextCollection, inv.customerId, inv.customerName, nowStamp(), today(), Math.round(refund * 100.0) / 100.0, "balance", by?.name ?: "", "returncredit", "مرتجع فاتورة ${ltr("#${inv.id}")}")) else emptyList()
+            val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy, workDay())
+            val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة ${ltr("#${inv.id}")}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L, workDay())) else emptyList()
+            val balColl = if (toBalance) listOf(DebtPayment(d.nextCollection, inv.customerId, inv.customerName, nowStamp(), today(), Math.round(refund * 100.0) / 100.0, "balance", by?.name ?: "", "returncredit", "مرتجع فاتورة ${ltr("#${inv.id}")}", workDay = workDay())) else emptyList()
             d.copy(collections = d.collections + balColl, nextCollection = d.nextCollection + balColl.size, items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
                 layers = layers, nextLayer = nextL,
                 wastes = d.wastes + wasteAdd,
                 txns = if (refund <= 0 || toBalance) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
-                    amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1))
+                    amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1, workDay = workDay()))
         }
         return null
     }
@@ -2803,21 +2936,22 @@ class Store(val dir: File = dataDir()) {
     fun lineCost(l: SaleLine): Double =
         (if (l.cost >= 0) l.cost else (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) * l.pieces / l.scale
 
-    fun profitOf(date: String = today()): Double =
+    fun profitOf(date: String = reportDay()): Double =
         salesOf(date).sumOf { inv -> inv.lines.sumOf { l -> l.total - lineCost(l) } } -
             returnRecs(date).sumOf { r -> r.amount - r.lines.sumOf { l -> lineCost(l) } }
 
     /** توصيل: رسوم الفواتير اللي اتسلمت (مش اللي فشلت) */
     fun failedDelivery(invId: Long): Boolean = db.returns.any { it.invoiceId == invId && it.failedDelivery }
-    fun deliveryFeesOf(date: String = today()): Double = salesOf(date).filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee }
-    fun deliveryCountOf(date: String = today()): Int = salesOf(date).count { it.delivery && !failedDelivery(it.id) }
-    fun failedDeliveriesOf(date: String = today()): List<ReturnRec> = returnRecs(date).filter { it.failedDelivery }
+    fun deliveryFeesOf(date: String = reportDay()): Double = salesOf(date).filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee }
+    fun deliveryCountOf(date: String = reportDay()): Int = salesOf(date).count { it.delivery && !failedDelivery(it.id) }
+    fun failedDeliveriesOf(date: String = reportDay()): List<ReturnRec> = returnRecs(date).filter { it.failedDelivery }
 
     fun closeDay(): File? = try {
+        val day = reportDay()
         val report = buildDayReport()
-        val f = File(dir, "day-${today()}.txt")
+        val f = File(dir, "day-$day.txt")
         f.writeText(report)
-        mutate { d -> d.copy(settings = d.settings.copy(lastDayClose = today())) }
+        mutate { d -> d.copy(settings = d.settings.copy(lastDayClose = day)) }
         f
     } catch (t: Throwable) { null }
 
@@ -2825,7 +2959,7 @@ class Store(val dir: File = dataDir()) {
         val sb = StringBuilder()
         val sales = salesOf()
         val returns = returnsOf()
-        sb.appendLine("${AppInfo.NAME} — تقرير يوم ${fmtDate(today())}")
+        sb.appendLine("${AppInfo.NAME} — تقرير يوم ${fmtDate(reportDay())}")
         sb.appendLine("========================")
         sb.appendLine("عدد الفواتير: ${sales.size}")
         sb.appendLine("إجمالي المبيعات: ${money(revenueOf())} ج.م")

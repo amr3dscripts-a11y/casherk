@@ -89,4 +89,37 @@ class VariantMatrixTest {
         assertEquals(7, i.qty)
         assertEquals(300.0, i.salePrice)
     }
+
+    // ٧) بيع بفاتورة مدفوعة: الخلية بتتخصم مع كمية الصنف، فمجموع الخلايا يفضل = كمية الصنف
+    @Test fun payingAnInvoiceTakesFromTheCell() {
+        val s = newStore(); val it0 = item(s)
+        val m = User("m1", "مدير", "manager", "1111", "manager").also { s.upsertUser(it) }
+        assertNull(s.startShift(m, 100.0))
+        assertNull(s.setMatrix(it0.id, listOf("S", "M"), listOf("أحمر")))
+        assertNull(s.setVariantQty(it0.id, "S", "أحمر", 5))
+        assertNull(s.setVariantQty(it0.id, "M", "أحمر", 2))
+        val id = s.sell(listOf(SaleLine(it0.id, it0.name, 250.0, 2, 1, size = "S", color = "أحمر")), m, method = Pay.CASH, paid = 500.0)
+        assertTrue(id > 0, "الفاتورة اتسجلت")
+        val i = s.db.items.first { it.id == it0.id }
+        assertEquals(3, i.cellQty("S", "أحمر"), "الخلية المبيعة نقصت ٢")
+        assertEquals(2, i.cellQty("M", "أحمر"), "التانية ماتلمستش")
+        assertEquals(5, i.qty, "كمية الصنف = مجموع الخلايا")
+    }
+
+    // ٨) مرتجع مقاس بيرجع للخلية بتاعته، والمجموع يفضل متطابق
+    @Test fun returningALineGoesBackToItsCell() {
+        val s = newStore(); val it0 = item(s)
+        val m = User("m1", "مدير", "manager", "1111", "manager").also { s.upsertUser(it) }
+        assertNull(s.startShift(m, 100.0))
+        assertNull(s.setMatrix(it0.id, listOf("S", "M"), listOf("أحمر")))
+        assertNull(s.setVariantQty(it0.id, "S", "أحمر", 5))
+        assertNull(s.setVariantQty(it0.id, "M", "أحمر", 2))
+        val id = s.sell(listOf(SaleLine(it0.id, it0.name, 250.0, 2, 1, size = "S", color = "أحمر")), m, method = Pay.CASH, paid = 500.0)
+        assertTrue(id > 0)
+        assertNull(s.returnItems(id, listOf(SaleLine(it0.id, it0.name, 250.0, 1, 1, size = "S", color = "أحمر")), Pay.CASH, m))
+        val i = s.db.items.first { it.id == it0.id }
+        assertEquals(4, i.cellQty("S", "أحمر"), "المرتجع رجع للخلية")
+        assertEquals(2, i.cellQty("M", "أحمر"))
+        assertEquals(6, i.qty, "كمية الصنف = مجموع الخلايا")
+    }
 }

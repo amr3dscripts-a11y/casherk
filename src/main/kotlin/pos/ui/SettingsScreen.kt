@@ -410,6 +410,20 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 }
                 HLine()
             }
+            listOf(
+                "stocktake" to "الجرد والتعديلات والتحويلات",
+                "offers" to "العروض",
+                "attendance" to "الحضور والانصراف",
+                "orders" to "طلبات التوريد"
+            ).forEach { (key, title) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    if (busy == key) Text("شغال…", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    GhostBtn("تصدير", { askExport(key, title) }, Modifier.width(dp(110)), height = 46)
+                    Spacer(Modifier.width(dp(110 + 8)))
+                }
+                HLine()
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
                 Text("التقارير (تصدير بس — بتتحسب من البيانات)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                 GhostBtn("تصدير", { askExport("reports", "التقارير") }, Modifier.width(dp(110)), height = 46)

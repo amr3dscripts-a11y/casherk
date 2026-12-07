@@ -258,6 +258,84 @@ object ExcelExport {
         }
     }
 
+    /** الجرد: العدّ نفسه، والتعديلات اللي اتعملت بعده، ونقل البضاعة بين المخزن والمحل */
+    private fun stocktakeSheet(x: Xlsx, store: Store) {
+        val d = store.db
+        x.sheet("الجرد", listOf(10.0, 14.0, 8.0, 18.0, 22.0, 12.0, 30.0, 12.0, 12.0, 12.0))
+        x.head("رقم الجرد", "التاريخ", "الوقت", "الموظف", "النطاق", "المكان", "الصنف", "النظام وقت العد", "المعدود", "الفرق")
+        d.stocktake?.let { c ->
+            val byId = d.items.associateBy { it.id }
+            c.entries.entries.sortedBy { byId[it.key]?.name ?: "" }.forEach { (iid, e) ->
+                x.row(c.id, c.startedTs.take(10), timeOf(c.startedTs), c.byName, if (c.all) "كل الأصناف" else c.group,
+                    if (c.place == "wh") "المخزن" else "المحل", byId[iid]?.name ?: iid, e.sysAtCount, e.counted, e.counted - e.sysAtCount)
+            }
+        }
+        x.sheet("تعديلات المخزون", listOf(10.0, 14.0, 8.0, 30.0, 12.0, 12.0, 12.0, 18.0, 10.0, 12.0))
+        x.head("رقم التعديل", "التاريخ", "الوقت", "الصنف", "قبل", "بعد", "الفرق", "الموظف", "الجرد", "المكان")
+        d.adjustments.sortedBy { it.ts }.forEach { a ->
+            x.row(a.id, a.ts.take(10), timeOf(a.ts), a.itemName, a.oldQty, a.newQty, a.newQty - a.oldQty, a.byName, a.countId,
+                if (a.place == "wh") "المخزن" else "المحل")
+        }
+        x.sheet("التحويلات", listOf(10.0, 14.0, 8.0, 30.0, 12.0, 14.0, 14.0, 14.0, 18.0))
+        x.head("رقم التحويل", "التاريخ", "الوقت", "الصنف", "الكمية", "الوحدة", "من", "إلى", "الموظف")
+        d.transfers.sortedBy { it.ts }.forEach { t ->
+            x.row(t.id, t.ts.take(10), timeOf(t.ts), t.itemName, t.qty, if (t.unit > 1) "علبة (" + t.unit + ")" else "قطعة",
+                if (t.from == "wh") "المخزن" else "المحل", if (t.to == "wh") "المخزن" else "المحل", t.byName)
+        }
+    }
+
+    /** العروض: الخصومات والباكدجات اللي بتتطبق على الفواتير */
+    private fun offersSheet(x: Xlsx, store: Store) {
+        x.sheet("العروض", listOf(10.0, 28.0, 12.0, 12.0, 12.0, 12.0, 10.0, 18.0, 36.0))
+        x.head("رقم العرض", "الاسم", "النوع", "القيمة", "من تاريخ", "إلى تاريخ", "شغال", "النطاق", "المستهدف")
+        store.db.offers.sortedBy { it.startDate }.forEach { o ->
+            val target = when (o.scope) {
+                "items" -> o.itemIds.joinToString("، ") { id -> store.db.items.firstOrNull { it.id == id }?.name ?: id }
+                "groups" -> o.groups.joinToString("، ")
+                "ps" -> "ساعات بلايستيشن " + o.psHours + " + " + (store.db.items.firstOrNull { it.id == o.psItemId }?.name ?: "")
+                else -> "كل الأصناف"
+            }
+            x.row(o.id, o.name, if (o.kind == "amount") "مبلغ" else "نسبة %", o.value, o.startDate, o.endDate,
+                if (o.active) "نعم" else "لا", o.scopeLabel, target)
+        }
+    }
+
+    /** الحضور والانصراف: كل حركة بكود الموظف أو بتسجيل المدير */
+    private fun attendanceSheet(x: Xlsx, store: Store) {
+        x.sheet("الحضور", listOf(10.0, 22.0, 12.0, 10.0, 10.0, 10.0, 10.0, 18.0, 30.0))
+        x.head("رقم الحركة", "الموظف", "التاريخ", "الحضور", "الانصراف", "الساعات", "يدوي", "سجّلها", "ملاحظة")
+        store.db.attendance.sortedBy { it.inTs }.forEach { a ->
+            val hours = runCatching {
+                if (a.inTs.isBlank() || a.outTs.isBlank()) 0.0 else {
+                    val m = java.time.Duration.between(LocalDateTime.parse(a.inTs), LocalDateTime.parse(a.outTs)).toMinutes()
+                    Math.round(m / 6.0) / 10.0
+                }
+            }.getOrDefault(0.0)
+            x.row(a.id, a.userName, a.date.ifBlank { a.inTs.take(10) }, timeOf(a.inTs), timeOf(a.outTs), hours,
+                if (a.manual) "نعم" else "لا", a.byName, a.note)
+        }
+    }
+
+    /** طلبات التوريد: اللي اتبعت للموردين واللي وصل منهم */
+    private fun ordersSheet(x: Xlsx, store: Store) {
+        x.sheet("طلبات التوريد", listOf(10.0, 10.0, 24.0, 12.0, 12.0, 14.0, 12.0, 14.0, 26.0))
+        x.head("رقم الطلب", "رقم العرض", "المورد", "التاريخ", "الحالة", "الإجمالي", "المكان", "أنشأه", "ملاحظة")
+        store.db.orders.sortedBy { it.date }.forEach { o ->
+            val st = when (o.status) {
+                "draft" -> "مسودة"; "pending" -> "اتبعت للمورد"; "partial" -> "وصل جزء"
+                "received" -> "وصل كله"; "canceled" -> "ملغي"; else -> o.status
+            }
+            x.row(o.id, o.number, o.supplierName, o.date, st, o.total, if (o.place == "wh") "المخزن" else "المحل", o.createdBy, o.note)
+        }
+        x.sheet("بنود طلبات التوريد", listOf(10.0, 32.0, 14.0, 10.0, 10.0, 12.0, 14.0))
+        x.head("رقم الطلب", "الصنف", "الوحدة", "الكمية", "وصل", "سعر الوحدة", "الإجمالي")
+        store.db.orders.sortedBy { it.date }.forEach { o ->
+            o.lines.forEach { l ->
+                x.row(o.id, l.name, if (l.isPack) "علبة (" + l.unit + ")" else "قطعة", l.qty, l.receivedQty, l.price, l.total)
+            }
+        }
+    }
+
     private fun reportsSheet(x: Xlsx, store: Store) {
         val d = store.db
         val from = d.invoices.filter { it.status == "sale" }.mapNotNull { runCatching { LocalDate.parse(it.ts.take(10)) }.getOrNull() }.minOrNull() ?: LocalDate.now()
@@ -324,6 +402,10 @@ object ExcelExport {
         "suppliers" -> write(store, "suppliers") { suppliersSheets(it, store) }
         "settings" -> write(store, "settings") { settingsSheet(it, store) }
         "reports" -> write(store, "reports") { reportsSheet(it, store) }
+        "stocktake" -> write(store, "stocktake") { stocktakeSheet(it, store) }
+        "offers" -> write(store, "offers") { offersSheet(it, store) }
+        "attendance" -> write(store, "attendance") { attendanceSheet(it, store) }
+        "orders" -> write(store, "orders") { ordersSheet(it, store) }
         else -> saveAllUnchecked(store)
         }
     }
@@ -359,6 +441,10 @@ object ExcelExport {
         suppliersSheets(x, store)
         settingsSheet(x, store)
         customersSheet(x, store)
+        stocktakeSheet(x, store)
+        offersSheet(x, store)
+        attendanceSheet(x, store)
+        ordersSheet(x, store)
         reportsSheet(x, store)
     }
 }

@@ -35,6 +35,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var receiving by remember { mutableStateOf(false) }
     var wasting by remember { mutableStateOf<Item?>(null) }
     var layersFor by remember { mutableStateOf<Item?>(null) }
+    var matrixFor by remember { mutableStateOf<Item?>(null) }
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
 
     val all = store.liveItems
@@ -140,7 +141,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + 92 + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
                         if (store.hasWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
@@ -151,6 +152,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                                 Modifier.width(dp(56)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
+                            Spacer(Modifier.width(dp(8)))
+                            GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                         }
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
@@ -170,6 +173,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     }
     wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
     layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
+    matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
@@ -179,6 +183,74 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     quickAdd?.let { item ->
         QuickStockDialog(store, item, onClose = { quickAdd = null }, toast = toast)
     }
+}
+
+/** مصفوفة المقاسات والألوان: الصف مقاس والعمود لون، وكل خلية بكميتها. إجمالي الصنف = مجموع الخلايا */
+@Composable
+private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    val sizes = live.variants.map { it.size }.distinct()
+    val colors = live.variants.map { it.color }.distinct()
+    var sizesTxt by remember(live.id) { mutableStateOf(sizes.joinToString("، ")) }
+    var colorsTxt by remember(live.id) { mutableStateOf(colors.joinToString("، ")) }
+    var draft by remember(live.variants) { mutableStateOf(live.variants.associate { v -> (v.size + "|" + v.color) to (if (v.qty > 0) v.qty.toString() else "") }) }
+    fun parts(t: String) = t.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
+    WideAlertDialog(
+        width = 720,
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                var bad = ""
+                sizes.forEach { sz -> colors.forEach { c ->
+                    val q = (draft[sz + "|" + c] ?: "").trim().toIntOrNull() ?: 0
+                    store.setVariantQty(live.id, sz, c, q)?.let { bad = it }
+                } }
+                toast(if (bad.isBlank()) "اتحفظت كميات المقاسات والألوان" else bad)
+                onClose()
+            }) { Text("حفظ الكميات", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("المقاسات والألوان: " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(660))) {
+                Text("الصف مقاس والعمود لون. إجمالي القطع = مجموع الخلايا (${live.qty})", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(sizesTxt, { sizesTxt = it }, "المقاسات: S، M، L، XL", Modifier.weight(1f), height = 56)
+                    BigField(colorsTxt, { colorsTxt = it }, "الألوان: أحمر، أزرق، أسود", Modifier.weight(1f), height = 56)
+                    GhostBtn("اعمل المصفوفة", {
+                        val err = store.setMatrix(live.id, parts(sizesTxt), parts(colorsTxt))
+                        toast(err ?: "اتعملت المصفوفة — اكتب الكميات واحفظ")
+                    }, Modifier.width(dp(190)), height = 56)
+                }
+                Spacer(Modifier.height(dp(12)))
+                if (live.variants.isEmpty()) {
+                    Text("مفيش مصفوفة للصنف ده لسه. اكتب المقاسات والألوان فوق واضغط «اعمل المصفوفة».", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(dp(80)))
+                        colors.forEach { c -> Text(c, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
+                            modifier = Modifier.width(dp(104)), textAlign = TextAlign.Center) }
+                    }
+                    Spacer(Modifier.height(dp(6)))
+                    sizes.forEach { sz ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(sz, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)))
+                            colors.forEach { c ->
+                                val k = sz + "|" + c
+                                Box(Modifier.width(dp(104)).padding(end = dp(6))) {
+                                    BigField(draft[k] ?: "", { draft = draft + (k to it.filter { ch -> ch.isDigit() }.take(5)) }, "0", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true, textSize = 18)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                    }
+                    Spacer(Modifier.height(dp(6)))
+                    Text("كل خلية ليها باركود خاص بيها في النسخة الجاية. دلوقتي الكمية بس.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                }
+            }
+        }
+    )
 }
 
 @Composable

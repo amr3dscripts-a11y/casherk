@@ -142,7 +142,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
                     RLine("المصروفات", m(-Math.abs(r.expensesTotal)))
                     if (r.wasteTotal > 0 || store.db.settings.looseItems) RLine("الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
-                    if (r.netProfit < 0) RLine("عجز", m(r.netProfit), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
+                    if (r.netProfit < 0) RLine("عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
                     else RLine("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
                     if (r.deliveryCount > 0) RLine("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
                     if (r.failedCount > 0) RLine("توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)

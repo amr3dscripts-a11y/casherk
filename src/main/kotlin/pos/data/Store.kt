@@ -1036,6 +1036,39 @@ class Store(val dir: File = dataDir()) {
         return nb
     }
 
+    // ---------- الذهب والمجوهرات ----------
+    /** سعر جرام عيار معيّن محسوب من سعر عيار ٢٤ (عيار ٢١ = ٨٧.٥٪ من ٢٤) */
+    fun goldGramPrice(karat: Int, price24: Double = db.settings.goldPrice24): Double =
+        if (karat <= 0 || price24 <= 0) 0.0 else Math.round(price24 * karat / 24.0 * 100.0) / 100.0
+
+    /** سعر بيع القطعة: وزن × سعر جرام العيار + مصنعية الجرام × الوزن + مصنعية مقطوعة */
+    fun goldPriceOf(i: Item, price24: Double = db.settings.goldPrice24): Double =
+        if (!i.isGold) i.salePrice
+        else Math.round((i.weightG * goldGramPrice(i.karat, price24) + i.makingPerG * i.weightG + i.makingFixed) * 100.0) / 100.0
+
+    /** تحديث سعر جرام ٢٤ وإعادة تسعير كل قطع الذهب بسعر اليوم — سعر الجرام بيتغير كل يوم في السوق */
+    fun setGoldPrice24(price: Double) = mutate { d ->
+        val p = Math.round(price.coerceAtLeast(0.0) * 100.0) / 100.0
+        d.copy(settings = d.settings.copy(goldPrice24 = p),
+            items = d.items.map { i -> if (!i.isGold) i else i.copy(salePrice = goldPriceOf(i, p)) })
+    }
+
+    /** تفاصيل القطعة: العيار والوزن والمصنعية، والسعر بيتحسب منها على طول */
+    fun setItemGold(itemId: String, karat: Int, weightG: Double, makingPerG: Double, makingFixed: Double = 0.0) = mutate { d ->
+        d.copy(items = d.items.map { i ->
+            if (i.id != itemId) i else {
+                val n = i.copy(
+                    karat = karat.coerceAtLeast(0),
+                    weightG = Math.round(weightG.coerceAtLeast(0.0) * 1000.0) / 1000.0,
+                    makingPerG = Math.round(makingPerG.coerceAtLeast(0.0) * 100.0) / 100.0,
+                    makingFixed = Math.round(makingFixed.coerceAtLeast(0.0) * 100.0) / 100.0,
+                    unitType = if (karat > 0) "kg" else i.unitType   // الذهب بيتوزن بالجرام زي الكيلو
+                )
+                n.copy(salePrice = if (n.isGold) goldPriceOf(n, d.settings.goldPrice24) else n.salePrice)
+            }
+        })
+    }
+
     fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = ""): Item {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }

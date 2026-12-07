@@ -54,11 +54,17 @@ data class Item(
     val warrantyMonths: Int = 0,              // ضمان بالشهور (0 = من غير ضمان)
     val mods: List<ItemMod> = emptyList(),    // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
     val addedAt: String = "",                 // تاريخ إضافته للمحل (فاضي = صنف قديم قبل التحديث). بيحمي تقرير الراكد من إنه يعلّم الأصناف الجديدة
-    val variants: List<Variant> = emptyList() // مصفوفة المقاسات والألوان (ملابس/أحذية). qty بيفضل مجموع الخلايا
+    val variants: List<Variant> = emptyList(), // مصفوفة المقاسات والألوان (ملابس/أحذية). qty بيفضل مجموع الخلايا
+    val karat: Int = 0,                       // عيار الذهب (0 = مش ذهب) | 18 | 21 | 24
+    val weightG: Double = 0.0,                // وزن القطعة بالجرام (ذهب ومجوهرات)
+    val makingPerG: Double = 0.0,             // مصنعية الجرام
+    val makingFixed: Double = 0.0             // مصنعية مقطوعة على القطعة
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */
     val matrix: Boolean get() = variants.isNotEmpty()
+    /** قطعة ذهب/مجوهرات؟ (عيارها متسجل) */
+    val isGold: Boolean get() = karat > 0
     /** سعر الخلية: سعرها لو محدد، وإلا سعر الصنف */
     fun cellPrice(v: Variant): Double = if (v.price > 0) v.price else salePrice
     /** كمية خلية معينة */
@@ -304,7 +310,9 @@ data class Settings(
     val deadStockCountAlert: Int = 20,        // تنبيه لو عدد الأصناف الراكدة عدّى الرقم ده (0 = مقفول)
     val deadStockAlertDate: String = "",      // آخر يوم اتشاف فيه التنبيه (مرة واحدة في اليوم)
     val setupDone: Boolean = false,           // خلّص شاشة «جهّز محلك» (أصناف + أول بيعة)
-    val firstSaleSeen: Boolean = false        // اتفرج على ملخص «شغلك جاهز» بعد أول فاتورة (مرة واحدة في عمر المحل)
+    val firstSaleSeen: Boolean = false,       // اتفرج على ملخص «شغلك جاهز» بعد أول فاتورة (مرة واحدة في عمر المحل)
+    val goldPrice24: Double = 0.0,            // سعر جرام الذهب عيار ٢٤ (سعر اليوم) — أسعار باقي العيارات بتتحسب منه
+    val goldMakingDefault: Double = 0.0       // مصنعية الجرام الافتراضية لأي قطعة ذهب جديدة
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */

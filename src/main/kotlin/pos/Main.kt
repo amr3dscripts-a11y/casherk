@@ -16,6 +16,8 @@ import pos.ui.App
 fun main() {
     val wake = mutableStateOf(0)
     if (!SingleInstance.acquire { wake.value++ }) return
+    // أول تشغيل بعد التسمية: نشيل ملفات النسخة القديمة Casherk ونسيب بيانات المحل زي ما هي
+    pos.data.OldInstall.cleanupOnce()
     run(wake)
 }
 
@@ -38,6 +40,7 @@ private fun run(wake: MutableState<Int>) = application {
         // الخروج ممنوع وفيه وردية مفتوحة لموظف: لازم عدّ الدرج وقفل الوردية الأول (المدير مش بيتقفل عليه)
         onCloseRequest = { if (store.hasOpenEmployeeShift()) askClose = true else exitApplication() },
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",
+        icon = androidx.compose.ui.res.painterResource(if (pos.ui.ThemeState.dark) "brand/ody_mark_dark.png" else "brand/ody_mark.png"),
         state = rememberWindowState(width = startSize().first, height = startSize().second)
     ) {
         LaunchedEffect(wake.value) {

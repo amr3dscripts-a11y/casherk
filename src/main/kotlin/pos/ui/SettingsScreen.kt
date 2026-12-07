@@ -328,7 +328,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 }
             }
             Spacer(Modifier.height(dp(12)))
-            Text("الدعم والاستفسار: ${pos.AppInfo.PHONE}", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+            // الرقم بيتقري من الشمال لليمين، من غير عزل بيتقلب في النص العربي
+            Text("الدعم والاستفسار: " + pos.ltr(pos.AppInfo.PHONE), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(8)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                 PrimaryBtn("اتصال", { openLink("tel:${pos.AppInfo.PHONE_TEL}", toast) }, Modifier.width(dp(170)), height = 54)

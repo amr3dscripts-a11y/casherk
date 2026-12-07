@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      testBuild:
+        description: 'نسخة اختبار لأمرو (فيها تغيير نوع النشاط بكود المالك) — مفيش إصدار ومفيش latest.json'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -32,11 +37,26 @@ jobs:
             Write-Host "Google client added"
           } else { Write-Host "No Google secrets set, skipping" }
 
+      - name: Build flags
+        id: flags
+        shell: pwsh
+        run: |
+          if ("${{ inputs.testBuild }}" -eq "true") { "EXTRA=-PtestBuild=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          else { "EXTRA=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
       - name: Run tests
-        run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}"
+        run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
 
       - name: Build EXE installer
-        run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}"
+        run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+
+      - name: Upload test build (manual run only, no release)
+        if: github.event_name == 'workflow_dispatch' && inputs.testBuild
+        uses: actions/upload-artifact@v4
+        with:
+          name: OdyCash-testbuild-1.0.${{ github.run_number }}
+          path: build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
 
       - name: Show jpackage logs on failure
         if: failure()

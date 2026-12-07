@@ -66,6 +66,7 @@ compose.desktop {
             windows {
                 menuGroup = "OdyCash"
                 shortcut = true
+                iconFile.set(project.file("src/main/resources/brand/ody.ico"))
                 perUserInstall = true
                 upgradeUuid = "b7d41c2e-58a3-4f16-9c2d-7e1a6b0f3d84"
             }

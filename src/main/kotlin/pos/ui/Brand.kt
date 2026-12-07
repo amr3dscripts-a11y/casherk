@@ -11,10 +11,18 @@ import pos.AppInfo
  */
 object Brand {
     private val cache = HashMap<String, String>()
+    fun clearCache() = cache.clear()
     /** base64 للشعار: mark = العلامة لوحدها، full = الشعار مع كلمة OdyCash */
     fun b64(kind: String = "mark"): String {
         cache[kind]?.let { return it }
-        val path = if (kind == "full") "/brand/ody_full.png" else "/brand/ody_mark.png"
+        // الوضع الداكن: نسخة بنفس المقاسات بلون برتقالي مرفوع وبني فاتح عشان الشكل التاني يفضل باين
+        val dark = ThemeState.dark
+        val path = when {
+            kind == "full" && dark -> "/brand/ody_full_dark.png"
+            kind == "full" -> "/brand/ody_full.png"
+            dark -> "/brand/ody_mark_dark.png"
+            else -> "/brand/ody_mark.png"
+        }
         val s = runCatching {
             val bytes = AppInfo::class.java.getResourceAsStream(path)?.use { it.readBytes() } ?: return@runCatching ""
             java.util.Base64.getEncoder().encodeToString(bytes)
@@ -26,6 +34,6 @@ object Brand {
 
 @Composable
 fun BrandMark(size: Int, kind: String = "mark", modifier: Modifier = Modifier) {
-    val b64 = remember(kind) { Brand.b64(kind) }
+    val b64 = remember(kind, ThemeState.dark) { Brand.b64(kind) }
     if (b64.isNotBlank()) LogoImage(b64, size, modifier)
 }

@@ -2790,7 +2790,13 @@ class Store(val dir: File = dataDir()) {
                     val w = wasteQty[item.id] ?: 0
                     if (w > 0) autoW.add(Waste(d.wastes.size.toLong() + autoW.size + 1, nowStamp(), today(), item.id, item.name, w, item.scale, item.unitWord,
                         "هالك متوقع (تلقائي)", Math.round((wasteCost[item.id] ?: fifoCost[item.id] ?: item.buyPrice) * w / item.scale * 100.0) / 100.0, ""))
-                    item.copy(qty = item.qty - n - w, soldCount = item.soldCount + n)
+                    val cells = lines.filter { it.itemId == item.id && (it.size.isNotBlank() || it.color.isNotBlank()) }
+                        .groupBy { it.size to it.color }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+                    val vs = if (cells.isEmpty() || item.variants.isEmpty()) item.variants else item.variants.map { v ->
+                        val take = cells[v.size to v.color] ?: 0
+                        if (take > 0) v.copy(qty = (v.qty - take).coerceAtLeast(0)) else v
+                    }
+                    item.copy(qty = item.qty - n - w, variants = vs, soldCount = item.soldCount + n)
                 }
             }
             val balApplied = if (credit) 0.0 else minOf(balUse, owedIn, total)   // الرصيد بيتخصم تلقائي لأنه جوه owed: صافي الحساب (balanceOf) بيقل بنفس المبلغ

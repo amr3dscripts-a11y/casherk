@@ -38,6 +38,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var modsPick by remember { mutableStateOf(setOf<String>()) }
     var zeroPriceFor by remember { mutableStateOf<Item?>(null) }
     var zeroPriceTxt by remember { mutableStateOf("") }
+    var variantFor by remember { mutableStateOf<Item?>(null) }
+    var vSize by remember { mutableStateOf("") }
+    var vColor by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
     var showReturn by remember { mutableStateOf(false) }
     var showInquiry by remember { mutableStateOf(false) }
@@ -67,7 +70,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving ||
-        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || showLow
+        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             try { searchFocus.requestFocus() } catch (_: Throwable) {}
@@ -124,6 +127,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (item.loose) { looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
+        if (item.matrix && item.variants.isNotEmpty()) { variantFor = item; vSize = ""; vColor = ""; return false }
         if (item.mods.isNotEmpty()) { modsFor = item; modsUnit = u; modsPick = emptySet(); return false }
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
@@ -249,6 +253,50 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                     Text("سطر الفاتورة: ${money(unitPrice)} ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
+        )
+    }
+
+    variantFor?.let { vi ->
+        val sizes = vi.variants.map { it.size }.distinct()
+        val colors = vi.variants.map { it.color }.distinct()
+        val cell = vi.variants.firstOrNull { it.size == vSize && it.color == vColor }
+        val cellPrice = if (cell != null && cell.price > 0) cell.price else vi.salePrice
+        WideAlertDialog(width = 620,
+            onDismissRequest = { variantFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "إضافة للفاتورة", onClick = {
+                    val c = cell
+                    if (c == null) toast("اختار المقاس واللون الأول")
+                    else if (c.qty <= 0) toast("⚠️ «" + vi.name + " " + c.size + "/" + c.color + "» خلص من المخزون")
+                    else {
+                        val line = SaleLine(vi.id, vi.name, cellPrice, 1, 1, size = c.size, color = c.color)
+                        val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
+                        if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
+                        variantFor = null
+                    }
+                }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(onClick = { variantFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text(vi.name, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+                    Text("اختار المقاس", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        sizes.forEach { sz -> VChip(sz.ifBlank { "بدون" }, vSize == sz) { vSize = sz } }
+                    }
+                    Text("اختار اللون", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        colors.forEach { cl -> VChip(cl.ifBlank { "بدون" }, vColor == cl) { vColor = cl } }
+                    }
+                    val tail = when {
+                        cell == null -> "اختار مقاس ولون عشان تشوف المتاح"
+                        cell.qty <= 0 -> "⚠️ «" + cell.size + " / " + cell.color + "» خلص"
+                        else -> "فاضل من «" + cell.size + " / " + cell.color + "»: " + cell.qty
+                    }
+                    Text(tail, color = if (cell != null && cell.qty <= 0) Pal.red else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("سعر السطر: " + money(cellPrice) + " ج.م", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                 }
             }
         )
@@ -1694,4 +1742,16 @@ private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/** شيب اختيار المقاس أو اللون في نافذة الملابس */
+@Composable
+private fun VChip(text: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(dp(12)))
+            .background(if (on) Pal.tealSoft else Pal.white)
+            .border(androidx.compose.foundation.BorderStroke(dp(if (on) 2f else 1.5f), if (on) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
+            .clickable { onClick() }
+            .padding(horizontal = dp(18), vertical = dp(12))
+    ) { Text(text, color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body) }
 }

@@ -93,6 +93,7 @@ fun LicenceSetupScreen(store: Store, onDone: () -> Unit) {
     var email by remember { mutableStateOf(Licence.email()) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var formOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val phase = Licence.phase
 
@@ -203,6 +204,17 @@ fun LicencePrimaryBtn(text: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** سطر بيانات للقراءة بس — الترخيص الشغال مابيعرضش خانة قابلة للتعديل */
+@Composable
+private fun ReadLine(label: String, value: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(3)))
+        Text(value.ifBlank { "—" }, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+    }
+    Spacer(Modifier.height(dp(8)))
+}
+
 /** كارت الترخيص في الإعدادات: الحالة بالعربي، تاريخ الانتهاء، والفاضل، وزرار تجديد/تحقق */
 @Composable
 fun LicenceSettingsCard(store: Store, toast: (String) -> Unit) {
@@ -210,8 +222,10 @@ fun LicenceSettingsCard(store: Store, toast: (String) -> Unit) {
     var email by remember { mutableStateOf(Licence.email()) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var formOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val phase = Licence.phase
+    val active = phase == LicPhase.ACTIVE
     val exp = Licence.expiresAt()
     val stateText = when (phase) {
         LicPhase.ACTIVE -> "مفعّل وساري"
@@ -243,27 +257,43 @@ fun LicenceSettingsCard(store: Store, toast: (String) -> Unit) {
             )
         }
         Spacer(Modifier.height(dp(10)))
-        Text("اسم المحل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-        Spacer(Modifier.height(dp(5)))
-        BigField(name, { name = it }, "اسم المحل زي ما هو على اللافتة", Modifier.fillMaxWidth(), height = 54)
-        Spacer(Modifier.height(dp(10)))
-        Text("إيميل حساب جوجل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-        Spacer(Modifier.height(dp(5)))
-        BigField(email, { email = it }, "name@gmail.com", Modifier.fillMaxWidth(), height = 54)
+        // الترخيص الشغال: بياناته للقراءة بس. مفيش خانة قابلة للتعديل وهي شغالة، والفورم بيظهر بس لما يطلب
+        if (active && !formOpen) {
+            ReadLine("اسم المحل", name)
+            ReadLine("إيميل حساب جوجل", email)
+        } else {
+            Text("اسم المحل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(5)))
+            BigField(name, { name = it }, "اسم المحل زي ما هو على اللافتة", Modifier.fillMaxWidth(), height = 54)
+            Spacer(Modifier.height(dp(10)))
+            Text("إيميل حساب جوجل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(5)))
+            BigField(email, { email = it }, "name@gmail.com", Modifier.fillMaxWidth(), height = 54)
+        }
         Spacer(Modifier.height(dp(12)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-            pos.ui.PrimaryBtn(if (busy) "بيتحقق…" else "تجديد / تحقق", {
-                if (!busy) { busy = true; msg = ""; scope.launch {
-                    msg = if (email.isBlank()) "اكتب الإيميل الأول." else LicenceFlow.refresh(store)
-                    busy = false; toast(msg.ifBlank { "اتأكدنا من الترخيص" })
-                } }
-            }, Modifier.width(dp(220)), height = 54, enabled = !busy)
-            pos.ui.PrimaryBtn(if (busy) "بيبعت…" else "طلب تفعيل", {
-                if (!busy) { busy = true; msg = ""; scope.launch {
-                    msg = LicenceFlow.request(store, name, email); busy = false
-                    toast(msg.ifBlank { "طلب التفعيل اتبعت" })
-                } }
-            }, Modifier.width(dp(190)), height = 54, enabled = !busy)
+            if (active && !formOpen) {
+                pos.ui.PrimaryBtn(if (busy) "بيتحقق…" else "تجديد / تحقق", {
+                    if (!busy) { busy = true; msg = ""; scope.launch {
+                        msg = LicenceFlow.refresh(store); busy = false; toast(msg.ifBlank { "اتأكدنا من الترخيص" })
+                    } }
+                }, Modifier.width(dp(220)), height = 54, enabled = !busy)
+                pos.ui.GhostBtn("طلب تفعيل", { formOpen = true }, Modifier.width(dp(190)), height = 54)
+            } else {
+                pos.ui.PrimaryBtn(if (busy) "بيتحقق…" else "تجديد / تحقق", {
+                    if (!busy) { busy = true; msg = ""; scope.launch {
+                        msg = if (email.isBlank()) "اكتب الإيميل الأول." else LicenceFlow.refresh(store)
+                        busy = false; toast(msg.ifBlank { "اتأكدنا من الترخيص" })
+                    } }
+                }, Modifier.width(dp(220)), height = 54, enabled = !busy)
+                pos.ui.PrimaryBtn(if (busy) "بيبعت…" else "طلب تفعيل", {
+                    if (!busy) { busy = true; msg = ""; scope.launch {
+                        msg = LicenceFlow.request(store, name, email); busy = false
+                        toast(msg.ifBlank { "طلب التفعيل اتبعت" })
+                    } }
+                }, Modifier.width(dp(190)), height = 54, enabled = !busy)
+                if (active) pos.ui.GhostBtn("إغلاق", { formOpen = false }, Modifier.width(dp(130)), height = 54)
+            }
         }
         if (msg.isNotBlank()) {
             Spacer(Modifier.height(dp(10)))

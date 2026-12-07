@@ -320,7 +320,10 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 "purchases" to "المشتريات",
                 "returns" to "المرتجعات",
                 "expenses" to "المصروفات",
-                "debts" to "سداد الآجل"
+                "debts" to "سداد الآجل",
+                "wastes" to "الهالك والتلف",
+                "shifts" to "الورديات",
+                "cashtakes" to "سحب الإيراد من الدرج"
             )
             var busy by remember { mutableStateOf("") }
             fun exportNow(section: String) {
@@ -587,7 +590,7 @@ private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Un
 /** تقرير الاستيراد: اتضاف كام، واتخطى كام، والصفوف اللي فيها مشكلة وليه */
 @Composable
 private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Unit, onNewBarcode: (pos.data.Item) -> Unit) {
-    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل")
+    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد")
     // جملة واحدة تقول للمحل قاعدة المخزون في القسم ده
     val note = when (r.section) {
         "items" -> "الكميات بتيجي زي ما هي في الملف — الاستيراد بيضيف الناقص بس، ومابيعدّلش ومابيمسحش أي حاجة موجودة."
@@ -595,6 +598,9 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
         "customers" -> "العملاء بيتضافوا زي ما هما — الأرصدة بتتحسب من الفواتير اللي عليهم، ومفيش تحصيل بيتسجل هنا."
         "expenses" -> "المصروفات بتتسجل بتواريخها ومابتحركش المخزون — المخزون جه مع ملف الأصناف."
         "debts" -> "السداد بيتسجل بتاريخه وبيخصم من رصيد العميل زي الأصل، ومابيلمسش المخزون."
+        "wastes" -> "الهالك بيتسجل بتاريخه وبسببه ومابيتخصمش من المخزون تاني — الخصم حصل وقت ما اتسجل في الأصل."
+        "shifts" -> "الورديات بتتسجل بأرقامها وعدّها وفرقها زي الأصل — مابتعيدش حساب الدرج ومابتعملش وردية جديدة."
+        "cashtakes" -> "سحب الإيراد بيتسجل بمين وامتى وكام، ومابيتحسبش تاني في الدرج."
         else -> "الاستيراد بيضيف الناقص بس — مابيعدّلش ومابيمسحش أي حاجة موجودة."
     }
     // ملف من قسم تاني أو مش مقروء: بنقولها مرفوض، مش تقرير
@@ -657,7 +663,7 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
 /** اختيار ملف الاستيراد: بيوريك ملفات Excel اللي في مجلد التصدير والتنزيلات، وتقدر تختار من مكان تاني */
 @Composable
 private fun ImportPickDialog(store: Store, section: String, onClose: () -> Unit, onPicked: (java.io.File) -> Unit) {
-    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل")
+    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد")
     val files = remember(section) {
         val dirs = listOf(
             java.io.File(store.dir, "exports"),

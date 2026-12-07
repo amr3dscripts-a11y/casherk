@@ -124,13 +124,15 @@ object ExcelImport {
     /** صفحة كل قسم في ملف Excel */
     private val sheetBySection = mapOf(
         "items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير",
-        "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل"
+        "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل",
+        "wastes" to "الهالك", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد"
     )
 
     /** اسم القسم بصيغة الملف: «ملف أصناف» */
     private val fileLabelBySheet = mapOf(
         "الأصناف" to "أصناف", "العملاء" to "عملاء", "الفواتير" to "فواتير",
-        "المشتريات" to "مشتريات", "المرتجعات" to "مرتجعات", "المصروفات" to "مصروفات", "سداد الآجل" to "سداد آجل"
+        "المشتريات" to "مشتريات", "المرتجعات" to "مرتجعات", "المصروفات" to "مصروفات", "سداد الآجل" to "سداد آجل",
+        "الهالك" to "هالك", "الورديات" to "ورديات", "سحب الإيراد" to "سحب إيراد"
     )
 
     fun sheetOf(section: String): String? = sheetBySection[section]
@@ -470,6 +472,103 @@ object ExcelImport {
         return ImportResult("debts", file.name, toAdd.size, skipped, issues)
     }
 
+
+    /** الهالك: بيتسجل بتاريخه وبسببه. المخزون مابيتلمسش — الهالك اتخصم وقت ما اتسجل في الأصل */
+    fun wastes(store: Store, file: File): ImportResult {
+        val rows = XlsxRead(file).sheet("الهالك")
+        if (rows.isEmpty()) return ImportResult("wastes", file.name, issues = listOf(ImportIssue(0, "الصفحة «الهالك» مش موجودة في الملف أو فاضية")))
+        val issues = mutableListOf<ImportIssue>()
+        val toAdd = mutableListOf<Waste>()
+        var skipped = 0
+        val db = store.db
+        rows.forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val idNum = int(r["رقم الهالك"])
+            if (idNum == null) { issues += ImportIssue(rowNo, "رقم الهالك مش رقم"); return@forEachIndexed }
+            val id = idNum.toLong()
+            if (db.wastes.any { it.id == id } || toAdd.any { it.id == id }) { skipped++; return@forEachIndexed }
+            val name = r["الصنف"]?.trim().orEmpty()
+            if (name.isBlank()) { issues += ImportIssue(rowNo, "الصف مالوش صنف"); return@forEachIndexed }
+            val item = db.items.firstOrNull { it.name.trim() == name }
+            val ut = unitOf(r["الوحدة"])
+            val sc = if (item != null) item.scale else scaleOf(ut)
+            val date = r["التاريخ"]?.trim().orEmpty()
+            val time = r["الوقت"]?.trim().orEmpty()
+            toAdd += Waste(
+                id = id, ts = if (date.isNotBlank()) date + "T" + time.ifBlank { "00:00" } + ":00" else nowStamp(), date = date,
+                itemId = item?.id ?: "", itemName = name,
+                qty = baseQty(r["الكمية"], sc), scale = sc,
+                unitWord = r["الوحدة"]?.trim().orEmpty().takeIf { it.isNotBlank() && it != "قطعة" } ?: "",
+                reason = r["السبب"]?.trim().orEmpty(),
+                cost = num(r["التكلفة"]) ?: (item?.buyPrice ?: 0.0),
+                byName = r["الموظف"]?.trim().orEmpty()
+            )
+        }
+        if (toAdd.isNotEmpty()) store.importAppend(wastes = toAdd)
+        return ImportResult("wastes", file.name, toAdd.size, skipped, issues)
+    }
+
+    /** الورديات: بتتسجل بأرقامها وعدّها وفرقها زي الأصل — مابتعيدش حساب حاجة ومابتلمسش الدرج */
+    fun shifts(store: Store, file: File): ImportResult {
+        val rows = XlsxRead(file).sheet("الورديات")
+        if (rows.isEmpty()) return ImportResult("shifts", file.name, issues = listOf(ImportIssue(0, "الصفحة «الورديات» مش موجودة في الملف أو فاضية")))
+        val issues = mutableListOf<ImportIssue>()
+        val toAdd = mutableListOf<Shift>()
+        var skipped = 0
+        val db = store.db
+        rows.forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val idNum = int(r["رقم الوردية"])
+            if (idNum == null) { issues += ImportIssue(rowNo, "رقم الوردية مش رقم"); return@forEachIndexed }
+            val id = idNum.toLong()
+            if (db.shifts.any { it.id == id } || toAdd.any { it.id == id }) { skipped++; return@forEachIndexed }
+            val name = r["الموظف"]?.trim().orEmpty()
+            toAdd += Shift(
+                id = id, userId = db.users.firstOrNull { it.name.trim() == name }?.id ?: "", userName = name,
+                startTs = r["البداية"]?.trim().orEmpty(), openFloat = num(r["بداية الدرج"]) ?: 0.0,
+                endTs = r["النهاية"]?.trim().orEmpty(), counted = num(r["المعدود"]) ?: 0.0,
+                expected = num(r["المتوقع"]) ?: 0.0, variance = num(r["الفرق"]) ?: 0.0,
+                closed = r["مقفولة"]?.trim() == "نعم", auto = r["تلقائي"]?.trim() == "نعم",
+                cashSales = num(r["مبيعات كاش"]) ?: 0.0, cashRefunds = num(r["مرتجعات كاش"]) ?: 0.0,
+                collected = num(r["تحصيل"]) ?: 0.0, drawerExp = num(r["مصروفات من الدرج"]) ?: 0.0,
+                cashTakes = num(r["سحب إيراد"]) ?: 0.0, deliveryLoss = num(r["توصيل فاشل"]) ?: 0.0,
+                salesCount = int(r["عدد الفواتير"]) ?: 0, closedBy = r["قفلها"]?.trim().orEmpty(),
+                note = r["ملاحظة"]?.trim().orEmpty(), openDiff = num(r["فرق الافتتاح"]) ?: 0.0
+            )
+        }
+        if (toAdd.isNotEmpty()) store.importAppend(shifts = toAdd)
+        return ImportResult("shifts", file.name, toAdd.size, skipped, issues)
+    }
+
+    /** سحب الإيراد: بيتسجل بمين وامتى وبكام */
+    fun cashTakes(store: Store, file: File): ImportResult {
+        val rows = XlsxRead(file).sheet("سحب الإيراد")
+        if (rows.isEmpty()) return ImportResult("cashtakes", file.name, issues = listOf(ImportIssue(0, "الصفحة «سحب الإيراد» مش موجودة في الملف أو فاضية")))
+        val issues = mutableListOf<ImportIssue>()
+        val toAdd = mutableListOf<CashTake>()
+        var skipped = 0
+        val db = store.db
+        rows.forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val idNum = int(r["رقم السحب"])
+            if (idNum == null) { issues += ImportIssue(rowNo, "رقم السحب مش رقم"); return@forEachIndexed }
+            val id = idNum.toLong()
+            if (db.cashTakes.any { it.id == id } || toAdd.any { it.id == id }) { skipped++; return@forEachIndexed }
+            val amount = num(r["المبلغ"])
+            if (amount == null) { issues += ImportIssue(rowNo, "المبلغ مش رقم"); return@forEachIndexed }
+            val date = r["التاريخ"]?.trim().orEmpty()
+            val time = r["الوقت"]?.trim().orEmpty()
+            val name = r["الموظف"]?.trim().orEmpty()
+            toAdd += CashTake(
+                id = id, ts = if (date.isNotBlank()) date + "T" + time.ifBlank { "00:00" } + ":00" else nowStamp(),
+                amount = amount, note = r["ملاحظة"]?.trim().orEmpty(),
+                byId = db.users.firstOrNull { it.name.trim() == name }?.id ?: "", byName = name
+            )
+        }
+        if (toAdd.isNotEmpty()) store.importAppend(cashTakes = toAdd)
+        return ImportResult("cashtakes", file.name, toAdd.size, skipped, issues)
+    }
+
     private fun kindOf(s: String): String = when (s.trim()) {
         "تحصيل" -> "collect"; "دفعة مقدمة" -> "advance"; "باقي محتفظ بيه" -> "change"
         "تطبيق رصيد" -> "applied"; "رصيد مرتجع" -> "returncredit"; "رد رصيد" -> "refund"
@@ -495,6 +594,9 @@ object ExcelImport {
             "returns" -> returns(store, file)
             "expenses" -> expenses(store, file)
             "debts" -> debts(store, file)
+            "wastes" -> wastes(store, file)
+            "shifts" -> shifts(store, file)
+            "cashtakes" -> cashTakes(store, file)
             else -> ImportResult(section, file.name, issues = listOf(ImportIssue(0, "القسم ده مش بيتستورد")))
         }
     } catch (t: Throwable) {

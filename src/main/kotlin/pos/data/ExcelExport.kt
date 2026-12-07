@@ -147,6 +147,38 @@ object ExcelExport {
         }
     }
 
+
+    /** الهالك والتلف: بيتخصم من المخزون وقت تسجيله، فمابيتحركش تاني وقت الاستيراد */
+    private fun wastesSheet(x: Xlsx, store: Store) {
+        x.sheet("الهالك", listOf(10.0, 12.0, 8.0, 30.0, 12.0, 10.0, 26.0, 12.0, 16.0))
+        x.head("رقم الهالك", "التاريخ", "الوقت", "الصنف", "الوحدة", "الكمية", "السبب", "التكلفة", "الموظف")
+        store.db.wastes.sortedBy { it.ts }.forEach { w ->
+            x.row(w.id, w.date.ifBlank { w.ts.take(10) }, timeOf(w.ts), w.itemName,
+                w.unitWord.ifBlank { if (w.scale >= 1000) "كيلو" else "قطعة" }, q(w.qty, w.scale), w.reason, w.cost, w.byName)
+        }
+    }
+
+    /** الورديات: عدّ الدرج والفرق — أساس مراجعة الكاش */
+    private fun shiftsSheet(x: Xlsx, store: Store) {
+        x.sheet("الورديات", listOf(10.0, 20.0, 22.0, 22.0, 12.0, 12.0, 12.0, 12.0, 10.0, 10.0, 12.0, 12.0, 12.0, 14.0, 12.0, 12.0, 12.0, 18.0, 28.0, 12.0))
+        x.head("رقم الوردية", "الموظف", "البداية", "النهاية", "بداية الدرج", "المتوقع", "المعدود", "الفرق", "مقفولة", "تلقائي",
+            "مبيعات كاش", "مرتجعات كاش", "تحصيل", "مصروفات من الدرج", "سحب إيراد", "توصيل فاشل", "عدد الفواتير", "قفلها", "ملاحظة", "فرق الافتتاح")
+        store.db.shifts.sortedBy { it.startTs }.forEach { s ->
+            x.row(s.id, s.userName, s.startTs, s.endTs, s.openFloat, s.expected, s.counted, s.variance,
+                if (s.closed) "نعم" else "لا", if (s.auto) "نعم" else "لا",
+                s.cashSales, s.cashRefunds, s.collected, s.drawerExp, s.cashTakes, s.deliveryLoss, s.salesCount, s.closedBy, s.note, s.openDiff)
+        }
+    }
+
+    /** سحب الإيراد من الدرج: فلوس خرجت بمعرفة المدير */
+    private fun cashTakesSheet(x: Xlsx, store: Store) {
+        x.sheet("سحب الإيراد", listOf(12.0, 12.0, 8.0, 12.0, 40.0, 18.0))
+        x.head("رقم السحب", "التاريخ", "الوقت", "المبلغ", "ملاحظة", "الموظف")
+        store.db.cashTakes.sortedBy { it.ts }.forEach { c ->
+            x.row(c.id, c.ts.take(10), timeOf(c.ts), c.amount, c.note, c.byName)
+        }
+    }
+
     private fun customersSheet(x: Xlsx, store: Store) {
         x.sheet("العملاء", listOf(26.0, 16.0, 12.0, 18.0, 14.0))
         x.head("الاسم", "التليفون", "الحد الأقصى", "الباركود", "الرصيد عليه")
@@ -210,6 +242,9 @@ object ExcelExport {
         "returns" -> write(store, "returns") { returnsSheet(it, store) }
         "expenses" -> write(store, "expenses") { expensesSheet(it, store) }
         "debts" -> write(store, "debts") { debtsSheet(it, store) }
+        "wastes" -> write(store, "wastes") { wastesSheet(it, store) }
+        "shifts" -> write(store, "shifts") { shiftsSheet(it, store) }
+        "cashtakes" -> write(store, "cashtakes") { cashTakesSheet(it, store) }
         "reports" -> write(store, "reports") { reportsSheet(it, store) }
         else -> saveAll(store)
     }
@@ -223,6 +258,9 @@ object ExcelExport {
         purchasesSheet(x, store)
         expensesSheet(x, store)
         debtsSheet(x, store)
+        wastesSheet(x, store)
+        shiftsSheet(x, store)
+        cashTakesSheet(x, store)
         customersSheet(x, store)
         reportsSheet(x, store)
     }

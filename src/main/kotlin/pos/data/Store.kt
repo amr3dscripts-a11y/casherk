@@ -926,6 +926,9 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
+    /** استيراد الإعدادات: بيعدّل الإعدادات بس (مش الفواتير ولا المخزون)، وبيترجع كل إعداد اتغيّر */
+    fun importSettings(change: (Settings) -> Settings) = mutate { d -> d.copy(settings = change(d.settings)) }
+
     /** باركود جديد لصنف (من تقرير الاستيراد لما الباركود يتعارض) */
     fun reissueBarcode(itemId: String): String? {
         val it0 = db.items.firstOrNull { it.id == itemId } ?: return null

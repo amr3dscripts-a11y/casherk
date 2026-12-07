@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class RestoreTest {
 
     private val sections = listOf("items", "customers", "invoices", "purchases", "returns",
-        "expenses", "debts", "wastes", "shifts", "cashtakes", "suppliers")
+        "expenses", "debts", "wastes", "shifts", "cashtakes", "suppliers", "settings")
 
     private fun stockValue(s: Store) = s.db.items.sumOf { (it.qty + it.wqty).toDouble() / it.scale * it.buyPrice }
 
@@ -38,12 +38,14 @@ class RestoreTest {
         ))
 
         // موردين ودفعاتهم وأرصدتهم ومرتجعاتهم: المحل الأصلي مفيهوش، فبنحطهم عشان القسم يتجرب بجد
+        if (A.db.suppliers.isEmpty()) {
         val sup = Supplier("s1", "شركة النور للتوزيع", "01000000009", "توزيع جملة")
         A.importAppend(suppliers = listOf(sup),
             supPayments = listOf(SupPayment(1, "2026-12-05T10:00:00", "2026-12-05", "s1", sup.name, 0L, 150.0, Pay.CASH, "أحمد", "")),
             supCredits = listOf(SupCredit(1, "2026-12-05", "s1", 25.0, "مرتجع بضاعة")),
             supplierReturns = listOf(SupplierReturn(1, "2026-12-06T12:00:00", "2026-12-06", "s1", sup.name, "shop",
                 listOf("بيبسي ١.٥ ل ×2"), "بايت", "credit", 44.0, Pay.CASH, "done", "أحمد")))
+        }
 
         val b = Files.createTempDirectory("dst").toFile()
         val B = Store(b)
@@ -117,6 +119,16 @@ class RestoreTest {
         assertEquals(A.db.supCredits.sumOf { it.amount }, B.db.supCredits.sumOf { it.amount }, 0.000001, "أرصدة الموردين")
         assertEquals(A.db.supplierReturns.sumOf { it.amount }, B.db.supplierReturns.sumOf { it.amount }, 0.000001, "مرتجعات الموردين")
         assertEquals(A.db.supplierReturns.firstOrNull()?.lines, B.db.supplierReturns.firstOrNull()?.lines, "بنود مرتجع المورد")
+
+        // الإعدادات اللي بتغيّر حساب الفلوس لازم تكون زي المصدر
+        assertEquals(A.db.settings.roundTo5, B.db.settings.roundTo5, "تقريب الفكة")
+        assertEquals(A.db.settings.returnPinLimit, B.db.settings.returnPinLimit, 0.000001, "حد المرتجع")
+        assertEquals(A.db.settings.servicePct, B.db.settings.servicePct, 0.000001, "نسبة رسوم الخدمة")
+        assertEquals(A.db.settings.commDefault, B.db.settings.commDefault, "عمولات التحويل")
+        assertEquals(A.db.settings.payCash, B.db.settings.payCash, "دفع كاش")
+        assertEquals(A.db.settings.scaleMode, B.db.settings.scaleMode, "معنى رقم الميزان")
+        assertEquals(A.db.settings.businessType, B.db.settings.businessType, "نوع النشاط")
+        assertEquals(A.db.settings.groups.toSet(), B.db.settings.groups.toSet(), "مجموعات الأصناف")
 
         // الرصيد على العميل لازم يطلع زي الأصل
         A.db.customers.forEach { c ->

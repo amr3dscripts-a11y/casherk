@@ -324,7 +324,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 "wastes" to "الهالك والتلف",
                 "shifts" to "الورديات",
                 "cashtakes" to "سحب الإيراد من الدرج",
-                "suppliers" to "الموردين (الدفعات والأرصدة والمرتجعات)"
+                "suppliers" to "الموردين (الدفعات والأرصدة والمرتجعات)",
+                "settings" to "الإعدادات (بتقول كل إعداد اتغيّر)"
             )
             var busy by remember { mutableStateOf("") }
             fun exportNow(section: String) {
@@ -591,7 +592,7 @@ private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Un
 /** تقرير الاستيراد: اتضاف كام، واتخطى كام، والصفوف اللي فيها مشكلة وليه */
 @Composable
 private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Unit, onNewBarcode: (pos.data.Item) -> Unit) {
-    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد", "suppliers" to "الموردين")
+    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد", "suppliers" to "الموردين", "settings" to "الإعدادات")
     // جملة واحدة تقول للمحل قاعدة المخزون في القسم ده
     val note = when (r.section) {
         "items" -> "الكميات بتيجي زي ما هي في الملف — الاستيراد بيضيف الناقص بس، ومابيعدّلش ومابيمسحش أي حاجة موجودة."
@@ -603,6 +604,7 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
         "shifts" -> "الورديات بتتسجل بأرقامها وعدّها وفرقها زي الأصل — مابتعيدش حساب الدرج ومابتعملش وردية جديدة."
         "cashtakes" -> "سحب الإيراد بيتسجل بمين وامتى وكام، ومابيتحسبش تاني في الدرج."
         "suppliers" -> "الموردين ودفعاتهم وأرصدتهم ومرتجعاتهم بيتسجلوا زي الأصل — مابيتلمسش المخزون ومابيتحسبش درج."
+        "settings" -> "الإعدادات بس اللي مختلفة بتتغيّر، وكل إعداد بيتغيّر مكتوب تحت بالكلام — ومفيش فاتورة ولا مخزون بيتمس."
         else -> "الاستيراد بيضيف الناقص بس — مابيعدّلش ومابيمسحش أي حاجة موجودة."
     }
     // ملف من قسم تاني أو مش مقروء: بنقولها مرفوض، مش تقرير
@@ -637,6 +639,16 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
                 if (r.added == 0 && r.skipped == 0 && r.issues.isEmpty()) {
                     Text("الملف فاضي — مفيش صفوف فيه.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }
+                if (r.notes.isNotEmpty() && !refused) {
+                    Spacer(Modifier.height(dp(6)))
+                    Text("إعدادات اتغيّرت:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(220))) {
+                        r.notes.forEach { n ->
+                            Text("• $n", color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.padding(vertical = dp(3)))
+                        }
+                    }
+                    Spacer(Modifier.height(dp(6)))
+                }
                 if (r.issues.isNotEmpty() && !refused) {
                     ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(380))) {
                         r.issues.forEach { iss ->
@@ -665,7 +677,7 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
 /** اختيار ملف الاستيراد: بيوريك ملفات Excel اللي في مجلد التصدير والتنزيلات، وتقدر تختار من مكان تاني */
 @Composable
 private fun ImportPickDialog(store: Store, section: String, onClose: () -> Unit, onPicked: (java.io.File) -> Unit) {
-    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد", "suppliers" to "الموردين")
+    val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد", "suppliers" to "الموردين", "settings" to "الإعدادات")
     val files = remember(section) {
         val dirs = listOf(
             java.io.File(store.dir, "exports"),

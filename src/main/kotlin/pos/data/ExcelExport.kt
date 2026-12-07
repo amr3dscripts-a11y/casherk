@@ -207,6 +207,48 @@ object ExcelExport {
         }
     }
 
+
+    /** الإعدادات: اللي بيغيّر حساب الفلوس أو شكل التشغيل — ملف لوحده، والاستيراد بيقول كل إعداد اتغيّر */
+    private fun settingsSheet(x: Xlsx, store: Store) {
+        val s = store.db.settings
+        x.sheet("الإعدادات", listOf(30.0, 22.0, 46.0))
+        x.head("الإعداد", "القيمة", "بيأثر في إيه")
+        fun yes(b: Boolean) = if (b) "نعم" else "لا"
+        x.row("اسم المحل", s.shopName, "بيظهر على الفاتورة والشاشة")
+        x.row("نوع النشاط", when (s.businessType) { "supermarket" -> "سوبر ماركت"; "restaurant" -> "مطعم"; "phone" -> "محل موبايلات"; "ps" -> "بلايستيشن"; "general" -> "عام"; else -> s.businessType.ifBlank { "عام" } }, "بيغيّر الشاشات والأقسام المتاحة")
+        x.row("تقريب الفكة", yes(s.roundTo5), "بيقرّب الإجمالي لأقرب فكة")
+        x.row("أصناف بالوزن مسموحة", yes(s.looseItems), "بتفتح بيع الكيلو واللتر")
+        x.row("بادئة باركود الميزان", s.scalePrefix, "أول رقم بيعرّفك إن الباركود بتاع ميزان")
+        x.row("طول كود الميزان", s.scaleCodeLen.toString(), "عدد أرقام الباركود")
+        x.row("طول رقم الوزن", s.scaleValLen.toString(), "عدد أرقام الوزن/السعر جوه الباركود")
+        x.row("معنى رقم الميزان", if (s.scaleMode == "price") "سعر" else "وزن", "الرقم اللي في الباركود وزن ولا سعر")
+        x.row("دفع كاش", yes(s.payCash), "طريقة دفع متاحة في الكاشير")
+        x.row("دفع فودافون كاش", yes(s.payVodafone), "طريقة دفع متاحة")
+        x.row("دفع إنستاباي", yes(s.payInstapay), "طريقة دفع متاحة")
+        x.row("دفع فيزا", yes(s.payVisa), "طريقة دفع متاحة")
+        x.row("عمولة فودافون الافتراضية", (s.commDefault["vodafone"] ?: 0.0).toString(), "بتتحسب على التحويل")
+        x.row("عمولة إنستاباي الافتراضية", (s.commDefault["instapay"] ?: 0.0).toString(), "بتتحسب على التحويل")
+        x.row("عمولة فيزا الافتراضية", (s.commDefault["visa"] ?: 0.0).toString(), "بتتحسب على التحويل")
+        x.row("حد المرتجع من غير مدير", s.returnPinLimit.toString(), "فوق المبلغ ده المرتجع محتاج كود المدير")
+        x.row("نسبة رسوم الخدمة", s.servicePct.toString(), "رسوم بتتضاف على فاتورة المطعم")
+        x.row("سعر ساعة الواي فاي", s.wifiRate.toString(), "سعر ساعة الواي فاي")
+        x.row("عدد الطاولات", s.tableCount.toString(), "عدد طاولات المطعم (0 = الافتراضي)")
+        x.row("طباعة تلقائية", yes(s.autoPrint), "طباعة الفاتورة بعد البيع")
+        x.row("وضع الطباعة", when (s.printMode) { "net" -> "شبكة"; "com" -> "منفذ COM"; else -> "درايفر ويندوز" }, "إزاي البرنامج بيوصل للطابعة")
+        x.row("طابعة الشبكة (IP)", s.printHost, "عنوان الطابعة على الشبكة")
+        x.row("منفذ طابعة الشبكة", s.printPort.toString(), "غالبًا 9100")
+        x.row("منفذ COM", s.printCom, "اسم المنفذ زي COM1")
+        x.row("توافق الطابعات القديمة", yes(s.printLegacy), "لطابعات قديمة مش بتفهم الأمر الجديد")
+        x.row("مدة اعتبار الصنف راكد (يوم)", s.deadStockWindow.toString(), "بعد كام يوم من غير بيع يبقى راكد")
+        x.row("تنبيه قيمة الراكد", s.deadStockValueAlert.toString(), "تنبيه لو قيمة الراكد عدّت المبلغ (0 = مقفول)")
+        x.row("تنبيه عدد الأصناف الراكدة", s.deadStockCountAlert.toString(), "تنبيه لو العدد عدّى الرقم (0 = مقفول)")
+        x.row("شكل الهوية", when (s.brandMode) { "image" -> "صورة بس"; "name" -> "اسم بس"; else -> "صورة واسم" }, "شكل الشعار على الشاشة والفاتورة")
+        x.row("آخر يوم تقفيل", s.lastDayClose, "آخر يوم اتعمل عليه تقفيل")
+        x.row("مجموعات الأصناف", s.groups.joinToString("، "), "المجموعات اللي بتظهر في الكاشير")
+        x.row("حجم الواجهة", s.uiScale.toString(), "كبّر/صغّر الشاشة")
+        x.row("الوضع الداكن", yes(s.darkMode), "ألوان الشاشة")
+    }
+
     private fun customersSheet(x: Xlsx, store: Store) {
         x.sheet("العملاء", listOf(26.0, 16.0, 12.0, 18.0, 14.0))
         x.head("الاسم", "التليفون", "الحد الأقصى", "الباركود", "الرصيد عليه")
@@ -274,6 +316,7 @@ object ExcelExport {
         "shifts" -> write(store, "shifts") { shiftsSheet(it, store) }
         "cashtakes" -> write(store, "cashtakes") { cashTakesSheet(it, store) }
         "suppliers" -> write(store, "suppliers") { suppliersSheets(it, store) }
+        "settings" -> write(store, "settings") { settingsSheet(it, store) }
         "reports" -> write(store, "reports") { reportsSheet(it, store) }
         else -> saveAll(store)
     }
@@ -291,6 +334,7 @@ object ExcelExport {
         shiftsSheet(x, store)
         cashTakesSheet(x, store)
         suppliersSheets(x, store)
+        settingsSheet(x, store)
         customersSheet(x, store)
         reportsSheet(x, store)
     }

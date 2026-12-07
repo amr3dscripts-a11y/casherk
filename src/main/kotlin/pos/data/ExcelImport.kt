@@ -14,7 +14,8 @@ data class ImportResult(
     val file: String,
     val added: Int = 0,
     val skipped: Int = 0,
-    val issues: List<ImportIssue> = emptyList()
+    val issues: List<ImportIssue> = emptyList(),
+    val notes: List<String> = emptyList()   // تغييرات مش مشاكل: بنقولها بالكلام العادي (زي إعداد اتغيّر)
 )
 
 /**
@@ -126,7 +127,7 @@ object ExcelImport {
         "items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير",
         "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل",
         "wastes" to "الهالك", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد",
-        "suppliers" to "الموردين"
+        "suppliers" to "الموردين", "settings" to "الإعدادات"
     )
 
     /** اسم القسم بصيغة الملف: «ملف أصناف» */
@@ -134,7 +135,7 @@ object ExcelImport {
         "الأصناف" to "أصناف", "العملاء" to "عملاء", "الفواتير" to "فواتير",
         "المشتريات" to "مشتريات", "المرتجعات" to "مرتجعات", "المصروفات" to "مصروفات", "سداد الآجل" to "سداد آجل",
         "الهالك" to "هالك", "الورديات" to "ورديات", "سحب الإيراد" to "سحب إيراد",
-        "الموردين" to "موردين"
+        "الموردين" to "موردين", "الإعدادات" to "إعدادات"
     )
 
     fun sheetOf(section: String): String? = sheetBySection[section]
@@ -647,6 +648,78 @@ object ExcelImport {
         return ImportResult("suppliers", file.name, added, skipped, issues)
     }
 
+
+    /**
+     * الإعدادات: بتتغيّر بس اللي مختلف، وكل إعداد بيتغيّر بيتكتب بالكلام العادي في تقرير الاستيراد
+     * (زي ««تقريب الفكة»: كان لا، بقى نعم») — عشان محدش يلاقي حسابات الفلوس اتغيّرت من غير ما يعرف.
+     */
+    fun settings(store: Store, file: File): ImportResult {
+        val rows = XlsxRead(file).sheet("الإعدادات")
+        if (rows.isEmpty()) return ImportResult("settings", file.name, issues = listOf(ImportIssue(0, "الصفحة «الإعدادات» مش موجودة في الملف أو فاضية")))
+        val cur = store.db.settings
+        var s = cur
+        val notes = mutableListOf<String>()
+        val issues = mutableListOf<ImportIssue>()
+        var changed = 0
+        var same = 0
+        fun yes(v: String) = v.trim() == "نعم"
+        fun onOff(b: Boolean) = if (b) "نعم" else "لا"
+        fun note(label: String, before: String, after: String) { notes += "«$label»: كان $before، بقى $after" }
+
+        rows.forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val label = r["الإعداد"]?.trim().orEmpty()
+            val v = r["القيمة"]?.trim().orEmpty()
+            if (label.isBlank()) return@forEachIndexed
+            var hit = true
+            when (label) {
+                "اسم المحل" -> { if (s.shopName != v) { note(label, s.shopName.ifBlank { "فاضي" }, v); s = s.copy(shopName = v) } else hit = false }
+                "نوع النشاط" -> {
+                    val t = when (v) { "سوبر ماركت" -> "supermarket"; "مطعم" -> "restaurant"; "محل موبايلات" -> "phone"; "بلايستيشن" -> "ps"; "عام" -> "general"; else -> v }
+                    if (s.businessType != t) { note(label, s.businessType.ifBlank { "عام" }, v); s = s.copy(businessType = t) } else hit = false
+                }
+                "تقريب الفكة" -> { if (s.roundTo5 != yes(v)) { note(label, onOff(s.roundTo5), onOff(yes(v))); s = s.copy(roundTo5 = yes(v)) } else hit = false }
+                "أصناف بالوزن مسموحة" -> { if (s.looseItems != yes(v)) { note(label, onOff(s.looseItems), onOff(yes(v))); s = s.copy(looseItems = yes(v)) } else hit = false }
+                "بادئة باركود الميزان" -> { if (s.scalePrefix != v) { note(label, s.scalePrefix, v); s = s.copy(scalePrefix = v) } else hit = false }
+                "طول كود الميزان" -> { val n = v.toIntOrNull(); if (n != null && s.scaleCodeLen != n) { note(label, s.scaleCodeLen.toString(), n.toString()); s = s.copy(scaleCodeLen = n) } else hit = false }
+                "طول رقم الوزن" -> { val n = v.toIntOrNull(); if (n != null && s.scaleValLen != n) { note(label, s.scaleValLen.toString(), n.toString()); s = s.copy(scaleValLen = n) } else hit = false }
+                "معنى رقم الميزان" -> { val m = if (v == "سعر") "price" else "weight"; if (s.scaleMode != m) { note(label, if (s.scaleMode == "price") "سعر" else "وزن", v); s = s.copy(scaleMode = m) } else hit = false }
+                "دفع كاش" -> { if (s.payCash != yes(v)) { note(label, onOff(s.payCash), onOff(yes(v))); s = s.copy(payCash = yes(v)) } else hit = false }
+                "دفع فودافون كاش" -> { if (s.payVodafone != yes(v)) { note(label, onOff(s.payVodafone), onOff(yes(v))); s = s.copy(payVodafone = yes(v)) } else hit = false }
+                "دفع إنستاباي" -> { if (s.payInstapay != yes(v)) { note(label, onOff(s.payInstapay), onOff(yes(v))); s = s.copy(payInstapay = yes(v)) } else hit = false }
+                "دفع فيزا" -> { if (s.payVisa != yes(v)) { note(label, onOff(s.payVisa), onOff(yes(v))); s = s.copy(payVisa = yes(v)) } else hit = false }
+                "عمولة فودافون الافتراضية" -> { val n = num(v); if (n != null && (s.commDefault["vodafone"] ?: 0.0) != n) { note(label, (s.commDefault["vodafone"] ?: 0.0).toString(), n.toString()); s = s.copy(commDefault = s.commDefault + ("vodafone" to n)) } else hit = false }
+                "عمولة إنستاباي الافتراضية" -> { val n = num(v); if (n != null && (s.commDefault["instapay"] ?: 0.0) != n) { note(label, (s.commDefault["instapay"] ?: 0.0).toString(), n.toString()); s = s.copy(commDefault = s.commDefault + ("instapay" to n)) } else hit = false }
+                "عمولة فيزا الافتراضية" -> { val n = num(v); if (n != null && (s.commDefault["visa"] ?: 0.0) != n) { note(label, (s.commDefault["visa"] ?: 0.0).toString(), n.toString()); s = s.copy(commDefault = s.commDefault + ("visa" to n)) } else hit = false }
+                "حد المرتجع من غير مدير" -> { val n = num(v); if (n != null && s.returnPinLimit != n) { note(label, s.returnPinLimit.toString(), n.toString()); s = s.copy(returnPinLimit = n) } else hit = false }
+                "نسبة رسوم الخدمة" -> { val n = num(v); if (n != null && s.servicePct != n) { note(label, s.servicePct.toString(), n.toString()); s = s.copy(servicePct = n) } else hit = false }
+                "سعر ساعة الواي فاي" -> { val n = num(v); if (n != null && s.wifiRate != n) { note(label, s.wifiRate.toString(), n.toString()); s = s.copy(wifiRate = n) } else hit = false }
+                "عدد الطاولات" -> { val n = v.toIntOrNull(); if (n != null && s.tableCount != n) { note(label, s.tableCount.toString(), n.toString()); s = s.copy(tableCount = n) } else hit = false }
+                "طباعة تلقائية" -> { if (s.autoPrint != yes(v)) { note(label, onOff(s.autoPrint), onOff(yes(v))); s = s.copy(autoPrint = yes(v)) } else hit = false }
+                "وضع الطباعة" -> { val m = when (v) { "شبكة" -> "net"; "منفذ COM" -> "com"; else -> "driver" }; if (s.printMode != m) { note(label, s.printMode, m); s = s.copy(printMode = m) } else hit = false }
+                "طابعة الشبكة (IP)" -> { if (s.printHost != v) { note(label, s.printHost.ifBlank { "فاضي" }, v); s = s.copy(printHost = v) } else hit = false }
+                "منفذ طابعة الشبكة" -> { val n = v.toIntOrNull(); if (n != null && s.printPort != n) { note(label, s.printPort.toString(), n.toString()); s = s.copy(printPort = n) } else hit = false }
+                "منفذ COM" -> { if (s.printCom != v) { note(label, s.printCom.ifBlank { "فاضي" }, v); s = s.copy(printCom = v) } else hit = false }
+                "توافق الطابعات القديمة" -> { if (s.printLegacy != yes(v)) { note(label, onOff(s.printLegacy), onOff(yes(v))); s = s.copy(printLegacy = yes(v)) } else hit = false }
+                "مدة اعتبار الصنف راكد (يوم)" -> { val n = v.toIntOrNull(); if (n != null && s.deadStockWindow != n) { note(label, s.deadStockWindow.toString(), n.toString()); s = s.copy(deadStockWindow = n) } else hit = false }
+                "تنبيه قيمة الراكد" -> { val n = num(v); if (n != null && s.deadStockValueAlert != n) { note(label, s.deadStockValueAlert.toString(), n.toString()); s = s.copy(deadStockValueAlert = n) } else hit = false }
+                "تنبيه عدد الأصناف الراكدة" -> { val n = v.toIntOrNull(); if (n != null && s.deadStockCountAlert != n) { note(label, s.deadStockCountAlert.toString(), n.toString()); s = s.copy(deadStockCountAlert = n) } else hit = false }
+                "شكل الهوية" -> { val m = when (v) { "صورة بس" -> "image"; "اسم بس" -> "name"; else -> "both" }; if (s.brandMode != m) { note(label, s.brandMode, m); s = s.copy(brandMode = m) } else hit = false }
+                "آخر يوم تقفيل" -> { if (s.lastDayClose != v) { note(label, s.lastDayClose.ifBlank { "فاضي" }, v); s = s.copy(lastDayClose = v) } else hit = false }
+                "مجموعات الأصناف" -> {
+                    val g = v.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
+                    if (g.isNotEmpty() && s.groups != g) { note(label, s.groups.joinToString("، "), g.joinToString("، ")); s = s.copy(groups = g) } else hit = false
+                }
+                "حجم الواجهة" -> { val n = num(v)?.toFloat(); if (n != null && s.uiScale != n) { note(label, s.uiScale.toString(), n.toString()); s = s.copy(uiScale = n) } else hit = false }
+                "الوضع الداكن" -> { if (s.darkMode != yes(v)) { note(label, onOff(s.darkMode), onOff(yes(v))); s = s.copy(darkMode = yes(v)) } else hit = false }
+                else -> { issues += ImportIssue(rowNo, "إعداد مش معروف في النسخة دي: «$label» — اتخطى"); hit = false }
+            }
+            if (hit) changed++ else same++
+        }
+        if (changed > 0) store.importSettings { s }
+        return ImportResult("settings", file.name, changed, same, issues, notes)
+    }
+
     private fun kindOf(s: String): String = when (s.trim()) {
         "تحصيل" -> "collect"; "دفعة مقدمة" -> "advance"; "باقي محتفظ بيه" -> "change"
         "تطبيق رصيد" -> "applied"; "رصيد مرتجع" -> "returncredit"; "رد رصيد" -> "refund"
@@ -676,6 +749,7 @@ object ExcelImport {
             "shifts" -> shifts(store, file)
             "cashtakes" -> cashTakes(store, file)
             "suppliers" -> suppliers(store, file)
+            "settings" -> settings(store, file)
             else -> ImportResult(section, file.name, issues = listOf(ImportIssue(0, "القسم ده مش بيتستورد")))
         }
     } catch (t: Throwable) {

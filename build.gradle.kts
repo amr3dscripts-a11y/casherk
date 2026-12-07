@@ -8,7 +8,7 @@ plugins {
 }
 
 // رقم الإصدار يجي من الـ CI: gradle packageExe -PappVersion=1.0.7
-val appVersion: String = (findProperty("appVersion") as String?) ?: "1.0.0"
+val appVersion: String = (findProperty("appVersion") as String?) ?: "0.0.0-dev"
 
 group = "pos"
 version = appVersion
@@ -47,6 +47,9 @@ val genVersion = tasks.register("genVersion") {
     }
 }
 tasks.matching { it.name.startsWith("compileKotlin") }.configureEach { dependsOn(genVersion) }
+// رقم الإصدار مصدر واحد: الـ CI هو اللي بيديه. أي بناء للتوزيع من غيره بيفشل بدل ما يطلع برقم غلط
+val requireVersion = { if (findProperty("appVersion") == null) throw GradleException("لازم -PappVersion: رقم الإصدار بيجي من الـ CI (1.0.<run number>)") }
+tasks.matching { it.name.startsWith("package") || it.name.startsWith("createRelease") }.configureEach { doFirst { requireVersion() } }
 // في نسخة الاختبار بنشيل نسخة العميل الفاضية، وفي نسخة العميل بنشيل نسخة الاختبار
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (testBuild) exclude("**/OwnerSwitchRelease.kt") else exclude("**/OwnerSwitchTest.kt")

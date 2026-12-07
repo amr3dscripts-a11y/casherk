@@ -334,7 +334,7 @@ fun BigDialog(
                 Column(Modifier.width(w)) {
                     Text(title, color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.height(dp(14)))
-                    ScrollCol(Modifier.heightIn(max = dp(maxHeight))) { content() }
+                    Box(Modifier.weight(1f, fill = false)) { ScrollCol(Modifier.fillMaxWidth(), keys = true) { content() } }
                     Spacer(Modifier.height(dp(12)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                         if (onConfirm != null) {
@@ -510,7 +510,8 @@ fun WideAlertDialog(
                 Column(Modifier.width(w)) {
                     title()
                     Spacer(Modifier.height(dp(10)))
-                    ScrollCol(Modifier.heightIn(max = dp(maxHeight)), tail = 0.dp) { text() }
+                    // مساحة السكرول بتاخد اللي فاضل بعد العنوان والزراير بس — عشان مفيش حاجة تتقطع في أي طول شاشة أو أكبر خط
+                    Box(Modifier.weight(1f, fill = false)) { ScrollCol(Modifier.fillMaxWidth(), tail = 0.dp, keys = true) { text() } }
                     Spacer(Modifier.height(dp(10)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         dismissButton()

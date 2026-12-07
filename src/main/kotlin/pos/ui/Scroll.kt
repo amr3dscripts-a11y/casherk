@@ -8,10 +8,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 // Wide, always-visible side scrollbar (drag with mouse or touch), on the right edge.
 @Composable
@@ -29,10 +40,24 @@ fun ScrollCol(
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     tail: androidx.compose.ui.unit.Dp = 28.dp,   // مسافة تحت المحتوى؛ صفر جوه النوافذ اللي تحت المحتوى زراير
+    keys: Boolean = false,                       // أسهم/PageUp/PageDown من الكيبورد للنافذة اللي مالهاش سكرول غيرها
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val page = with(androidx.compose.ui.platform.LocalDensity.current) { 400.dp.roundToPx() }
     val st = rememberScrollState()
-    Box(modifier) {
+    val scope = rememberCoroutineScope()
+    val fr = remember { FocusRequester() }
+    if (keys) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    val outer = if (!keys) modifier else modifier.focusRequester(fr).focusable().onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) false else when (e.key) {
+            Key.PageDown, Key.DirectionDown -> { scope.launch { st.animateScrollTo((st.value + page).coerceAtMost(st.maxValue)) }; true }
+            Key.PageUp, Key.DirectionUp -> { scope.launch { st.animateScrollTo((st.value - page).coerceAtLeast(0)) }; true }
+            Key.MoveEnd -> { scope.launch { st.animateScrollTo(st.maxValue) }; true }
+            Key.MoveHome -> { scope.launch { st.animateScrollTo(0) }; true }
+            else -> false
+        }
+    }
+    Box(outer) {
         Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); if (tail > 0.dp) Spacer(Modifier.height(tail)) })
         if (st.maxValue > 0) {
             Box(Modifier.matchParentSize()) {

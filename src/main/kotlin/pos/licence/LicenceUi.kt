@@ -112,9 +112,14 @@ fun LicenceSetupScreen(store: Store, onDone: () -> Unit) {
             Spacer(Modifier.height(dp(18)))
 
             if (phase == LicPhase.PENDING) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("رقم الطلب: ", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                    Text(Licence.pendingId.ifBlank { "—" }, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                // رقم الطلب من رد السيرفر. لو مفيش رقم مش بنطبع شرطة — السطر بيتشال خالص.
+                if (Licence.pendingId.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("رقم الطلب: ", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        Text(pos.ltr(Licence.pendingId), color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                } else {
+                    Text("مستني الموافقة. هيتأكد لوحده أول ما تدوس «تحقق مرة أخرى».", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(16)))
                 LicencePrimaryBtn(if (busy) "بيتحقق..." else "تحقق مرة أخرى", !busy) {
@@ -195,5 +200,74 @@ fun LicencePrimaryBtn(text: String, enabled: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+    }
+}
+
+/** كارت الترخيص في الإعدادات: الحالة بالعربي، تاريخ الانتهاء، والفاضل، وزرار تجديد/تحقق */
+@Composable
+fun LicenceSettingsCard(store: Store, toast: (String) -> Unit) {
+    var name by remember { mutableStateOf(Licence.name().ifBlank { store.db.settings.shopName }) }
+    var email by remember { mutableStateOf(Licence.email()) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val phase = Licence.phase
+    val exp = Licence.expiresAt()
+    val stateText = when (phase) {
+        LicPhase.ACTIVE -> "مفعّل وساري"
+        LicPhase.GRACE -> "مهلة تجديد — فاضل ${daysLeft()} يوم"
+        LicPhase.TRIAL -> "غير مفعّل — النسخة شغالة بالكامل"
+        LicPhase.PENDING -> "مستني موافقة الإدارة"
+        LicPhase.READ_ONLY -> "موقوف — قراءة فقط"
+        LicPhase.EXPIRED -> "انتهى الترخيص — محتاج تجديد"
+        LicPhase.REVOKED -> "موقوف من الإدارة"
+        LicPhase.INVALID -> "مشكلة في الترخيص"
+        LicPhase.SETUP -> "لسه ما اتفعّلش"
+    }
+    val stateColor = when (phase) {
+        LicPhase.ACTIVE -> Pal.green
+        LicPhase.TRIAL, LicPhase.GRACE, LicPhase.PENDING -> Pal.accentDeep
+        else -> Pal.red
+    }
+    pos.ui.CardBox(Modifier.fillMaxWidth()) {
+        Text("ترخيص البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Spacer(Modifier.height(dp(8)))
+        Text(stateText, color = stateColor, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+        if (exp > 0L) {
+            val d = java.time.Instant.ofEpochSecond(exp).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val left = ((exp - System.currentTimeMillis() / 1000) / 86400L).toInt()
+            Text(
+                "ساري لحد ${d.year}/${String.format("%02d", d.monthValue)}/${String.format("%02d", d.dayOfMonth)}" +
+                    (if (left >= 0) " — فاضل $left يوم" else " — انتهى"),
+                color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+            )
+        }
+        Spacer(Modifier.height(dp(10)))
+        Text("اسم المحل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(5)))
+        BigField(name, { name = it }, "اسم المحل زي ما هو على اللافتة", Modifier.fillMaxWidth(), height = 54)
+        Spacer(Modifier.height(dp(10)))
+        Text("إيميل حساب جوجل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(5)))
+        BigField(email, { email = it }, "name@gmail.com", Modifier.fillMaxWidth(), height = 54)
+        Spacer(Modifier.height(dp(12)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+            pos.ui.PrimaryBtn(if (busy) "بيتحقق…" else "تجديد / تحقق", {
+                if (!busy) { busy = true; msg = ""; scope.launch {
+                    msg = if (email.isBlank()) "اكتب الإيميل الأول." else LicenceFlow.refresh(store)
+                    busy = false; toast(msg.ifBlank { "اتأكدنا من الترخيص" })
+                } }
+            }, Modifier.width(dp(220)), height = 54, enabled = !busy)
+            pos.ui.PrimaryBtn(if (busy) "بيبعت…" else "طلب تفعيل", {
+                if (!busy) { busy = true; msg = ""; scope.launch {
+                    msg = LicenceFlow.request(store, name, email); busy = false
+                    toast(msg.ifBlank { "طلب التفعيل اتبعت" })
+                } }
+            }, Modifier.width(dp(190)), height = 54, enabled = !busy)
+        }
+        if (msg.isNotBlank()) {
+            Spacer(Modifier.height(dp(10)))
+            Text(msg, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
     }
 }

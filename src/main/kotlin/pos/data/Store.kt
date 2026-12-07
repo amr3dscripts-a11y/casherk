@@ -1061,8 +1061,7 @@ class Store(val dir: File = dataDir()) {
                     karat = karat.coerceAtLeast(0),
                     weightG = Math.round(weightG.coerceAtLeast(0.0) * 1000.0) / 1000.0,
                     makingPerG = Math.round(makingPerG.coerceAtLeast(0.0) * 100.0) / 100.0,
-                    makingFixed = Math.round(makingFixed.coerceAtLeast(0.0) * 100.0) / 100.0,
-                    unitType = if (karat > 0) "kg" else i.unitType   // الذهب بيتوزن بالجرام زي الكيلو
+                    makingFixed = Math.round(makingFixed.coerceAtLeast(0.0) * 100.0) / 100.0
                 )
                 n.copy(salePrice = if (n.isGold) goldPriceOf(n, d.settings.goldPrice24) else n.salePrice)
             }

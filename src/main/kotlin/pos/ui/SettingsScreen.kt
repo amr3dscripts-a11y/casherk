@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import pos.data.money
 import pos.data.Pay
 import pos.data.fmtQty
 import pos.data.Store
@@ -133,6 +134,19 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 Spacer(Modifier.height(dp(10)))
                 var tc by remember { mutableStateOf(store.tablesN().toString()) }
                 BigField(tc, { v -> tc = v.filter { it.isDigit() }.take(2); tc.toIntOrNull()?.let { store.setTables(it) } }, "عدد الطاولات", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+            }
+        }
+        if (s.businessType == "gold") {
+            Spacer(Modifier.height(dp(14)))
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("سعر جرام الذهب النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("اكتب سعر جرام عيار ٢٤. باقي العيارات بتتحسب لوحدها (٢١ = ٨٧.٥٪، ١٨ = ٧٥٪)، وأول ما تحفظ كل قطع الذهب في المخزون بتتسعّر من جديد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                var gp by remember { mutableStateOf(s.goldPrice24.takeIf { it > 0 }?.let { v -> if (v == Math.floor(v)) v.toInt().toString() else v.toString() } ?: "") }
+                BigField(gp, { v -> gp = v.filter { c -> c.isDigit() || c == '.' }.take(8); store.setGoldPrice24(gp.toDoubleOrNull() ?: 0.0) }, "سعر الجرام ٢٤", Modifier.width(dp(220)), height = 58, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(10)))
+                Text("عيار ٢١: " + money(store.goldGramPrice(21)) + " ج.م · عيار ١٨: " + money(store.goldGramPrice(18)) + " ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }
         Spacer(Modifier.height(dp(14)))

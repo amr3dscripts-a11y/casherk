@@ -106,7 +106,9 @@ data class SaleLine(
     val cost: Double = -1.0,   // تكلفة الوحدة الصغرى وقت البيع (ثابتة، عشان تغيير سعر الشراء بعدين ميغيرش أرباح زمان). -1 = قديمة
     val mods: List<ItemMod> = emptyList(),  // الإضافات اللي اتختارت على السطر ده (سعرها داخل في إجمالي السطر)
     val size: String = "",                 // المقاس المختار من المصفوفة (ملابس)
-    val color: String = ""                 // اللون المختار من المصفوفة
+    val color: String = "",                // اللون المختار من المصفوفة
+    val karat: Int = 0,                    // عيار الذهب على السطر (0 = مش ذهب)
+    val weightG: Double = 0.0              // وزن القطعة بالجرام
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
@@ -115,8 +117,12 @@ data class SaleLine(
     /** مفتاح السطر في السلة: نفس الصنف بنفس الوحدة وبنفس الإضافات = سطر واحد */
     /** المقاس واللون كنص للطباعة: «M / أحمر» */
     val variantText: String get() = listOf(size, color).filter { it.isNotBlank() }.joinToString(" / ")
-    /** الاسم كامل مع المقاس واللون */
-    val fullLabel: String get() = if (variantText.isBlank()) label else label + " (" + variantText + ")"
+    /** نص الذهب: «عيار ٢١ · ٥.٢٥ جم» */
+    val goldText: String get() = if (karat <= 0) "" else "عيار " + karat + (if (weightG > 0) " · " + fmtQ(Math.round(weightG * 1000.0).toInt(), 1000) + " جم" else "")
+    /** كل مواصفات السطر (مقاس/لون أو عيار/وزن) */
+    val specText: String get() = listOf(variantText, goldText).filter { it.isNotBlank() }.joinToString(" · ")
+    /** الاسم كامل مع المقاس واللون أو العيار والوزن */
+    val fullLabel: String get() = if (specText.isBlank()) label else label + " (" + specText + ")"
     val lineKey: String get() = itemId + "|" + unit + "|" + mods.joinToString(",") { it.name } + "|" + size + "|" + color
     /** الإضافات كنص للطباعة: «سكر زيادة، حليب» */
     val modsText: String get() = mods.joinToString("، ") { it.name }

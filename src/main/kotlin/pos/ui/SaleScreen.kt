@@ -124,6 +124,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             if (user.allows("prices")) { zeroPriceTxt = ""; zeroPriceFor = item } else toast("الصنف ده لسه من غير سعر، اطلب من المدير يحدده")
             return false
         }
+        if (item.isGold) {
+            if (store.db.settings.goldPrice24 <= 0) { toast("حدّد سعر جرام الذهب النهاردة من الإعدادات الأول"); return false }
+            val price = store.goldPriceOf(item)
+            val line = SaleLine(item.id, item.name, price, 1, 1, karat = item.karat, weightG = item.weightG)
+            val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
+            if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
+            return true
+        }
         if (item.loose) { looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false

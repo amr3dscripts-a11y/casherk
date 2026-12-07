@@ -4,6 +4,7 @@ import pos.data.*
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** الذهب والمجوهرات: السعر بيتحسب من سعر جرام اليوم × العيار + الوزن + المصنعية */
@@ -43,5 +44,30 @@ class GoldTest {
         s.setGoldPrice24(4400.0)
         assertEquals(38500.0, s.db.items.first { it.id == gold.id }.salePrice, "١٠ جم × ٣٨٥٠")
         assertEquals(250.0, s.db.items.first { it.id == other.id }.salePrice, "الصنف العادي ماتغيرش")
+    }
+
+    // ٤) سطر الفاتورة بيشيل العيار والوزن، والفاتورة المطبوعة بتقراهم
+    @Test fun goldLineShowsKaratAndWeight() {
+        val l = SaleLine("x", "خاتم", 17850.0, 1, 1, karat = 21, weightG = 5.25)
+        assertEquals("عيار 21 · 5.25 جم", l.specText)
+        assertTrue(l.fullLabel.contains("عيار 21"), l.fullLabel)
+        assertTrue(l.fullLabel.contains("5.25"), l.fullLabel)
+    }
+
+    // ٥) البيع بياخد سعر النهاردة مش السعر القديم المتخزن على الصنف
+    @Test fun sellingUsesTodaysGoldPrice() {
+        val s = newStore()
+        val m = User("m1", "مدير", "manager", "1111", "manager").also { s.upsertUser(it) }
+        assertNull(s.startShift(m, 100.0))
+        s.setGoldPrice24(4000.0)
+        val it0 = s.addItem("سلسلة", "سلاسل", 0.0, 0.0, "", 1, 1)
+        s.setItemGold(it0.id, 21, 10.0, 0.0, 0.0)
+        s.setGoldPrice24(4400.0)
+        val i = s.db.items.first { it.id == it0.id }
+        val price = s.goldPriceOf(i)
+        assertEquals(38500.0, price, "١٠ جم × ٣٨٥٠")
+        val id = s.sell(listOf(SaleLine(i.id, i.name, price, 1, 1, karat = i.karat, weightG = i.weightG)), m, method = Pay.CASH, paid = price)
+        assertTrue(id > 0)
+        assertEquals(0, s.db.items.first { it.id == it0.id }.qty, "القطعة اتباعت")
     }
 }

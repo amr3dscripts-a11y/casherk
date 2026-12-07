@@ -36,6 +36,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var wasting by remember { mutableStateOf<Item?>(null) }
     var layersFor by remember { mutableStateOf<Item?>(null) }
     var matrixFor by remember { mutableStateOf<Item?>(null) }
+    var goldFor by remember { mutableStateOf<Item?>(null) }
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
 
     val all = store.liveItems
@@ -141,7 +142,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + 92 + (if (store.db.settings.looseItems) 84 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (store.hasWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
@@ -155,6 +156,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Spacer(Modifier.width(dp(8)))
                             GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
+                            if (store.db.settings.businessType == "gold") {
+                                GhostBtn(if (item.isGold) "عيار " + item.karat else "ذهب", { goldFor = item }, Modifier.width(dp(84)), height = 40)
+                                Spacer(Modifier.width(dp(8)))
+                            }
                         }
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                     }
@@ -174,6 +179,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
     layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
     matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
+    goldFor?.let { item -> GoldDialog(store, item, onClose = { goldFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
@@ -183,6 +189,60 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     quickAdd?.let { item ->
         QuickStockDialog(store, item, onClose = { quickAdd = null }, toast = toast)
     }
+}
+
+/** الذهب: عيار القطعة ووزنها ومصنعيتها، وسعر القطعة بيتحسب من سعر جرام النهاردة */
+@Composable
+private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    fun num(v: Double): String = if (v <= 0) "" else if (v == Math.floor(v)) v.toInt().toString() else v.toString()
+    var karat by remember { mutableStateOf(if (live.karat > 0) live.karat.toString() else "21") }
+    var weight by remember { mutableStateOf(num(live.weightG)) }
+    var making by remember { mutableStateOf(num(live.makingPerG)) }
+    var makingFix by remember { mutableStateOf(num(live.makingFixed)) }
+    val k = karat.toIntOrNull() ?: 0
+    val w = weight.toDoubleOrNull() ?: 0.0
+    val mp = making.toDoubleOrNull() ?: 0.0
+    val mf = makingFix.toDoubleOrNull() ?: 0.0
+    val p24 = store.db.settings.goldPrice24
+    val gram = store.goldGramPrice(k, p24)
+    val price = store.goldPriceOf(live.copy(karat = k, weightG = w, makingPerG = mp, makingFixed = mf), p24)
+    WideAlertDialog(width = 660,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                if (k <= 0) { toast("اختار العيار الأول"); return@TextButton }
+                if (w <= 0) { toast("اكتب وزن القطعة بالجرام"); return@TextButton }
+                store.setItemGold(live.id, k, w, mp, mf)
+                toast("اتحفظت القطعة، وسعرها " + money(price) + " ج.م")
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("الذهب: " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(590)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+                Text(
+                    if (p24 > 0) "سعر جرام ٢٤ النهاردة: " + money(p24) + " ج.م · عيار " + k + ": " + money(gram) + " ج.م"
+                    else "سعر جرام الذهب مش محدد — حدده من الإعدادات عشان السعر يتحسب",
+                    color = if (p24 > 0) Pal.ink2 else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
+                )
+                Text("العيار", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    listOf(18, 21, 24).forEach { kk ->
+                        GhostBtn(if (k == kk) "✓ عيار " + kk else "عيار " + kk, { karat = kk.toString() }, Modifier.width(dp(110)), height = 44)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(weight, { v -> weight = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "الوزن (جرام)", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)
+                    BigField(making, { v -> making = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "مصنعية الجرام", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)
+                    BigField(makingFix, { v -> makingFix = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "مصنعية القطعة", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)
+                }
+                Text("سعر القطعة: " + money(price) + " ج.م" + (if (w > 0 && gram > 0) "  (وزن × سعر الجرام + المصنعية)" else ""),
+                    color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
+        }
+    )
 }
 
 /** مصفوفة المقاسات والألوان: الصف مقاس والعمود لون، وكل خلية بكميتها. إجمالي الصنف = مجموع الخلايا */

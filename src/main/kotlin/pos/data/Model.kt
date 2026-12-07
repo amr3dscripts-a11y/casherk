@@ -428,6 +428,8 @@ data class Db(
     val expenseLog: List<ExpenseLog> = emptyList(),   // سجل المسح/العكس — إضافة بس
     val cashTakes: List<CashTake> = emptyList(),   // سحوبات الإيراد من الدرج (المدير)
     val nextCashTake: Long = 1,
+    val drawerDeposits: List<DrawerDeposit> = emptyList(),   // إيداعات في الدرج (عكس مصروف مقفول) — إضافة بس
+    val nextDrawerDeposit: Long = 1,
     val nextExpense: Long = 1,
     val expSeen: Map<String, Long> = emptyMap(),   // آخر مصروف شافه كل مدير (للإشعار جوه البرنامج)
     val customers: List<Customer> = emptyList(),
@@ -556,6 +558,18 @@ data class CashTake(
     val byId: String = "", val byName: String = "", val workDay: String = ""
 )
 
+/**
+ * إيداع في الدرج: كل جنيه بيدخل الدرج له سجل واسم.
+ * عكس مصروف اتقفل يومه بيسجّل إيداع باسم المدير اللي عكسه — عشان المتوقع في الوردية الجاية يفضل مفهوم
+ * والموظف مايظهرش عليه عجز مش بتاعه.
+ */
+@Serializable
+data class DrawerDeposit(
+    val id: Long, val ts: String, val amount: Double, val note: String = "",
+    val byId: String = "", val byName: String = "", val workDay: String = "",
+    val expenseId: Long = 0L   // المصروف المعكوس لو الإيداع جاي من عكس مصروف
+)
+
 /** مورد: اسم + تليفون + بيجيب إيه */
 @Serializable
 data class Supplier(val id: String, val name: String, val phone: String = "", val notes: String = "")
@@ -664,7 +678,8 @@ data class Shift(
     val closedBy: String = "",   // اسم المدير لو هو اللي قفل الشيفت بدل الموظف
     val openDiff: Double = 0.0,   // الفرق بين أول الدرج وآخر عدّ مؤكد وقت البداية (موجب = زيادة، سالب = عجز افتتاحي)
     val note: String = "",   // ملحوظة اختيارية من الموظف وقت عدّ الكاش في آخر الشيفت
-    val cashTakes: Double = 0.0   // إيراد سحبه المدير من الدرج جوه الشيفت (جزء من المتوقع)
+    val cashTakes: Double = 0.0,   // إيراد سحبه المدير من الدرج جوه الشيفت (جزء من المتوقع)
+    val cashDeposits: Double = 0.0   // إيداعات دخلت الدرج جوه الشيفت (عكس مصروف باسم المدير)
 )
 
 

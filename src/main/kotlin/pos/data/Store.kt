@@ -511,7 +511,7 @@ class Store(val dir: File = dataDir()) {
             )
         }.sortedByDescending { it.total }
 
-    fun methodTotal(method: String, date: String = workDay()): Double =
+    fun methodTotal(method: String, date: String = reportDay()): Double =
         salesOf(date).sumOf { if (method == Pay.CREDIT) it.onCredit else it.viaMethod(method) }
 
     fun upsertUser(u: User) = mutate { d ->
@@ -576,6 +576,34 @@ class Store(val dir: File = dataDir()) {
         val c = code.trim()
         if (c.isBlank()) return null
         return db.users.firstOrNull { Pins.verify(c, it.pin) }
+    }
+
+    /**
+     * كود الحضور مع القفل: ٥ محاولات غلط = قفل دقيقة، والقفل محفوظ على القرص زي قفل الدخول
+     * (عشان مايتلفش بإعادة تشغيل البرنامج). بيرجع (الموظف، رسالة الخطأ).
+     */
+    fun userByCodeChecked(code: String): Pair<User?, String> {
+        loadLoginLock()
+        val c = code.trim()
+        if (c.isBlank()) return null to ""
+        // القفل على الحضور كله مش على الكود اللي اتجرب: كود ٤ أرقام يعني ١٠٠٠٠ احتمال، قفل لكل كود لوحده مايحميش حاجة
+        val k = "attendance"
+        val left = loginLockedSeconds(k)
+        if (left > 0) return null to "محاولات كتير غلط — استنى $left ثانية"
+        val u = db.users.firstOrNull { Pins.verify(c, it.pin) }
+        if (u != null) {
+            if ((loginFails[k] ?: 0) != 0 || loginLockUntil.containsKey(k)) { loginFails[k] = 0; loginLockUntil.remove(k); saveLoginLock() }
+            return u to ""
+        }
+        val f = (loginFails[k] ?: 0) + 1
+        if (f >= 5) {
+            loginFails[k] = 0
+            loginLockUntil[k] = System.currentTimeMillis() + 60_000
+            saveLoginLock()
+            return null to "الكود غلط ٥ مرات — استنى دقيقة"
+        }
+        loginFails[k] = f; saveLoginLock()
+        return null to ""
     }
 
     /** تسجيل اليوم المفتوح لموظف (لو موجود) */
@@ -1074,7 +1102,7 @@ class Store(val dir: File = dataDir()) {
     }
     fun creditSalesOf(date: String = reportDay()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
     fun collectionsOf(date: String = reportDay()): List<DebtPayment> = db.collections.filter { dayKey(it.workDay, it.date) == date && it.kind != "applied" && it.kind != "returncredit" }
-    fun collectedVia(method: String, date: String = workDay()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
+    fun collectedVia(method: String, date: String = reportDay()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
     fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.onCredit > 0.004 && it.status == "sale" }.sortedByDescending { it.id }
 
     // ---------- قطع غيار: بيتجرب دلوقتي ----------
@@ -1735,11 +1763,14 @@ class Store(val dir: File = dataDir()) {
         val cashSales = sales.sumOf { it.viaMethod(Pay.CASH) }
         val refunds = db.returns.filter { inW(it.ts) && it.refundMethod == Pay.CASH }.sumOf { it.refund }
         val coll = db.collections.filter { inW(it.ts) && it.method == Pay.CASH }.sumOf { it.amount }
-        val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH }.sumOf { it.amount }
+        // القيد العكسي مابيتحسبش في الدرج: الدرج خرج منه المبلغ مرة واحدة وقت المصروف الأصلي،
+        // والفلوس اللي رجعت بتتسجل إيداع باسم المدير اللي عكسه — عشان المتوقع في الوردية الجاية يفضل مظبوط.
+        val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH && it.reversalOf == 0L }.sumOf { it.amount }
         val takes = db.cashTakes.filter { inW(it.ts) }.sumOf { it.amount }
-        val expected = openFloat + cashSales - refunds + coll - exp - takes
+        val deposits = db.drawerDeposits.filter { inW(it.ts) }.sumOf { it.amount }
+        val expected = openFloat + cashSales - refunds + coll - exp - takes + deposits
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
-        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl, cashTakes = takes)
+        return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl, cashTakes = takes, cashDeposits = deposits)
     }
     /** كل حركة كاش على الدرج في يوم: بالوقت، النوع، المبلغ بالإشارة، مين عملها، وأنهي وردية */
     fun drawerMoves(day: String): List<DrawerMove> {
@@ -1757,11 +1788,15 @@ class Store(val dir: File = dataDir()) {
         db.returns.filter { dayKey(it.workDay, it.ts.take(10)) == day && it.refundMethod == Pay.CASH && it.refund > 0.004 }.forEach { r ->
             out += DrawerMove(r.ts, "مرتجع", "فاتورة ${ltr("#${r.invoiceId}")}", -r.refund, r.byName, tag(shiftOf(r.ts)))
         }
-        db.expenses.filter { dayKey(it.workDay, it.ts.take(10)) == day && it.paidFrom == Pay.CASH }.forEach { e ->
+        // القيد العكسي مش حركة درج: بتبان كإيداع باسم المدير تحت
+        db.expenses.filter { dayKey(it.workDay, it.ts.take(10)) == day && it.paidFrom == Pay.CASH && it.reversalOf == 0L }.forEach { e ->
             out += DrawerMove(e.ts, "مصروف", (if (e.type.isNotBlank()) e.type else "مصروف") + (if (e.note.isNotBlank()) " · ${e.note}" else ""), -e.amount, e.by, tag(shiftOf(e.ts)))
         }
         db.cashTakes.filter { dayKey(it.workDay, it.ts.take(10)) == day }.forEach { t ->
             out += DrawerMove(t.ts, "سحب إيراد", if (t.note.isNotBlank()) t.note else "سحب من الدرج", -t.amount, t.byName, tag(shiftOf(t.ts)))
+        }
+        db.drawerDeposits.filter { dayKey(it.workDay, it.ts.take(10)) == day }.forEach { dp ->
+            out += DrawerMove(dp.ts, "إيداع", if (dp.note.isNotBlank()) dp.note else "إيداع في الدرج", dp.amount, dp.byName, tag(shiftOf(dp.ts)))
         }
         return out.sortedBy { it.ts }
     }
@@ -2240,6 +2275,8 @@ class Store(val dir: File = dataDir()) {
     fun reverseExpense(id: Long, reason: String, by: User? = null, managerPin: String = ""): String? {
         val e = db.expenses.firstOrNull { it.id == id } ?: return "المصروف مش موجود"
         if (e.reversalOf != 0L) return "ده قيد عكسي أصلاً — مايتعكش تاني"
+        // سداد المورد مربوط بدفعة سداد على حساب المورد — عكسه لوحده بيكدب حساب المورد
+        if (e.type.trim() == "سداد مورد") return "سداد المورد مايتعكش من هنا — ارجعه من حساب المورد عشان الدفعة والرصيد يتصلحوا مع بعض"
         if (reversedExpense(id) != null) return "المصروف ده اتعمله عكس قبل كده"
         if (reason.isBlank()) return "اكتب سبب العكس (إلزامي)"
         val mgr = managerFor(by, managerPin) ?: return "كود المدير غلط"
@@ -2249,7 +2286,13 @@ class Store(val dir: File = dataDir()) {
             // القيد العكسي بيتسجل على يوم المصروف الأصلي — عشان يبان جنبه في نفس تقرير اليوم ويصحّح مجموعه
             val rev = Expense(d.nextExpense, today(), e.type, -e.amount,
                 "عكس مصروف ${ltr("#$id")}: ${reason.trim()}", by?.name ?: mgr.name, e.paidFrom, e.paidTo, by?.id ?: "", nowStamp(), 0L, dayKey(e.workDay, e.date), id)
-            logExpense(d.copy(expenses = d.expenses + rev, nextExpense = d.nextExpense + 1), e, "reverse", by ?: mgr, mgr.name, reason)
+            var nd = d.copy(expenses = d.expenses + rev, nextExpense = d.nextExpense + 1)
+            // كل جنيه بيدخل الدرج له سجل واسم: الفلوس اللي رجعت للدرج بتتسجل إيداع باسم المدير اللي عكسه
+            if (e.paidFrom == Pay.CASH) {
+                val dep = DrawerDeposit(d.nextDrawerDeposit, nowStamp(), e.amount, "عكس مصروف ${ltr("#$id")}: ${reason.trim()}", by?.id ?: "", by?.name ?: mgr.name, dayKey(e.workDay, e.date), id)
+                nd = nd.copy(drawerDeposits = nd.drawerDeposits + dep, nextDrawerDeposit = nd.nextDrawerDeposit + 1)
+            }
+            logExpense(nd, e, "reverse", by ?: mgr, mgr.name, reason)
         }
         return err
     }
@@ -2283,7 +2326,7 @@ class Store(val dir: File = dataDir()) {
         val float = if (last == null) db.shifts.lastOrNull { !it.closed }?.openFloat ?: 0.0 else 0.0
         return base + float + shiftFigures(start, nowStamp(), 0.0).expected
     }
-    fun expensesVia(method: String, date: String = workDay()): Double = expensesOf(date).filter { it.paidFrom == method }.sumOf { it.amount }
+    fun expensesVia(method: String, date: String = reportDay()): Double = expensesOf(date).filter { it.paidFrom == method }.sumOf { it.amount }
     /** مصروفات سجلها مدير تاني ومشفتهاش */
     fun unseenExpenses(userId: String): Int { val seen = db.expSeen[userId] ?: 0L; return db.expenses.count { it.id > seen && it.byId != userId } }
     fun markExpensesSeen(userId: String) { val last = db.expenses.maxOfOrNull { it.id } ?: 0L; if ((db.expSeen[userId] ?: 0L) < last) mutate { d -> d.copy(expSeen = d.expSeen + (userId to last)) } }
@@ -2876,8 +2919,8 @@ class Store(val dir: File = dataDir()) {
     }
     /** الكاش اللي خرج من الدرج في مرتجعات النهاردة (أيًا كانت طريقة دفع الفاتورة) */
     fun drawerRefunds(date: String = reportDay()): Double = returnRecs(date).filter { it.refundMethod == Pay.CASH }.sumOf { it.refund }
-    fun refundsVia(method: String, date: String = workDay()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
-    fun returnedOrig(method: String, date: String = workDay()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
+    fun refundsVia(method: String, date: String = reportDay()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
+    fun returnedOrig(method: String, date: String = reportDay()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
 
     fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?, overrideAmount: Double? = null, failedDelivery: Boolean = false, deliveryLoss: Double = 0.0, reason: String = "", damaged: Boolean = false, overrideBy: String = ""): String? {
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"

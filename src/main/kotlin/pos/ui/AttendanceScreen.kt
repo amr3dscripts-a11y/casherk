@@ -97,9 +97,9 @@ private fun PunchCard(store: Store, user: User, modifier: Modifier, toast: (Stri
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
 
     fun submit() {
-        val u = store.userByCode(code)
+        val (u, err) = store.userByCodeChecked(code)
         if (u == null) {
-            msg = "الكود مش معروف — راجع الكود مع المدير"
+            msg = err.ifBlank { "الكود مش معروف — راجع الكود مع المدير" }
             code = ""
         } else {
             found = u

@@ -57,7 +57,7 @@ class StoreTest {
         f.writeText(patched)
         val s2 = Store(dir)
         assertEquals(wd, s2.workDay())
-        s2.receiveGoods(listOf(GoodsLine(item.id, 100, 1, 10.0)), "shop", "", Pay.CASH, m)
+        s2.receiveGoods(listOf(GoodsLine(item.id, 100, 1, 10.0)), "shop", "", Pay.VISA, m)   // الشراء بفيزا: مش من الدرج
         val invId = s2.sell(listOf(SaleLine(item.id, item.name, 20.0, 2)), m, null, Pay.CASH, 40.0)
         assertTrue(invId > 0)
         s2.addExpense("بوفيه", 15.0, "عشاء", m)
@@ -852,6 +852,98 @@ class StoreTest {
         assertEquals(tomato.id, g.item.id)
         assertEquals(750, g.milli)
         assertNull(s.scaleLabelGuess("9999999999999"))                       // ملصق مش مطابق لأي صنف
+    }
+
+    // ١٦) تقرير اليوم بعد قفل الوردية بعد نص الليل: التحصيل والمصروف على يوم الوردية، والصافي في الدرج مضبوط
+    @Test fun dayReportAfterMidnightCloseCountsTheShiftDay() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val s = Store(dir)
+        val m = manager(s)
+        s.upsertCustomer(Customer("c1", "عميل", "0100"))
+        val item = s.addItem("شاي", "بقالة", 20.0, 10.0, "2026-01-01", 0, 1)
+        s.startShift(m, 100.0)
+        // وردية بدأت ٥ عصر أمس (يعني عدّت نص الليل)
+        val wd = LocalDate.now().minusDays(1).toString()
+        val startedAt = s.db.shifts.last().startTs
+        val f = java.io.File(dir, "shop.json")
+        val raw = f.readText()
+        val patched = Regex("\"startTs\"\\s*:\\s*\"${Regex.escape(startedAt)}\"").replaceFirst(raw, "\"startTs\":\"${wd}T17:00:00\"")
+        assertTrue(patched != raw, "مش لاقي بداية الوردية في الملف")
+        f.writeText(patched)
+        val s2 = Store(dir)
+        assertEquals(wd, s2.workDay())
+        s2.receiveGoods(listOf(GoodsLine(item.id, 100, 1, 10.0)), "shop", "", Pay.VISA, m)   // الشراء بفيزا: مش من الدرج
+        assertTrue(s2.sell(listOf(SaleLine(item.id, item.name, 20.0, 2)), m, null, Pay.CASH, 40.0) > 0)   // ٤٠ كاش
+        assertNull(s2.collect("c1", 50.0, Pay.CASH, m))                                                     // تحصيل ٥٠ كاش
+        s2.addExpense("بوفيه", 15.0, "عشاء", m)                                                           // مصروف ١٥ من الدرج
+        s2.closeShift(m, 0.0)
+        // الوردية اتقفلت ومعندناش وردية مفتوحة — التقرير لسه على يوم الوردية
+        assertNull(s2.anyOpenShift())
+        assertEquals(wd, s2.reportDay())
+        assertEquals(50.0, s2.collectedVia(Pay.CASH), 0.000001)
+        assertEquals(15.0, s2.expensesVia(Pay.CASH), 0.000001)
+        assertEquals(40.0, s2.revenueOf(), 0.000001)
+        val rep = s2.buildDayReport()
+        fun lineOf(needle: String) = rep.lineSequence().firstOrNull { it.contains(needle) } ?: ""
+        fun numOf(t: String): Double = Regex("[0-9][0-9,]*(\\.[0-9]+)?").find(t.replace("\u200e", ""))?.value?.replace(",", "")?.toDouble() ?: -1.0
+        val coll = numOf(lineOf("تحصيل ديون كاش دخل الدرج"))
+        val exp = numOf(lineOf("مصروفات اليوم من الدرج"))
+        val net = numOf(lineOf("الصافي في الدرج بعد المصروفات"))
+        assertEquals(50.0, coll, 0.000001)                       // التحصيل داخل التقرير
+        assertEquals(15.0, exp, 0.000001)                        // والمصروف كمان
+        assertEquals(40.0 + coll - exp, net, 0.000001)            // صافي الدرج = مبيعات + تحصيل − مصروف
+    }
+
+    // ١٧) عكس مصروف من الدرج: الفلوس بترجع إيداع باسم المدير، مش حركة سالبة على الدرج
+    @Test fun expenseReversalRecordsManagerDeposit() {
+        val s = newStore(); val m = manager(s)
+        s.startShift(m, 100.0)
+        s.addExpense("نقل", 20.0, "توصيل", m)
+        val e = s.db.expenses.first { it.type == "نقل" }
+        s.closeShift(m, 0.0)
+        assertNull(s.reverseExpense(e.id, "اتسجل بالغلط", m))
+        assertEquals(1, s.db.drawerDeposits.size)
+        val dep = s.db.drawerDeposits.first()
+        assertEquals(20.0, dep.amount, 0.000001)
+        assertEquals(m.name, dep.byName)                       // كل جنيه بيدخل الدرج له اسم
+        assertEquals(e.id, dep.expenseId)
+        val day = e.workDay.ifBlank { e.date }
+        val moves = s.drawerMoves(day)
+        assertEquals(1, moves.count { it.kind == "مصروف" })    // الأصل بس، القيد العكسي مش حركة درج
+        assertEquals(1, moves.count { it.kind == "إيداع" })
+        assertEquals(20.0, moves.first { it.kind == "إيداع" }.amount, 0.000001)
+        assertEquals(0.0, moves.filter { it.kind != "فتح درج" }.sumOf { it.amount }, 0.000001)   // الدرج رجع زي ما كان
+    }
+
+    // ١٨) سداد المورد مايتعكش من شاشة المصروفات — الدفعة والرصيد لازم يتصلحوا مع بعض
+    @Test fun supplierPaymentExpenseCannotBeReversedAlone() {
+        val s = newStore(); val m = manager(s)
+        s.upsertSupplier(Supplier("s1", "مورد", "0100"))
+        s.startShift(m, 500.0)
+        assertNull(s.paySupplierExpense(s.db.suppliers.first { it.id == "s1" }, 100.0, "", Pay.CASH, m))
+        val e = s.db.expenses.first { it.type == "سداد مورد" }
+        s.closeShift(m, 400.0)
+        val msg = s.reverseExpense(e.id, "اتسجل بالغلط", m)
+        assertNotNull(msg)
+        assertTrue(msg!!.contains("سداد المورد"), msg)
+        assertEquals(0, s.db.expenses.count { it.reversalOf == e.id })
+        assertTrue(s.db.drawerDeposits.isEmpty())
+    }
+
+    // ١٩) كود الحضور: ٥ محاولات غلط = قفل دقيقة، محفوظ على القرص
+    @Test fun attendanceCodeLocksAfterFiveAndPersists() {
+        val dir = Files.createTempDirectory("postest").toFile()
+        val s = Store(dir); manager(s); employee(s)
+        repeat(4) { assertEquals("", s.userByCodeChecked("9999").second) }
+        val (u5, msg5) = s.userByCodeChecked("9999")
+        assertNull(u5)
+        assertTrue(msg5.contains("استنى"), msg5)
+        assertNull(s.userByCodeChecked("2222").first)          // الكود الصح مرفوض وقت القفل
+        val s2 = Store(dir)
+        assertTrue(s2.userByCodeChecked("2222").second.contains("استنى"))   // القفل عدّى إعادة التشغيل
+        // القفل على الحضور كله: أي كود (حتى الصح) مرفوض لحد ما الدقيقة تخلص
+        assertNull(s2.userByCodeChecked("1111").first)
+        assertTrue(s2.userByCodeChecked("1111").second.contains("استنى"))
     }
 
 }

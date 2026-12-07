@@ -162,6 +162,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         when {
                             e.reversalOf != 0L -> Text("قيد عكسي", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                             revd -> Text("اتعمله عكس", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            // سداد المورد مربوط بدفعة على حساب المورد: عكسه لوحده بيكدب الحساب، فمفيش زرار عكس
+                            e.type.trim() == "سداد مورد" -> Text("سداد مورد — بيتصلح من حساب المورد", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                             // يوم مفتوح: مسح بكود مدير. يوم/وردية مقفولة: مفيش مسح، عكس المصروف بسبب
                             store.expenseDayOpen(e) -> GhostBtn("مسح", { askDel = e }, Modifier.width(dp(86)), height = 44, tint = Pal.red)
                             else -> GhostBtn("عكس المصروف", { askRev = e }, Modifier.width(dp(140)), height = 44, tint = Pal.red)

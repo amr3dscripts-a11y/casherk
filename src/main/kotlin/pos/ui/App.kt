@@ -64,6 +64,8 @@ fun App(store: Store) {
     // الحالة بتتحسب من الملف المحلي أول حاجة (أوفلاين)، والفحص مع السيرفر في الخلفية بعد ما الشاشة تفتح.
     var showLic by remember { mutableStateOf(false) }
     val hasData = !store.needsSetup
+    // أول ما المحل يتكريت (needsSetup بتقلب false) الحالة تتحدّث فورًا من SETUP لـ TRIAL من غير إعادة تشغيل
+    LaunchedEffect(store.needsSetup) { pos.licence.Licence.evaluate(hasData = !store.needsSetup) }
     LaunchedEffect(Unit) {
         val p0 = pos.licence.Licence.evaluate(hasData = hasData)
         pos.licence.Licence.onBlocked = { }
@@ -81,19 +83,10 @@ fun App(store: Store) {
         }
         return
     }
+    // الترتيب: جهاز جديد بيبدأ بمعالج التجهيز على طول. التفعيل مابيقفلش الطريق على عميل جديد —
+    // زرار «تجديد / تفعيل» في الشريط فوق بيفتح شاشة التفعيل وقت ما يحب. أول ما المحل يتكريت،
+    // البيانات تبقى موجودة والحالة تتحول TRIAL، فالنظام بيشتغل كامل بالشريط لحد ما يتفعّل.
     val licPhase = pos.licence.Licence.phase
-    if ((licPhase == pos.licence.LicPhase.SETUP || licPhase == pos.licence.LicPhase.PENDING) && !hasData) {
-        // جهاز جديد لسه مافيهوش بيانات: التفعيل الأول قبل أي حاجة (ومفيش أي بيانات بتتخفي)
-        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
-            AppTheme(scale) {
-                Box(Modifier.fillMaxSize().background(Pal.sand)) {
-                    pos.licence.LicenceSetupScreen(store) { }
-                    Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
-                }
-            }
-        }
-        return
-    }
     if (store.needsSetup || uid == null) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) {
@@ -340,7 +333,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
                         "purchases" -> if (user.allows("suppliers")) PurchasesScreen(store, user) { toast = it }
                         "staff" -> if (user.allows("staff")) StaffScreen(store, user) { toast = it }
-                        "attendance" -> AttendanceScreen(store, user) { toast = it }
+                        "attendance" -> if (isManager) AttendanceScreen(store, user) { toast = it }
                         "offers" -> if (user.allows("offers")) OffersScreen(store) { toast = it }
                         "raise" -> if (user.allows("prices")) PriceRaiseScreen(store) { toast = it }
                         "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }

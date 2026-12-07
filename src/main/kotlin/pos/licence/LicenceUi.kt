@@ -161,6 +161,7 @@ fun LicenceBanner(phase: LicPhase, onOpen: () -> Unit) {
     val bg: androidx.compose.ui.graphics.Color
     when (phase) {
         LicPhase.TRIAL -> { text = "نسخة غير مفعّلة — شغالة بالكامل. فعّلها عشان تفضل معاك على طول."; fg = Pal.accentDeep; bg = Pal.chipBg }
+        LicPhase.SETUP -> { text = "لسه متفعلتش — كمّل تجهيز المحل عادي، وتقدر تفعّلها في أي وقت."; fg = Pal.accentDeep; bg = Pal.chipBg }
         LicPhase.GRACE -> { text = "انتهى ترخيص ${AppInfo.NAME} — النظام شغال، جدّد خلال ${daysLeft()} يوم."; fg = Pal.accentDeep; bg = Pal.chipBg }
         LicPhase.PENDING -> { text = "طلب التفعيل وصل، بانتظار الموافقة."; fg = Pal.accentDeep; bg = Pal.chipBg }
         LicPhase.READ_ONLY -> { text = "الترخيص موقوف — النظام للقراءة فقط. التقارير والطباعة والتصدير شغالين."; fg = Pal.red; bg = Pal.redSoft }

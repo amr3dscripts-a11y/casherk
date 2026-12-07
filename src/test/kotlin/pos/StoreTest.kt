@@ -854,6 +854,47 @@ class StoreTest {
         assertNull(s.scaleLabelGuess("9999999999999"))                       // ملصق مش مطابق لأي صنف
     }
 
+    // ٢٠) تغيير نوع النشاط بيفلتر الشاشات بس: نفس البيانات ونفس الأرقام ونفس التصدير قبل وبعد
+    @Test fun businessTypeSwitchChangesViewsOnly() {
+        val s = newStore(); val m = manager(s)
+        assertTrue(s.setBusinessType("super", true))
+        val item = s.addItem("شاي", "بقالة", 20.0, 10.0, "2026-01-01", 0, 1)
+        s.upsertCustomer(Customer("c1", "عميل", "0100"))
+        s.upsertSupplier(Supplier("s1", "مورد", "0101"))
+        s.startShift(m, 200.0)
+        s.receiveGoods(listOf(GoodsLine(item.id, 100, 1, 10.0)), "shop", "مورد", Pay.CASH, m)
+        s.sell(listOf(SaleLine(item.id, item.name, 20.0, 2)), m, null, Pay.CASH, 40.0)
+        s.collect("c1", 25.0, Pay.CASH, m)
+        s.addExpense("بوفيه", 12.0, "غدا", m)
+        s.addCashTake(30.0, "سحب", m)
+        s.paySupplierExpense(s.db.suppliers.first { it.id == "s1" }, 50.0, "", Pay.CASH, m)
+        val before = shopSnapshot(s)
+        assertTrue(s.switchBusinessType("play"))          // نوع تاني خالص
+        assertEquals(before, shopSnapshot(s))
+        assertTrue(s.switchBusinessType("spare"))
+        assertEquals(before, shopSnapshot(s))
+        assertFalse(s.switchBusinessType("nope"))         // نوع مش موجود = مفيش تغيير
+        assertEquals("spare", s.db.settings.businessType)
+    }
+
+    /** كل رقم في المحل + محتوى التصدير كله (من غير سطر نوع النشاط نفسه) */
+    private fun shopSnapshot(s: Store): String {
+        val d = s.db
+        val export = pos.data.ExcelExport.contentSignature(s).lineSequence().filterNot { it.contains("نوع النشاط") }.joinToString("\n")
+        return listOf(
+            "items=${d.items.size}:${s.liveItems.sumOf { it.qty }}:${s.liveItems.sumOf { it.wqty }}",
+            "invoices=${d.invoices.size}:${s.revenueOf()}",
+            "profit=${s.profitOf()}",
+            "expenses=${s.expensesTotal()}:${d.expenses.size}",
+            "collections=${d.collections.size}",
+            "owed=${s.totalOwed()}",
+            "suppliers=${d.suppliers.size}:${s.owedTo("s1")}",
+            "shifts=${d.shifts.size}:${d.shifts.sumOf { it.expected }}",
+            "takes=${d.cashTakes.size}:${d.drawerDeposits.size}",
+            "export=$export"
+        ).joinToString("\n")
+    }
+
     // ١٦) تقرير اليوم بعد قفل الوردية بعد نص الليل: التحصيل والمصروف على يوم الوردية، والصافي في الدرج مضبوط
     @Test fun dayReportAfterMidnightCloseCountsTheShiftDay() {
         val dir = Files.createTempDirectory("postest").toFile()

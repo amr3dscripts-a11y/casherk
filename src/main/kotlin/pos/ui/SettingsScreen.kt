@@ -24,6 +24,9 @@ import java.util.UUID
 
 @Composable
 fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
+    // نقطة دخول مخفية لكود المالك: ٥ دوسات على رقم النسخة (مش ظاهرة كزرار ولا مكتوب عليها حاجة)
+    var ownerTaps by remember { mutableStateOf(0) }
+    var ownerOpen by remember { mutableStateOf(false) }
     val s = store.db.settings
     val users = store.db.users
     var edit by remember { mutableStateOf<User?>(null) }
@@ -292,7 +295,9 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("تحديث البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
-            Text("النسخة اللي عندك ${pos.update.Update.currentText()}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text("النسخة اللي عندك ${pos.update.Update.currentText()}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
+                modifier = Modifier.clickable { ownerTaps++; if (ownerTaps >= 5) { ownerTaps = 0; ownerOpen = true } })
+            if (ownerOpen) OwnerTypeSwitchDialog(store, toast) { ownerOpen = false }
             Spacer(Modifier.height(dp(8)))
             val tt = lastChecked?.let { String.format("%02d:%02d", it.hour, it.minute) }
             val newerPub = lastPublished?.takeIf { pos.update.Update.isNewer(it.versionText, pos.update.Update.currentText()) }

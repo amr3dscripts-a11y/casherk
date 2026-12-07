@@ -19,6 +19,9 @@ class Xlsx {
 
     fun sheet(name: String, widths: List<Double>) { sheets += Sheet(name, widths) }
 
+    /** بصمة كل الشيتات وكل الخلايا — للمقارنة قبل/بعد أي تغيير (زي نوع النشاط) */
+    fun signature(): String = sheets.joinToString("\n---\n") { s -> s.name + "\n" + s.rows.toString() }
+
     private fun col(i: Int): String {
         var n = i
         val s = StringBuilder()

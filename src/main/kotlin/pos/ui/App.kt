@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import pos.AppInfo
@@ -551,9 +552,11 @@ private fun SetupScreen(store: Store) {
     var username by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var pin2 by remember { mutableStateOf("") }
+    var bizType by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     fun go() {
         error = when {
+            bizType.isBlank() -> "اختار نوع المحل الأول"
             shop.isBlank() -> "اكتب اسم المحل"
             name.isBlank() -> "اكتب اسمك"
             username.isBlank() -> "اكتب اسم الدخول"
@@ -561,7 +564,11 @@ private fun SetupScreen(store: Store) {
             pin != pin2 -> "الكودين مش زي بعض"
             else -> ""
         }
-        if (error.isEmpty()) store.completeSetup(shop, name, username, pin)
+        if (error.isEmpty()) {
+            store.completeSetup(shop, name, username, pin)
+            // نوع النشاط بيتحدد مرة واحدة هنا، وبيفتح الشاشات اللي تخص النشاط
+            store.setBusinessType(bizType, true)
+        }
     }
     Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
         Column(
@@ -574,7 +581,32 @@ private fun SetupScreen(store: Store) {
             Spacer(Modifier.height(dp(8)))
             Text("البيانات بتتحفظ على الجهاز وحساب ويندوز ده بس. لو اتفرمت أو دخلت بحساب تاني هتبدأ فاضي، واسترجع نسختك من جوجل بالزرار اللي تحت.",
                 color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(dp(10)))
+            Spacer(Modifier.height(dp(12)))
+            Text("نوع المحل", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(dp(2)))
+            Text("بيفتح لك الشاشات اللي تخص نشاطك، والبيانات كلها بتفضل في مكانها.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(dp(8)))
+            pos.data.BusinessTypes.all.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    row.forEach { t ->
+                        val on = bizType == t.id
+                        Column(
+                            Modifier.weight(1f).height(dp(98)).clip(RoundedCornerShape(dp(12)))
+                                .background(if (on) Pal.tealSoft else Pal.white)
+                                .border(BorderStroke(dp(if (on) 2.4f else 1.2f), if (on) Pal.tealDeep else Pal.hair), RoundedCornerShape(dp(12)))
+                                .clickable { bizType = t.id; error = "" }
+                                .padding(horizontal = dp(10), vertical = dp(7)),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(t.label, color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.hint, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(dp(8)))
+            }
+            Spacer(Modifier.height(dp(6)))
             @Composable fun lab(t: String) {
                 Text(t, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(dp(5)))

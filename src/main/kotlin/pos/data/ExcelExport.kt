@@ -333,7 +333,18 @@ object ExcelExport {
         return saveAllUnchecked(store)
     }
 
-    private fun saveAllUnchecked(store: Store): File = write(store, "all") { x ->
+    private fun saveAllUnchecked(store: Store): File = write(store, "all") { x -> buildAll(x, store) }
+
+    /** بصمة محتوى التصدير كله — بتتقارن قبل/بعد تغيير الإعدادات عشان نتأكد إن مفيش رقم اتغير */
+    fun contentSignature(store: Store): String {
+        val x = Xlsx()
+        buildAll(x, store)
+        // سطر «تاريخ التصدير» بيتغير مع الساعة، ومش جزء من محتوى المحل
+        return x.signature().replace(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}"), "<time>")
+    }
+
+    /** كل الشيتات في ملف واحد */
+    private fun buildAll(x: Xlsx, store: Store) {
         shopSheet(x, store)
         itemsSheet(x, store)
         invoiceSheets(x, store)

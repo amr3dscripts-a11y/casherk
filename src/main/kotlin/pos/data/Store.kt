@@ -1172,6 +1172,16 @@ class Store(val dir: File = dataDir()) {
         return true
     }
 
+    /**
+     * تغيير نوع النشاط بكود المالك: بيغيّر الأقسام اللي بتظهر في القوايم بس.
+     * مابيلمسش أصناف ولا فواتير ولا أرصدة ولا إعدادات الوزن ولا المجموعات — عرض مش بيانات.
+     */
+    fun switchBusinessType(type: String): Boolean {
+        if (BusinessTypes.all.none { it.id == type }) return false
+        mutate { d -> d.copy(settings = d.settings.copy(businessType = type)) }
+        return true
+    }
+
     // ---------------- بلايستيشن كافيه ----------------
     /** الأجهزة الشغالة. أول مرة: بنقترح 4 أجهزة بسعر افتراضي يقدر المدير يعدله. */
     fun psDevices(): List<PsDevice> = db.psDevices.filter { it.active }

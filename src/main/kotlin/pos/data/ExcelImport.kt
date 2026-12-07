@@ -125,14 +125,16 @@ object ExcelImport {
     private val sheetBySection = mapOf(
         "items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير",
         "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل",
-        "wastes" to "الهالك", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد"
+        "wastes" to "الهالك", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد",
+        "suppliers" to "الموردين"
     )
 
     /** اسم القسم بصيغة الملف: «ملف أصناف» */
     private val fileLabelBySheet = mapOf(
         "الأصناف" to "أصناف", "العملاء" to "عملاء", "الفواتير" to "فواتير",
         "المشتريات" to "مشتريات", "المرتجعات" to "مرتجعات", "المصروفات" to "مصروفات", "سداد الآجل" to "سداد آجل",
-        "الهالك" to "هالك", "الورديات" to "ورديات", "سحب الإيراد" to "سحب إيراد"
+        "الهالك" to "هالك", "الورديات" to "ورديات", "سحب الإيراد" to "سحب إيراد",
+        "الموردين" to "موردين"
     )
 
     fun sheetOf(section: String): String? = sheetBySection[section]
@@ -569,6 +571,82 @@ object ExcelImport {
         return ImportResult("cashtakes", file.name, toAdd.size, skipped, issues)
     }
 
+
+    /** الموردين: القايمة والدفعات والأرصدة والمرتجعات. بتضيف الناقص بس ومابتمسحش ومابتعيدش حساب */
+    fun suppliers(store: Store, file: File): ImportResult {
+        val read = XlsxRead(file)
+        val rows = read.sheet("الموردين")
+        if (rows.isEmpty()) return ImportResult("suppliers", file.name, issues = listOf(ImportIssue(0, "الصفحة «الموردين» مش موجودة في الملف أو فاضية")))
+        val issues = mutableListOf<ImportIssue>()
+        var added = 0
+        var skipped = 0
+        val db = store.db
+        val newSup = mutableListOf<Supplier>()
+        rows.forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val name = r["الاسم"]?.trim().orEmpty()
+            if (name.isBlank()) { issues += ImportIssue(rowNo, "الصف مالوش اسم مورد"); return@forEachIndexed }
+            val id = r["كود المورد"]?.trim().orEmpty()
+            if ((id.isNotBlank() && (db.suppliers.any { it.id == id } || newSup.any { it.id == id })) ||
+                db.suppliers.any { it.name.trim() == name } || newSup.any { it.name.trim() == name }) { skipped++; return@forEachIndexed }
+            newSup += Supplier(id.ifBlank { java.util.UUID.randomUUID().toString().substring(0, 8) }, name,
+                r["التليفون"]?.trim().orEmpty(), r["ملاحظات"]?.trim().orEmpty())
+        }
+        if (newSup.isNotEmpty()) store.importAppend(suppliers = newSup)
+        added += newSup.size
+
+        val pays = mutableListOf<SupPayment>()
+        read.sheet("دفعات الموردين").forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val idNum = int(r["رقم الدفعة"]) ?: run { issues += ImportIssue(rowNo, "رقم الدفعة مش رقم"); return@forEachIndexed }
+            val id = idNum.toLong()
+            if (db.supPayments.any { it.id == id } || pays.any { it.id == id }) { skipped++; return@forEachIndexed }
+            val amount = num(r["المبلغ"]) ?: run { issues += ImportIssue(rowNo, "مبلغ الدفعة مش رقم"); return@forEachIndexed }
+            val date = r["التاريخ"]?.trim().orEmpty()
+            val time = r["الوقت"]?.trim().orEmpty()
+            pays += SupPayment(id, if (date.isNotBlank()) date + "T" + time.ifBlank { "00:00" } + ":00" else nowStamp(), date,
+                r["كود المورد"]?.trim().orEmpty(), r["المورد"]?.trim().orEmpty(),
+                int(r["فاتورة الشراء"])?.toLong() ?: 0L, amount, ExcelExport.methodOf(r["الطريقة"] ?: ""), r["الموظف"]?.trim().orEmpty(), "")
+        }
+        if (pays.isNotEmpty()) store.importAppend(supPayments = pays)
+        added += pays.size
+
+        val credits = mutableListOf<SupCredit>()
+        read.sheet("أرصدة الموردين").forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val idNum = int(r["رقم الحركة"]) ?: run { issues += ImportIssue(rowNo, "رقم الحركة مش رقم"); return@forEachIndexed }
+            val id = idNum.toLong()
+            if (db.supCredits.any { it.id == id } || credits.any { it.id == id }) { skipped++; return@forEachIndexed }
+            val amount = num(r["المبلغ"]) ?: run { issues += ImportIssue(rowNo, "مبلغ الحركة مش رقم"); return@forEachIndexed }
+            credits += SupCredit(id, r["التاريخ"]?.trim().orEmpty(), r["كود المورد"]?.trim().orEmpty(), amount, r["ملاحظة"]?.trim().orEmpty())
+        }
+        if (credits.isNotEmpty()) store.importAppend(supCredits = credits)
+        added += credits.size
+
+        val rets = mutableListOf<SupplierReturn>()
+        read.sheet("مرتجعات الموردين").forEachIndexed { i, r ->
+            val rowNo = i + 2
+            val idNum = int(r["رقم المرتجع"]) ?: run { issues += ImportIssue(rowNo, "رقم مرتجع المورد مش رقم"); return@forEachIndexed }
+            val id = idNum.toLong()
+            if (db.supplierReturns.any { it.id == id } || rets.any { it.id == id }) { skipped++; return@forEachIndexed }
+            val amount = num(r["المبلغ"]) ?: 0.0
+            val date = r["التاريخ"]?.trim().orEmpty()
+            val time = r["الوقت"]?.trim().orEmpty()
+            rets += SupplierReturn(id, if (date.isNotBlank()) date + "T" + time.ifBlank { "00:00" } + ":00" else nowStamp(), date,
+                r["كود المورد"]?.trim().orEmpty(), r["المورد"]?.trim().orEmpty(),
+                if (r["المكان"]?.trim() == "المخزن") "wh" else "shop",
+                (r["البنود"] ?: "").split("،", ",").map { it.trim() }.filter { it.isNotBlank() },
+                r["السبب"]?.trim().orEmpty(),
+                when (r["التسوية"]?.trim()) { "كاش" -> "cash"; "تبديل" -> "exchange"; "رصيد" -> "credit"; else -> "cash" },
+                amount, ExcelExport.methodOf(r["الطريقة"] ?: ""),
+                if (r["الحالة"]?.trim() == "مستني البضاعة") "open" else "done", r["الموظف"]?.trim().orEmpty())
+        }
+        if (rets.isNotEmpty()) store.importAppend(supplierReturns = rets)
+        added += rets.size
+
+        return ImportResult("suppliers", file.name, added, skipped, issues)
+    }
+
     private fun kindOf(s: String): String = when (s.trim()) {
         "تحصيل" -> "collect"; "دفعة مقدمة" -> "advance"; "باقي محتفظ بيه" -> "change"
         "تطبيق رصيد" -> "applied"; "رصيد مرتجع" -> "returncredit"; "رد رصيد" -> "refund"
@@ -597,6 +675,7 @@ object ExcelImport {
             "wastes" -> wastes(store, file)
             "shifts" -> shifts(store, file)
             "cashtakes" -> cashTakes(store, file)
+            "suppliers" -> suppliers(store, file)
             else -> ImportResult(section, file.name, issues = listOf(ImportIssue(0, "القسم ده مش بيتستورد")))
         }
     } catch (t: Throwable) {

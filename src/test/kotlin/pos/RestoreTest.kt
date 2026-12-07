@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class RestoreTest {
 
     private val sections = listOf("items", "customers", "invoices", "purchases", "returns",
-        "expenses", "debts", "wastes", "shifts", "cashtakes")
+        "expenses", "debts", "wastes", "shifts", "cashtakes", "suppliers")
 
     private fun stockValue(s: Store) = s.db.items.sumOf { (it.qty + it.wqty).toDouble() / it.scale * it.buyPrice }
 
@@ -36,6 +36,14 @@ class RestoreTest {
             Waste(2, "2026-12-06T09:05:00", "2026-12-06", A.db.items[1].id, A.db.items[1].name,
                 A.db.items[1].qty / 3, A.db.items[1].scale, A.db.items[1].unitWord, "تاريخ قديم", 7.25, "محمود")
         ))
+
+        // موردين ودفعاتهم وأرصدتهم ومرتجعاتهم: المحل الأصلي مفيهوش، فبنحطهم عشان القسم يتجرب بجد
+        val sup = Supplier("s1", "شركة النور للتوزيع", "01000000009", "توزيع جملة")
+        A.importAppend(suppliers = listOf(sup),
+            supPayments = listOf(SupPayment(1, "2026-12-05T10:00:00", "2026-12-05", "s1", sup.name, 0L, 150.0, Pay.CASH, "أحمد", "")),
+            supCredits = listOf(SupCredit(1, "2026-12-05", "s1", 25.0, "مرتجع بضاعة")),
+            supplierReturns = listOf(SupplierReturn(1, "2026-12-06T12:00:00", "2026-12-06", "s1", sup.name, "shop",
+                listOf("بيبسي ١.٥ ل ×2"), "بايت", "credit", 44.0, Pay.CASH, "done", "أحمد")))
 
         val b = Files.createTempDirectory("dst").toFile()
         val B = Store(b)
@@ -102,6 +110,13 @@ class RestoreTest {
         assertEquals(A.db.cashTakes.size, B.db.cashTakes.size, "عدد سحب الإيراد")
         assertEquals(A.db.cashTakes.sumOf { it.amount }, B.db.cashTakes.sumOf { it.amount }, 0.000001, "إجمالي سحب الإيراد")
         assertEquals(A.db.cashTakes.map { it.byName }.sorted(), B.db.cashTakes.map { it.byName }.sorted(), "اللي سحب")
+
+        // الموردين
+        assertEquals(A.db.suppliers.size, B.db.suppliers.size, "عدد الموردين")
+        assertEquals(A.db.supPayments.sumOf { it.amount }, B.db.supPayments.sumOf { it.amount }, 0.000001, "دفعات الموردين")
+        assertEquals(A.db.supCredits.sumOf { it.amount }, B.db.supCredits.sumOf { it.amount }, 0.000001, "أرصدة الموردين")
+        assertEquals(A.db.supplierReturns.sumOf { it.amount }, B.db.supplierReturns.sumOf { it.amount }, 0.000001, "مرتجعات الموردين")
+        assertEquals(A.db.supplierReturns.firstOrNull()?.lines, B.db.supplierReturns.firstOrNull()?.lines, "بنود مرتجع المورد")
 
         // الرصيد على العميل لازم يطلع زي الأصل
         A.db.customers.forEach { c ->

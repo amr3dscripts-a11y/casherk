@@ -179,6 +179,34 @@ object ExcelExport {
         }
     }
 
+
+    /** الموردين: القايمة + الدفعات + الأرصدة + المرتجعات في ملف واحد، أربع صفحات */
+    private fun suppliersSheets(x: Xlsx, store: Store) {
+        x.sheet("الموردين", listOf(12.0, 28.0, 16.0, 40.0))
+        x.head("كود المورد", "الاسم", "التليفون", "ملاحظات")
+        store.db.suppliers.sortedBy { it.name }.forEach { s -> x.row(s.id, s.name, s.phone, s.notes) }
+
+        x.sheet("دفعات الموردين", listOf(12.0, 12.0, 8.0, 12.0, 26.0, 12.0, 12.0, 14.0, 16.0))
+        x.head("رقم الدفعة", "التاريخ", "الوقت", "كود المورد", "المورد", "المبلغ", "الطريقة", "الموظف", "فاتورة الشراء")
+        store.db.supPayments.sortedBy { it.ts }.forEach { p ->
+            x.row(p.id, p.date.ifBlank { p.ts.take(10) }, timeOf(p.ts), p.supplierId, p.supplierName, p.amount,
+                methodAr(p.method), p.by, if (p.purchaseId > 0) p.purchaseId else "")
+        }
+
+        x.sheet("أرصدة الموردين", listOf(12.0, 12.0, 26.0, 12.0, 40.0))
+        x.head("رقم الحركة", "التاريخ", "كود المورد", "المبلغ", "ملاحظة")
+        store.db.supCredits.sortedBy { it.date }.forEach { c -> x.row(c.id, c.date, c.supplierId, c.amount, c.note) }
+
+        x.sheet("مرتجعات الموردين", listOf(12.0, 12.0, 8.0, 12.0, 26.0, 12.0, 30.0, 22.0, 14.0, 12.0, 14.0, 10.0, 16.0))
+        x.head("رقم المرتجع", "التاريخ", "الوقت", "كود المورد", "المورد", "المكان", "البنود", "السبب", "التسوية", "المبلغ", "الطريقة", "الحالة", "الموظف")
+        store.db.supplierReturns.sortedBy { it.ts }.forEach { r ->
+            x.row(r.id, r.date.ifBlank { r.ts.take(10) }, timeOf(r.ts), r.supplierId, r.supplierName,
+                if (r.place == "wh") "المخزن" else "المحل", r.lines.joinToString("، "), r.reason,
+                when (r.settle) { "cash" -> "كاش"; "exchange" -> "تبديل"; "credit" -> "رصيد"; else -> r.settle },
+                r.amount, methodAr(r.method), if (r.status == "open") "مستني البضاعة" else "خلصت", r.byName)
+        }
+    }
+
     private fun customersSheet(x: Xlsx, store: Store) {
         x.sheet("العملاء", listOf(26.0, 16.0, 12.0, 18.0, 14.0))
         x.head("الاسم", "التليفون", "الحد الأقصى", "الباركود", "الرصيد عليه")
@@ -245,6 +273,7 @@ object ExcelExport {
         "wastes" -> write(store, "wastes") { wastesSheet(it, store) }
         "shifts" -> write(store, "shifts") { shiftsSheet(it, store) }
         "cashtakes" -> write(store, "cashtakes") { cashTakesSheet(it, store) }
+        "suppliers" -> write(store, "suppliers") { suppliersSheets(it, store) }
         "reports" -> write(store, "reports") { reportsSheet(it, store) }
         else -> saveAll(store)
     }
@@ -261,6 +290,7 @@ object ExcelExport {
         wastesSheet(x, store)
         shiftsSheet(x, store)
         cashTakesSheet(x, store)
+        suppliersSheets(x, store)
         customersSheet(x, store)
         reportsSheet(x, store)
     }

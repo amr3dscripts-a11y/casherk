@@ -892,9 +892,14 @@ class Store(val dir: File = dataDir()) {
         wastes: List<Waste> = emptyList(),
         shifts: List<Shift> = emptyList(),
         cashTakes: List<CashTake> = emptyList(),
+        suppliers: List<Supplier> = emptyList(),
+        supPayments: List<SupPayment> = emptyList(),
+        supCredits: List<SupCredit> = emptyList(),
+        supplierReturns: List<SupplierReturn> = emptyList(),
         nextInvoice: Long = 0
     ) {
-        if (items.isEmpty() && customers.isEmpty() && invoices.isEmpty() && purchases.isEmpty() && returns.isEmpty() && expenses.isEmpty() && collections.isEmpty() && wastes.isEmpty() && shifts.isEmpty() && cashTakes.isEmpty()) return
+        if (items.isEmpty() && customers.isEmpty() && invoices.isEmpty() && purchases.isEmpty() && returns.isEmpty() && expenses.isEmpty() && collections.isEmpty() && wastes.isEmpty() && shifts.isEmpty() && cashTakes.isEmpty()
+            && suppliers.isEmpty() && supPayments.isEmpty() && supCredits.isEmpty() && supplierReturns.isEmpty()) return
         mutate { d ->
             val maxCode = items.mapNotNull { it.code.substringAfter("-").toIntOrNull() }.maxOrNull() ?: 0
             d.copy(
@@ -908,6 +913,10 @@ class Store(val dir: File = dataDir()) {
                 wastes = d.wastes + wastes,
                 shifts = d.shifts + shifts,
                 cashTakes = d.cashTakes + cashTakes,
+                suppliers = d.suppliers + suppliers,
+                supPayments = d.supPayments + supPayments,
+                supCredits = d.supCredits + supCredits,
+                supplierReturns = d.supplierReturns + supplierReturns,
                 nextCode = maxOf(d.nextCode, maxCode + 1),
                 nextInvoice = maxOf(d.nextInvoice, nextInvoice),
                 nextExpense = maxOf(d.nextExpense, (expenses.map { it.id }.maxOrNull() ?: 0L) + 1),

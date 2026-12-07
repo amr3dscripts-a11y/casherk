@@ -18,6 +18,8 @@ fun main() {
     if (!SingleInstance.acquire { wake.value++ }) return
     // أول تشغيل بعد التسمية: نشيل ملفات النسخة القديمة Casherk ونسيب بيانات المحل زي ما هي
     pos.data.OldInstall.cleanupOnce()
+    // الترخيص: بنقرا الملف المحلي قبل ما الشاشة تفتح (الشبكة بتتأجل للخلفية)
+    pos.licence.Licence.load()
     run(wake)
 }
 

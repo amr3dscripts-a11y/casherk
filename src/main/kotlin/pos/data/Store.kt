@@ -328,7 +328,21 @@ class Store(val dir: File = dataDir()) {
         try { onSaved?.invoke() } catch (_: Throwable) {}
     }
 
+    /** الجهاز اتفعّل مرة: العلامة بتتكتب هنا كمان، فمسح ملف الترخيص مايرجّعوش لحالة «مفعلش ولا مرة» */
+    fun markLicenceActivated() {
+        try {
+            if (db.settings.licenceActivated) return
+            synchronized(lock) {
+                val next = db.copy(settings = db.settings.copy(licenceActivated = true))
+                db = next
+                save(next)
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun mutate(f: (Db) -> Db) {
+        // الترخيص الموقوف = قراءة فقط: مفيش أي كتابة على بيانات المحل. القراءة والتقارير والتصدير شغالين عادي.
+        if (pos.licence.Licence.readOnly) { try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}; return }
         synchronized(lock) {
             val next = f(db)
             db = next

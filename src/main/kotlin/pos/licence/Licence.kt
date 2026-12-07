@@ -1,0 +1,254 @@
+package pos.licence
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import pos.AppInfo
+import pos.data.dataDir
+import java.io.File
+import java.math.BigInteger
+import java.security.AlgorithmParameters
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
+import java.security.spec.ECPublicKeySpec
+import java.util.Base64
+import java.util.UUID
+
+/**
+ * ترخيص OdyCash على جهاز المحل.
+ *
+ * القواعد اللي بنمشي عليها (اتفقت مع أمرو):
+ * 1) جهاز فيه بيانات وماعملش تفعيل ولا مرة: شغال بالكامل، وفيه شريط «نسخة غير مفعّلة» للأبد، مفيش عدّاد ومفيش قفل.
+ * 2) جهاز اتعمل عليه تفعيل مرة: لو الترخيص خلص أو اتلغى، بيتحسب من exp + grace_days. مسح الملف المحلي
+ *    مابيرجّعوش لـ«مفعلش ولا مرة» — بيرجع PENDING أو GRACE، يعني الشريط مش باب خلفي.
+ * 3) القفل (قراءة فقط) بييجي من السيرفر بس (revoked/expired) أو من انتهاء المدة، ومابيمسحش ولا بيخفي بيانات أبدًا.
+ * 4) التوقيع بيتشاف على الجهاز بالمفتاح العام المثبّت، فالتوكن شغال أوفلاين. مابننسألش السيرفر عن المفتاح.
+ */
+@Serializable
+data class LicState(
+    val email: String = "",              // إيميل حساب جوجل اللي المحل سجل بيه (lowercase)
+    val name: String = "",               // اسم المحل اللي اتكتب في شاشة التفعيل
+    val fingerprint: String = "",        // بصمة الجهاز: بتتولد مرة وبتتحفظ، عمرها ما بتتحسب من حاجة بتتغير
+    val token: String = "",              // آخر توكن اتشاف بنجاح
+    val expFloor: Long = 0L,             // أعلى exp اتشاف — أرضية، عشان تغيير ساعة الجهاز مايمدّدش الترخيص
+    val graceDays: Int = 7,
+    val lastCheckAt: Long = 0L,
+    val requestId: String = "",          // رقم الطلب المعلق اللي السيرفر رجّعه
+    val activatedOnce: Boolean = false,  // اتوصلنا بتوكن سليم مرة واحدة على الأقل (بيتكتب في مكانين)
+    val graceStart: Long = 0L            // بداية مهلة التحقق لو التوكن المحلي ضاع بعد التفعيل
+)
+
+/** حالة الترخيص زي ما الشاشة بتعرضها */
+enum class LicPhase {
+    SETUP,        // جهاز جديد مفيش فيه بيانات: شاشة التفعيل بس
+    TRIAL,        // فيه بيانات وماتفعّلش ولا مرة: شغال بالكامل + شريط
+    ACTIVE,       // مفعّل وساري
+    GRACE,        // الترخيص خلص بس لسه في مهلة السماح
+    PENDING,      // مستني موافقة الإدارة
+    READ_ONLY,    // قراءة فقط (خلاص عدّت المهلة أو التوكن بايظ)
+    EXPIRED,      // السيرفر قال expired
+    REVOKED,      // السيرفر قال revoked
+    INVALID       // التوكن مش سليم أو مش بتاع الجهاز ده
+}
+
+/** اللي جوه التوكن بعد ما التوقيع يتشاف */
+data class LicPayload(
+    val v: Int,
+    val lid: String,
+    val shopName: String,
+    val shopEmail: String,
+    val fingerprint: String,
+    val iat: Long,
+    val exp: Long,
+    val graceDays: Int,
+    val kid: String
+)
+
+object Licence {
+    // المفتاح العام المثبّت (ECDSA P-256). ممنوع يتغير إلا مع نشر مفتاح جديد على السيرفر.
+    private const val KID = "casherk-licence-1"
+    private const val PUB_X = "x_1MBAw3macG-9QeiQaRH8r56lxL3kvEep8SAS0RJkA"
+    private const val PUB_Y = "wLllRk5XodE7JJeJahrdaZqbwNRwX7zx5sUdo9Z4HV4"
+
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val b64u: Base64.Decoder = Base64.getUrlDecoder()
+    private val b64uEnc: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
+
+    private fun file() = File(dataDir(), "licence.json")
+    private fun marker() = File(dataDir(), ".od-c")
+
+    @Volatile private var st: LicState = LicState()
+
+    /** الحالة اللي الشاشة بتقراها — Compose state عشان أي تغيير يعمل recompose */
+    var phase by mutableStateOf(LicPhase.TRIAL)
+        private set
+
+    /** اللي بيتنادى لو المستخدم حاول يكتب في وضع القراءة فقط (عشان الشاشة تقول السبب) */
+    var onBlocked: (() -> Unit)? = null
+
+    /** آخر رسالة خطأ للعرض في شاشة التفعيل */
+    var lastError by mutableStateOf("")
+        private set
+
+    /** مستني موافقة: رقم الطلب */
+    var pendingId by mutableStateOf("")
+        private set
+
+    val readOnly: Boolean get() = phase == LicPhase.READ_ONLY || phase == LicPhase.EXPIRED ||
+        phase == LicPhase.REVOKED || phase == LicPhase.INVALID
+
+    val state: LicState get() = st
+    fun email(): String = st.email
+    fun name(): String = st.name
+
+    /** exp المعروض في الإعدادات (0 = مفيش) */
+    fun expiresAt(): Long = st.expFloor
+
+    fun load() {
+        try {
+            if (file().isFile) st = json.decodeFromString(LicState.serializer(), file().readText())
+        } catch (_: Throwable) { st = LicState() }
+        if (st.fingerprint.isBlank()) { st = st.copy(fingerprint = UUID.randomUUID().toString()); save() }
+        if (marker().isFile) st = st.copy(activatedOnce = true)
+        // لو التوكن المحلي اتمسح بعد ما الجهاز اتفعّل، العلامة دي بتمنع الرجوع لـ«مفعلش ولا مرة»
+        if (st.activatedOnce) markMarker()
+    }
+
+    private fun save() { try { file().parentFile?.mkdirs(); file().writeText(json.encodeToString(LicState.serializer(), st)) } catch (_: Throwable) {} }
+    private fun markMarker() { try { marker().writeText("1") } catch (_: Throwable) {} }
+
+    fun setShop(name: String, email: String) {
+        st = st.copy(name = name.trim(), email = email.trim().lowercase())
+        save()
+    }
+
+    /** بيتنادى من الإعدادات بعد أي تفعيل ناجح: العلامة بتتكتب في ملف الترخيص وفي بيانات المحل */
+    fun markActivated(alsoInShop: () -> Unit) {
+        st = st.copy(activatedOnce = true)
+        save(); markMarker()
+        try { alsoInShop() } catch (_: Throwable) {}
+    }
+
+    /** بصمة الجهاز للطلب */
+    fun fingerprint(): String = st.fingerprint
+
+    /**
+     * بيحسب الحالة من غير شبكة. hasData = المحل فيه بيانات (أصناف/فواتير/مستخدمين).
+     * بيتنادى في أول تشغيل، وبعد كل تحقق، وعند تغيير التاريخ.
+     */
+    fun evaluate(hasData: Boolean, serverPhase: LicPhase? = null, nowSec: Long = System.currentTimeMillis() / 1000): LicPhase {
+        val exp = maxOf(st.expFloor, verifyToken(st.token)?.exp ?: 0L)
+        val p: LicPhase = when {
+            serverPhase == LicPhase.REVOKED -> LicPhase.REVOKED
+            exp > 0L && nowSec < exp -> LicPhase.ACTIVE
+            exp > 0L && nowSec < exp + st.graceDays * 86400L -> LicPhase.GRACE
+            exp > 0L -> LicPhase.READ_ONLY
+            serverPhase == LicPhase.EXPIRED -> LicPhase.EXPIRED
+            serverPhase == LicPhase.PENDING -> LicPhase.PENDING
+            // جهاز جديد بعت طلب ولسه مستني الموافقة: شاشة الانتظار (لو مفيش بيانات)
+            st.requestId.isNotBlank() && !hasData -> LicPhase.PENDING
+            st.activatedOnce -> {
+                // اتفعّل قبل كده والتوكن مش موجود/مش متحقق: مهلة تحقق، وبعدها قراءة فقط. مش «مفعلش ولا مرة».
+                val start = if (st.graceStart > 0) st.graceStart else nowSec
+                if (st.graceStart == 0L) { st = st.copy(graceStart = start); save() }
+                if (nowSec < start + st.graceDays * 86400L) LicPhase.GRACE else LicPhase.READ_ONLY
+            }
+            hasData -> LicPhase.TRIAL
+            else -> LicPhase.SETUP
+        }
+        phase = p
+        return p
+    }
+
+    /** التحقق من التوكن أوفلاين: بيرجع المحتوى لو التوقيع والجهاز والإيميل صح، وإلا null */
+    fun verifyToken(token: String, pub: java.security.PublicKey? = null): LicPayload? {
+        val t = token.trim()
+        val dot = t.indexOf('.')
+        if (dot <= 0 || dot == t.length - 1) return null
+        val payloadB64 = t.substring(0, dot)
+        val sigB64 = t.substring(dot + 1)
+        val sig = try { b64u.decode(sigB64) } catch (_: Throwable) { return null }
+        if (sig.size != 64) return null
+        val ok = try {
+            val s = Signature.getInstance("SHA256withECDSA")
+            s.initVerify(pub ?: publicKey())
+            s.update(payloadB64.toByteArray(Charsets.US_ASCII))
+            s.verify(derSig(sig))
+        } catch (_: Throwable) { return null }
+        if (!ok) return null
+        val obj = try { json.parseToJsonElement(String(b64u.decode(payloadB64), Charsets.UTF_8)).jsonObject } catch (_: Throwable) { return null }
+        fun s(k: String) = obj[k]?.jsonPrimitive?.content ?: ""
+        fun n(k: String) = obj[k]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+        val p = LicPayload(
+            v = (obj["v"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1),
+            lid = s("lid"), shopName = s("shop_name"), shopEmail = s("shop_email"),
+            fingerprint = s("fingerprint"), iat = n("iat"), exp = n("exp"),
+            graceDays = (obj["grace_days"]?.jsonPrimitive?.content?.toIntOrNull() ?: 7), kid = s("kid")
+        )
+        if (p.kid != KID) return null
+        if (st.fingerprint.isNotBlank() && p.fingerprint != st.fingerprint) return null
+        if (st.email.isNotBlank() && !p.shopEmail.equals(st.email, ignoreCase = true)) return null
+        if (p.exp <= 0L) return null
+        return p
+    }
+
+    /** المفتاح العام المثبّت في البرنامج */
+    fun publicKey(): java.security.PublicKey {
+        val params = AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }
+            .getParameterSpec(ECParameterSpec::class.java)
+        val point = ECPoint(BigInteger(1, b64u.decode(PUB_X)), BigInteger(1, b64u.decode(PUB_Y)))
+        return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(point, params))
+    }
+
+    /** ECDSA في JCA بيطلب DER، والتوكن فيه r||s خام (64 بايت) — التحويل هنا */
+    internal fun derSig(raw: ByteArray): ByteArray {
+        require(raw.size == 64) { "signature must be 64 bytes" }
+        fun int(b: ByteArray): ByteArray {
+            var i = 0
+            while (i < b.size - 1 && b[i] == 0.toByte()) i++
+            var v = b.copyOfRange(i, b.size)
+            if (v[0].toInt() and 0x80 != 0) v = byteArrayOf(0) + v
+            return v
+        }
+        val r = int(raw.copyOfRange(0, 32)); val s = int(raw.copyOfRange(32, 64))
+        val body = byteArrayOf(0x02, r.size.toByte()) + r + byteArrayOf(0x02, s.size.toByte()) + s
+        return byteArrayOf(0x30, body.size.toByte()) + body
+    }
+
+    /** حفظ توكن اتشاف صح: بيحدّث الأرضية والعلامة والحالة */
+    fun acceptToken(token: String, p: LicPayload, alsoInShop: () -> Unit) {
+        st = st.copy(
+            token = token.trim(), expFloor = maxOf(st.expFloor, p.exp), graceDays = p.graceDays.coerceIn(0, 365),
+            name = if (st.name.isBlank()) p.shopName else st.name,
+            email = if (st.email.isBlank()) p.shopEmail.lowercase() else st.email,
+            lastCheckAt = System.currentTimeMillis(), graceStart = 0L, requestId = ""
+        )
+        save()
+        if (!st.activatedOnce) markActivated(alsoInShop)
+        pendingId = ""
+        evaluate(hasData = true)
+    }
+
+    fun setPending(requestId: String) {
+        st = st.copy(requestId = requestId, lastCheckAt = System.currentTimeMillis())
+        save(); pendingId = requestId
+        phase = LicPhase.PENDING
+    }
+
+    fun setServerPhase(p: LicPhase) { phase = p; if (p == LicPhase.PENDING) pendingId = st.requestId }
+
+    fun noteCheck() { st = st.copy(lastCheckAt = System.currentTimeMillis()); save() }
+
+    fun error(msg: String) { lastError = msg }
+    fun clearError() { lastError = "" }
+
+    /** للأختبارات: تصفير الحالة من غير لمس الملفات */
+    internal fun resetForTest(s: LicState, hasData: Boolean, nowSec: Long = System.currentTimeMillis() / 1000) { st = s; evaluate(hasData, nowSec = nowSec) }
+}

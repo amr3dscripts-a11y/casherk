@@ -1,0 +1,112 @@
+package pos
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
+import pos.licence.LicPhase
+import pos.licence.Licence
+import pos.licence.LicState
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+
+/** الترخيص: التوقيع أوفلاين، والحالات، وباب واحد للاتجاه (مسح الملف مايرجّعش لـ«مفعلش ولا مرة») */
+class LicenceTest {
+
+    private val b64 = Base64.getUrlEncoder().withoutPadding()
+    private fun s(b: ByteArray) = b64.encodeToString(b)
+
+    private fun rawFromDer(der: ByteArray): ByteArray {
+        var i = 0
+        assertEquals(0x30, der[i].toInt()); i++
+        var len = der[i].toInt() and 0xff; i++
+        if (len and 0x80 != 0) { val n = len and 0x7f; len = 0; repeat(n) { len = (len shl 8) or (der[i].toInt() and 0xff); i++ } }
+        fun int(): ByteArray {
+            assertEquals(0x02, der[i].toInt()); i++
+            val l = der[i].toInt() and 0xff; i++
+            var v = der.copyOfRange(i, i + l); i += l
+            var k = 0
+            while (k < v.size - 1 && v[k] == 0.toByte()) k++
+            v = v.copyOfRange(k, v.size)
+            val out = ByteArray(32)
+            System.arraycopy(v, 0, out, 32 - v.size, v.size)
+            return out
+        }
+        val r = int(); val ss = int()
+        return r + ss
+    }
+
+    private fun sign(payload: String, kp: java.security.KeyPair): String {
+        val p64 = s(payload.toByteArray(Charsets.UTF_8))
+        val sg = Signature.getInstance("SHA256withECDSA")
+        sg.initSign(kp.private)
+        sg.update(p64.toByteArray(Charsets.US_ASCII))
+        return p64 + "." + s(rawFromDer(sg.sign()))
+    }
+
+    private fun payload(exp: Long, fp: String, email: String, kid: String = "casherk-licence-1") =
+        """{"v":1,"lid":"lic-1","shop_name":"سوير ماركت النور","shop_email":"$email","fingerprint":"$fp","iat":1700000000,"exp":$exp,"grace_days":7,"kid":"$kid"}"""
+
+    @Test fun `توكن سليم بيتقرا والتوقيع صح`() {
+        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        Licence.resetForTest(LicState(email = "shop@example.com", fingerprint = "fp-12345678"), hasData = true)
+        val t = sign(payload(2000000000L, "fp-12345678", "shop@example.com"), kp)
+        val p = Licence.verifyToken(t, kp.public)
+        assertNotNull(p)
+        assertEquals("lic-1", p!!.lid)
+        assertEquals(2000000000L, p.exp)
+        assertEquals(7, p.graceDays)
+    }
+
+    @Test fun `توكن متلاعب فيه بيترفض`() {
+        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        Licence.resetForTest(LicState(email = "shop@example.com", fingerprint = "fp-12345678"), hasData = true)
+        val good = sign(payload(2000000000L, "fp-12345678", "shop@example.com"), kp)
+        val parts = good.split(".")
+        val bad = s(payload(2100000000L, "fp-12345678", "shop@example.com").toByteArray()) + "." + parts[1]
+        assertNull(Licence.verifyToken(bad, kp.public))
+        assertNull(Licence.verifyToken(good.dropLast(4), kp.public))
+    }
+
+    @Test fun `توكن جهاز تاني أو إيميل تاني بيترفض`() {
+        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        Licence.resetForTest(LicState(email = "shop@example.com", fingerprint = "fp-12345678"), hasData = true)
+        assertNull(Licence.verifyToken(sign(payload(2000000000L, "fp-99999999", "shop@example.com"), kp), kp.public))
+        assertNull(Licence.verifyToken(sign(payload(2000000000L, "fp-12345678", "other@example.com"), kp), kp.public))
+        assertNull(Licence.verifyToken(sign(payload(2000000000L, "fp-12345678", "shop@example.com", kid = "old-key"), kp), kp.public))
+    }
+
+    @Test fun `جهاز فيه بيانات ومفعلش ولا مرة شغال بالكامل للأبد`() {
+        Licence.resetForTest(LicState(), hasData = true)
+        assertEquals(LicPhase.TRIAL, Licence.evaluate(hasData = true, nowSec = 1000L))
+        assertEquals(LicPhase.TRIAL, Licence.evaluate(hasData = true, nowSec = 9_000_000_000L))
+        assertFalse(Licence.readOnly)
+    }
+
+    @Test fun `جهاز جديد مفيش فيه بيانات شاشة تفعيل`() {
+        Licence.resetForTest(LicState(), hasData = false)
+        assertEquals(LicPhase.SETUP, Licence.evaluate(hasData = false, nowSec = 1000L))
+    }
+
+    @Test fun `مفعل وساري وبعده مهلة وبعدها قراءة فقط`() {
+        val now = 1_700_000_000L
+        Licence.resetForTest(LicState(activatedOnce = true, expFloor = now + 10 * 86400L), hasData = true)
+        assertEquals(LicPhase.ACTIVE, Licence.evaluate(hasData = true, nowSec = now))
+        assertEquals(LicPhase.GRACE, Licence.evaluate(hasData = true, nowSec = now + 12 * 86400L))
+        assertEquals(LicPhase.READ_ONLY, Licence.evaluate(hasData = true, nowSec = now + 20 * 86400L))
+        assertTrue(Licence.readOnly)
+    }
+
+    @Test fun `مسح التوكن بعد التفعيل مايرجّعش لحالة مفعلش ولا مرة`() {
+        val now = 1_700_000_000L
+        Licence.resetForTest(LicState(activatedOnce = true, token = "", expFloor = 0L), hasData = true, nowSec = now)
+        assertEquals(LicPhase.GRACE, Licence.evaluate(hasData = true, nowSec = now))
+        assertEquals(LicPhase.READ_ONLY, Licence.evaluate(hasData = true, nowSec = now + 8 * 86400L))
+    }
+
+    @Test fun `السيرفر لما يقول موقوف الحالة قراءة فقط`() {
+        Licence.resetForTest(LicState(activatedOnce = true, expFloor = 9_000_000_000L), hasData = true)
+        assertEquals(LicPhase.REVOKED, Licence.evaluate(hasData = true, serverPhase = LicPhase.REVOKED, nowSec = 1000L))
+        assertTrue(Licence.readOnly)
+    }
+}

@@ -265,6 +265,7 @@ data class Settings(
     val returnPinLimit: Double = 500.0,   // مرتجع موظف فوق المبلغ ده محتاج كود المدير
     val brandMode: String = "both",       // شكل الهوية على الشاشة والفاتورة وتابلت الأسعار: both (صورة واسم) | image (صورة بس) | name (اسم بس)
     val logoPng: String = "",             // شعار المحل: PNG صغير base64 (إضافة جديدة، النسخ القديمة بتتجاهله)
+    val licenceActivated: Boolean = false,   // الجهاز اتفعّل مرة واحدة على الأقل (إضافة جديدة، النسخ القديمة بتتجاهلها)
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
     val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
     val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)

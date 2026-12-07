@@ -60,24 +60,70 @@ fun App(store: Store) {
     // الفحص هنا كان بيفتح نافذة التحديث مع كل تسجيل دخول، حتى لو المستخدم داخل يبيع بس.
     LaunchedEffect(Unit) { pos.update.Update.cleanupTemp() }
     val uid = userId
+    // ---------- الترخيص ----------
+    // الحالة بتتحسب من الملف المحلي أول حاجة (أوفلاين)، والفحص مع السيرفر في الخلفية بعد ما الشاشة تفتح.
+    var showLic by remember { mutableStateOf(false) }
+    val hasData = !store.needsSetup
+    LaunchedEffect(Unit) {
+        val p0 = pos.licence.Licence.evaluate(hasData = hasData)
+        pos.licence.Licence.onBlocked = { }
+        if (p0 != pos.licence.LicPhase.SETUP && pos.licence.Licence.email().isNotBlank()) {
+            pos.licence.LicenceFlow.refresh(store)
+        }
+        while (true) {
+            kotlinx.coroutines.delay(6 * 3600_000L)
+            if (pos.licence.Licence.phase != pos.licence.LicPhase.SETUP) pos.licence.LicenceFlow.refresh(store)
+        }
+    }
     if (store.loadFailed) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) { RecoveryScreen(store) }
         }
         return
     }
-    if (store.needsSetup || uid == null) {
+    val licPhase = pos.licence.Licence.phase
+    if ((licPhase == pos.licence.LicPhase.SETUP || licPhase == pos.licence.LicPhase.PENDING) && !hasData) {
+        // جهاز جديد لسه مافيهوش بيانات: التفعيل الأول قبل أي حاجة (ومفيش أي بيانات بتتخفي)
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) {
                 Box(Modifier.fillMaxSize().background(Pal.sand)) {
-                    if (store.needsSetup) SetupScreen(store) else LoginScreen(store) { userId = it.id }
+                    pos.licence.LicenceSetupScreen(store) { }
                     Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
                 }
             }
         }
+        return
+    }
+    if (store.needsSetup || uid == null) {
+        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(scale) {
+                Column(Modifier.fillMaxSize().background(Pal.sand)) {
+                    pos.licence.LicenceBanner(licPhase) { showLic = true }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (store.needsSetup) SetupScreen(store) else LoginScreen(store) { userId = it.id }
+                        Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
+                    }
+                }
+            }
+        }
+        if (showLic) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000))) {
+            pos.licence.LicenceSetupScreen(store) { showLic = false }
+        }
     } else {
-        key(uid) {
-            AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { userId = null })
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                pos.licence.LicenceBanner(pos.licence.Licence.phase) { showLic = true }
+                Box(Modifier.weight(1f)) {
+                    key(uid) {
+                        AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { userId = null })
+                    }
+                }
+            }
+            if (showLic) {
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000))) {
+                    pos.licence.LicenceSetupScreen(store) { showLic = false }
+                }
+            }
         }
     }
 }

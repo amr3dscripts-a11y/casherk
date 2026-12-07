@@ -318,22 +318,22 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("عن البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(10)))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BrandMark(72)
+            // الشعار على جنب والدعم على الجنب التاني — الكارت مابيفضلش نصه فاضي
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BrandMark(76)
                 Spacer(Modifier.width(dp(14)))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(pos.AppInfo.NAME, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Text(pos.AppInfo.SUB, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Text("نسخة ${pos.update.Update.currentText()}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }
-            }
-            Spacer(Modifier.height(dp(12)))
-            // الرقم بيتقري من الشمال لليمين، من غير عزل بيتقلب في النص العربي
-            Text("الدعم والاستفسار: " + pos.ltr(pos.AppInfo.PHONE), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(8)))
-            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                PrimaryBtn("اتصال", { openLink("tel:${pos.AppInfo.PHONE_TEL}", toast) }, Modifier.width(dp(170)), height = 54)
-                GhostBtn("واتساب", { openLink("https://wa.me/${pos.AppInfo.PHONE_WA}", toast) }, Modifier.width(dp(170)), height = 54)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("الدعم والاستفسار", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    // الرقم بيتقري من الشمال لليمين، من غير عزل بيتقلب في النص العربي
+                    Text(pos.ltr(pos.AppInfo.PHONE), color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.height(dp(8)))
+                    GhostBtn("واتساب", { openLink("https://wa.me/${pos.AppInfo.PHONE_WA}", toast) }, Modifier.width(dp(170)), height = 52)
+                }
             }
             Spacer(Modifier.height(dp(10)))
             Text(pos.AppInfo.MADE_BY, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)

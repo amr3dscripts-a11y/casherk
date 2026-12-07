@@ -14,7 +14,9 @@ object Brand {
     fun clearCache() = cache.clear()
     /** base64 للشعار: mark = العلامة لوحدها، full = الشعار مع كلمة OdyCash */
     fun b64(kind: String = "mark"): String {
-        cache[kind]?.let { return it }
+        // المفتاح لازم يشيل الوضع كمان: من غيره النسخة الفاتحة بتتحفظ أول مرة وبترجع في الداكن
+        val key = kind + ":" + ThemeState.dark
+        cache[key]?.let { return it }
         // الوضع الداكن: نسخة بنفس المقاسات بلون برتقالي مرفوع وبني فاتح عشان الشكل التاني يفضل باين
         val dark = ThemeState.dark
         val path = when {
@@ -27,7 +29,7 @@ object Brand {
             val bytes = AppInfo::class.java.getResourceAsStream(path)?.use { it.readBytes() } ?: return@runCatching ""
             java.util.Base64.getEncoder().encodeToString(bytes)
         }.getOrDefault("")
-        cache[kind] = s
+        cache[key] = s
         return s
     }
 }

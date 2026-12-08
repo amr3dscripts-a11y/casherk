@@ -260,6 +260,8 @@ private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
     var sizesTxt by remember(live.id) { mutableStateOf(sizes.joinToString("، ")) }
     var colorsTxt by remember(live.id) { mutableStateOf(colors.joinToString("، ")) }
     var draft by remember(live.variants) { mutableStateOf(live.variants.associate { v -> (v.size + "|" + v.color) to (if (v.qty > 0) v.qty.toString() else "") }) }
+    // سعر لكل مقاس: الخلية بتاخد سعر المقاس (0 = سعر الصنف). المحفوظ بيتعرض هنا عشان الحفظ ميمسحوش.
+    var priceDraft by remember(live.variants) { mutableStateOf(sizes.associateWith { sz -> live.variants.firstOrNull { it.size == sz && it.price > 0 }?.price?.let { money(it) } ?: "" }) }
     fun parts(t: String) = t.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
     WideAlertDialog(
         width = 720,
@@ -269,7 +271,9 @@ private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
                 var bad = ""
                 sizes.forEach { sz -> colors.forEach { c ->
                     val q = (draft[sz + "|" + c] ?: "").trim().toIntOrNull() ?: 0
-                    store.setVariantQty(live.id, sz, c, q)?.let { bad = it }
+                    val pr = (priceDraft[sz] ?: "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
+                    val bc = live.variants.firstOrNull { it.size == sz && it.color == c }?.barcode ?: ""
+                    store.setVariantQty(live.id, sz, c, q, pr, bc)?.let { bad = it }
                 } }
                 toast(if (bad.isBlank()) "اتحفظت كميات المقاسات والألوان" else bad)
                 onClose()
@@ -293,7 +297,7 @@ private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
                 if (live.variants.isEmpty()) {
                     Text("مفيش مصفوفة للصنف ده لسه. اكتب المقاسات والألوان فوق واضغط «اعمل المصفوفة».", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (colors.size > 1 || colors.firstOrNull()?.isNotBlank() == true) Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.width(dp(80)))
                         colors.forEach { c -> Text(c, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
                             modifier = Modifier.width(dp(104)), textAlign = TextAlign.Center) }
@@ -311,8 +315,18 @@ private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
                         }
                         Spacer(Modifier.height(dp(6)))
                     }
+                    Spacer(Modifier.height(dp(14)))
+                    Text("سعر كل مقاس (فاضي = سعر الصنف ${money(live.salePrice)} ج.م)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
-                    Text("كل خلية ليها باركود خاص بيها في النسخة الجاية. دلوقتي الكمية بس.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    sizes.forEach { sz ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(sz.ifBlank { "بدون" }, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(110)))
+                            BigField(priceDraft[sz] ?: "", { v -> priceDraft = priceDraft + (sz to v.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) },
+                                money(live.salePrice), Modifier.width(dp(150)), height = 50, keyboardNumbers = true, textSize = 18)
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                    }
+                    Text("سعر المقاس بيتحسب وقت اختيار المقاس في البيع. لو فاضي بياخد سعر الصنف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
             }
         }

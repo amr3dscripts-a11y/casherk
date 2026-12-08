@@ -135,7 +135,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (item.loose) { looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
-        if (item.matrix && item.variants.isNotEmpty()) { variantFor = item; vSize = ""; vColor = ""; return false }
+        if (item.matrix && item.variants.isNotEmpty()) {
+            // لون واحد بس (زي مشروبات الكافيه): بنختاره تلقائي عشان الكاشير يختار المقاس بس
+            val cols = item.variants.map { it.color }.distinct()
+            variantFor = item; vSize = ""; vColor = if (cols.size == 1) cols[0] else ""; return false
+        }
         if (item.mods.isNotEmpty()) { modsFor = item; modsUnit = u; modsPick = emptySet(); return false }
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
@@ -294,9 +298,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         sizes.forEach { sz -> VChip(sz.ifBlank { "بدون" }, vSize == sz) { vSize = sz } }
                     }
-                    Text("اختار اللون", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        colors.forEach { cl -> VChip(cl.ifBlank { "بدون" }, vColor == cl) { vColor = cl } }
+                    if (colors.size > 1 || colors.firstOrNull()?.isNotBlank() == true) {
+                        Text("اختار اللون", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            colors.forEach { cl -> VChip(cl.ifBlank { "بدون" }, vColor == cl) { vColor = cl } }
+                        }
                     }
                     val tail = when {
                         cell == null -> "اختار مقاس ولون عشان تشوف المتاح"

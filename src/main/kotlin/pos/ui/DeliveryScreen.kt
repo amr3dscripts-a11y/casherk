@@ -21,6 +21,8 @@ import pos.data.*
 @Composable
 fun DeliveryScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
+    var areas by remember { mutableStateOf(false) }
+    var repRep by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("all") }
     val all = store.deliveriesLive()
     val shown = if (filter == "all") all else all.filter { it.status == filter }
@@ -28,6 +30,10 @@ fun DeliveryScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("طلبات التوصيل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            GhostBtn("أسعار المناطق", { areas = true }, Modifier.width(dp(200)), height = 56)
+            Spacer(Modifier.width(dp(10)))
+            GhostBtn("تقرير المناديب", { repRep = true }, Modifier.width(dp(200)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             PrimaryBtn("طلب توصيل +", { adding = true }, Modifier.width(dp(250)), height = 56)
         }
         Spacer(Modifier.height(dp(4)))
@@ -72,6 +78,8 @@ fun DeliveryScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
     }
     if (adding) NewDeliveryDialog(store, user, toast) { adding = false }
+    if (areas) AreaFeesDialog(store, toast) { areas = false }
+    if (repRep) RepStatsDialog(store) { repRep = false }
 }
 
 @Composable
@@ -202,6 +210,77 @@ private fun NewDeliveryDialog(store: Store, user: User, toast: (String) -> Unit,
                     if (prepaid) BigField(method, { v -> method = v.take(20) }, "طريقة الدفع", Modifier.width(dp(200)), height = 56)
                 }
                 BigField(note, { v -> note = v.take(80) }, "ملاحظة (اختياري)", Modifier.fillMaxWidth(), height = 56)
+            }
+        }
+    )
+}
+
+/** أسعار المناطق: اقتراح بيتعرض للكاشير — المدير بيحدده، والكاشير بيغيّره أو يخليه صفر */
+@Composable
+private fun AreaFeesDialog(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
+    var rows by remember { mutableStateOf(store.db.settings.deliveryAreaFees.toList().sortedBy { it.first }) }
+    fun setRow(i: Int, a: String, f: String) {
+        rows = rows.toMutableList().also { it[i] = a to (f.toDoubleOrNull() ?: 0.0) }
+    }
+    var newArea by remember { mutableStateOf("") }
+    var newFee by remember { mutableStateOf("") }
+    WideAlertDialog(width = 700,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                store.db.settings.deliveryAreaFees.keys.toList().forEach { store.removeDeliveryAreaFee(it) }
+                rows.forEach { (a, f) -> if (a.isNotBlank()) store.setDeliveryAreaFee(a, f) }
+                toast("اتحفظت أسعار المناطق (اقتراح للكاشير)")
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("أسعار التوصيل للمناطق", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(630)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("ده اقتراح بس: لما الكاشير يكتب اسم المنطقة، السعر بيظهر جنب خانة الرسوم وهو حر يغيّره أو يخليه صفر.",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                rows.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        BigField(r.first, { v -> setRow(i, v.take(25), if (r.second <= 0.0) "" else money(r.second).replace(",", "")) }, "المنطقة", Modifier.weight(1f), height = 52)
+                        BigField(if (r.second <= 0.0) "" else r.second.toString(), { v -> setRow(i, r.first, v.filter { c -> c.isDigit() || c == '.' }.take(7)) }, "الرسوم", Modifier.width(dp(150)), height = 52, keyboardNumbers = true)
+                        GhostBtn("✕", { rows = rows.toMutableList().also { it.removeAt(i) } }, Modifier.width(dp(48)), height = 52, tint = Pal.red)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(newArea, { v -> newArea = v.take(25) }, "منطقة جديدة", Modifier.weight(1f), height = 52)
+                    BigField(newFee, { v -> newFee = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "الرسوم", Modifier.width(dp(150)), height = 52, keyboardNumbers = true)
+                    GhostBtn("أضف", {
+                        if (newArea.isNotBlank()) {
+                            rows = rows + (newArea.trim() to (newFee.toDoubleOrNull() ?: 0.0))
+                            newArea = ""; newFee = ""
+                        }
+                    }, Modifier.width(dp(110)), height = 52)
+                }
+            }
+        }
+    )
+}
+
+/** أداء المناديب النهاردة: المتسلم والمرتجع والرسوم لكل مندوب */
+@Composable
+private fun RepStatsDialog(store: Store, onClose: () -> Unit) {
+    val stats = store.repStats(today(), today()).toList().sortedByDescending { it.second.fees }
+    WideAlertDialog(width = 640,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("أداء المناديب النهاردة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(570)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (stats.isEmpty()) Text("مفيش طلبات توصيل النهاردة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                stats.forEach { (rep, st) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(rep, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text("اتسلم " + st.delivered + " · مرتجع " + st.returned + " · رسوم " + money(st.fees) + " ج.م",
+                            color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    }
+                }
             }
         }
     )

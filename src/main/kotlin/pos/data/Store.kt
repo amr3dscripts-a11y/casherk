@@ -2674,6 +2674,31 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    /** أداء كل مندوب في فترة: المتسلم والمرتجع والرسوم */
+    fun repStats(fromIso: String, toIso: String): Map<String, RepStat> {
+        val f = toIsoDate(fromIso); val t = toIsoDate(toIso)
+        val list = db.deliveries.filter { it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
+        return list.groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
+            .mapValues { (_, v) ->
+                RepStat(
+                    delivered = v.count { it.status == "delivered" },
+                    returned = v.count { it.status == "returned" },
+                    fees = Math.round(v.filter { it.status == "delivered" || it.status == "returned" }.sumOf { it.fee } * 100.0) / 100.0
+                )
+            }
+    }
+
+    /** أسعار المناطق: اقتراح بيتعرض للكاشير، مش إجباري ولا ثابت */
+    fun setDeliveryAreaFee(area: String, fee: Double) {
+        val a = area.trim()
+        if (a.isBlank()) return
+        val f = Math.round(fee.coerceAtLeast(0.0) * 100.0) / 100.0
+        mutate { d0 -> d0.copy(settings = d0.settings.copy(deliveryAreaFees = d0.settings.deliveryAreaFees + (a to f))) }
+    }
+    fun removeDeliveryAreaFee(area: String) {
+        mutate { d0 -> d0.copy(settings = d0.settings.copy(deliveryAreaFees = d0.settings.deliveryAreaFees - area)) }
+    }
+
     /** اللي مع كل مندوب كاش من الطلبات المتسلمة (تحصيل عند الاستلام) ولسه ما اتقفلش */
     fun repCash(): Map<String, Double> = db.deliveries
         .filter { it.status == "delivered" && it.payment == "cod" && !it.settled }
@@ -3739,3 +3764,6 @@ data class DeliveryReport(
     val count: Int = 0, val delivered: Int = 0, val returned: Int = 0,
     val fees: Double = 0.0, val perRep: Map<String, Double> = emptyMap()
 )
+
+/** أداء مندوب في فترة */
+data class RepStat(val delivered: Int = 0, val returned: Int = 0, val fees: Double = 0.0)

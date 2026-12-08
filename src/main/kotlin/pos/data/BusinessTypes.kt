@@ -13,7 +13,7 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial"
+        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders"
     )
     /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس، و«البلايستيشن» لبلايستيشن كافيه بس. */
     val common: Set<String> = all.toSet() - setOf("testing", "ps", "serial")
@@ -39,7 +39,7 @@ object BusinessTypes {
             line1 = "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر.", line2 = "المشروبات والأكل على الطاولة، والحساب بيتجمع لوحده."),
         BizType("play", "بلايستيشن كافيه", "أجهزة وجلسات بالوقت، ومشروبات على الجلسة", listOf("مشروبات", "سناكس"), false, BizTabs.common + "ps",
             line1 = "أجهزة وجلسات بالوقت.", line2 = "الوقت بيتحسب لوحده، والمشروبات والسناكس بتتحسب على الجلسة."),
-        BizType("sweets", "حلويات", "تورته وحلويات بالكيلو والقطعة والعلبة، وطلبات مسبقة", listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا"), true, BizTabs.common,
+        BizType("sweets", "حلويات", "تورته وحلويات بالكيلو والقطعة والعلبة، وطلبات مسبقة", listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا"), true, BizTabs.common + "preorders",
             line1 = "حلويات بالكيلو والقطعة والعلبة، مع طلبات مسبقة بمواصفاتها.", line2 = "التورتة بمقاسها وطبقاتها ونكهتها، والعربون بيتسجل على الطلب."),
         BizType("gold", "ذهب ومجوهرات", "البيع بالجرام والعيار، والسعر بيتحسب من سعر جرام اليوم", listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر"), true,
             line1 = "بيع بالوزن والعيار، والسعر بيتحسب من سعر جرام اليوم.", line2 = "تحدّث سعر الجرام مرة واحدة، وكل القطع تتسعّر لوحدها."),

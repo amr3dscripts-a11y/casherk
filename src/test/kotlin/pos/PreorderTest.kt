@@ -30,6 +30,7 @@ class PreorderTest {
 
     @Test fun cancelNeedsReasonAndRefundsDeposit() {
         val s = newStore(); val m = manager(s)
+        s.startShift(m, 100.0)   // الدرج لازم يكون مفتوح عشان العربون الكاش يرجع منه
         assertNull(s.addPreorder("أحمد", "", "2026-12-21", "12:00", listOf(cake("بوكس بتيفور", 200.0)), 50.0, Pay.CASH, "", m))
         val p = s.db.preorders.first()
         assertNotNull(s.cancelPreorder(p.id, "  ", m), "قبل إلغاء من غير سبب")

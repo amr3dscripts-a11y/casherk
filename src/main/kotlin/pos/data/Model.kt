@@ -58,7 +58,8 @@ data class Item(
     val karat: Int = 0,                       // عيار الذهب (0 = مش ذهب) | 18 | 21 | 24
     val weightG: Double = 0.0,                // وزن القطعة بالجرام (ذهب ومجوهرات)
     val makingPerG: Double = 0.0,             // مصنعية الجرام
-    val makingFixed: Double = 0.0             // مصنعية مقطوعة على القطعة
+    val makingFixed: Double = 0.0,            // مصنعية مقطوعة على القطعة
+    val noStock: Boolean = false              // معمول في المحل (شاي/قهوة/كركديه/عناب): بيتبيع بسعره، بيظهر في التقارير، ومش بيتخصم من المخزون
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */

@@ -1068,14 +1068,14 @@ class Store(val dir: File = dataDir()) {
         })
     }
 
-    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = ""): Item {
+    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false): Item {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
             buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim(),
-            addedAt = today()
+            addedAt = today(), noStock = noStock
         )
         mutate { d -> d.copy(items = d.items + item, nextCode = d.nextCode + 1) }
         return item
@@ -2876,7 +2876,8 @@ class Store(val dir: File = dataDir()) {
                         val take = cells[v.size to v.color] ?: 0
                         if (take > 0) v.copy(qty = (v.qty - take).coerceAtLeast(0)) else v
                     }
-                    item.copy(qty = item.qty - n - w, variants = vs, soldCount = item.soldCount + n)
+                    if (item.noStock) item.copy(soldCount = item.soldCount + n)
+                    else item.copy(qty = item.qty - n - w, variants = vs, soldCount = item.soldCount + n)
                 }
             }
             val balApplied = if (credit) 0.0 else minOf(balUse, owedIn, total)   // الرصيد بيتخصم تلقائي لأنه جوه owed: صافي الحساب (balanceOf) بيقل بنفس المبلغ
@@ -3044,7 +3045,11 @@ class Store(val dir: File = dataDir()) {
     /** القطع المحجوزة في فواتير معلقة (متاحة تاني أول ما الفاتورة تتكمل أو تتلغي) */
     fun reserved(itemId: String): Int = db.invoices.filter { it.status == "held" }.sumOf { inv -> inv.lines.filter { it.itemId == itemId }.sumOf { it.pieces } }
     /** المتاح للبيع في المحل = كمية المحل - المحجوز */
-    fun available(itemId: String): Int = (db.items.firstOrNull { it.id == itemId }?.qty ?: 0) - reserved(itemId)
+    fun available(itemId: String): Int {
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return 0
+        if (it0.noStock) return 999999
+        return it0.qty - reserved(itemId)
+    }
     fun heldInvoices(): List<Invoice> = db.invoices.filter { it.status == "held" }.sortedBy { it.id }
 
     fun dropHeld(id: Long) = mutate { d -> d.copy(invoices = d.invoices.filterNot { it.id == id && it.status == "held" }) }

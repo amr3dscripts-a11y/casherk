@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -392,6 +393,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var qtyPacks by remember { mutableStateOf(true) }
     var qtyChosen by remember { mutableStateOf(true) }
     var packOn by remember { mutableStateOf(item?.hasPack ?: false) }
+    var noStockOn by remember { mutableStateOf(item?.noStock ?: false) }
     var more by remember { mutableStateOf(false) }
     var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
@@ -458,7 +460,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
                     if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
                 }
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "")).also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also(onCreated)
                     toast("اتضاف: $name")
                     name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
@@ -491,10 +493,10 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     unitType = item.unitType; return@TextButton
                 }
                 if (item == null) {
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "")).also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, qtyPieces, lowIn(lowAt, isLoose) ?: 2, barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also(onCreated)
                     toast("اتضاف: $name")
                 } else {
-                    finish(item.copy(name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = if (canPrice) s else item.salePrice, buyPrice = if (canPrice) b else item.buyPrice,
+                    finish(item.copy(noStock = noStockOn, name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = if (canPrice) s else item.salePrice, buyPrice = if (canPrice) b else item.buyPrice,
                         buyDate = buyDate, qty = item.qty, lowAt = lowIn(lowAt, isLoose) ?: item.lowAt, barcode = barcode.trim(), packBarcode = if (packOn && !isLoose) packBarcode.trim() else "",
                         perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
                         unitType = if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
@@ -572,6 +574,14 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         Spacer(Modifier.height(dp(12)))
                         lbl("عدد القطع في العلبة")
                         BigField(perPack, { perPack = it.filter { c -> c.isDigit() } }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    }
+                }
+                Spacer(Modifier.height(dp(16)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = noStockOn, onCheckedChange = { noStockOn = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                    Column {
+                        Text("معمول في المحل — مش بيتخصم من المخزون", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("زي الشاي والقهوة والكركديه: بيتبيع بسعره وبيظهر في التقارير، ومش بينقص من المخزون.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }
                 }
                 Spacer(Modifier.height(dp(16)))

@@ -23,6 +23,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("open") }
     var contracts by remember { mutableStateOf(false) }
+    var quotes by remember { mutableStateOf(false) }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -35,6 +36,8 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            GhostBtn("عروض الأسعار", { quotes = true }, Modifier.width(dp(190)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             GhostBtn("عقود الصيانة", { contracts = true }, Modifier.width(dp(200)), height = 56)
             Spacer(Modifier.width(dp(10)))
             PrimaryBtn("أمر جديد +", { adding = true }, Modifier.width(dp(230)), height = 56)
@@ -66,6 +69,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
     if (adding) NewWorkOrderDialog(store, user, toast) { adding = false }
     if (contracts) ContractsDialog(store, user, toast) { contracts = false }
+    if (quotes) QuotesDialog(store, user, toast) { quotes = false }
 }
 
 fun workOrderKindLabel(k: String): String = when (k) {
@@ -264,6 +268,93 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
                             price = price.toDoubleOrNull() ?: 0.0
                         ))
                         if (err != null) toast(err) else { toast("اتضاف العقد"); name = ""; phone = ""; start = ""; price = "" }
+                    }, Modifier.width(dp(180)), height = 52)
+                }
+            }
+        }
+    )
+}
+
+/** عروض أسعار المشاريع: أجهزة وكابل بالمتر وتركيب وخدمات، ويتحول لأمر تركيب */
+@Composable
+private fun QuotesDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf(listOf<QuoteLine>()) }
+    var lname by remember { mutableStateOf("") }
+    var lqty by remember { mutableStateOf("1") }
+    var lunit by remember { mutableStateOf("قطعة") }
+    var lprice by remember { mutableStateOf("") }
+    var install by remember { mutableStateOf("") }
+    var services by remember { mutableStateOf("") }
+    var tech by remember { mutableStateOf("") }
+    val all = store.quotesLive()
+    val total = Math.round((lines.sumOf { it.total } + (install.toDoubleOrNull() ?: 0.0) + (services.toDoubleOrNull() ?: 0.0)) * 100.0) / 100.0
+    val units = listOf("قطعة", "متر", "لفة")
+    WideAlertDialog(width = 820,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("عروض أسعار المشاريع", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(750)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Column(Modifier.heightIn(max = dp(260)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (all.isEmpty()) Text("مفيش عروض أسعار مسجلة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    all.forEach { q ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("عرض " + q.no + " · " + q.customerName, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text(q.lines.size.toString() + " بند · " + money(q.total) + " ج.م · " +
+                                     when (q.status) { "draft" -> "مسودة"; "accepted" -> "مقبول"; "installed" -> "اتحول لأمر شغل"; else -> "ملغي" },
+                                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                            }
+                            GhostBtn("أمر تركيب", {
+                                val (wo, err) = store.quoteToWorkOrder(q.id, tech.trim(), "", user)
+                                toast(err ?: ("اتعمل أمر شغل رقم " + (wo?.no ?: 0)))
+                            }, Modifier.width(dp(150)), height = 44)
+                        }
+                    }
+                }
+                HLine()
+                Text("عرض جديد", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(name, { v -> name = v.take(35) }, "اسم العميل", Modifier.weight(1f), height = 52)
+                    BigField(phone, { v -> phone = v.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون", Modifier.width(dp(180)), height = 52, keyboardNumbers = true)
+                    BigField(tech, { v -> tech = v.take(25) }, "الفني (للتحويل)", Modifier.width(dp(180)), height = 52)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(lname, { v -> lname = v.take(35) }, "البند (جهاز/كابل/تركيب)", Modifier.weight(1f), height = 52)
+                    BigField(lqty, { v -> lqty = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "الكمية", Modifier.width(dp(110)), height = 52, keyboardNumbers = true)
+                    GhostBtn(lunit, { val i = units.indexOf(lunit); lunit = units[(i + 1) % units.size] }, Modifier.width(dp(90)), height = 52)
+                    BigField(lprice, { v -> lprice = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر الوحدة", Modifier.width(dp(150)), height = 52, keyboardNumbers = true)
+                    GhostBtn("أضف", {
+                        if (lname.isNotBlank()) {
+                            lines = lines + QuoteLine(name = lname.trim(), qty = lqty.toDoubleOrNull() ?: 1.0, unit = lunit, unitPrice = lprice.toDoubleOrNull() ?: 0.0)
+                            lname = ""; lprice = ""
+                        }
+                    }, Modifier.width(dp(90)), height = 52)
+                }
+                lines.forEachIndexed { i, l ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Text(l.name + " × " + l.qty + " " + l.unit + " — " + money(l.total) + " ج.م",
+                            color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                        GhostBtn("✕", { lines = lines.toMutableList().also { it.removeAt(i) } }, Modifier.width(dp(44)), height = 40, tint = Pal.red)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(install, { v -> install = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "مصاريف التركيب", Modifier.width(dp(200)), height = 52, keyboardNumbers = true)
+                    BigField(services, { v -> services = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "خدمات", Modifier.width(dp(170)), height = 52, keyboardNumbers = true)
+                    Text("الإجمالي " + money(total) + " ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    GhostBtn("احفظ العرض", {
+                        if (name.isBlank()) { toast("اكتب اسم العميل"); return@GhostBtn }
+                        if (lines.isEmpty()) { toast("ضيف بند واحد على الأقل"); return@GhostBtn }
+                        val made = store.addQuote(ProjectQuote(
+                            customerName = name.trim(), phone = phone.trim(), lines = lines,
+                            installFee = install.toDoubleOrNull() ?: 0.0,
+                            servicesFee = services.toDoubleOrNull() ?: 0.0
+                        ), user)
+                        toast("اتحفظ عرض سعر رقم " + made.no)
+                        name = ""; phone = ""; lines = emptyList(); install = ""; services = ""
                     }, Modifier.width(dp(180)), height = 52)
                 }
             }

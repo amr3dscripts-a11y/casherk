@@ -53,7 +53,8 @@ private val monthsAr = listOf(
 
 /** يقبل yyyy-MM-dd أو dd-MM-yyyy أو dd/MM/yyyy ويرجّع ISO (yyyy-MM-dd). أي شكل تاني بيرجع زي ما هو */
 fun toIsoDate(s: String): String {
-    val t = s.trim()
+    // نشيل علامات الاتجاه اللي بنحطها في العرض (LRM) عشان التحويل يشتغل
+    val t = s.replace("\u200E", "").replace("\u200F", "").trim()
     if (t.isEmpty()) return t
     Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})$""").find(t)?.let { m ->
         return "%04d-%02d-%02d".format(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
@@ -67,7 +68,8 @@ fun toIsoDate(s: String): String {
 /** شكل التاريخ المعروض في البرنامج كله: 09-12-2026 */
 fun dmy(s: String): String {
     val m = Regex("""^(\d{4})-(\d{2})-(\d{2})$""").find(toIsoDate(s)) ?: return s
-    return m.groupValues[3] + "-" + m.groupValues[2] + "-" + m.groupValues[1]
+    // علامة اتجاه يسار قبل الأرقام: من غيرها العربي بيعرض 25-12-2026 مقلوب كأنه 2026-12-25
+    return "\u200E" + m.groupValues[3] + "-" + m.groupValues[2] + "-" + m.groupValues[1]
 }
 
 /** عرض التاريخ في كل الشاشات: يوم-شهر-سنة، وبيشتغل مع المخزّن ISO أو dd-MM-yyyy */

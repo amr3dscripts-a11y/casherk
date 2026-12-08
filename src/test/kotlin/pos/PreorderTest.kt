@@ -41,10 +41,13 @@ class PreorderTest {
     }
 
     @Test fun dateFormatsRoundTrip() {
-        assertEquals("25-12-2026", dmy("2026-12-25"))
-        assertEquals("25-12-2026", dmy("25-12-2026"))
+        // علامة الاتجاه (LRM) قبل الأرقام ضرورية عشان التاريخ ما يظهرش مقلوب في العربي
+        val lrm = "\u200E"
+        assertEquals(lrm + "25-12-2026", dmy("2026-12-25"))
+        assertEquals(lrm + "25-12-2026", dmy(lrm + "25-12-2026"))
         assertEquals("2026-12-09", toIsoDate("09-12-2026"))
-        assertEquals("09-12-2026", fmtDate("2026-12-09"))
+        assertEquals("2026-12-09", toIsoDate(lrm + "09-12-2026"))
+        assertEquals(lrm + "09-12-2026", fmtDate("2026-12-09"))
     }
 
     @Test fun refusesBadInput() {

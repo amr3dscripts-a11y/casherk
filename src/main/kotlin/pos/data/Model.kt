@@ -321,6 +321,9 @@ data class Settings(
     val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
     val kitchenPrepMin: Int = 15,          // وقت التحضير المتوقع للطلب بالمطاعم (شاشة المطبخ بتنبه بعد كده)
     val hasHall: Boolean = false,          // الحلويات: «فيه صالة» — بيفعّل الطاولات والطلبات المفتوحة زي المطعم (مقفول افتراضيًا)
+    val deliveryEnabled: Boolean = false,  // التوصيل متفعّل للنشاط (ملابس وموبايلات: بيتفعّل من الإعدادات)
+    val deliveryAreaFees: Map<String, Double> = emptyMap(),  // سعر مقترح لكل منطقة — اقتراح بس، الكاشير بيغيّره أو يخليه صفر
+    val deliveryApps: List<DeliveryApp> = emptyList(),       // تطبيقات التوصيل: أسماء ونسب يضيفها المدير
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
     val printMode: String = "driver",     // driver = درايفر ويندوز (الافتراضي) | net = IP:9100 خام | com = منفذ COM خام
     val printHost: String = "", val printPort: Int = 9100,   // طابعة الشبكة
@@ -512,6 +515,43 @@ data class ExpenseLog(
     val workDay: String = ""
 )
 
+/** عنوان العميل للتوصيل: محافظة، منطقة، شارع، علامة مميزة، وتليفون */
+@Serializable
+data class DeliveryAddress(
+    val governorate: String = "", val area: String = "", val street: String = "",
+    val landmark: String = "", val phone: String = ""
+)
+
+/** تطبيق توصيل خارجي: اسمه ونسبته (المطاعم) */
+@Serializable
+data class DeliveryApp(val name: String = "", val pct: Double = 0.0)
+
+/** طلب توصيل: رسوم بند منفصل، مندوب أو عربية، حالة الطلب، والتحصيل */
+@Serializable
+data class DeliveryOrder(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val no: Long = 0,                        // رقم الطلب
+    val customerName: String = "",
+    val address: DeliveryAddress = DeliveryAddress(),
+    val fee: Double = 0.0,                   // رسوم التوصيل — بند منفصل على الفاتورة، الكاشير بيكتبها (ممكن صفر)
+    val repName: String = "",                // المندوب أو العربية المسؤولة عن الطلب
+    val status: String = "new",              // new | ready | onway | delivered | returned
+    val payment: String = "cod",             // cod = تحصيل عند الاستلام | prepaid = مدفوع مقدمًا
+    val prepaidMethod: String = "",          // طريقة الدفع لو مدفوع مقدمًا
+    val items: List<SaleLine> = emptyList(),
+    val subtotal: Double = 0.0,
+    val note: String = "",
+    val appName: String = "",                // لو الطلب جاي من تطبيق توصيل
+    val createdAt: String = "",
+    val outAt: String = "",                  // وقت خروج المندوب
+    val deliveredAt: String = "",            // وقت التسليم
+    val returnedAt: String = "",             // وقت الرجوع
+    val by: String = ""
+) {
+    val total: Double get() = subtotal + fee
+    val open: Boolean get() = status != "delivered" && status != "returned"
+}
+
 @Serializable
 data class Db(
     val version: Int = 1,
@@ -583,6 +623,8 @@ data class Db(
     val tableOrders: List<TableOrder> = emptyList(),   // الطلبات المفتوحة على الطاولات (مطاعم وكافيهات): إضافة جديدة
     val tableBookings: List<TableBooking> = emptyList(),   // حجوزات الطاولات (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextTableBooking: Long = 1,
+    val deliveries: List<DeliveryOrder> = emptyList(),   // طلبات التوصيل (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val nextDeliveryNo: Long = 1,
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

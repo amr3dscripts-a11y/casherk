@@ -2629,6 +2629,68 @@ class Store(val dir: File = dataDir()) {
     /** صافي الوزن بعد خصم التارة (العلبة الفارغة): مش بيرجع أقل من صفر */
     fun netWeight(item: Item, grossG: Double): Double = (grossG - item.tareG.coerceAtLeast(0.0)).coerceAtLeast(0.0)
 
+    // ---------- التوصيل ----------
+    /** حالات طلب التوصيل بالترتيب */
+    val deliveryStatuses = listOf("new", "ready", "onway", "delivered", "returned")
+    fun deliveryStatusLabel(s: String): String = when (s) {
+        "new" -> "جديد"
+        "ready" -> "جاهز"
+        "onway" -> "في الطريق"
+        "delivered" -> "اتسلم"
+        "returned" -> "مرتجع"
+        else -> s
+    }
+    fun deliveriesLive(): List<DeliveryOrder> = db.deliveries.sortedByDescending { it.createdAt }
+    fun deliveriesByStatus(s: String): List<DeliveryOrder> = deliveriesLive().filter { it.status == s }
+    /** السعر المقترح لمنطقة — اقتراح بس، مش ثابت ولا إجباري */
+    fun deliverySuggest(area: String): Double = db.settings.deliveryAreaFees[area] ?: 0.0
+    /** إضافة طلب توصيل جديد: بيدّيه رقم ووقت */
+    fun addDelivery(o: DeliveryOrder, by: User? = null): DeliveryOrder {
+        var made = o
+        mutate { d0 ->
+            val no = d0.nextDeliveryNo
+            made = o.copy(no = no, createdAt = if (o.createdAt.isBlank()) nowStamp() else o.createdAt, by = by?.name ?: o.by)
+            d0.copy(deliveries = d0.deliveries + made, nextDeliveryNo = no + 1)
+        }
+        return made
+    }
+    /** تغيير حالة الطلب: بيسجل وقت الخروج والتسليم والرجوع. بيرجع رسالة الخطأ أو null */
+    fun setDeliveryStatus(id: String, status: String, by: User?, rep: String = ""): String? {
+        val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (status !in deliveryStatuses) return "حالة مش معروفة"
+        if (!o.open) return "الطلب مقفول (" + deliveryStatusLabel(o.status) + ") ومش بيتغير"
+        if (status == "onway" && rep.isBlank() && o.repName.isBlank()) return "حدد المندوب أو العربية قبل الخروج"
+        val t = nowStamp()
+        mutate { d0 ->
+            d0.copy(deliveries = d0.deliveries.map { x ->
+                if (x.id != id) x else x.copy(
+                    status = status,
+                    repName = if (rep.isNotBlank()) rep else x.repName,
+                    outAt = if (status == "onway" && x.outAt.isBlank()) t else x.outAt,
+                    deliveredAt = if (status == "delivered") t else x.deliveredAt,
+                    returnedAt = if (status == "returned") t else x.returnedAt
+                )
+            })
+        }
+        return null
+    }
+    /** تقرير التوصيل لفترة: عدد الطلبات، المتسلم والمرتجع، الرسوم المحصلة، ولكل مندوب */
+    fun deliveryReport(fromIso: String, toIso: String): DeliveryReport {
+        val f = toIsoDate(fromIso); val t = toIsoDate(toIso)
+        val list = db.deliveries.filter { it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
+        // الرسوم بتتحصل على المتسلم والمرتجع (قرار: الطلب المرتجع رسومه بتتحصل عليه)
+        val charged = list.filter { it.status == "delivered" || it.status == "returned" }
+        val perRep = charged.groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
+            .mapValues { (_, v) -> Math.round(v.sumOf { it.fee } * 100.0) / 100.0 }
+        return DeliveryReport(
+            count = list.size,
+            delivered = list.count { it.status == "delivered" },
+            returned = list.count { it.status == "returned" },
+            fees = Math.round(charged.sumOf { it.fee } * 100.0) / 100.0,
+            perRep = perRep
+        )
+    }
+
     // ---------- الطلبات المسبقة (حلويات) ----------
     /** الطلبات اللي لسه شغالة: مرتبة بميعاد التسليم، والملغي برّه */
     fun preordersLive(): List<Preorder> = db.preorders.filter { it.status != "canceled" }
@@ -3619,3 +3681,9 @@ class Store(val dir: File = dataDir()) {
     fun setScale(s: Float) = mutate { d -> d.copy(settings = d.settings.copy(uiScale = s)) }
     fun setRound5(b: Boolean) = mutate { d -> d.copy(settings = d.settings.copy(roundTo5 = b)) }
 }
+
+/** حصيلة تقرير التوصيل لفترة */
+data class DeliveryReport(
+    val count: Int = 0, val delivered: Int = 0, val returned: Int = 0,
+    val fees: Double = 0.0, val perRep: Map<String, Double> = emptyMap()
+)

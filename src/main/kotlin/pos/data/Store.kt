@@ -2710,6 +2710,68 @@ class Store(val dir: File = dataDir()) {
         mutate { d0 -> d0.copy(settings = d0.settings.copy(deliveryAreaFees = d0.settings.deliveryAreaFees - area)) }
     }
 
+    /** خروج البضاعة مع المندوب: بتخرج من المخزون لـ«في الطريق» لحد توقيع المستلم (الجملة) */
+    fun dispatchDeliveryStock(id: String, by: User?): String? {
+        val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (o.dispatched) return "البضاعة خرجت قبل كده"
+        if (o.items.isEmpty()) return "الطلب مالوش أصناف — التوصيل بالبضاعة محتاج بنود"
+        val miss = o.items.firstOrNull { l ->
+            val it0 = db.items.firstOrNull { it.id == l.itemId }
+            it0 == null || (!it0.noStock && it0.qty < l.qty * l.scale.coerceAtLeast(1))
+        }
+        if (miss != null) return "«" + miss.name + "» مش متوفر بالكمية دي في المخزن"
+        mutate { d0 ->
+            val items = d0.items.map { i ->
+                val l = o.items.filter { it.itemId == i.id }
+                if (l.isEmpty() || i.noStock) i
+                else {
+                    val take = l.sumOf { it.qty * it.scale.coerceAtLeast(1) }
+                    i.copy(qty = (i.qty - take).coerceAtLeast(0), transitQty = i.transitQty + take)
+                }
+            }
+            d0.copy(items = items, deliveries = d0.deliveries.map { if (it.id == id) it.copy(dispatched = true) else it })
+        }
+        return null
+    }
+
+    /** توقيع المستلم: البضاعة بتخرج من «في الطريق» وتتحسب مبيعات */
+    fun settleDeliveryStock(id: String, by: User?): String? {
+        val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (!o.dispatched) return "البضاعة لسه ما خرجتش"
+        if (o.stockSettled) return "الطلب اتقفل مخزنيًا قبل كده"
+        mutate { d0 ->
+            val items = d0.items.map { i ->
+                val l = o.items.filter { it.itemId == i.id }
+                if (l.isEmpty() || i.noStock) i
+                else {
+                    val q = l.sumOf { it.qty * it.scale.coerceAtLeast(1) }
+                    i.copy(transitQty = (i.transitQty - q).coerceAtLeast(0), soldCount = i.soldCount + l.sumOf { it.qty })
+                }
+            }
+            d0.copy(items = items, deliveries = d0.deliveries.map { if (it.id == id) it.copy(stockSettled = true) else it })
+        }
+        return null
+    }
+
+    /** رجوع البضاعة مع المندوب: بترجع للمخزون تاني */
+    fun returnDeliveryStock(id: String, by: User?): String? {
+        val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (!o.dispatched) return "البضاعة لسه ما خرجتش"
+        if (o.stockSettled) return "الطلب اتقفل مخزنيًا قبل كده"
+        mutate { d0 ->
+            val items = d0.items.map { i ->
+                val l = o.items.filter { it.itemId == i.id }
+                if (l.isEmpty() || i.noStock) i
+                else {
+                    val q = l.sumOf { it.qty * it.scale.coerceAtLeast(1) }
+                    i.copy(transitQty = (i.transitQty - q).coerceAtLeast(0), qty = i.qty + q)
+                }
+            }
+            d0.copy(items = items, deliveries = d0.deliveries.map { if (it.id == id) it.copy(stockSettled = true) else it })
+        }
+        return null
+    }
+
     /** اللي مع كل مندوب كاش من الطلبات المتسلمة (تحصيل عند الاستلام) ولسه ما اتقفلش */
     fun repCash(): Map<String, Double> = db.deliveries
         .filter { it.status == "delivered" && it.payment == "cod" && !it.settled }

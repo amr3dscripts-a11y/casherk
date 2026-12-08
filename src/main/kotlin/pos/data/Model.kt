@@ -68,7 +68,8 @@ data class Item(
     val makingFixed: Double = 0.0,            // مصنعية مقطوعة على القطعة
     val noStock: Boolean = false,             // معمول في المحل (شاي/قهوة/كركديه/عناب): بيتبيع بسعره، بيظهر في التقارير، ومش بيتخصم من المخزون
     val recipe: List<RecipeLine> = emptyList(),  // وصفة الصنف (حلويات وكافيه): خاماته وتكلفتها (إضافة جديدة، النسخ القديمة بتتجاهلها)
-    val tareG: Double = 0.0                     // وزن التارة/العلبة الفارغة بالجرام: بيتخصم من الوزن عند البيع بالكيلو
+    val tareG: Double = 0.0,                    // وزن التارة/العلبة الفارغة بالجرام: بيتخصم من الوزن عند البيع بالكيلو
+    val transitQty: Int = 0                     // بضاعة خرجت مع مندوب التوصيل ولسه ما اتوقعتش (جملة: في الطريق)
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */
@@ -558,6 +559,8 @@ data class DeliveryOrder(
     val deliveredAt: String = "",            // وقت التسليم
     val returnedAt: String = "",             // وقت الرجوع
     val settled: Boolean = false,            // اتقفل درجه مع ورديته
+    val dispatched: Boolean = false,         // البضاعة خرجت من المخزن وبقت «في الطريق»
+    val stockSettled: Boolean = false,       // اتسلمت واتخصمت نهائي من «في الطريق»
     val by: String = ""
 ) {
     val total: Double get() = subtotal + fee

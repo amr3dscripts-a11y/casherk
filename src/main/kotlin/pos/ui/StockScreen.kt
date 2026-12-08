@@ -591,7 +591,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     if (pieceOnly) {
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             Chip("قطعة", true, { })
-                            Text("الكافيه بالقطعة بس — مفيش كيلو ولا لتر ولا متر", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            Text("نوع المحل ده بالقطعة بس — مفيش كيلو ولا لتر ولا متر", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {

@@ -57,9 +57,11 @@ object BusinessTypes {
      *  البقالة والجملة زي ما هما — فيهم كيلو ولتر ومتر. */
     fun pieceOnly(s: Settings, group: String, noStock: Boolean): Boolean {
         if (noStock) return true
-        val t = effective(s)
-        if (t != "restaurant" && t != "play") return false
-        val g = norm(group)
-        return g.isNotBlank() && of(t).groups.any { norm(it) == g }
+        // الوحدة حسب نوع النشاط: كافيه/مطاعم/بلايستيشن/موبايلات/قطع غيار = قطعة بس. سوبر ماركت وجملة فيهم كيلو ولتر ومتر.
+        return when (effective(s)) {
+            "restaurant", "play", "mobile", "spare" -> true
+            else -> false
+        }
     }
+
 }

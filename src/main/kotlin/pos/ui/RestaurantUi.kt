@@ -56,7 +56,10 @@ fun SaleEntry(store: Store, cart: MutableList<SaleLine>, user: User, toast: (Str
 
 @Composable
 private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (String) -> Unit) {
+    var kitchenOpen by remember { mutableStateOf(false) }
+    if (kitchenOpen) { KitchenBoard(store, toast) { kitchenOpen = false }; return }
     val n = store.tablesN()
+    val kt = store.kitchenTickets()
     val takes = store.db.tableOrders.filter { it.table >= TableState.TAKE }
     fun open(t: Int, o: TableOrder?) {
         if (cart.isNotEmpty() && TableState.active == 0) { toast("في فاتورة مفتوحة، خلصها أو امسحها الأول"); return }
@@ -90,6 +93,7 @@ private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (Stri
                     if (takes.isEmpty()) Text("مفيش طلبات سفري مفتوحة — أي طلب سفري جديد هيتفتح من هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     takes.forEach { o -> TakeChip(TableState.label(o.table), money(o.total) + " ج.م", true, Modifier.width(dp(200))) { open(o.table, o) } }
                 }
+                GhostBtn(if (kt.isEmpty()) "المطبخ" else "المطبخ (" + kt.size + ")", { kitchenOpen = true }, Modifier.width(dp(170)), height = 64)
                 GhostBtn("طاولة +", { store.addTable() }, Modifier.width(dp(140)), height = 64)
             }
         }
@@ -149,8 +153,10 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                     val pending = store.kitchenPending(t)
                     if (pending.isEmpty()) toast("مفيش جديد للمطبخ")
                     else {
+                        // الطلب بيروح للمطبخ (الشاشة) على طول، والطباعة لوحة منفصلة — طابعة مش موصولة مابتوقفش الطلب
                         val img = Kitchen.render(store.db.settings.shopName, t, pending)
-                        Thread { val err = Kitchen.print(img, store.db.settings); if (err == null) store.markKitchenSent(t) else toast(err) }.start()
+                        store.markKitchenSent(t)
+                        Thread { val err = Kitchen.print(img, store.db.settings); if (err != null) toast("الطلب على شاشة المطبخ، بس الطباعة ما تمتش: " + err) }.start()
                         toast("راحت للمطبخ: " + pending.size + " سطر")
                     }
                 }
@@ -318,4 +324,56 @@ private fun SplitDialog(store: Store, cart: MutableList<SaleLine>, table: Int, u
             }
         }
     )
+}
+
+/**
+ * شاشة المطبخ: كل طلب اتبعت للمطبخ بيظهر هنا بوقت وصوله والوقت اللي عدّى،
+ * ووقت التحضير المتوقع من الإعدادات. الأصفر = عدّى الوقت المتوقع، الأحمر = اتأخر كتير.
+ * «تم التحضير» بيشيل الطلب من الشاشة والطلب بيفضل مفتوح على الطاولة.
+ */
+@Composable
+private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
+    var tick by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); kotlinx.coroutines.delay(15000) } }
+    val prep = store.db.settings.kitchenPrepMin.coerceAtLeast(1)
+    val tickets = store.kitchenTickets()
+    Column(Modifier.fillMaxSize().padding(dp(16)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+            Text("المطبخ", color = Pal.tealDeep, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("وقت التحضير المتوقع: $prep دقيقة", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            Spacer(Modifier.weight(1f))
+            GhostBtn("الطاولات", onClose, Modifier.width(dp(170)), height = 58)
+        }
+        if (tickets.isEmpty()) Text("مفيش طلبات عند المطبخ دلوقتي — أي طلب يتبعت من شريط الطاولة هيظهر هنا على طول.", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+            tickets.forEach { o ->
+                val mins = store.minutesSince(o.sentAt)
+                val late = mins >= prep
+                val veryLate = mins >= prep + prep / 2
+                val bg = if (veryLate) Pal.redSoft else if (late) Pal.amberSoft else Pal.white
+                val edge = if (veryLate) Pal.red else if (late) Pal.amberBtn else Pal.hair
+                val ready = try { fmtTime(java.time.LocalDateTime.parse(o.sentAt).plusMinutes(prep.toLong()).toString()) } catch (e: Exception) { "" }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(16))).background(bg)
+                    .border(BorderStroke(dp(2f), edge), RoundedCornerShape(dp(16))).padding(dp(14)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+                        Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("وصل " + fmtTime(o.sentAt), color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                        Text("عدّى $mins دقيقة", color = if (late) (if (veryLate) Pal.red else Pal.amber) else Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        if (ready.isNotBlank()) Text("المتوقع $ready", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                        if (veryLate) Text("متأخر", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
+                            modifier = Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.red).padding(horizontal = dp(10), vertical = dp(4)))
+                        Spacer(Modifier.weight(1f))
+                        PrimaryBtn("تم التحضير", { store.kitchenDone(o.table); toast("المطبخ خلّص " + TableState.label(o.table)) }, Modifier.width(dp(200)), height = 52)
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                        o.lines.forEach { l ->
+                            Text("${l.name} × ${l.qty}" + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else ""),
+                                color = Pal.ink, fontSize = fs(18), fontFamily = Body,
+                                modifier = Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white).padding(horizontal = dp(10), vertical = dp(6)))
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

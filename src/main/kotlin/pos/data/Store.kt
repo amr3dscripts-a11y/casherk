@@ -2456,7 +2456,8 @@ class Store(val dir: File = dataDir()) {
     fun saveTableOrder(table: Int, lines: List<SaleLine>) = mutate { d ->
         val ex = d.tableOrders.firstOrNull { it.table == table }
         val rest = d.tableOrders.filterNot { it.table == table }
-        d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap())).sortedBy { it.table })
+        // sentAt بيتنقل مع الطلب: لو الموظف رجع للطاولات بعد ما بعت للمطبخ، الطلب يفضل على شاشة المطبخ
+        d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap(), ex?.sentAt ?: "")).sortedBy { it.table })
     }
     /** مفتاح السطر للمطبخ: نفس الصنف بنفس السعر والوحدة = نفس السطر */
     fun lineKey(l: SaleLine): String = l.itemId + "|" + l.price + "|" + l.unit + "|" + l.mods.joinToString(",") { it.name } + "|" + l.size + "|" + l.color
@@ -2470,8 +2471,19 @@ class Store(val dir: File = dataDir()) {
         val o = d.tableOrders.firstOrNull { it.table == table } ?: return@mutate d
         val m = HashMap<String, Int>()
         o.lines.forEach { l -> m[lineKey(l)] = (m[lineKey(l)] ?: 0) + l.qty }
-        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = m) else it })
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = m, sentAt = nowStamp()) else it })
     }
+    /** الطلبات اللي عند المطبخ دلوقتي: اللي اتبعت ومحدش قال خلص */
+    fun kitchenTickets(): List<TableOrder> = db.tableOrders.filter { it.sentAt.isNotBlank() && it.lines.isNotEmpty() }.sortedBy { it.sentAt }
+    /** المطبخ خلّص الطلب: يتشال من شاشة المطبخ والطلب يفضل مفتوح على الطاولة */
+    fun kitchenDone(table: Int) = mutate { d ->
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = emptyMap(), sentAt = "") else it })
+    }
+    /** كام دقيقة عدّت من الوقت اللي اتكتب (وقت الإرسال للمطبخ) — بيرجع 0 لو الوقت مش مفهوم */
+    fun minutesSince(iso: String): Int = try {
+        val t = LocalDateTime.parse(iso)
+        java.time.Duration.between(t, LocalDateTime.now()).toMinutes().toInt().coerceAtLeast(0)
+    } catch (e: Exception) { 0 }
     fun closeTable(table: Int) = mutate { d -> d.copy(tableOrders = d.tableOrders.filterNot { it.table == table }) }
     /** نقل الطلب لطاولة فاضية. بيرجع false لو الطاولة التانية مشغولة */
     fun moveTable(from: Int, to: Int): Boolean {
@@ -2490,7 +2502,8 @@ class Store(val dir: File = dataDir()) {
         }
         val sentSum = HashMap<String, Int>()
         listOfNotNull(orderOf(into), orderOf(from)).forEach { o -> o.sent.forEach { (k, v) -> sentSum[k] = (sentSum[k] ?: 0) + v } }
-        mutate { d -> d.copy(tableOrders = (d.tableOrders.filterNot { it.table == from || it.table == into } + TableOrder(into, orderOf(into)?.ts ?: orderOf(from)?.ts ?: nowStamp(), out, sentSum)).sortedBy { it.table }) }
+        val sentAt = orderOf(into)?.sentAt?.ifBlank { orderOf(from)?.sentAt ?: "" } ?: orderOf(from)?.sentAt ?: ""
+        mutate { d -> d.copy(tableOrders = (d.tableOrders.filterNot { it.table == from || it.table == into } + TableOrder(into, orderOf(into)?.ts ?: orderOf(from)?.ts ?: nowStamp(), out, sentSum, sentAt)).sortedBy { it.table }) }
         return out
     }
     /**

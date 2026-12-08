@@ -310,6 +310,7 @@ data class Settings(
     val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)
     val filmSection: Boolean = false,     // قسم الأفلام شغال (منصات + سعر ساعة مستقل). مقفول = كل حاجة الأفلام مستخبية
     val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
+    val kitchenPrepMin: Int = 15,          // وقت التحضير المتوقع للطلب بالمطاعم (شاشة المطبخ بتنبه بعد كده)
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
     val printMode: String = "driver",     // driver = درايفر ويندوز (الافتراضي) | net = IP:9100 خام | com = منفذ COM خام
     val printHost: String = "", val printPort: Int = 9100,   // طابعة الشبكة
@@ -453,7 +454,8 @@ const val TAKE_FROM = 100
 /** طلب مفتوح على طاولة (مطاعم وكافيهات): أسطر لسه ما اتباعتش، بتبقى فاتورة عادية لما الطلب يتقفل.
  *  sent = اللي اتبعت للمطبخ خلاص لكل سطر (مفتاح السطر: صنف + سعر + وحدة) عشان الإرسال التاني ما يكررش */
 @Serializable
-data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleLine> = emptyList(), val sent: Map<String, Int> = emptyMap()) {
+data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleLine> = emptyList(), val sent: Map<String, Int> = emptyMap(),
+                      val sentAt: String = "") {   // آخر مرة الطلب راح للمطبخ (وقت التحضير بيتحسب منه). فاضي = مفيش حاجة عند المطبخ
     val total: Double get() = lines.sumOf { it.total }
 }
 

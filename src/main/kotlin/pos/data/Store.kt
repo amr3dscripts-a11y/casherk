@@ -1096,6 +1096,24 @@ class Store(val dir: File = dataDir()) {
      * بتبني مصفوفة مقاسات × ألوان. الخلايا القديمة بتفضل بكمياتها، والجديدة بتبدأ صفر،
      * وكمية الصنف بتتظبط على مجموع الخلايا عشان باقي البرنامج (المخزون، التنبيهات، التقارير) يفضل شغال زي ما هو.
      */
+    /** أول تشغيل لمحلات الكافيه (مطاعم وكافيهات أو بلايستيشن كافيه): «شاي» و«قهوة» جاهزين بمقاساتهم،
+     *  معمولين في المحل (بلا مخزون) وبسعر لكل مقاس. بتتنفذ مرة واحدة، ومبتكررش صنف موجود بالاسم. */
+    fun seedCafeDrinks() {
+        val t = BusinessTypes.effective(db.settings)
+        if (t != "restaurant" && t != "play") return
+        if (db.settings.cafeDrinksSeeded) return
+        val group = if (t == "play") "مشروبات" else "مشروبات ساخنة"
+        fun one(name: String, sizes: List<Pair<String, Double>>) {
+            if (db.items.any { !it.archived && norm(it.name) == norm(name) }) return
+            val it0 = addItem(name, group, sizes.first().second, 0.0, today(), 0, 0, "", 1, 0.0, "", true)
+            setMatrix(it0.id, sizes.map { it.first }, listOf("بدون"))
+            sizes.forEach { (sz, pr) -> setVariantQty(it0.id, sz, "بدون", 0, pr, "") }
+        }
+        one("شاي", listOf("سنجل" to 10.0, "دبل" to 15.0, "تربل" to 20.0))
+        one("قهوة", listOf("سنجل" to 20.0, "دبل" to 30.0))
+        mutate { d -> d.copy(settings = d.settings.copy(cafeDrinksSeeded = true)) }
+    }
+
     fun setMatrix(itemId: String, sizes: List<String>, colors: List<String>): String? {
         val sz = sizes.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val cl = colors.map { it.trim() }.filter { it.isNotBlank() }.distinct()

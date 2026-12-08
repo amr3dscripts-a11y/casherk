@@ -135,7 +135,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (item.loose) { looseFor = item; return false }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
-        if (item.matrix && item.variants.isNotEmpty()) {
+        if (item.matrix && item.variants.map { it.size }.distinct().size > 1) {
             // لون واحد بس (زي مشروبات الكافيه): بنختاره تلقائي عشان الكاشير يختار المقاس بس
             val cols = item.variants.map { it.color }.distinct()
             variantFor = item; vSize = ""; vColor = if (cols.size == 1) cols[0] else ""; return false

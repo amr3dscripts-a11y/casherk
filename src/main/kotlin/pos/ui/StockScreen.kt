@@ -428,6 +428,15 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     fun modelList() = models.split("،", ",", "\n").map { it.trim() }.filter { it.isNotBlank() }
     // الكافيه (والصنف المعمول في المحل) بالقطعة بس — مفيش كيلو ولا لتر ولا متر
     val pieceOnly = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
+    // المقاسات: عددها من قائمة منسدلة، والأسماء جاهزة حسب النشاط وتتقبل التعديل
+    val cafeType = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
+    val sizeDefaults = if (cafeType) listOf("سنجل", "دبل", "تربل", "٤", "٥", "٦") else listOf("S", "M", "L", "XL", "XXL", "3XL")
+    var sizeCount by remember(item?.id) { mutableStateOf(item?.variants?.map { it.size }?.distinct()?.size?.takeIf { it > 1 } ?: 1) }
+    var sizeNames by remember(item?.id) { mutableStateOf((item?.variants?.map { it.size }?.distinct() ?: emptyList()).ifEmpty { listOf(sizeDefaults[0]) }) }
+    var sizeMenu by remember { mutableStateOf(false) }
+    fun sizeNameAt(i: Int): String = sizeNames.getOrNull(i) ?: sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }
+    fun finalSizes(): List<String> = if (sizeCount >= 2) (0 until sizeCount).map { sizeNameAt(it).trim() }.filter { it.isNotBlank() }.distinct() else emptyList()
+    fun applySizes(id: String) { val fs2 = finalSizes(); if (fs2.isNotEmpty()) store.setMatrix(id, fs2, listOf("بدون")) }
     LaunchedEffect(pieceOnly) { if (pieceOnly) unitType = "piece" }
     val looseOn = store.db.settings.looseItems
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
@@ -477,7 +486,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
                     if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
                 }
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { applySizes(it.id) }.also(onCreated)
                     toast("اتضاف: $name")
                     name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
@@ -514,7 +523,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     unitType = item.unitType; return@TextButton
                 }
                 if (item == null) {
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { applySizes(it.id) }.also(onCreated)
                     toast("اتضاف: $name")
                 } else {
                     finish(item.copy(noStock = noStockOn, name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = if (canPrice) s else item.salePrice, buyPrice = if (noStockOn) 0.0 else (if (canPrice) b else item.buyPrice),
@@ -523,6 +532,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         unitType = if (pieceOnly) "piece" else if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
                         needsCompletion = if (s > 0) false else item.needsCompletion,
 models = if (spare) modelList() else item.models, wholePrice = if (spare) (wholeP.replace(",", "").toDoubleOrNull() ?: 0.0) else item.wholePrice, warrantyMonths = if (spare) (warr.toIntOrNull() ?: 0) else item.warrantyMonths))
+                    applySizes(item.id)
                     toast("اتحفظ: $name")
                 }
                 onClose()
@@ -605,8 +615,50 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     }
                 }
                 Spacer(Modifier.height(dp(16)))
+                lbl("المقاسات")
+                val sizeLabel = if (sizeCount <= 0) "بدون مقاسات" else if (sizeCount == 1) "مقاس واحد" else "$sizeCount مقاسات"
+                Row(
+                    Modifier.width(dp(260)).height(dp(54)).clip(RoundedCornerShape(dp(12)))
+                        .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                        .clickable { sizeMenu = !sizeMenu }.padding(horizontal = dp(14)),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(sizeLabel, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(if (sizeMenu) "▲" else "▼", color = Pal.ink, fontSize = fs(15), fontFamily = Body)
+                }
+                if (sizeMenu) Column(
+                    Modifier.width(dp(260)).padding(top = dp(4)).clip(RoundedCornerShape(dp(12)))
+                        .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                ) {
+                    listOf(0, 1, 2, 3, 4, 5, 6).forEach { n ->
+                        Text(
+                            if (n == 0) "بدون مقاسات" else if (n == 1) "مقاس واحد" else "$n مقاسات",
+                            color = if (n == sizeCount) Pal.tealDeep else Pal.ink, fontSize = fs(18),
+                            fontWeight = if (n == sizeCount) FontWeight.Bold else FontWeight.Normal, fontFamily = Body,
+                            modifier = Modifier.fillMaxWidth().clickable { sizeCount = n; sizeMenu = false }.padding(horizontal = dp(14), vertical = dp(10))
+                        )
+                    }
+                }
+                if (sizeCount == 1) Text("مقاس واحد = مفيش اختيار مقاس في البيع، بيتبيع بسعر الصنف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                if (sizeCount >= 2 && !sizeMenu) {
+                    Spacer(Modifier.height(dp(10)))
+                    Text("أسماء المقاسات (تقدر تعدّلها)", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(6)))
+                    (0 until sizeCount).toList().chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            row.forEach { i ->
+                                BigField(sizeNameAt(i), { v -> sizeNames = (0 until maxOf(sizeCount, sizeNames.size)).map { j -> if (j == i) v else sizeNameAt(j) } },
+                                    sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }, Modifier.width(dp(160)), height = 50, textSize = 18)
+                            }
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                    }
+                    Text("سعر كل مقاس بيتحدد من زرار «مقاسات» في سطر الصنف في المخزون.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(16)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Checkbox(checked = noStockOn, onCheckedChange = { on -> noStockOn = on; if (on) { buy = ""; qty = "0"; lowAt = "0" } }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                    androidx.compose.material3.Checkbox(checked = noStockOn
+, onCheckedChange = { on -> noStockOn = on; if (on) { buy = ""; qty = "0"; lowAt = "0" } }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
                     Column {
                         Text("معمول في المحل — مش بيتخصم من المخزون", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Text("زي الشاي والقهوة والكركديه: بيتبيع بسعره وبيظهر في التقارير، ومش بينقص من المخزون.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)

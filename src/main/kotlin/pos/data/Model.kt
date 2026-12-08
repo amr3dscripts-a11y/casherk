@@ -291,6 +291,7 @@ data class Settings(
     val lastDayClose: String = "",
     val roundTo5: Boolean = true,
     val looseItems: Boolean = false,
+    val cafeDrinksSeeded: Boolean = false,   // اتسجلت أصناف الكافيه الجاهزة (شاي/قهوة) مرة واحدة
     val scalePrefix: String = "2", val scaleCodeLen: Int = 5, val scaleValLen: Int = 5, val scaleMode: String = "weight",  // weight = جرام | price = قرش   // أصناف بالوزن/اللتر والهالك (مقفول افتراضيًا)
     val payCash: Boolean = true,
     val payVodafone: Boolean = true,

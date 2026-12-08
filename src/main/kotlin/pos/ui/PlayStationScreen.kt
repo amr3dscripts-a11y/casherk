@@ -342,7 +342,7 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
                                 .clip(RoundedCornerShape(dp(14))).background(if (inCart > 0) Pal.tealSoft else Pal.chipBg)
                                 .border(BorderStroke(dp(1.5f), if (inCart > 0) Pal.tealBtn else Pal.hair), RoundedCornerShape(dp(14)))
                                 .clickable {
-                                    if (it0.matrix && it0.variants.isNotEmpty()) { variantFor = it0; vSize = "" } else add(it0)
+                                    if (it0.matrix && it0.variants.map { it.size }.distinct().size > 1) { variantFor = it0; vSize = "" } else add(it0)
                                 }.padding(horizontal = dp(12)),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

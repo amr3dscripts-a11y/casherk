@@ -1556,8 +1556,12 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
     var byDate by remember { mutableStateOf(false) }
     var fromD by remember { mutableStateOf("") }
     var toD by remember { mutableStateOf("") }
-    fun parseD(d: String): String? = if (d.length != 8) null else try { java.time.LocalDate.of(d.substring(4).toInt(), d.substring(2, 4).toInt(), d.substring(0, 2).toInt()).toString() } catch (e: Exception) { null }
-    fun showD(d: String): String = (if (d.length > 4) d.substring(0, 2) + "/" + d.substring(2, 4) + "/" + d.substring(4) else if (d.length > 2) d.substring(0, 2) + "/" + d.substring(2) else d)
+    fun parseD(d: String): String? {
+        val digits = d.filter { ch -> ch.isDigit() }
+        if (digits.length != 8) return null
+        return try { java.time.LocalDate.of(digits.substring(4).toInt(), digits.substring(2, 4).toInt(), digits.substring(0, 2).toInt()).toString() } catch (e: Exception) { null }
+    }
+    fun showD(d: String): String { val iso = parseD(d); return if (iso == null) d else dmy(iso) }
     val fromIso = if (byDate) parseD(fromD) else null
     val toIso = if (byDate) parseD(toD) else null
     fun inRange(st: List<Store.StmtLine>) = st.filter { l -> val d = l.ts.substringBefore('T'); (fromIso == null || d >= fromIso) && (toIso == null || d <= toIso) }
@@ -1593,12 +1597,12 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
                         Chip("اختار فترة", byDate, { byDate = true }, Modifier.weight(1f))
                     }
                     if (byDate) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        BigField(fromD, { v -> fromD = v.filter { ch -> ch.isDigit() }.take(8) }, "من تاريخ", Modifier.weight(1f), height = 52, keyboardNumbers = true)
-                        BigField(toD, { v -> toD = v.filter { ch -> ch.isDigit() }.take(8) }, "إلى تاريخ", Modifier.weight(1f), height = 52, keyboardNumbers = true)
+                        BigField(fromD, { v -> fromD = v.filter { ch -> ch.isDigit() || ch == '-' }.take(10) }, "من تاريخ", Modifier.weight(1f), height = 52, keyboardNumbers = true)
+                        BigField(toD, { v -> toD = v.filter { ch -> ch.isDigit() || ch == '-' }.take(10) }, "إلى تاريخ", Modifier.weight(1f), height = 52, keyboardNumbers = true)
                     }
-                    if (byDate && fromD.isEmpty() && toD.isEmpty()) Text("اكتب اليوم والشهر والسنة بالأرقام، مثال 25112026", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    if (byDate && fromD.isEmpty() && toD.isEmpty()) Text("اكتب التاريخ يوم-شهر-سنة، مثال 25-11-2026", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     if (byDate && !dateBad && (fromIso != null || toIso != null)) Text("الفترة: " + (if (fromIso != null) "من " + showD(fromD) else "") + (if (toIso != null) "  إلى " + showD(toD) else ""), color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    if (dateBad) Text("التاريخ مش مظبوط (مثال 25/11/2026)", color = Pal.red, fontSize = fs(16), fontFamily = Body)
+                    if (dateBad) Text("التاريخ مش مظبوط (مثال 25-11-2026)", color = Pal.red, fontSize = fs(16), fontFamily = Body)
                     else if (byDate && st.size > 20) Text("الفترة فيها ${st.size} حركة، هيتطبع آخر 20 منهم", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Text("آخر الحركات", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     ScrollCol(Modifier.heightIn(max = dp(250)), verticalArrangement = Arrangement.spacedBy(dp(6))) {

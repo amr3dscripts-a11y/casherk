@@ -2605,6 +2605,30 @@ class Store(val dir: File = dataDir()) {
         return b.table
     }
 
+    // ---------- وصفة الصنف وتكلفته ----------
+    /** تكلفة الصنف من وصفته: مجموع (الكمية × تكلفة الوحدة) */
+    fun recipeCost(item: Item): Double = Math.round(item.recipe.sumOf { it.qty * it.unitCost } * 100.0) / 100.0
+    /** هامش الصنف % من سعر البيع (0 لو مفيش سعر أو مفيش وصفة) */
+    fun itemMarginPct(item: Item): Double {
+        if (item.salePrice <= 0.004) return 0.0
+        val c = recipeCost(item)
+        if (c <= 0.004) return 0.0
+        return Math.round((item.salePrice - c) / item.salePrice * 1000.0) / 10.0
+    }
+    /** حفظ وصفة صنف: لازم اسم لكل سطر، والكمية أكبر من صفر. بيرجع رسالة الخطأ أو null */
+    fun setRecipe(itemId: String, lines: List<RecipeLine>): String? {
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        for (l in lines) {
+            if (l.name.isBlank()) return "فيه سطر من غير اسم خامة"
+            if (l.qty <= 0.0) return "كمية «" + l.name + "» لازم تكون أكبر من صفر"
+            if (l.unitCost < 0.0) return "تكلفة «" + l.name + "» مش ممكن تكون سالبة"
+        }
+        mutate { d -> d.copy(items = d.items.map { if (it.id == it0.id) it.copy(recipe = lines) else it }) }
+        return null
+    }
+    /** صافي الوزن بعد خصم التارة (العلبة الفارغة): مش بيرجع أقل من صفر */
+    fun netWeight(item: Item, grossG: Double): Double = (grossG - item.tareG.coerceAtLeast(0.0)).coerceAtLeast(0.0)
+
     // ---------- الطلبات المسبقة (حلويات) ----------
     /** الطلبات اللي لسه شغالة: مرتبة بميعاد التسليم، والملغي برّه */
     fun preordersLive(): List<Preorder> = db.preorders.filter { it.status != "canceled" }

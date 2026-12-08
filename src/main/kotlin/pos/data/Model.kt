@@ -28,6 +28,13 @@ data class Variant(
     val barcode: String = ""     // باركود الخلية (فاضي = مفيش)
 )
 
+/** سطر في وصفة الصنف: خامة وكميتها وتكلفة وحدتها — منه بتتحسب تكلفة الصنف والهامش */
+@Serializable
+data class RecipeLine(
+    val name: String, val qty: Double = 1.0, val unit: String = "جم", val unitCost: Double = 0.0,
+    val itemId: String = ""   // لو الخامة مسجّلة كصنف في المخزون
+)
+
 @Serializable
 data class Item(
     val id: String,
@@ -59,7 +66,9 @@ data class Item(
     val weightG: Double = 0.0,                // وزن القطعة بالجرام (ذهب ومجوهرات)
     val makingPerG: Double = 0.0,             // مصنعية الجرام
     val makingFixed: Double = 0.0,            // مصنعية مقطوعة على القطعة
-    val noStock: Boolean = false              // معمول في المحل (شاي/قهوة/كركديه/عناب): بيتبيع بسعره، بيظهر في التقارير، ومش بيتخصم من المخزون
+    val noStock: Boolean = false,             // معمول في المحل (شاي/قهوة/كركديه/عناب): بيتبيع بسعره، بيظهر في التقارير، ومش بيتخصم من المخزون
+    val recipe: List<RecipeLine> = emptyList(),  // وصفة الصنف (حلويات وكافيه): خاماته وتكلفتها (إضافة جديدة، النسخ القديمة بتتجاهلها)
+    val tareG: Double = 0.0                     // وزن التارة/العلبة الفارغة بالجرام: بيتخصم من الوزن عند البيع بالكيلو
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */

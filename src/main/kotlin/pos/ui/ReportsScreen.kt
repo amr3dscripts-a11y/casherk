@@ -54,7 +54,7 @@ internal fun DateBox(label: String, d: LocalDate, onPick: (LocalDate) -> Unit) {
         BigField(yy, { yy = it.filter { c -> c.isDigit() }.take(4); push() }, "سنة", Modifier.width(dp(150)), height = 50, keyboardNumbers = true)
         BigField(mm, { mm = it.filter { c -> c.isDigit() }.take(2); push() }, "شهر", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
         BigField(dd, { dd = it.filter { c -> c.isDigit() }.take(2); push() }, "يوم", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
-        Text(label, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+        Text(label + " · " + dmy(d.toString()), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
     }
 }
 

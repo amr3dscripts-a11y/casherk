@@ -396,6 +396,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
     val spare = BusinessTypes.isSpare(store.db.settings)
+    // «بيتباع علب / كراتين» إعداد سوبر ماركت بس — بيتخفي في باقي الأنواع (كافيه، موبايلات، ذهب، إلخ)
+    val packsAllowed = BusinessTypes.effective(store.db.settings) == "super"
     var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
     // إضافات الصنف: «سكر زيادة، حليب: 5، بدون بصل» — الاسم وبعده سعرها بعد نقطتين (من غير سعر = مجانًا)
     var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + money(it.price) else it.name } ?: "") }
@@ -560,7 +562,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         Chip("متر", unitType == "m", { unitType = "m" })
                     }
                 }
-                if (!isLoose) {
+                if (!isLoose && packsAllowed) {
                     Spacer(Modifier.height(dp(16)))
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                         Chip("بيتباع علب / كراتين", packOn, { packOn = !packOn })

@@ -1459,6 +1459,35 @@ class Store(val dir: File = dataDir()) {
         ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
     } catch (_: Throwable) { 0 }
 
+    // ---------- صيانة الموبايلات ----------
+    fun repairs(): List<Repair> = db.repairs
+    fun repairById(id: Long): Repair? = db.repairs.firstOrNull { it.id == id }
+    fun repairByCode(code: String): Repair? = db.repairs.firstOrNull { it.code.trim().equals(code.trim(), ignoreCase = true) }
+    fun repairsOpen(): List<Repair> = db.repairs.filter { it.status == "in" || it.status == "done" }
+
+    /** إضافة جهاز للصيانة. بيرجع الكود اللي اتطبع على الليبل، أو "" لو الترخيص في القراءة فقط */
+    fun repairAdd(r: Repair, by: String = ""): Long {
+        var id = 0L
+        mutate { d ->
+            id = d.nextRepair
+            val code = if (r.code.isBlank()) "RP-" + id.toString().padStart(4, '0') else r.code.trim()
+            val rec = r.copy(id = id, code = code, receivedAt = if (r.receivedAt.isBlank()) nowStamp() else r.receivedAt,
+                receivedBy = if (r.receivedBy.isBlank()) by else r.receivedBy)
+            d.copy(repairs = d.repairs + rec, nextRepair = id + 1)
+        }
+        return id
+    }
+
+    fun repairUpdate(r: Repair) {
+        mutate { d -> d.copy(repairs = d.repairs.map { if (it.id == r.id) r else it }) }
+    }
+
+    /** تغيير حالة الجهاز: in / done / delivered / canceled. التسليم بيسجل وقته */
+    fun repairSetStatus(id: Long, status: String) {
+        mutate { d -> d.copy(repairs = d.repairs.map { if (it.id != id) it else it.copy(status = status,
+            deliveredAt = if (status == "delivered") nowStamp() else it.deliveredAt) }) }
+    }
+
     // ---------- الحجز المسبق (من غير عربون) ----------
     // الحجز بيمسك جهاز في يوم وساعة. العميل مبيقطعش عربون، فالحجز مش بيمنع البيع —
     // بس لو الميعاد عدّى ١٠ دقايق والعميل مجاش، النظام بينبّه المدير عشان يقرر: يستنى أو يفضي الجهاز.

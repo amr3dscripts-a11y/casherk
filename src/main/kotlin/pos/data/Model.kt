@@ -489,6 +489,9 @@ data class Db(
     // أصول بباركود (أجهزة، دراعات، طابعة، ميزان) + سجل صيانتها — إضافة بس، الملفات القديمة بتفتح فاضية
     val assets: List<Asset> = emptyList(),
     val maintRecs: List<MaintRec> = emptyList(),
+    // صيانة الموبايلات (إضافة بس — الملفات القديمة بتفتح فاضية)
+    val repairs: List<Repair> = emptyList(),
+    val nextRepair: Long = 1,
     // سجل تبديل الدراعات: مين بدّل، امتى، من إيه لإيه، والسبب لو اتكتب — إضافة بس
     val dartSwaps: List<DartSwap> = emptyList(),
     val nextDartSwap: Long = 1,
@@ -909,4 +912,28 @@ data class PsSession(
     val bundleHours: Double = 0.0,
     // جلسة مجهّزة ومستنية البدء: الجهاز والعميل اتحددوا بس العدّاد لسه مابيمشيش (startTs فاضي)
     val pending: Boolean = false
+)
+
+/**
+ * صيانة الموبايلات: جهاز دخل المحل للتصليح.
+ * مفيش غرامة تأخير (بقرار أستاذ عمرو) — تاريخ التسليم تسجيل بس.
+ * سعر الكشف على العطل منفصل عن تكلفة التصليح التقديرية.
+ */
+@Serializable
+data class Repair(
+    val id: Long = 0,
+    val code: String = "",             // كود/باركود الإيصال والليبل اللي بيتلزق على الجهاز
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val device: String = "",           // الموديل (مثال: سامسونج A15)
+    val imei: String = "",             // سريال الجهاز لو اتكتب
+    val fault: String = "",            // العطل زي ما العميل قاله
+    val estimate: Double = 0.0,        // التكلفة التقديرية (0 = لسه ما اتحددتش)
+    val inspectionFee: Double = 0.0,   // سعر الكشف على العطل — منفصل عن التصليح
+    val dueDate: String = "",          // تاريخ التسليم المتفق عليه
+    val status: String = "in",         // in = في الصيانة | done = خلص | delivered = اتسلّم | canceled = اتلغى
+    val receivedAt: String = "",
+    val receivedBy: String = "",
+    val deliveredAt: String = "",
+    val note: String = ""
 )

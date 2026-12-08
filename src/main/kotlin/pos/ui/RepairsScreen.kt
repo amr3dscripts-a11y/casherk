@@ -1,0 +1,158 @@
+package pos.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import pos.data.Repair
+import pos.data.Store
+import pos.data.User
+import pos.data.money
+import pos.data.today
+
+/**
+ * صيانة الموبايلات: جهاز بيدخل المحل بعطل، ليه كود بيتلزق عليه، وتكلفة تقديرية وسعر كشف منفصل.
+ * مفيش غرامة تأخير — تاريخ التسليم تسجيل بس (قرار أستاذ عمرو).
+ */
+@Composable
+fun RepairsScreen(store: Store, user: User, toast: (String) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Repair?>(null) }
+    var filter by remember { mutableStateOf("open") }
+    val all = store.repairs()
+    val rows = when (filter) {
+        "open" -> all.filter { it.status == "in" }
+        "done" -> all.filter { it.status == "done" }
+        "delivered" -> all.filter { it.status == "delivered" }
+        else -> all
+    }.sortedByDescending { it.id }
+
+    Column(Modifier.fillMaxSize().padding(dp(14))) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+            Text("صيانة الموبايلات", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text(
+                "· ${all.count { it.status == "in" }} في الصيانة · ${all.count { it.status == "done" }} خلص · النهاردة ${all.count { it.receivedAt.startsWith(today()) }} استلام",
+                color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.weight(1f)
+            )
+            PrimaryBtn("+ جهاز جديد", { adding = true }, Modifier.width(dp(190)), height = 44)
+        }
+        Spacer(Modifier.height(dp(10)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            Chip("في الصيانة", filter == "open", { filter = "open" })
+            Chip("خلص ومستني التسليم", filter == "done", { filter = "done" })
+            Chip("اتسلّم", filter == "delivered", { filter = "delivered" })
+            Chip("الكل", filter == "all", { filter = "all" })
+        }
+        Spacer(Modifier.height(dp(10)))
+        if (rows.isEmpty()) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("مفيش أجهزة في القسم ده.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                items(rows, key = { it.id }) { r -> RepairRow(store, r, toast) { editing = r } }
+            }
+        }
+    }
+
+    if (adding) RepairDialog(store, null, toast) { adding = false }
+    editing?.let { r -> RepairDialog(store, r, toast) { editing = null } }
+}
+
+@Composable
+private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: () -> Unit) {
+    val (label, fg) = when (r.status) {
+        "done" -> "خلص" to Pal.tealDeep
+        "delivered" -> "اتسلّم" to Pal.green
+        "canceled" -> "اتلغى" to Pal.ink2
+        else -> "في الصيانة" to Pal.amber
+    }
+    CardBox(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text(r.code, color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text(label, color = fg, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Text(r.device.ifBlank { "جهاز" } + " · " + r.customerName.ifBlank { "بدون اسم" }, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                if (r.fault.isNotBlank()) Text("العطل: " + r.fault, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 2)
+                val bits = buildList {
+                    if (r.estimate > 0) add("تقديري ${money(r.estimate)} ج.م")
+                    if (r.inspectionFee > 0) add("كشف ${money(r.inspectionFee)} ج.م")
+                    if (r.dueDate.isNotBlank()) add("التسليم ${r.dueDate}")
+                    if (r.customerPhone.isNotBlank()) add(r.customerPhone)
+                    if (r.imei.isNotBlank()) add("IMEI " + r.imei)
+                }
+                if (bits.isNotEmpty()) Text(bits.joinToString(" · "), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                GhostBtn("تعديل", onEdit, Modifier.width(dp(100)), height = 42)
+                if (r.status == "in") GhostBtn("خلص", { store.repairSetStatus(r.id, "done"); toast("خلص — ${r.code}") }, Modifier.width(dp(90)), height = 42)
+                if (r.status == "done") GhostBtn("اتسلّم", { store.repairSetStatus(r.id, "delivered"); toast("اتسلّم — ${r.code}") }, Modifier.width(dp(100)), height = 42)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepairDialog(store: Store, existing: Repair?, toast: (String) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(existing?.customerName ?: "") }
+    var phone by remember { mutableStateOf(existing?.customerPhone ?: "") }
+    var device by remember { mutableStateOf(existing?.device ?: "") }
+    var imei by remember { mutableStateOf(existing?.imei ?: "") }
+    var fault by remember { mutableStateOf(existing?.fault ?: "") }
+    var est by remember { mutableStateOf(if ((existing?.estimate ?: 0.0) > 0) money(existing!!.estimate) else "") }
+    var fee by remember { mutableStateOf(if ((existing?.inspectionFee ?: 0.0) > 0) money(existing!!.inspectionFee) else "") }
+    var due by remember { mutableStateOf(existing?.dueDate ?: "") }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
+    var err by remember { mutableStateOf("") }
+
+    WideAlertDialog(
+        width = 560,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { TextButton(tip = "رجوع", onClick = onClose) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text(if (existing == null) "جهاز جديد للصيانة" else "تعديل " + existing.code, fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(510)), verticalArrangement = Arrangement.spacedBy(dp(9))) {
+                Text("مفيش غرامة تأخير — تاريخ التسليم بيتسجل للتنظيم بس.", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(name, { name = it.take(40) }, "اسم العميل", Modifier.weight(1.2f), 54)
+                    BigField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون", Modifier.weight(1f), 54, keyboardNumbers = true)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(device, { device = it.take(40) }, "الجهاز (مثال: سامسونج A15)", Modifier.weight(1.2f), 54)
+                    BigField(imei, { imei = it.filter { c -> c.isDigit() }.take(20) }, "IMEI / سريال (اختياري)", Modifier.weight(1f), 54, keyboardNumbers = true)
+                }
+                BigField(fault, { fault = it.take(120) }, "العطل زي ما العميل قاله", Modifier.fillMaxWidth(), 54)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(est, { est = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "تكلفة تقديرية (اختياري)", Modifier.weight(1f), 54, keyboardNumbers = true)
+                    BigField(fee, { fee = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "سعر الكشف على العطل", Modifier.weight(1f), 54, keyboardNumbers = true)
+                }
+                BigField(due, { due = it.take(10) }, "تاريخ التسليم (سنة-شهر-يوم، اختياري)", Modifier.fillMaxWidth(), 54)
+                BigField(note, { note = it.take(120) }, "ملاحظات داخلية (اختياري)", Modifier.fillMaxWidth(), 54)
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                PrimaryBtn(if (existing == null) "سجّل الجهاز" else "احفظ التعديل", {
+                    if (name.isBlank() && phone.isBlank()) { err = "اكتب اسم العميل أو تليفونه — لازم نعرف الجهاز بتاع مين."; return@PrimaryBtn }
+                    if (device.isBlank()) { err = "اكتب نوع الجهاز."; return@PrimaryBtn }
+                    val rec = (existing ?: Repair()).copy(
+                        customerName = name.trim(), customerPhone = phone.trim(), device = device.trim(), imei = imei.trim(),
+                        fault = fault.trim(), estimate = est.toDoubleOrNull() ?: 0.0, inspectionFee = fee.toDoubleOrNull() ?: 0.0,
+                        dueDate = due.trim(), note = note.trim()
+                    )
+                    if (existing == null) {
+                        val id = store.repairAdd(rec, by = "")
+                        if (id > 0) { toast("اتسجل — كود الجهاز " + store.repairById(id)?.code); onClose() } else err = "مش قادر أسجل دلوقتي."
+                    } else { store.repairUpdate(rec); toast("اتحفظ — " + rec.code); onClose() }
+                }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58)
+            }
+        }
+    )
+}

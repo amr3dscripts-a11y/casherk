@@ -120,8 +120,8 @@ private fun NewPreorderDialog(store: Store, user: User, toast: (String) -> Unit,
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     BigField(dueDate, { dueDate = it.take(10) }, "تاريخ التسليم", Modifier.width(dp(220)), height = 56)
-                    BigField(dueTime, { dueTime = it.take(5) }, "ساعة التسليم", Modifier.width(dp(180)), height = 56)
-                    Text("مثال: 2026-12-25 و 18:00", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.align(Alignment.CenterVertically))
+                    BigField(dueTime, { dueTime = it.take(5) }, "ساعة التسليم", Modifier.width(dp(260)), height = 56)
+                    Text("مثال 18:00", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.align(Alignment.CenterVertically))
                 }
                 Text("الأصناف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {

@@ -210,7 +210,7 @@ fun LooseWeightDialog(item: Item, have: Int, onAdd: (Int) -> Unit, onDismiss: ()
                 }
                 if (tareMilli > 0 && milli > 0) {
                     Spacer(Modifier.height(dp(8)))
-                    Text("بيتخصم وزن التارة " + fmtQty(tareMilli, item.scale, item.unitWord) + " — الصافي " + fmtQ(netMilli, item.scale, item.unitWord),
+                    Text("بيتخصم وزن التارة " + fmtQty(tareMilli, item.scale, item.unitWord) + " — الصافي " + fmtQty(netMilli, item.scale, item.unitWord),
                         color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 if (netMilli > 0) {

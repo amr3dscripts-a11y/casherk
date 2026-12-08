@@ -196,8 +196,6 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     }
 }
 
-/** الذهب: عيار القطعة ووزنها ومصنعيتها، وسعر القطعة بيتحسب من سعر جرام النهاردة */
-@Composable
 /** صف في شاشة الوصفة: نصوص عشان المدير بيعدّل براحته */
 private data class RecipeRow(val name: String = "", val qty: String = "", val unit: String = "جم", val cost: String = "")
 
@@ -261,6 +259,7 @@ private fun RecipeDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
     )
 }
 
+@Composable
 private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
     val live = store.db.items.firstOrNull { it.id == item.id } ?: item
     fun num(v: Double): String = if (v <= 0) "" else if (v == Math.floor(v)) v.toInt().toString() else v.toString()

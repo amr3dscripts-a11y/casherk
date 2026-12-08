@@ -121,6 +121,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
     val t = TableState.active
     var pick by remember { mutableStateOf("") }   // "" | move | merge
     var splitOpen by remember { mutableStateOf(false) }
+    var confirmMove by remember { mutableStateOf(0) }   // نقل على طاولة مشغولة: رقم الطاولة اللي مستنية تأكيد
     Row(Modifier.fillMaxWidth().padding(horizontal = dp(14), vertical = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
         GhostBtn("الطاولات", {
             if (t > 0) store.saveTableOrder(t, cart.toList())
@@ -152,9 +153,33 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
     if (splitOpen && t > 0) {
         SplitDialog(store, cart, t, user, toast) { splitOpen = false }
     }
+    if (confirmMove > 0) {
+        val x = confirmMove
+        val busyTotal = store.orderOf(x)?.total ?: 0.0
+        WideAlertDialog(width = 640,
+            onDismissRequest = { confirmMove = 0 }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                PrimaryBtn("اضم على طاولة $x", {
+                    store.saveTableOrder(t, cart.toList())
+                    val merged = store.mergeTables(x, t, store.orderOf(x)?.lines ?: emptyList())
+                    cart.clear(); cart.addAll(merged)
+                    TableState.active = x
+                    confirmMove = 0
+                    toast("طلب " + TableState.label(t) + " اتنقل على طاولة $x واتضم — فاتورة واحدة")
+                }, Modifier.width(dp(300)), height = 56)
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmMove = 0 }) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+            title = { Text("طاولة $x مشغولة", fontSize = fs(25), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Text("عليها طلب بـ " + money(busyTotal) + " ج.م. لو نقلت طلب " + TableState.label(t) + " عليها، الطلبين هيتضموا في فاتورة واحدة على طاولة $x. مفيش فصل تلقائي بعد كده — الفصل بيبقى بالتقسيم.",
+                    color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            }
+        )
+    }
     if (pick.isNotEmpty() && t > 0) {
         val move = pick == "move"
-        val choices = if (move) (1..store.tablesN()).filter { it != t && store.orderOf(it) == null } else store.db.tableOrders.map { it.table }.filter { it != t }
+        // النقل بيعرض كل الطاولات: الفاضية بتنقل، والمشغولة بتطلب تأكيد لأن النقل عليها = ضم الطلبين
+        val choices = if (move) (1..store.tablesN()).filter { it != t } else store.db.tableOrders.map { it.table }.filter { it != t }
         WideAlertDialog(width = 568, 
             onDismissRequest = { pick = "" }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {},
@@ -162,7 +187,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
             title = { Text(if (move) "انقل ${TableState.label(t)} لأنهي طاولة؟" else "ضم أنهي طلب على ${TableState.label(t)}؟", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(520)).heightIn(max = dp(420)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-                    if (choices.isEmpty()) Text(if (move) "مفيش طاولة فاضية" else "مفيش طلب تاني مفتوح", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
+                    if (choices.isEmpty()) Text(if (move) "مفيش طاولة تانية" else "مفيش طلب تاني مفتوح", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
                     // اختيار على شكل سطر واضح: الرقم على الشمال والحساب على اليمين — مايتقصش زي المربعات الصغيرة
                     choices.forEach { x ->
                         val o = store.orderOf(x)
@@ -172,6 +197,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                             .border(BorderStroke(dp(1.4f), Pal.hair), RoundedCornerShape(dp(12)))
                             .clickable {
                                 if (move) {
+                                    if (o != null) { pick = ""; confirmMove = x; return@clickable }
                                     store.saveTableOrder(t, cart.toList())
                                     if (store.moveTable(t, x)) { TableState.active = x; toast("اتنقلت لطاولة $x") } else toast("طاولة $x مشغولة")
                                 } else {

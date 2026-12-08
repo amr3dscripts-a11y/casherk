@@ -540,6 +540,47 @@ data class CoilSale(
     val ts: String = ""
 )
 
+/** أمر تركيب أو شغل خارجي (كاميرات): العميل والعنوان والفني والميعاد والأعمال وتقرير الموقع */
+@Serializable
+data class WorkOrder(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val no: Long = 0,
+    val kind: String = "install",            // install = تركيب | service = صيانة | external = شغل خارجي
+    val customerName: String = "", val phone: String = "",
+    val address: DeliveryAddress = DeliveryAddress(),
+    val technician: String = "",
+    val dueAt: String = "",                  // الميعاد
+    val works: String = "",                  // الأعمال المطلوبة
+    val expectedParts: String = "",          // قطع الغيار المتوقعة
+    val items: List<SaleLine> = emptyList(), // الأجهزة المسلّمة مع الأمر (التسليم جزء من أمر التركيب)
+    val status: String = "new",              // new | scheduled | onway | working | done | canceled
+    val arrivedAt: String = "",              // وقت الوصول من الموقع
+    val leftAt: String = "",                 // وقت الخروج من الموقع
+    val report: String = "",                 // تقرير الفني
+    val workWarrantyMonths: Int = 0,         // ضمان على الشغل نفسه
+    val createdAt: String = "",
+    val by: String = ""
+) {
+    val open: Boolean get() = status != "done" && status != "canceled"
+}
+
+/** عقد صيانة دوري بيتجدد تلقائي مع تنبيه قبل التجديد */
+@Serializable
+data class MaintenanceContract(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val customerName: String = "", val phone: String = "",
+    val address: DeliveryAddress = DeliveryAddress(),
+    val startDate: String = "",
+    val months: Int = 12,
+    val price: Double = 0.0,
+    val renewDaysBefore: Int = 15,           // تنبيه قبل التجديد بكام يوم
+    val active: Boolean = true,
+    val note: String = ""
+) {
+    /** تاريخ التجديد = البداية + المدة */
+    val renewDate: String get() = runCatching { java.time.LocalDate.parse(startDate).plusMonths(months.toLong()).toString() }.getOrDefault("")
+}
+
 /** سائل فيب: نيكوتين ونوعه ونكهته ونسبة VG/PG وحجم الزجاجة والدفعة وتاريخ الانتهاء */
 @Serializable
 data class VapeLiquid(
@@ -686,6 +727,9 @@ data class Db(
     val coils: List<Coil> = emptyList(),                    // كويلات الفيب وجدول التوافق (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val vapeLiquids: List<VapeLiquid> = emptyList(),        // سوائل الفيب بدفعاتها وتواريخ انتهائها (إضافة جديدة)
     val coilSales: List<CoilSale> = emptyList(),            // كويلات اتباعت ومين اشتراها (إضافة جديدة)
+    val workOrders: List<WorkOrder> = emptyList(),           // أوامر تركيب وشغل خارجي (كاميرات)
+    val nextWorkOrderNo: Long = 1,
+    val maintenanceContracts: List<MaintenanceContract> = emptyList(),  // عقود الصيانة الدورية
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

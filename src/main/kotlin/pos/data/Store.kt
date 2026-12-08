@@ -2640,6 +2640,68 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- أوامر التركيب والشغل الخارجي وعقود الصيانة (كاميرات) ----------
+    val workOrderStatuses = listOf("new", "scheduled", "onway", "working", "done", "canceled")
+    fun workOrderStatusLabel(s: String): String = when (s) {
+        "new" -> "جديد"
+        "scheduled" -> "اتحدد ميعاده"
+        "onway" -> "في الطريق"
+        "working" -> "بيشتغل"
+        "done" -> "خلص"
+        "canceled" -> "ملغي"
+        else -> s
+    }
+    fun workOrdersLive(): List<WorkOrder> = db.workOrders.sortedByDescending { it.createdAt }
+    fun addWorkOrder(o: WorkOrder, by: User? = null): WorkOrder {
+        var made = o
+        mutate { d0 ->
+            val no = d0.nextWorkOrderNo
+            made = o.copy(no = no, createdAt = if (o.createdAt.isBlank()) nowStamp() else o.createdAt, by = by?.name ?: o.by)
+            d0.copy(workOrders = d0.workOrders + made, nextWorkOrderNo = no + 1)
+        }
+        return made
+    }
+    /** تغيير حالة أمر الشغل: بيسجل وقت الوصول والخروج والتقرير */
+    fun setWorkOrderStatus(id: String, status: String, by: User?, arrived: Boolean = false, left: Boolean = false, report: String = ""): String? {
+        val o = db.workOrders.firstOrNull { it.id == id } ?: return "أمر الشغل مش موجود"
+        if (status !in workOrderStatuses) return "حالة مش معروفة"
+        if (!o.open && status != "canceled") return "أمر الشغل مقفول (" + workOrderStatusLabel(o.status) + ")"
+        val t = nowStamp()
+        mutate { d0 ->
+            d0.copy(workOrders = d0.workOrders.map { x ->
+                if (x.id != id) x else x.copy(
+                    status = status,
+                    arrivedAt = if (arrived && x.arrivedAt.isBlank()) t else x.arrivedAt,
+                    leftAt = if (left) t else x.leftAt,
+                    report = if (report.isNotBlank()) report else x.report
+                )
+            })
+        }
+        return null
+    }
+    /** أوامر الشغل المتأخرة: ميعادها عدّى ولسه مفتوحة */
+    fun workOrdersLate(): List<WorkOrder> = db.workOrders.filter { it.open && it.dueAt.isNotBlank() && it.dueAt.take(10) < today() }
+    fun workOrdersForTech(tech: String): List<WorkOrder> =
+        db.workOrders.filter { it.technician.trim() == tech.trim() && it.open }.sortedBy { it.dueAt.ifBlank { "9999" } }
+    fun addContract(c: MaintenanceContract): String? {
+        if (c.customerName.isBlank()) return "اكتب اسم العميل"
+        if (c.startDate.isBlank()) return "اكتب تاريخ بداية العقد"
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts + c.copy(startDate = toIsoDate(c.startDate))) }
+        return null
+    }
+    fun contractsLive(): List<MaintenanceContract> = db.maintenanceContracts.filter { it.active }.sortedBy { it.renewDate }
+    /** عقود محتاجة تجديد خلال عدد أيام (تنبيه قبل التجديد) */
+    fun contractsDue(days: Int = 30): List<MaintenanceContract> {
+        val limit = java.time.LocalDate.now().plusDays(days.toLong()).toString()
+        return contractsLive().filter { it.renewDate.isNotBlank() && it.renewDate <= limit }
+    }
+    /** تجديد عقد: بينقل بدايته لليوم ويسجله */
+    fun renewContract(id: String, by: User?): String? {
+        val c = db.maintenanceContracts.firstOrNull { it.id == id } ?: return "العقد مش موجود"
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true) else it }) }
+        return null
+    }
+
     // ---------- فيب: عمر الكويل وتنبيه التغيير ----------
     /** تسجيل إن العميل اشترى كويل — منه بنحسب ميعاد التغيير الجاي */
     fun recordCoilSale(coilId: String, customerKey: String, customerName: String = "") {

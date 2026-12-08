@@ -2640,6 +2640,33 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- فيب: عمر الكويل وتنبيه التغيير ----------
+    /** تسجيل إن العميل اشترى كويل — منه بنحسب ميعاد التغيير الجاي */
+    fun recordCoilSale(coilId: String, customerKey: String, customerName: String = "") {
+        if (customerKey.isBlank()) return
+        val c = db.coils.firstOrNull { it.id == coilId } ?: return
+        mutate { d0 -> d0.copy(coilSales = d0.coilSales + CoilSale(coilId = c.id, coilName = c.name, customerKey = customerKey.trim(), customerName = customerName.trim(), ts = nowStamp())) }
+    }
+    fun lastCoilSale(customerKey: String): CoilSale? =
+        db.coilSales.filter { it.customerKey == customerKey.trim() }.maxByOrNull { it.ts }
+    /** ميعاد تغيير الكويل للعميل (آخر كويل + عمره) — بيرجع null لو مالوش سجل */
+    fun coilChangeDue(customerKey: String): Pair<CoilSale, String>? {
+        val last = lastCoilSale(customerKey) ?: return null
+        val life = db.coils.firstOrNull { it.id == last.coilId }?.lifeDays ?: 14
+        val day = last.ts.take(10)
+        val due = runCatching { java.time.LocalDate.parse(day).plusDays(life.toLong()).toString() }.getOrNull() ?: return null
+        return last to due
+    }
+    /** العملاء اللي كويلهم خلص أو قرب يخلص */
+    fun coilChangeAlerts(): List<Triple<String, CoilSale, String>> {
+        val t = today()
+        val keys = db.coilSales.map { it.customerKey }.distinct()
+        return keys.mapNotNull { k ->
+            val d = coilChangeDue(k) ?: return@mapNotNull null
+            if (d.second <= t) Triple(k, d.first, d.second) else null
+        }.sortedBy { it.third }
+    }
+
     // ---------- فيب: السوائل والصلاحية ----------
     fun liquidsLive(): List<VapeLiquid> = db.vapeLiquids.sortedBy { it.expiry.ifBlank { "9999" } }
     fun addVapeLiquid(l: VapeLiquid): String? {

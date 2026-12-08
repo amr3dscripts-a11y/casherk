@@ -528,6 +528,16 @@ data class DeliveryAddress(
 @Serializable
 data class DeliveryApp(val name: String = "", val pct: Double = 0.0)
 
+/** بيع كويل لعميل: أساس حساب ميعاد تغيير الكويل */
+@Serializable
+data class CoilSale(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val coilId: String = "", val coilName: String = "",
+    val customerKey: String = "",     // تليفون العميل أو رقمه — اللي بنعرّفه بيه
+    val customerName: String = "",
+    val ts: String = ""
+)
+
 /** سائل فيب: نيكوتين ونوعه ونكهته ونسبة VG/PG وحجم الزجاجة والدفعة وتاريخ الانتهاء */
 @Serializable
 data class VapeLiquid(
@@ -554,7 +564,8 @@ data class Coil(
     val minWatt: Int = 0,              // أقل واط مناسب
     val maxWatt: Int = 0,              // أعلى واط مناسب
     val kind: String = "ready",        // ready = جاهز | rba = يتلف | pod = بود قابل للتعبئة | cartridge = خرطوش
-    val devices: List<String> = emptyList()   // موديلات الأجهزة المتوافقة
+    val devices: List<String> = emptyList(),  // موديلات الأجهزة المتوافقة
+    val lifeDays: Int = 14            // عمر الكويل التقريبي بالأيام (لتنبيه التغيير)
 )
 
 /** تسليم درج مندوب: المبلغ اللي كان معاه واتقفل */
@@ -672,6 +683,7 @@ data class Db(
     val repSettlements: List<RepSettlement> = emptyList(),  // تقفيل درج المناديب (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val coils: List<Coil> = emptyList(),                    // كويلات الفيب وجدول التوافق (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val vapeLiquids: List<VapeLiquid> = emptyList(),        // سوائل الفيب بدفعاتها وتواريخ انتهائها (إضافة جديدة)
+    val coilSales: List<CoilSale> = emptyList(),            // كويلات اتباعت ومين اشتراها (إضافة جديدة)
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

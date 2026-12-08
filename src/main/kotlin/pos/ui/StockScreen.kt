@@ -297,7 +297,7 @@ private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
                 if (live.variants.isEmpty()) {
                     Text("مفيش مصفوفة للصنف ده لسه. اكتب المقاسات والألوان فوق واضغط «اعمل المصفوفة».", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 } else {
-                    if (colors.size > 1 || colors.firstOrNull()?.isNotBlank() == true) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (colors.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.width(dp(80)))
                         colors.forEach { c -> Text(c, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
                             modifier = Modifier.width(dp(104)), textAlign = TextAlign.Center) }

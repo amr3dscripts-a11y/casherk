@@ -298,7 +298,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         sizes.forEach { sz -> VChip(sz.ifBlank { "بدون" }, vSize == sz) { vSize = sz } }
                     }
-                    if (colors.size > 1 || colors.firstOrNull()?.isNotBlank() == true) {
+                    if (colors.size > 1) {
                         Text("اختار اللون", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             colors.forEach { cl -> VChip(cl.ifBlank { "بدون" }, vColor == cl) { vColor = cl } }

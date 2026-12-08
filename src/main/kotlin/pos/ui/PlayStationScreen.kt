@@ -311,13 +311,19 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
     val total = Math.round(lines.sumOf { it.price * it.qty } * 100.0) / 100.0
     val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
     val list = if (q.isBlank()) all else all.filter { it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true) }
-    fun add(it0: Item) {
-        val cur = lines.firstOrNull { l -> l.itemId == it0.id }?.qty ?: 0
-        val avail = it0.qty / it0.scale.coerceAtLeast(1)
-        if (cur + 1 > avail) { toast("${it0.name}: اللي في المخزون $avail بس"); return }
-        lines = if (cur == 0) lines + SaleLine(itemId = it0.id, name = it0.name, price = it0.salePrice, qty = 1, scale = it0.scale.coerceAtLeast(1), unitWord = it0.unitWord, cost = it0.buyPrice)
-        else lines.map { l -> if (l.itemId == it0.id) l.copy(qty = l.qty + 1) else l }
+    // المقاس جزء من السطر: شاي سنجل وشاي دبل سطرين مختلفين بسعرين
+    fun add(it0: Item, sz: String = "", price: Double = it0.salePrice) {
+        val cand = SaleLine(itemId = it0.id, name = it0.name, price = price, qty = 1, scale = it0.scale.coerceAtLeast(1), unitWord = it0.unitWord, cost = it0.buyPrice, size = sz)
+        if (!it0.noStock) {
+            val avail = it0.qty / it0.scale.coerceAtLeast(1)
+            val cur = lines.filter { l -> l.itemId == it0.id }.sumOf { l -> l.qty }
+            if (cur + 1 > avail) { toast("${it0.name}: اللي في المخزون $avail بس"); return }
+        }
+        val ex = lines.indexOfFirst { l -> l.lineKey == cand.lineKey }
+        lines = if (ex >= 0) lines.mapIndexed { i, l -> if (i == ex) l.copy(qty = l.qty + 1) else l } else lines + cand
     }
+    var variantFor by remember { mutableStateOf<Item?>(null) }
+    var vSize by remember { mutableStateOf("") }
     WideAlertDialog(
         width = 700, maxHeight = 820,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -335,7 +341,9 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
                             Modifier.fillMaxWidth().height(dp(70))
                                 .clip(RoundedCornerShape(dp(14))).background(if (inCart > 0) Pal.tealSoft else Pal.chipBg)
                                 .border(BorderStroke(dp(1.5f), if (inCart > 0) Pal.tealBtn else Pal.hair), RoundedCornerShape(dp(14)))
-                                .clickable { add(it0) }.padding(horizontal = dp(12)),
+                                .clickable {
+                                    if (it0.matrix && it0.variants.isNotEmpty()) { variantFor = it0; vSize = "" } else add(it0)
+                                }.padding(horizontal = dp(12)),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -349,9 +357,9 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
                             if (inCart > 0) Text("×$inCart", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                             else Box(
                                 Modifier.clip(RoundedCornerShape(dp(20)))
-                                    .background(if (avail > 0) Pal.tealSoft else Pal.redSoft)
+                                    .background(if (avail > 0 || it0.noStock) Pal.tealSoft else Pal.redSoft)
                                     .padding(horizontal = dp(10), vertical = dp(5))
-                            ) { Text(if (avail > 0) "متاح $avail" else "خلص", color = if (avail > 0) Pal.tealDeep else Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                            ) { Text(if (it0.noStock) "معمول في المحل" else if (avail > 0) "متاح $avail" else "خلص", color = if (avail > 0 || it0.noStock) Pal.tealDeep else Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
                         }
                         Spacer(Modifier.height(dp(6)))
                     }
@@ -363,11 +371,11 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
                     ScrollCol(Modifier.fillMaxWidth().height(dp(150))) {
                         lines.forEach { l ->
                             Row(Modifier.fillMaxWidth().height(dp(44)), verticalAlignment = Alignment.CenterVertically) {
-                                Text(l.name, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text(if (l.variantText.isBlank()) l.name else l.name + " · " + l.variantText, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text("${l.qty} × ${money(l.price)} = ${money(l.price * l.qty)}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Spacer(Modifier.width(dp(10)))
                                 GhostBtn("−", {
-                                    lines = if (l.qty <= 1) lines.filterNot { x -> x.itemId == l.itemId } else lines.map { x -> if (x.itemId == l.itemId) x.copy(qty = x.qty - 1) else x }
+                                    lines = if (l.qty <= 1) lines.filterNot { x -> x.lineKey == l.lineKey } else lines.map { x -> if (x.lineKey == l.lineKey) x.copy(qty = x.qty - 1) else x }
                                 }, Modifier.width(dp(52)), height = 36)
                             }
                         }
@@ -387,6 +395,36 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
             }
         }
     )
+    // اختيار المقاس على البار: نفس مصفوفة المقاسات، والسعر من سعر المقاس لو متسجل
+    variantFor?.let { vi ->
+        val sizes = vi.variants.map { it.size }.distinct()
+        val color = vi.variants.map { it.color }.distinct().firstOrNull() ?: ""
+        val cell = vi.variants.firstOrNull { it.size == vSize && it.color == color }
+        val cellPrice = if (cell != null && cell.price > 0) cell.price else vi.salePrice
+        WideAlertDialog(width = 560,
+            onDismissRequest = { variantFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "إضافة للبار", onClick = {
+                    if (vSize.isBlank() && sizes.any { it.isNotBlank() }) toast("اختار المقاس الأول")
+                    else { add(vi, vSize, cellPrice); variantFor = null }
+                }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(onClick = { variantFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text(vi.name, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+                    Text("اختار المقاس — السعر بيتحسب على المقاس", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        sizes.forEach { sz ->
+                            val c = vi.variants.firstOrNull { it.size == sz && it.color == color }
+                            val p = if (c != null && c.price > 0) c.price else vi.salePrice
+                            Chip(text = sz.ifBlank { "بدون" } + " · " + money(p), selected = vSize == sz, onClick = { vSize = sz })
+                        }
+                    }
+                    Text("المقاس المختار: " + (if (vSize.isBlank()) "لسه" else vSize) + " — ${money(cellPrice)} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
+    }
 }
 
 @Composable

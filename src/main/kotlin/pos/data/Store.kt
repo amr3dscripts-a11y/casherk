@@ -1406,7 +1406,8 @@ class Store(val dir: File = dataDir()) {
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
         val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
-        if (it0.qty < it0.scale.coerceAtLeast(1)) return "«${it0.name}» خلص من المخزون — مش هينفع يتضاف"
+        // الصنف المعمول في المحل مفيش له مخزون أصلاً — بيتضاف عادي
+        if (!it0.noStock && it0.qty < it0.scale.coerceAtLeast(1)) return "«${it0.name}» خلص من المخزون — مش هينفع يتضاف"
         psAddLine(sessionId, it0)
         return null
     }

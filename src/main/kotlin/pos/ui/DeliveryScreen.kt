@@ -33,6 +33,11 @@ fun DeliveryScreen(store: Store, user: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(4)))
         Text("الرسوم بند منفصل على الطلب، الكاشير بيكتبها وبتقدر تبقى صفر. الاقتراح بييجي من سعر المنطقة لو مسجل.",
             color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        val todayR = store.deliveryReport(today(), today())
+        Spacer(Modifier.height(dp(6)))
+        Text("النهاردة: " + todayR.count + " طلب · اتسلم " + todayR.delivered + " · مرتجع " + todayR.returned +
+             " · رسوم محصلة " + money(todayR.fees) + " ج.م",
+            color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
         val cash = store.repCash()
         if (cash.isNotEmpty()) {
             Spacer(Modifier.height(dp(10)))

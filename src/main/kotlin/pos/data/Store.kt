@@ -2640,6 +2640,33 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- فيب: السوائل والصلاحية ----------
+    fun liquidsLive(): List<VapeLiquid> = db.vapeLiquids.sortedBy { it.expiry.ifBlank { "9999" } }
+    fun addVapeLiquid(l: VapeLiquid): String? {
+        if (l.name.isBlank()) return "اكتب اسم السائل"
+        if (l.bottleMl <= 0.0) return "اكتب حجم الزجاجة بالمل"
+        if (l.expiry.isBlank()) return "اكتب تاريخ الانتهاء — مينفعش سائل من غير تاريخ"
+        mutate { d0 -> d0.copy(vapeLiquids = d0.vapeLiquids + l.copy(expiry = toIsoDate(l.expiry), madeDate = toIsoDate(l.madeDate))) }
+        return null
+    }
+    fun removeVapeLiquid(id: String) = mutate { d0 -> d0.copy(vapeLiquids = d0.vapeLiquids.filter { it.id != id }) }
+    /** السوائل اللي هتنتهي خلال عدد أيام */
+    fun liquidsExpiring(days: Int): List<VapeLiquid> {
+        val limit = java.time.LocalDate.now().plusDays(days.toLong()).toString()
+        val t = today()
+        return liquidsLive().filter { it.expiry.isNotBlank() && it.expiry >= t && it.expiry <= limit }
+    }
+    fun liquidsExpired(): List<VapeLiquid> = liquidsLive().filter { it.expiry.isNotBlank() && it.expiry < today() }
+    /** ينفع يتباع؟ بيرجع سبب المنع أو null (منع بيع المنتهي) */
+    fun liquidBlock(id: String): String? {
+        val l = db.vapeLiquids.firstOrNull { it.id == id } ?: return null
+        if (l.expiry.isNotBlank() && l.expiry < today()) return "«" + l.name + "» منتهي الصلاحية (" + dmy(l.expiry) + ") — مينفعش يتباع"
+        return null
+    }
+    /** نفس السائل بترتيب الأقدم انتهاءً (FEFO) */
+    fun liquidFefo(name: String): List<VapeLiquid> =
+        db.vapeLiquids.filter { it.name.trim() == name.trim() }.sortedBy { it.expiry.ifBlank { "9999" } }
+
     // ---------- فيب: جدول توافق الكويلات ----------
     fun coilsLive(): List<Coil> = db.coils.sortedBy { it.brand + " " + it.model }
     fun addCoil(c: Coil): String? {

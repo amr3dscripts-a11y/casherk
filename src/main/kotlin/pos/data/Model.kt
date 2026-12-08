@@ -528,6 +528,21 @@ data class DeliveryAddress(
 @Serializable
 data class DeliveryApp(val name: String = "", val pct: Double = 0.0)
 
+/** سائل فيب: نيكوتين ونوعه ونكهته ونسبة VG/PG وحجم الزجاجة والدفعة وتاريخ الانتهاء */
+@Serializable
+data class VapeLiquid(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val name: String = "", val brand: String = "",
+    val nicotine: Double = 0.0,          // mg/ml
+    val nicType: String = "freebase",    // freebase = فري بيس | salt = سولت
+    val flavor: String = "", val family: String = "",   // عائلة النكهة
+    val vg: Int = 0, val pg: Int = 0,    // نسبة VG/PG
+    val bottleMl: Double = 0.0,          // حجم الزجاجة
+    val batch: String = "",              // رقم الدفعة
+    val madeDate: String = "", val expiry: String = "",
+    val origin: String = ""              // بلد المنشأ
+)
+
 /** كويل (فيب): ماركة وموديل ومقاومة، ومربوط بموديلات الأجهزة اللي بيركب عليها */
 @Serializable
 data class Coil(
@@ -656,6 +671,7 @@ data class Db(
     val nextDeliveryNo: Long = 1,
     val repSettlements: List<RepSettlement> = emptyList(),  // تقفيل درج المناديب (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val coils: List<Coil> = emptyList(),                    // كويلات الفيب وجدول التوافق (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val vapeLiquids: List<VapeLiquid> = emptyList(),        // سوائل الفيب بدفعاتها وتواريخ انتهائها (إضافة جديدة)
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

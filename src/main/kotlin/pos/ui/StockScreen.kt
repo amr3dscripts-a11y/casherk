@@ -429,7 +429,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     // الكافيه (والصنف المعمول في المحل) بالقطعة بس — مفيش كيلو ولا لتر ولا متر
     val pieceOnly = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
     // المقاسات: عددها من قائمة منسدلة، والأسماء جاهزة حسب النشاط وتتقبل التعديل
-    val cafeType = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
+    val cafeType = BusinessTypes.effective(store.db.settings) == "restaurant" || BusinessTypes.effective(store.db.settings) == "play"
     val sizeDefaults = if (cafeType) listOf("سنجل", "دبل", "تربل", "٤", "٥", "٦") else listOf("S", "M", "L", "XL", "XXL", "3XL")
     var sizeCount by remember(item?.id) { mutableStateOf(item?.variants?.map { it.size }?.distinct()?.size?.takeIf { it > 1 } ?: 1) }
     var sizeNames by remember(item?.id) { mutableStateOf((item?.variants?.map { it.size }?.distinct() ?: emptyList()).ifEmpty { listOf(sizeDefaults[0]) }) }

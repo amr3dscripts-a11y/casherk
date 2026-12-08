@@ -26,6 +26,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var quotes by remember { mutableStateOf(false) }
     var serials by remember { mutableStateOf(false) }
     var comms by remember { mutableStateOf(false) }
+    var schedule by remember { mutableStateOf(false) }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -38,6 +39,8 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            GhostBtn("جدول اليوم", { schedule = true }, Modifier.width(dp(180)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             GhostBtn("عمولات الفنيين", { comms = true }, Modifier.width(dp(200)), height = 56)
             Spacer(Modifier.width(dp(10)))
             GhostBtn("سجل السيريال", { serials = true }, Modifier.width(dp(190)), height = 56)
@@ -78,6 +81,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (quotes) QuotesDialog(store, user, toast) { quotes = false }
     if (serials) SerialsDialog(store, toast) { serials = false }
     if (comms) TechCommissionsDialog(store) { comms = false }
+    if (schedule) TechScheduleDialog(store) { schedule = false }
 }
 
 fun workOrderKindLabel(k: String): String = when (k) {
@@ -456,6 +460,37 @@ private fun TechCommissionsDialog(store: Store, onClose: () -> Unit) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(tech, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                         Text(money(amount) + " ج.م", color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
+                }
+            }
+        }
+    )
+}
+
+/** جدول اليوم: أوامر الشغل النهاردة (والمتأخرة) مجمّعة على الفنيين */
+@Composable
+private fun TechScheduleDialog(store: Store, onClose: () -> Unit) {
+    val t = today()
+    val all = store.workOrdersLive().filter { it.open }
+    val todayOrders = all.filter { it.dueAt.take(10) == t }
+    val late = all.filter { it.dueAt.isNotBlank() && it.dueAt.take(10) < t }
+    val byTech = (todayOrders + late).distinctBy { it.id }.groupBy { if (it.technician.isBlank()) "من غير فني" else it.technician }
+    WideAlertDialog(width = 720,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("جدول اليوم — " + fmtDate(t), fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(650)).heightIn(max = dp(430)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+                if (byTech.isEmpty()) Text("مفيش أوامر شغل النهاردة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                byTech.forEach { (tech, list) ->
+                    Text(tech + " (" + list.size + ")", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    list.sortedBy { it.dueAt }.forEach { o ->
+                        val isLate = o.dueAt.isNotBlank() && o.dueAt.take(10) < t
+                        Text("• " + (if (o.dueAt.isNotBlank()) fmtTime(o.dueAt) + " — " else "") + o.customerName +
+                             (if (o.address.area.isNotBlank()) " · " + o.address.area else "") +
+                             " · " + store.workOrderStatusLabel(o.status) + (if (isLate) " (متأخر)" else ""),
+                            color = if (isLate) Pal.red else Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     }
                 }
             }

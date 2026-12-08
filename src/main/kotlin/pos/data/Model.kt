@@ -566,6 +566,25 @@ data class ProjectQuote(
     val total: Double get() = Math.round((lines.sumOf { it.total } + installFee + servicesFee) * 100.0) / 100.0
 }
 
+/** جهاز بسيريال: اتباع لمين، اتركب فين، ورجع امتى (كاميرات وأي جهاز بسيريال) */
+@Serializable
+data class SerialUnit(
+    val serial: String = "",
+    val itemId: String = "",
+    val itemName: String = "",
+    val customerName: String = "", val phone: String = "",
+    val soldAt: String = "",
+    val installedAt: String = "",
+    val installedWhere: String = "",     // عنوان أو وصف المكان اللي اتركب فيه
+    val workOrderNo: Long = 0,           // أمر التركيب اللي اتركب فيه
+    val returnedAt: String = "",
+    val note: String = ""
+) {
+    val inStock: Boolean get() = soldAt.isBlank()
+    val installed: Boolean get() = installedAt.isNotBlank() && returnedAt.isBlank()
+    val returned: Boolean get() = returnedAt.isNotBlank()
+}
+
 /** أمر تركيب أو شغل خارجي (كاميرات): العميل والعنوان والفني والميعاد والأعمال وتقرير الموقع */
 @Serializable
 data class WorkOrder(
@@ -757,6 +776,7 @@ data class Db(
     val nextWorkOrderNo: Long = 1,
     val maintenanceContracts: List<MaintenanceContract> = emptyList(),  // عقود الصيانة الدورية
     val quotes: List<ProjectQuote> = emptyList(),            // عروض أسعار المشاريع (كاميرات)
+    val serialUnits: List<SerialUnit> = emptyList(),         // أجهزة بسيريال: مين اشتراها واتركبت فين
     val nextQuoteNo: Long = 1,
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,

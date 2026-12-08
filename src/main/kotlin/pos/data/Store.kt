@@ -2640,6 +2640,32 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- سجل السيريال المحلي: بيع وتركيب ورجوع ----------
+    fun serialUnitsLive(): List<SerialUnit> = db.serialUnits.sortedByDescending { it.soldAt }
+    fun serialUnit(serial: String): SerialUnit? = db.serialUnits.firstOrNull { it.serial == serial.trim() }
+    /** تسجيل جهاز اتباع لعميل (سيريال + عميل) */
+    fun addSerialUnit(serial: String, itemId: String, itemName: String, customerName: String, phone: String): String? {
+        val sn = serial.trim()
+        if (sn.isBlank()) return "اكتب السيريال"
+        if (db.serialUnits.any { it.serial == sn }) return "السيريال ده مسجل قبل كده"
+        mutate { d0 -> d0.copy(serialUnits = d0.serialUnits + SerialUnit(serial = sn, itemId = itemId, itemName = itemName, customerName = customerName.trim(), phone = phone.trim(), soldAt = nowStamp())) }
+        return null
+    }
+    /** تركيب الجهاز في مكان: بيسجل التاريخ وأمر التركيب */
+    fun installSerial(serial: String, where: String, workOrderNo: Long = 0): String? {
+        val u = serialUnit(serial) ?: return "السيريال مش مسجل — سجّله على العميل الأول"
+        if (u.returned) return "الجهاز رجع للمخزن، مش هينفع يتركب"
+        mutate { d0 -> d0.copy(serialUnits = d0.serialUnits.map { if (it.serial == u.serial) it.copy(installedAt = nowStamp(), installedWhere = where.trim(), workOrderNo = workOrderNo) else it }) }
+        return null
+    }
+    /** رجوع الجهاز من العميل */
+    fun returnSerial(serial: String, note: String = ""): String? {
+        val u = serialUnit(serial) ?: return "السيريال مش مسجل"
+        if (u.returned) return "الجهاز رجع قبل كده"
+        mutate { d0 -> d0.copy(serialUnits = d0.serialUnits.map { if (it.serial == u.serial) it.copy(returnedAt = nowStamp(), note = if (note.isBlank()) it.note else note.trim()) else it }) }
+        return null
+    }
+
     // ---------- عروض أسعار المشاريع (كاميرات) ----------
     fun quotesLive(): List<ProjectQuote> = db.quotes.sortedByDescending { it.createdAt }
     fun addQuote(q: ProjectQuote, by: User? = null): ProjectQuote {

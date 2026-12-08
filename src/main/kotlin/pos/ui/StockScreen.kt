@@ -413,7 +413,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
     val spare = BusinessTypes.isSpare(store.db.settings)
     // «بيتباع علب / كراتين» إعداد سوبر ماركت بس — بيتخفي في باقي الأنواع (كافيه، موبايلات، ذهب، إلخ)
-    val packsAllowed = BusinessTypes.effective(store.db.settings) == "super"
+    // العلب متاحة للسوبر وللحلويات (علب وهدايا)
+    val packsAllowed = BusinessTypes.effective(store.db.settings) in setOf("super", "sweets")
     var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
     // إضافات الصنف: «سكر زيادة، حليب: 5، بدون بصل» — الاسم وبعده سعرها بعد نقطتين (من غير سعر = مجانًا)
     var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + money(it.price) else it.name } ?: "") }
@@ -588,18 +589,13 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 if (looseOn) {
                     Spacer(Modifier.height(dp(16)))
                     lbl("نوع الوحدة")
-                    if (pieceOnly) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                            Chip("قطعة", true, { })
-                            Text("نوع المحل ده بالقطعة بس — مفيش كيلو ولا لتر ولا متر", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                            Chip("قطعة", unitType == "piece", { unitType = "piece" })
-                            Chip("كيلو (وزن)", unitType == "kg", { unitType = "kg" })
-                            Chip("لتر (سائل)", unitType == "l", { unitType = "l" })
-                            Chip("متر", unitType == "m", { unitType = "m" })
-                        }
+                    val allowedUnits = BusinessTypes.unitsOf(store.db.settings)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        Chip("قطعة", unitType == "piece", { unitType = "piece" })
+                        if ("kg" in allowedUnits) Chip("كيلو (وزن)", unitType == "kg", { unitType = "kg" })
+                        if ("l" in allowedUnits) Chip("لتر (سائل)", unitType == "l", { unitType = "l" })
+                        if ("m" in allowedUnits) Chip("متر", unitType == "m", { unitType = "m" })
+                        if (allowedUnits.size == 1) Text("نوع المحل ده بالقطعة بس — مفيش كيلو ولا لتر ولا متر", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                 }
                 if (!isLoose && packsAllowed) {

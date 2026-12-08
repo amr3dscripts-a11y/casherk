@@ -418,7 +418,7 @@ private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
             Column(Modifier.width(dp(900)).heightIn(max = dp(620)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     BigField(table, { v -> table = v.filter { it.isDigit() }.take(2) }, "الطاولة", Modifier.width(dp(120)), height = 54, keyboardNumbers = true)
-                    BigField(date, { v -> date = v.take(10) }, "التاريخ (سنة-شهر-يوم)", Modifier.width(dp(250)), height = 54)
+                    BigField(fmtDate(date), { v -> date = toIsoDate(v.take(10)) }, "التاريخ (يوم-شهر-سنة)", Modifier.width(dp(250)), height = 54)
                     BigField(time, { v -> time = v.take(5) }, "الوقت (مثل 20:30)", Modifier.width(dp(210)), height = 54)
                     BigField(guests, { v -> guests = v.filter { it.isDigit() }.take(2) }, "عدد الضيوف", Modifier.width(dp(140)), height = 54, keyboardNumbers = true)
                 }

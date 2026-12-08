@@ -1,0 +1,210 @@
+package pos.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import pos.data.*
+
+/**
+ * أوامر التركيب والشغل الخارجي (كاميرات): عميل وعنوان وفني وميعاد والأعمال المطلوبة.
+ * الفني بيسجل وصوله وخروجه وتقريره من الموقع، وتسليم الأجهزة جزء من الأمر مش طلب توصيل.
+ */
+@Composable
+fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("open") }
+    val all = store.workOrdersLive()
+    val late = store.workOrdersLate()
+    val shown = when (filter) {
+        "open" -> all.filter { it.open }
+        "late" -> late
+        "done" -> all.filter { !it.open }
+        else -> all
+    }
+    Column(Modifier.fillMaxSize().padding(dp(16))) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.weight(1f))
+            PrimaryBtn("أمر جديد +", { adding = true }, Modifier.width(dp(230)), height = 56)
+        }
+        Spacer(Modifier.height(dp(4)))
+        Text("كل أمر بفني وميعاد وأعمال مطلوبة. الفني بيسجل وقت الوصول والخروج وتقرير من الموقع، والتسليم جزء من الأمر.",
+            color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        if (late.isNotEmpty()) {
+            Spacer(Modifier.height(dp(6)))
+            Text("متأخر: " + late.size + " أمر", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(12)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+            Chip("مفتوح (" + all.count { it.open } + ")", filter == "open", { filter = "open" })
+            Chip("متأخر (" + late.size + ")", filter == "late", { filter = "late" })
+            Chip("خلص (" + all.count { !it.open } + ")", filter == "done", { filter = "done" })
+            Chip("الكل (" + all.size + ")", filter == "all", { filter = "all" })
+        }
+        Spacer(Modifier.height(dp(12)))
+        if (shown.isEmpty()) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Text(if (all.isEmpty()) "مفيش أوامر شغل لسه. اضغط «أمر جديد +» واكتب العميل والعنوان والفني والأعمال المطلوبة."
+                     else "مفيش أوامر في القسم ده.",
+                    color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            }
+        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+            shown.forEach { o -> WorkOrderCard(store, o, user, toast) }
+        }
+    }
+    if (adding) NewWorkOrderDialog(store, user, toast) { adding = false }
+}
+
+fun workOrderKindLabel(k: String): String = when (k) {
+    "install" -> "تركيب"
+    "service" -> "صيانة"
+    "external" -> "شغل خارجي"
+    else -> k
+}
+
+@Composable
+private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String) -> Unit) {
+    var report by remember(o.id) { mutableStateOf(o.report) }
+    CardBox(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("أمر " + o.no + " · " + workOrderKindLabel(o.kind) + " · " + o.customerName,
+                    color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
+                val addr = listOf(o.address.governorate, o.address.area, o.address.street, o.address.landmark)
+                    .filter { it.isNotBlank() }.joinToString("، ")
+                Text((if (addr.isBlank()) "من غير عنوان" else addr) + (if (o.phone.isNotBlank()) " · " + o.phone else ""),
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text((if (o.technician.isBlank()) "من غير فني" else "الفني: " + o.technician) +
+                     (if (o.dueAt.isNotBlank()) " · الميعاد " + fmtDate(o.dueAt.take(10)) + " " + fmtTime(o.dueAt) else ""),
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            }
+            Box(Modifier.clip(RoundedCornerShape(dp(10)))
+                .background(if (o.status == "done") Pal.tealSoft else if (o.status == "canceled") Pal.red.copy(alpha = 0.12f) else Pal.hair)
+                .padding(horizontal = dp(14), vertical = dp(8))) {
+                Text(store.workOrderStatusLabel(o.status), color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+        if (o.works.isNotBlank()) {
+            Spacer(Modifier.height(dp(8)))
+            Text("الأعمال: " + o.works, color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+        }
+        if (o.expectedParts.isNotBlank()) {
+            Spacer(Modifier.height(dp(4)))
+            Text("قطع متوقعة: " + o.expectedParts, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        }
+        if (o.items.isNotEmpty()) {
+            Spacer(Modifier.height(dp(4)))
+            Text("أجهزة مع الأمر: " + o.items.joinToString("، ") { it.name + " × " + it.qty }, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        }
+        val times = listOfNotNull(
+            o.arrivedAt.takeIf { it.isNotBlank() }?.let { "وصل " + fmtTime(it) },
+            o.leftAt.takeIf { it.isNotBlank() }?.let { "خرج " + fmtTime(it) }
+        ).joinToString(" · ")
+        if (times.isNotBlank()) {
+            Spacer(Modifier.height(dp(4)))
+            Text(times, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        }
+        if (o.report.isNotBlank()) {
+            Spacer(Modifier.height(dp(4)))
+            Text("تقرير الفني: " + o.report, color = Pal.ink, fontSize = fs(16), fontFamily = Body)
+        }
+        if (o.workWarrantyMonths > 0) {
+            Spacer(Modifier.height(dp(4)))
+            Text("ضمان الشغل: " + o.workWarrantyMonths + " شهر", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+        if (o.open) {
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                if (o.status == "new") Chip("اتحدد ميعاده", false, { toast(store.setWorkOrderStatus(o.id, "scheduled", user) ?: "اتحدد ميعاد الأمر") })
+                if (o.status == "scheduled") Chip("في الطريق", false, { toast(store.setWorkOrderStatus(o.id, "onway", user) ?: "الفني في الطريق") })
+                if (o.status == "onway") Chip("وصل الموقع", false, { toast(store.setWorkOrderStatus(o.id, "working", user, arrived = true) ?: "اتسجل وقت الوصول") })
+                if (o.status == "working") Chip("خلص الشغل", false, {
+                    val e = store.setWorkOrderStatus(o.id, "done", user, left = true, report = report)
+                    toast(e ?: "الأمر خلص واتسجل وقت الخروج")
+                })
+                Chip("إلغاء", false, { toast(store.setWorkOrderStatus(o.id, "canceled", user) ?: "الأمر اتلغى") })
+            }
+            if (o.status == "working" || o.status == "onway") {
+                Spacer(Modifier.height(dp(8)))
+                BigField(report, { v -> report = v.take(200) }, "تقرير الفني من الموقع", Modifier.fillMaxWidth(), height = 52)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewWorkOrderDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    var kind by remember { mutableStateOf("install") }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var gov by remember { mutableStateOf("") }
+    var area by remember { mutableStateOf("") }
+    var street by remember { mutableStateOf("") }
+    var landmark by remember { mutableStateOf("") }
+    var tech by remember { mutableStateOf("") }
+    var due by remember { mutableStateOf("") }
+    var dueTime by remember { mutableStateOf("") }
+    var works by remember { mutableStateOf("") }
+    var parts by remember { mutableStateOf("") }
+    var warranty by remember { mutableStateOf("") }
+    val kinds = listOf("install", "service", "external")
+    WideAlertDialog(width = 780,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                if (name.isBlank()) { toast("اكتب اسم العميل"); return@TextButton }
+                val made = store.addWorkOrder(
+                    WorkOrder(
+                        kind = kind,
+                        customerName = name.trim(), phone = phone.trim(),
+                        address = DeliveryAddress(gov.trim(), area.trim(), street.trim(), landmark.trim(), phone.trim()),
+                        technician = tech.trim(),
+                        dueAt = if (due.isBlank()) "" else toIsoDate(due) + "T" + (if (dueTime.isBlank()) "09:00" else dueTime) + ":00",
+                        works = works.trim(), expectedParts = parts.trim(),
+                        workWarrantyMonths = warranty.toIntOrNull() ?: 0
+                    ), user
+                )
+                toast("اتعمل أمر شغل رقم " + made.no)
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("أمر شغل جديد", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(710)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    kinds.forEach { k -> Chip(workOrderKindLabel(k), kind == k, { kind = k }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(name, { v -> name = v.take(40) }, "اسم العميل", Modifier.weight(1f), height = 56)
+                    BigField(phone, { v -> phone = v.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون", Modifier.width(dp(200)), height = 56, keyboardNumbers = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(gov, { v -> gov = v.take(25) }, "المحافظة", Modifier.weight(1f), height = 56)
+                    BigField(area, { v -> area = v.take(25) }, "المنطقة", Modifier.weight(1f), height = 56)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(street, { v -> street = v.take(50) }, "الشارع", Modifier.weight(1f), height = 56)
+                    BigField(landmark, { v -> landmark = v.take(40) }, "علامة مميزة", Modifier.weight(1f), height = 56)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(tech, { v -> tech = v.take(25) }, "الفني", Modifier.width(dp(220)), height = 56)
+                    BigField(due, { v -> due = v.filter { c -> c.isDigit() || c == '-' }.take(10) }, "الميعاد (يوم-شهر-سنة)", Modifier.width(dp(230)), height = 56)
+                    BigField(dueTime, { v -> dueTime = v.filter { c -> c.isDigit() || c == ':' }.take(5) }, "الساعة", Modifier.width(dp(140)), height = 56, keyboardNumbers = true)
+                    BigField(warranty, { v -> warranty = v.filter { c -> c.isDigit() }.take(3) }, "ضمان الشغل (شهر)", Modifier.width(dp(180)), height = 56, keyboardNumbers = true)
+                }
+                BigField(works, { v -> works = v.take(200) }, "الأعمال المطلوبة", Modifier.fillMaxWidth(), height = 56)
+                BigField(parts, { v -> parts = v.take(150) }, "قطع الغيار المتوقعة", Modifier.fillMaxWidth(), height = 56)
+            }
+        }
+    )
+}

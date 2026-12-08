@@ -40,6 +40,13 @@ class PreorderTest {
         assertTrue(s.db.expenses.any { it.type == "رد عربون طلب مسبق" && it.amount == 50.0 }, "العربون ما رجعش")
     }
 
+    @Test fun dateFormatsRoundTrip() {
+        assertEquals("25-12-2026", dmy("2026-12-25"))
+        assertEquals("25-12-2026", dmy("25-12-2026"))
+        assertEquals("2026-12-09", toIsoDate("09-12-2026"))
+        assertEquals("09-12-2026", fmtDate("2026-12-09"))
+    }
+
     @Test fun refusesBadInput() {
         val s = newStore(); val m = manager(s)
         assertNotNull(s.addPreorder("", "", "", "", listOf(cake("تورتة", 100.0)), 0.0, Pay.CASH, "", m))

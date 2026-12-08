@@ -51,10 +51,27 @@ private val monthsAr = listOf(
     "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
 )
 
-fun fmtDate(iso: String): String = try {
-    val d = LocalDate.parse(iso)
-    "${d.dayOfMonth} ${monthsAr[d.monthValue - 1]} ${d.year}"
-} catch (t: Throwable) { iso }
+/** يقبل yyyy-MM-dd أو dd-MM-yyyy أو dd/MM/yyyy ويرجّع ISO (yyyy-MM-dd). أي شكل تاني بيرجع زي ما هو */
+fun toIsoDate(s: String): String {
+    val t = s.trim()
+    if (t.isEmpty()) return t
+    Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})$""").find(t)?.let { m ->
+        return "%04d-%02d-%02d".format(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+    }
+    Regex("""^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$""").find(t)?.let { m ->
+        return "%04d-%02d-%02d".format(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt())
+    }
+    return t
+}
+
+/** شكل التاريخ المعروض في البرنامج كله: 09-12-2026 */
+fun dmy(s: String): String {
+    val m = Regex("""^(\d{4})-(\d{2})-(\d{2})$""").find(toIsoDate(s)) ?: return s
+    return m.groupValues[3] + "-" + m.groupValues[2] + "-" + m.groupValues[1]
+}
+
+/** عرض التاريخ في كل الشاشات: يوم-شهر-سنة، وبيشتغل مع المخزّن ISO أو dd-MM-yyyy */
+fun fmtDate(iso: String): String = dmy(iso)
 
 fun fmtTime(iso: String): String = try {
     LocalDateTime.parse(iso).format(DateTimeFormatter.ofPattern("HH:mm"))

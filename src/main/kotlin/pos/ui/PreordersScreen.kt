@@ -61,7 +61,7 @@ private fun PreorderCard(store: Store, p: Preorder, user: User, toast: (String) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(p.customer, color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Text("تسليم " + p.dueDate + " — " + p.dueTime + (if (p.phone.isNotBlank()) " · " + p.phone else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text("تسليم " + fmtDate(p.dueDate) + " — " + p.dueTime + (if (p.phone.isNotBlank()) " · " + p.phone else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             }
             Box(Modifier.clip(RoundedCornerShape(dp(10))).background(if (p.status == "ready") Pal.tealSoft else Pal.hair).padding(horizontal = dp(14), vertical = dp(8))) {
                 Text(preorderStatusLabel(p.status), color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -119,7 +119,7 @@ private fun NewPreorderDialog(store: Store, user: User, toast: (String) -> Unit,
                     BigField(phone, { phone = it.filter { c -> c.isDigit() }.take(15) }, "تليفون", Modifier.width(dp(220)), height = 56, keyboardNumbers = true)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                    BigField(dueDate, { dueDate = it.take(10) }, "تاريخ التسليم", Modifier.width(dp(220)), height = 56)
+                    BigField(fmtDate(dueDate), { dueDate = toIsoDate(it.take(10)) }, "تاريخ التسليم", Modifier.width(dp(220)), height = 56)
                     BigField(dueTime, { dueTime = it.take(5) }, "ساعة التسليم", Modifier.width(dp(260)), height = 56)
                     Text("مثال 18:00", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.align(Alignment.CenterVertically))
                 }

@@ -1517,6 +1517,37 @@ class Store(val dir: File = dataDir()) {
             deliveredAt = if (status == "delivered") nowStamp() else it.deliveredAt) }) }
     }
 
+    /**
+     * إلغاء جلسة مفتوحة: بترجّع أصنافها للمخزون، وبتقفلها من غير فاتورة، وبتسجل مين وامتى وليه.
+     * بيرجع رسالة لو مش ممكن، أو null لو اتلغت.
+     */
+    fun psCancelSession(sessionId: Long, reason: String, by: String): String? {
+        if (reason.isBlank()) return "اكتب سبب الإلغاء الأول"
+        val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s0.open) return "الجلسة مقفولة خلاص"
+        mutate { d ->
+            val s = d.psSessions.firstOrNull { it.id == sessionId } ?: return@mutate d
+            var items = d.items
+            s.lines.forEach { l ->
+                val it0 = items.firstOrNull { it.id == l.itemId } ?: return@forEach
+                val back = l.qty * it0.scale.coerceAtLeast(1)
+                items = items.map { i ->
+                    if (i.id != l.itemId) i
+                    else i.copy(qty = i.qty + back, soldCount = (i.soldCount - l.qty).coerceAtLeast(0))
+                }
+            }
+            d.copy(
+                items = items,
+                psSessions = d.psSessions.map { x ->
+                    if (x.id != sessionId) x
+                    else x.copy(open = false, endTs = nowStamp(), minutes = 0, timeTotal = 0.0, canceled = true,
+                        cancelReason = reason.trim(), canceledBy = by, canceledAt = nowStamp())
+                }
+            )
+        }
+        return null
+    }
+
     // ---------- السجل المشترك للسيريال (نسخة المحل) ----------
     fun serialReports(): List<SerialReport> = db.serialReports.sortedByDescending { it.ts }
 

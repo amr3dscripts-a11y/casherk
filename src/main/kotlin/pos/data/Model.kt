@@ -932,6 +932,10 @@ data class PsSession(
     val user: String = "",
     val customerName: String = "",   // مين قاعد على الجهاز — للرجوع له لو حاجة ضاعت
     val customerPhone: String = "",
+    val canceled: Boolean = false,   // الجلسة اتلغت (مش فاتورة): الأصناف رجعت للمخزون
+    val cancelReason: String = "",
+    val canceledBy: String = "",
+    val canceledAt: String = "",
     // الواي فاي: بيبدأ بطلب العميل ويفضل مفتوح لحد القفل، والسعر بيتثبت وقت التشغيل (مش وقت القفل)
     val wifiStart: String = "",      // بداية الفتحة الحالية (فاضي = مقفول دلوقتي)
     val wifiRate: Double = 0.0,      // سعر الساعة وقت ما اتشغّل

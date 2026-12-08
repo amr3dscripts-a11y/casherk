@@ -196,6 +196,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
     }
 
+    closing?.let { sess ->
+        PsSessionSheet(store, user, sess, toast) { closing = null }
+    }
+
     if (assetsOpen) {
         AssetsDialog(store, user, { assetsOpen = false }, toast)
     }
@@ -432,7 +436,7 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
 }
 
 @Composable
-private fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) -> Unit, onClose: () -> Unit) {
+internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
     val list = if (q.isBlank()) all else all.filter {

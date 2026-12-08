@@ -2586,6 +2586,64 @@ class Store(val dir: File = dataDir()) {
         return b.table
     }
 
+    // ---------- الطلبات المسبقة (حلويات) ----------
+    /** الطلبات اللي لسه شغالة: مرتبة بميعاد التسليم، والملغي برّه */
+    fun preordersLive(): List<Preorder> = db.preorders.filter { it.status != "canceled" }
+        .sortedWith(compareBy({ it.dueDate }, { it.dueTime }))
+    fun preordersByStatus(st: String): List<Preorder> = preordersLive().filter { it.status == st }
+    fun preorderTotal(lines: List<PreorderLine>): Double = Math.round(lines.sumOf { it.price * it.qty } * 100.0) / 100.0
+    /** طلب مسبق جديد: العميل والميعاد والأصناف إلزاميين، والعربون الكاش بيدخل الدرج بإيداع مسمّى */
+    fun addPreorder(customer: String, phone: String, dueDate: String, dueTime: String, lines: List<PreorderLine>,
+                    deposit: Double, method: String, note: String, by: User?): String? {
+        if (customer.isBlank()) return "اكتب اسم العميل"
+        if (dueDate.isBlank()) return "اكتب تاريخ التسليم"
+        if (dueTime.isBlank()) return "اكتب ساعة التسليم"
+        if (lines.isEmpty()) return "ضيف صنف واحد على الأقل"
+        val dep = Math.round(deposit.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (dep > 0.004 && method !in Pay.all) return "طريقة دفع العربون غلط"
+        val total = preorderTotal(lines)
+        if (dep > total + 0.004) return "العربون أكبر من إجمالي الطلب"
+        mutate { d ->
+            var nd = d.copy(preorders = d.preorders + Preorder(d.nextPreorder, customer.trim(), phone.trim(), dueDate.trim(), dueTime.trim(),
+                lines, total, dep, method, note.trim(), "new", by?.name ?: "", by?.id ?: "", nowStamp()),
+                nextPreorder = d.nextPreorder + 1)
+            if (dep > 0.004 && Pay.isCash(method)) {
+                nd = nd.copy(drawerDeposits = nd.drawerDeposits + DrawerDeposit(d.nextDrawerDeposit, nowStamp(), dep,
+                    "عربون طلب مسبق — " + customer.trim(), by?.id ?: "", by?.name ?: "", workDay()), nextDrawerDeposit = d.nextDrawerDeposit + 1)
+            }
+            nd
+        }
+        return null
+    }
+    /** تحريك حالة الطلب: جديد ← تحت التنفيذ ← جاهز ← اتسلم. التسليم بيسجل وقته */
+    fun setPreorderStatus(id: Long, status: String, by: User?): String? {
+        val p = db.preorders.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (p.status == "canceled") return "الطلب ملغي"
+        if (p.status == "delivered") return "الطلب اتسلم خلاص"
+        if (status !in setOf("new", "working", "ready", "delivered")) return "حالة غير معروفة"
+        mutate { d -> d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(status = status, deliveredTs = if (status == "delivered") nowStamp() else it.deliveredTs) else it }) }
+        return null
+    }
+    /** إلغاء طلب مسبق بسبب إلزامي، والعربون الكاش بيرجع بمصروف مربوط بالسبب (بعد بوابة الدرج) */
+    fun cancelPreorder(id: Long, reason: String, by: User?): String? {
+        val p = db.preorders.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (p.status == "canceled") return "الطلب ملغي خلاص"
+        if (p.status == "delivered") return "الطلب اتسلم — مينفعش يتلغي"
+        if (reason.isBlank()) return "اكتب سبب الإلغاء (إلزامي)"
+        val cashBack = p.deposit > 0.004 && Pay.isCash(p.depositMethod)
+        if (cashBack) cashOutBlocked(p.deposit, "العربون اللي بيرجع")?.let { return it }
+        mutate { d ->
+            var nd = d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(status = "canceled", cancelReason = reason.trim()) else it })
+            if (cashBack) {
+                nd = nd.copy(expenses = nd.expenses + Expense(d.nextExpense, today(), "رد عربون طلب مسبق", p.deposit,
+                    "إلغاء طلب مسبق ${p.id} — " + reason.trim(), by?.name ?: "", Pay.CASH, "", by?.id ?: "", nowStamp(), 0L, workDay()),
+                    nextExpense = d.nextExpense + 1)
+            }
+            nd
+        }
+        return null
+    }
+
     // أرقام الطاولات لحد 99 بس: من 100 وطالع محجوزة لطلبات السفري
     fun addTable() { if (tablesN() < 99) mutate { d -> d.copy(settings = d.settings.copy(tableCount = tablesN() + 1)) } }
     /** عدد الطاولات من الإعدادات: من 1 لـ 99، ومش بينزل تحت أعلى طاولة مفتوحة دلوقتي. بيرجع العدد اللي اتطبق */

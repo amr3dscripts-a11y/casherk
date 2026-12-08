@@ -470,6 +470,25 @@ data class TableBooking(
     val cancelReason: String = ""
 )
 
+/** سطر في طلب مسبق: الصنف بمواصفاته (مقاس، طبقات، نكهة، كتابة، صورة مرجعية) */
+@Serializable
+data class PreorderLine(
+    val itemId: String, val name: String, val qty: Double = 1.0, val unit: String = "piece", val price: Double = 0.0,
+    val size: String = "", val layers: Int = 0, val flavor: String = "", val writing: String = "", val photo: String = ""
+)
+
+/** طلب مسبق (حلويات): عميل وميعاد تسليم وأصناف بمواصفاتها وعربون. الحالة: new | working | ready | delivered | canceled */
+@Serializable
+data class Preorder(
+    val id: Long, val customer: String, val phone: String = "",
+    val dueDate: String = "", val dueTime: String = "",
+    val lines: List<PreorderLine> = emptyList(), val total: Double = 0.0,
+    val deposit: Double = 0.0, val depositMethod: String = Pay.CASH,
+    val note: String = "", val status: String = "new",
+    val byName: String = "", val byId: String = "", val ts: String = "",
+    val cancelReason: String = "", val deliveredTs: String = "", val invoiceId: Long = 0
+)
+
 @Serializable
 data class CartDraft(val userId: String, val userName: String = "", val ts: String = "", val lines: List<SaleLine> = emptyList())
 
@@ -555,6 +574,8 @@ data class Db(
     val tableOrders: List<TableOrder> = emptyList(),   // الطلبات المفتوحة على الطاولات (مطاعم وكافيهات): إضافة جديدة
     val tableBookings: List<TableBooking> = emptyList(),   // حجوزات الطاولات (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextTableBooking: Long = 1,
+    val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)
     val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
     val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO

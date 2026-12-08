@@ -2493,6 +2493,34 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(tableOrders = (d.tableOrders.filterNot { it.table == from || it.table == into } + TableOrder(into, orderOf(into)?.ts ?: orderOf(from)?.ts ?: nowStamp(), out, sentSum)).sortedBy { it.table }) }
         return out
     }
+    /**
+     * تقسيم فاتورة ترابيزة بالأصناف: بيتحصل الجزء المختار كفاتورة لوحده مربوطة بنفس الترابيزة،
+     * والباقي يفضل مفتوح على الترابيزة. بيرجع رقم الفاتورة، أو 0 لو مفيش حاجة اتحصلت.
+     * مابيغيّرش أي حاجة لو الأصناف المطلوبة مش موجودة في الطلب بنفس الكمية.
+     */
+    fun tableSplitByItems(table: Int, payLines: List<SaleLine>, seller: User?, method: String = Pay.CASH, paid: Double = 0.0): Long {
+        val o = orderOf(table) ?: return 0
+        if (payLines.isEmpty()) return 0
+        val need = HashMap<String, Int>()
+        payLines.forEach { need[lineKey(it)] = (need[lineKey(it)] ?: 0) + it.qty }
+        val have = HashMap<String, Int>()
+        o.lines.forEach { have[lineKey(it)] = (have[lineKey(it)] ?: 0) + it.qty }
+        need.forEach { (k, q) -> if ((have[k] ?: 0) < q) return 0 }
+        val id = sell(payLines, seller = seller, method = method, paid = paid, table = table)
+        if (id == 0L) return 0
+        val left = HashMap(need)
+        val rest = ArrayList<SaleLine>()
+        o.lines.forEach { l ->
+            val k = lineKey(l)
+            val take = (left[k] ?: 0).coerceAtMost(l.qty)
+            if (take > 0) left[k] = left[k]!! - take
+            val q = l.qty - take
+            if (q > 0) rest += l.copy(qty = q)
+        }
+        saveTableOrder(table, rest)
+        return id
+    }
+
     // أرقام الطاولات لحد 99 بس: من 100 وطالع محجوزة لطلبات السفري
     fun addTable() { if (tablesN() < 99) mutate { d -> d.copy(settings = d.settings.copy(tableCount = tablesN() + 1)) } }
     /** عدد الطاولات من الإعدادات: من 1 لـ 99، ومش بينزل تحت أعلى طاولة مفتوحة دلوقتي. بيرجع العدد اللي اتطبق */

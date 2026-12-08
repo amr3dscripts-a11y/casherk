@@ -540,6 +540,32 @@ data class CoilSale(
     val ts: String = ""
 )
 
+/** سطر عرض سعر مشروع: جهاز، أو كابل بالمتر، أو تركيب، أو خدمة */
+@Serializable
+data class QuoteLine(
+    val name: String = "", val qty: Double = 1.0, val unit: String = "قطعة",
+    val unitPrice: Double = 0.0, val itemId: String = ""
+) {
+    val total: Double get() = Math.round(qty * unitPrice * 100.0) / 100.0
+}
+
+/** عرض سعر مشروع (كاميرات): أجهزة وكابل بالمتر وتركيب وخدمات، ويتحول لأمر تركيب */
+@Serializable
+data class ProjectQuote(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val no: Long = 0,
+    val customerName: String = "", val phone: String = "",
+    val address: DeliveryAddress = DeliveryAddress(),
+    val lines: List<QuoteLine> = emptyList(),
+    val installFee: Double = 0.0,
+    val servicesFee: Double = 0.0,
+    val note: String = "",
+    val createdAt: String = "", val by: String = "",
+    val status: String = "draft"        // draft | accepted | installed | canceled
+) {
+    val total: Double get() = Math.round((lines.sumOf { it.total } + installFee + servicesFee) * 100.0) / 100.0
+}
+
 /** أمر تركيب أو شغل خارجي (كاميرات): العميل والعنوان والفني والميعاد والأعمال وتقرير الموقع */
 @Serializable
 data class WorkOrder(
@@ -730,6 +756,8 @@ data class Db(
     val workOrders: List<WorkOrder> = emptyList(),           // أوامر تركيب وشغل خارجي (كاميرات)
     val nextWorkOrderNo: Long = 1,
     val maintenanceContracts: List<MaintenanceContract> = emptyList(),  // عقود الصيانة الدورية
+    val quotes: List<ProjectQuote> = emptyList(),            // عروض أسعار المشاريع (كاميرات)
+    val nextQuoteNo: Long = 1,
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

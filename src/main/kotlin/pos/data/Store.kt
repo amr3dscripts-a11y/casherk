@@ -2640,6 +2640,42 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- عروض أسعار المشاريع (كاميرات) ----------
+    fun quotesLive(): List<ProjectQuote> = db.quotes.sortedByDescending { it.createdAt }
+    fun addQuote(q: ProjectQuote, by: User? = null): ProjectQuote {
+        var made = q
+        mutate { d0 ->
+            val no = d0.nextQuoteNo
+            made = q.copy(no = no, createdAt = if (q.createdAt.isBlank()) nowStamp() else q.createdAt, by = by?.name ?: q.by)
+            d0.copy(quotes = d0.quotes + made, nextQuoteNo = no + 1)
+        }
+        return made
+    }
+    fun setQuoteStatus(id: String, status: String, by: User?): String? {
+        if (db.quotes.none { it.id == id }) return "عرض السعر مش موجود"
+        if (status !in listOf("draft", "accepted", "installed", "canceled")) return "حالة مش معروفة"
+        mutate { d0 -> d0.copy(quotes = d0.quotes.map { if (it.id == id) it.copy(status = status) else it }) }
+        return null
+    }
+    /** تحويل عرض السعر لأمر تركيب: الأجهزة والكابل والتركيب بينزلوا في الأعمال، والعرض بيتعلّم مقبول */
+    fun quoteToWorkOrder(id: String, tech: String, dueAt: String, by: User?): Pair<WorkOrder?, String?> {
+        val q = db.quotes.firstOrNull { it.id == id } ?: return null to "عرض السعر مش موجود"
+        if (q.status == "installed") return null to "العرض اتحول لأمر شغل قبل كده"
+        val works = q.lines.joinToString("، ") { it.name + " × " + it.qty + " " + it.unit } +
+            (if (q.installFee > 0) " · تركيب " + q.installFee + " ج.م" else "") +
+            (if (q.servicesFee > 0) " · خدمات " + q.servicesFee + " ج.م" else "")
+        val made = addWorkOrder(
+            WorkOrder(
+                kind = "install",
+                customerName = q.customerName, phone = q.phone,
+                address = q.address, technician = tech, dueAt = dueAt,
+                works = works, workWarrantyMonths = 12
+            ), by
+        )
+        setQuoteStatus(id, "accepted", by)
+        return made to null
+    }
+
     // ---------- أوامر التركيب والشغل الخارجي وعقود الصيانة (كاميرات) ----------
     val workOrderStatuses = listOf("new", "scheduled", "onway", "working", "done", "canceled")
     fun workOrderStatusLabel(s: String): String = when (s) {

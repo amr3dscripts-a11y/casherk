@@ -481,6 +481,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 }
                 HLine()
             }
+            CsvItemsCard(store, toast)
+            Spacer(Modifier.height(dp(10)))
             listOf(
                 "stocktake" to "الجرد والتعديلات والتحويلات",
                 "offers" to "العروض",
@@ -757,7 +759,7 @@ private fun MethodRow(name: String, hint: String, on: Boolean, onClick: () -> Un
 
 /** تقرير الاستيراد: اتضاف كام، واتخطى كام، والصفوف اللي فيها مشكلة وليه */
 @Composable
-private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Unit, onNewBarcode: (pos.data.Item) -> Unit) {
+fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Unit, onNewBarcode: (pos.data.Item) -> Unit) {
     val titles = mapOf("items" to "الأصناف", "customers" to "العملاء", "invoices" to "الفواتير", "purchases" to "المشتريات", "returns" to "المرتجعات", "expenses" to "المصروفات", "debts" to "سداد الآجل", "wastes" to "الهالك والتلف", "shifts" to "الورديات", "cashtakes" to "سحب الإيراد", "suppliers" to "الموردين", "settings" to "الإعدادات")
     // جملة واحدة تقول للمحل قاعدة المخزون في القسم ده
     val note = when (r.section) {
@@ -797,6 +799,7 @@ private fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: 
                 }
                 if (!refused) Row(horizontalArrangement = Arrangement.spacedBy(dp(18))) {
                     Text("اتضاف: ${r.added}", color = Pal.tealDeep, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    if (r.updated > 0) Text("اتحدّث: ${r.updated}", color = Pal.tealDeep, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Text("اتخطى (موجود قبل كده): ${r.skipped}", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                     if (r.issues.isNotEmpty()) Text("مشاكل: ${r.issues.size}", color = Pal.red, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }

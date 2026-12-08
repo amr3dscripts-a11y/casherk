@@ -15,7 +15,8 @@ data class ImportResult(
     val added: Int = 0,
     val skipped: Int = 0,
     val issues: List<ImportIssue> = emptyList(),
-    val notes: List<String> = emptyList()   // تغييرات مش مشاكل: بنقولها بالكلام العادي (زي إعداد اتغيّر)
+    val notes: List<String> = emptyList(),  // تغييرات مش مشاكل: بنقولها بالكلام العادي (زي إعداد اتغيّر)
+    val updated: Int = 0                    // أصناف موجودة اتحدّث سعرها وكميتها (استيراد CSV)
 )
 
 /**

@@ -20,6 +20,7 @@ fun CoilsScreen(store: Store, user: User, toast: (String) -> Unit) {
     var editing by remember { mutableStateOf<Coil?>(null) }
     var adding by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
+    var soldTo by remember { mutableStateOf<Coil?>(null) }
     val all = store.coilsLive()
     val shown = if (q.isBlank()) all else all.filter {
         (it.name + " " + it.brand + " " + it.model + " " + it.devices.joinToString(" ")).contains(q.trim(), true)
@@ -33,6 +34,18 @@ fun CoilsScreen(store: Store, user: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(4)))
         Text("كل كويل بمقاومته بالأوم ومدى الواط، والأجهزة اللي بيركب عليها. البيع بيحذّر لو الكويل مش متوافق مع الجهاز اللي في الفاتورة.",
             color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        val alerts = store.coilChangeAlerts()
+        if (alerts.isNotEmpty()) {
+            Spacer(Modifier.height(dp(10)))
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("تنبيهات تغيير الكويل (" + alerts.size + ")", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                alerts.take(6).forEach { a ->
+                    Text("• " + (if (a.second.customerName.isNotBlank()) a.second.customerName else a.first) + " — " + a.second.coilName + " — ميعاد التغيير " + fmtDate(a.third),
+                        color = Pal.ink, fontSize = fs(16), fontFamily = Body)
+                }
+            }
+        }
         Spacer(Modifier.height(dp(12)))
         BigField(q, { v -> q = v.take(40) }, "ابحث باسم الكويل أو الماركة أو موديل الجهاز", Modifier.width(dp(560)), height = 52)
         Spacer(Modifier.height(dp(12)))
@@ -56,6 +69,8 @@ fun CoilsScreen(store: Store, user: User, toast: (String) -> Unit) {
                             Text(if (c.devices.isEmpty()) "مفيش أجهزة مسجلة ليه" else "بيركب على: " + c.devices.joinToString("، "),
                                 color = if (c.devices.isEmpty()) Pal.amber else Pal.ink2, fontSize = fs(16), fontFamily = Body)
                         }
+                        GhostBtn("اتبيع لعميل", { soldTo = c }, Modifier.width(dp(150)), height = 44)
+                        Spacer(Modifier.width(dp(8)))
                         GhostBtn("تعديل", { editing = c }, Modifier.width(dp(90)), height = 44)
                         Spacer(Modifier.width(dp(8)))
                         GhostBtn("مسح", { store.removeCoil(c.id); toast("اتمسح الكويل") }, Modifier.width(dp(80)), height = 44, tint = Pal.red)
@@ -66,6 +81,7 @@ fun CoilsScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
     if (adding) CoilDialog(store, null, toast) { adding = false }
     editing?.let { c -> CoilDialog(store, c, toast) { editing = null } }
+    soldTo?.let { c -> CoilSoldDialog(store, c, toast) { soldTo = null } }
 }
 
 fun coilKindLabel(k: String): String = when (k) {
@@ -122,6 +138,34 @@ private fun CoilDialog(store: Store, coil: Coil?, toast: (String) -> Unit, onClo
                     kinds.forEach { k -> Chip(coilKindLabel(k), kind == k, { kind = k }) }
                 }
                 BigField(devices, { v -> devices = v.take(200) }, "الأجهزة اللي بيركب عليها (افصل بينهم بفاصلة)", Modifier.fillMaxWidth(), height = 56)
+            }
+        }
+    )
+}
+
+/** تسجيل بيع كويل لعميل — أساس تنبيه التغيير الجاي */
+@Composable
+private fun CoilSoldDialog(store: Store, coil: Coil, toast: (String) -> Unit, onClose: () -> Unit) {
+    var phone by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    WideAlertDialog(width = 620,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "تسجيل", onClick = {
+                if (phone.isBlank() && name.isBlank()) { toast("اكتب تليفون العميل أو اسمه عشان نعرف ننبّهه"); return@TextButton }
+                store.recordCoilSale(coil.id, if (phone.isNotBlank()) phone.trim() else name.trim(), name.trim())
+                toast("اتسجل بيع الكويل — هينبّهك للتغيير بعد " + coil.lifeDays + " يوم")
+                onClose()
+            }) { Text("تسجيل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("بيع كويل: " + coil.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("عمر الكويل المسجل " + coil.lifeDays + " يوم. لما تخلص، البرنامج هيطلع تنبيه بتغييره.",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                BigField(phone, { v -> phone = v.filter { c -> c.isDigit() || c == '+' }.take(15) }, "تليفون العميل", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                BigField(name, { v -> name = v.take(30) }, "اسم العميل (اختياري)", Modifier.fillMaxWidth(), height = 56)
             }
         }
     )

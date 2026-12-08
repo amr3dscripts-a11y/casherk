@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pos.data.*
@@ -38,6 +39,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var mgrPin by remember { mutableStateOf("") }
     var mgrOk by remember { mutableStateOf<User?>(null) }
     var lockTick by remember { mutableStateOf(0) }
+    var cafeBuy by remember { mutableStateOf(false) }
     val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     val found = if (q.isBlank()) emptyList() else searchItems(store.liveItems, q, 6).filter { f -> picked.none { it.id == f.id } }
@@ -88,7 +90,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 val sup = supQ.trim()
                 if (!restricted && sup.isNotBlank() && store.db.suppliers.none { it.name == sup }) store.newSupplier(sup, "", "")
                 picked.forEach { it0 -> if (!it0.hasPack && packFlags[it0.id] == true) { val pp = ppIn[it0.id]?.toIntOrNull() ?: 1; if (pp > 1) store.upsertItem(it0.copy(perPack = pp)) } }
-                val err = store.receiveGoods(built, "shop", sup, if (paidNow > 0) pay else Pay.CASH, user, supObj?.id ?: "", creditUse, if (supObj != null) exchId else 0L, paidNow)
+                val err = store.receiveGoods(built, "shop", sup, if (paidNow > 0) pay else Pay.CASH, user, supObj?.id ?: "", creditUse, if (supObj != null) exchId else 0L, paidNow, cafe = cafeBuy)
                 if (err != null) toast(err) else { toast("اتسجل الاستلام والمخزون زاد" + (if (paidNow > 0) " · اتسجل مصروف ${money(paidNow)} ج.م" else "") + (if (rest > 0.004) " · الباقي ${money(rest)} ج.م آجل على المورد" else "")); onClose() }
             }) { Text("تأكيد الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -97,6 +99,13 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
         text = {
             ScrollCol(Modifier.width(dp(700)).heightIn(max = dp(460)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text("حدد لكل صنف رايح فين: المحل، المخزن، أو تقسيم بينهم.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = cafeBuy, onCheckedChange = { cafeBuy = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                    Column {
+                        Text("مشتريات كافيه", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("بتتسجل في المشتريات العادية بس بوسم كافيه، عشان رقم مشتريات الكافيه يتقري لوحده.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
+                }
                 BigField(q, { q = it }, "ابحث عن صنف وضيفه، أو اقرا الباركود…", Modifier.fillMaxWidth(), height = 56, onEnter = {
                     val hit = store.scan(q.trim())
                     if (hit != null) {

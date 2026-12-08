@@ -1988,7 +1988,7 @@ class Store(val dir: File = dataDir()) {
     fun canReceive(u: User?): Boolean = u == null || u.role == "manager" || u.canReceive
     fun canSupReturn(u: User?): Boolean = u == null || u.role == "manager" || u.canSupReturn
     private fun isEmp(u: User?) = u != null && u.role != "manager"
-    fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L, paidNow0: Double = -1.0): String? {
+    fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L, paidNow0: Double = -1.0, cafe: Boolean = false): String? {
         if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة"
         val lines = if (isEmp(by)) lines0.map { l -> l.copy(cost = (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) } else lines0
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
@@ -2034,7 +2034,7 @@ class Store(val dir: File = dataDir()) {
                 val w = i.copy(qty = i.qty + ns, wqty = i.wqty + nw)
                 newBuy[i.id]?.let { w.copy(buyPrice = Math.round(it * 1000000.0) / 1000000.0, buyDate = today()) } ?: w
             }
-            val purchase = Purchase(pid, nowStamp(), today(), effPlace, supplier.trim(), desc, total, if (payNowF > 0) payMethod else "", by?.name ?: "", supplierId = supplierId, paidNow = paidNow)
+            val purchase = Purchase(pid, nowStamp(), today(), effPlace, supplier.trim(), desc, total, if (payNowF > 0) payMethod else "", by?.name ?: "", supplierId = supplierId, paidNow = paidNow, cafe = cafe)
             val credits = if (cu > 0) d.supCredits + SupCredit((d.supCredits.maxOfOrNull { it.id } ?: 0L) + 1, today(), supplierId, -cu, "خصم من مشتريات ${ltr("#$pid")}") else d.supCredits
             val returns2 = if (exchangeId > 0) d.supplierReturns.map { if (it.id == exchangeId && it.status == "open") it.copy(status = "done") else it } else d.supplierReturns
             val expense = if (payNowF > 0) listOf(Expense(d.nextExpense, today(), "مشتريات بضاعة", payNowF, names, by?.name ?: "", payMethod, supplier.trim(), by?.id ?: "", nowStamp(), pid, workDay())) else emptyList()

@@ -339,7 +339,8 @@ data class Settings(
 data class Purchase(val id: Long, val ts: String, val date: String, val place: String, val supplier: String,
                     val lines: List<String>, val total: Double, val payMethod: String, val byName: String,
                     val kind: String = "", val returnId: Long = 0,   // kind = "return" لو مرتجع لمورد (الإجمالي بالسالب)
-                    val supplierId: String = "", val paidNow: Double? = null)   // paidNow: null = فاتورة قديمة مسددة، غير كده = اللي اتدفع وقت الاستلام والباقي آجل
+                    val supplierId: String = "", val paidNow: Double? = null,   // paidNow: null = فاتورة قديمة مسددة، غير كده = اللي اتدفع وقت الاستلام والباقي آجل
+                    val cafe: Boolean = false)   // مشتريات كافيه/بار: بتتحسب لوحدها في التقارير
 
 /** دفعة لمورد (كاملة أو جزئية). purchaseId = 0 يعني دفعة على الحساب مش مربوطة بفاتورة معينة */
 /** طبقة تكلفة FIFO: كل استلام بيضيف طبقة (واتنين لو تقسيم محل/مخزن). البيع والهالك ومرتجع المورد بيخصموا من الأقدم أولًا في نفس المكان، والنقل بين المحل والمخزن بينقل الطبقات بتواريخها. cost = تكلفة الوحدة الصغرى (قطعة، أو الكيلو/اللتر للموزون) */

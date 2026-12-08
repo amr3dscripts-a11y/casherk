@@ -15,7 +15,10 @@ data class Report(
     val shifts: List<Shift>, val shiftVariance: Double,
     val waste: List<Pair<String, Double>> = emptyList(), val wasteTotal: Double = 0.0,
     val wasteFlags: List<String> = emptyList(),
-    val deliveryCount: Int = 0, val deliveryFees: Double = 0.0, val failedCount: Int = 0, val failedLoss: Double = 0.0
+    val deliveryCount: Int = 0, val deliveryFees: Double = 0.0, val failedCount: Int = 0, val failedLoss: Double = 0.0,
+    val byGroup: List<Triple<String, Int, Double>> = emptyList(),
+    val purchasesCafe: Double = 0.0,
+    val psRevenue: Double = 0.0
 )
 
 fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
@@ -54,9 +57,14 @@ fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
     val top = lineAgg.map { (k, v) -> Triple(k.second + (v.first().let { if (it.scale > 1) " (" + it.unitWord + ")" else "" }), v.sumOf { it.pieces } / (v.first().scale), v.sumOf { it.total }) }.sortedByDescending { it.third }.take(5)
     val sell = sales.groupBy { it.sellerName.ifBlank { "—" } }.map { Triple(it.key, it.value.size, it.value.sumOf { i -> i.total }) }.sortedByDescending { it.third }
     val sh = d.shifts.filter { it.closed && inR(it.endTs) }
+    val byGroup = sales.flatMap { it.lines }.groupBy { items[it.itemId]?.group ?: "أخرى" }
+        .map { (g, ls) -> Triple(g, ls.sumOf { it.pieces }, ls.sumOf { it.total }) }.sortedByDescending { it.third }
+    val purchasesCafe = d.purchases.filter { inR(it.date.ifBlank { it.ts }) && it.cafe }.sumOf { it.total }
+    val psRevenue = d.psSessions.filter { !it.open && inR(it.endTs) }.sumOf { it.timeTotal + it.wifiTotal }
     return Report(from, to, salesTotal, sales.size, retTotal, salesTotal - retTotal, cogs, gross, purchases, exps, expTotal, gross - expTotal - wasteTotal,
         byM, sales.sumOf { it.onCredit },
         d.collections.filter { it.kind != "applied" && it.kind != "returncredit" && inR(it.ts.ifBlank { it.date }) }.sumOf { it.amount }, top, sell, sh, sh.filterNot { it.auto }.sumOf { it.variance }, wasteBy, wasteTotal, flags,
         sales.count { it.delivery && !failedDelivery(it.id) }, sales.filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee },
-        rets.count { it.failedDelivery }, rets.filter { it.failedDelivery }.sumOf { it.deliveryLoss })
+        rets.count { it.failedDelivery }, rets.filter { it.failedDelivery }.sumOf { it.deliveryLoss },
+        byGroup = byGroup, purchasesCafe = purchasesCafe, psRevenue = psRevenue)
 }

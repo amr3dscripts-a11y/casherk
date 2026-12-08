@@ -173,6 +173,12 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     if (r.topItems.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.topItems.forEach { (n, q, v) -> RLine(n, m(v), sub = "$q قطعة") }
                 }
+                RCard("مبيعات بالتصنيف", Modifier.fillMaxWidth()) {
+                    if (r.byGroup.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    r.byGroup.forEach { (g, q, v) -> RLine(g, m(v), sub = "$q قطعة") }
+                    if (r.psRevenue > 0.004) RLine("البلايستيشن (وقت وواي فاي)", m(r.psRevenue))
+                    RLine("مشتريات الكافيه", m(r.purchasesCafe))
+                }
                 RCard("مبيعات كل موظف", Modifier.fillMaxWidth()) {
                     if (r.bySeller.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.bySeller.forEach { (n, c, v) -> RLine(n, m(v), sub = "$c فاتورة") }

@@ -24,6 +24,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var filter by remember { mutableStateOf("open") }
     var contracts by remember { mutableStateOf(false) }
     var quotes by remember { mutableStateOf(false) }
+    var serials by remember { mutableStateOf(false) }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -36,6 +37,8 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            GhostBtn("سجل السيريال", { serials = true }, Modifier.width(dp(190)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             GhostBtn("عروض الأسعار", { quotes = true }, Modifier.width(dp(190)), height = 56)
             Spacer(Modifier.width(dp(10)))
             GhostBtn("عقود الصيانة", { contracts = true }, Modifier.width(dp(200)), height = 56)
@@ -70,6 +73,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (adding) NewWorkOrderDialog(store, user, toast) { adding = false }
     if (contracts) ContractsDialog(store, user, toast) { contracts = false }
     if (quotes) QuotesDialog(store, user, toast) { quotes = false }
+    if (serials) SerialsDialog(store, toast) { serials = false }
 }
 
 fun workOrderKindLabel(k: String): String = when (k) {
@@ -356,6 +360,65 @@ private fun QuotesDialog(store: Store, user: User, toast: (String) -> Unit, onCl
                         toast("اتحفظ عرض سعر رقم " + made.no)
                         name = ""; phone = ""; lines = emptyList(); install = ""; services = ""
                     }, Modifier.width(dp(180)), height = 52)
+                }
+            }
+        }
+    )
+}
+
+/** سجل السيريال: الجهاز اتباع لمين، اتركب فين، ورجع امتى */
+@Composable
+private fun SerialsDialog(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
+    var serial by remember { mutableStateOf("") }
+    var itemName by remember { mutableStateOf("") }
+    var cust by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var where by remember { mutableStateOf("") }
+    val all = store.serialUnitsLive()
+    WideAlertDialog(width = 820,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("سجل السيريال", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(750)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Column(Modifier.heightIn(max = dp(340)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (all.isEmpty()) Text("مفيش أجهزة مسجلة بالسيريال.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    all.forEach { u ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(u.serial + (if (u.itemName.isNotBlank()) " · " + u.itemName else ""),
+                                    color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text((if (u.customerName.isNotBlank()) u.customerName + (if (u.phone.isNotBlank()) " · " + u.phone else "") else "من غير عميل") +
+                                     " · " + (if (u.returned) "رجع " + fmtDate(u.returnedAt.take(10)) else if (u.installed) "مركّب " + fmtDate(u.installedAt.take(10)) + (if (u.installedWhere.isNotBlank()) " في " + u.installedWhere else "") else "في المخزن"),
+                                    color = if (u.returned) Pal.red else if (u.installed) Pal.tealDeep else Pal.ink2,
+                                    fontSize = fs(16), fontFamily = Body)
+                            }
+                            if (!u.installed && !u.returned) GhostBtn("تركيب", {
+                                val e = store.installSerial(u.serial, if (where.isBlank()) "—" else where)
+                                toast(e ?: "اتسجل تركيب الجهاز")
+                            }, Modifier.width(dp(100)), height = 44)
+                            if (u.installed) GhostBtn("رجوع", {
+                                val e = store.returnSerial(u.serial)
+                                toast(e ?: "اتسجل رجوع الجهاز")
+                            }, Modifier.width(dp(100)), height = 44)
+                        }
+                    }
+                }
+                HLine()
+                Text("جهاز جديد بالسيريال", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(serial, { v -> serial = v.take(30) }, "السيريال", Modifier.width(dp(230)), height = 52)
+                    BigField(itemName, { v -> itemName = v.take(30) }, "الصنف", Modifier.width(dp(200)), height = 52)
+                    BigField(cust, { v -> cust = v.take(30) }, "العميل", Modifier.weight(1f), height = 52)
+                    BigField(phone, { v -> phone = v.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون", Modifier.width(dp(170)), height = 52, keyboardNumbers = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(where, { v -> where = v.take(60) }, "مكان التركيب (للتركيب من القايمة)", Modifier.weight(1f), height = 52)
+                    GhostBtn("سجّل الجهاز", {
+                        val e = store.addSerialUnit(serial, "", itemName.trim(), cust, phone)
+                        if (e != null) toast(e) else { toast("اتسجل الجهاز بالسيريال"); serial = ""; itemName = ""; cust = ""; phone = "" }
+                    }, Modifier.width(dp(200)), height = 52)
                 }
             }
         }

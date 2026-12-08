@@ -38,6 +38,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var layersFor by remember { mutableStateOf<Item?>(null) }
     var matrixFor by remember { mutableStateOf<Item?>(null) }
     var goldFor by remember { mutableStateOf<Item?>(null) }
+    var recipeFor by remember { mutableStateOf<Item?>(null) }
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
 
     val all = store.liveItems
@@ -143,7 +144,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (store.hasWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
@@ -162,6 +163,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                                 Spacer(Modifier.width(dp(8)))
                             }
                         }
+                        GhostBtn("وصفة", { recipeFor = item }, Modifier.width(dp(84)), height = 40)
+                        Spacer(Modifier.width(dp(8)))
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                     }
                 }
@@ -181,6 +184,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
     matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
     goldFor?.let { item -> GoldDialog(store, item, onClose = { goldFor = null }, toast = toast) }
+    recipeFor?.let { item -> RecipeDialog(store, item, onClose = { recipeFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
@@ -194,6 +198,69 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
 
 /** الذهب: عيار القطعة ووزنها ومصنعيتها، وسعر القطعة بيتحسب من سعر جرام النهاردة */
 @Composable
+/** صف في شاشة الوصفة: نصوص عشان المدير بيعدّل براحته */
+private data class RecipeRow(val name: String = "", val qty: String = "", val unit: String = "جم", val cost: String = "")
+
+/** وصفة الصنف وتكلفته: خامات الصنف وكمياتها وتكلفة الوحدة، ومنها بتتحسب التكلفة والهامش. ومعاها وزن التارة */
+@Composable
+private fun RecipeDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    fun num(v: Double): String = if (v <= 0) "" else if (v == Math.floor(v)) v.toInt().toString() else v.toString()
+    var rows by remember(live.recipe) {
+        mutableStateOf(live.recipe.map { RecipeRow(it.name, num(it.qty), it.unit, num(it.unitCost)) })
+    }
+    var tare by remember(live.tareG) { mutableStateOf(num(live.tareG)) }
+    fun setRow(i: Int, r: RecipeRow) { rows = rows.toMutableList().also { it[i] = r } }
+    val units = listOf("جم", "كيلو", "لتر", "قطعة", "علبة")
+    val cost = rows.sumOf { (it.qty.toDoubleOrNull() ?: 0.0) * (it.cost.toDoubleOrNull() ?: 0.0) }
+    val sale = live.salePrice
+    val margin = if (sale > 0.004 && cost > 0.004) Math.round((sale - cost) / sale * 1000.0) / 10.0 else 0.0
+    WideAlertDialog(width = 760,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                val lines = rows.filter { it.name.isNotBlank() || it.qty.isNotBlank() || it.cost.isNotBlank() }
+                    .map { RecipeLine(it.name.trim(), it.qty.toDoubleOrNull() ?: 0.0, it.unit, it.cost.toDoubleOrNull() ?: 0.0) }
+                val err = store.setRecipe(live.id, lines)
+                if (err != null) { toast(err); return@TextButton }
+                val fresh = store.db.items.firstOrNull { it.id == live.id }
+                if (fresh != null) store.upsertItem(fresh.copy(tareG = (tare.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)))
+                toast("اتحفظت الوصفة، تكلفة الصنف " + money(cost) + " ج.م")
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("الوصفة والتكلفة: " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(690)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("اكتب خامات الصنف: الاسم، الكمية، الوحدة، وتكلفة الوحدة. التكلفة والهامش بيتحسبوا لوحدهم.",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                if (rows.isEmpty()) Text("مفيش خامات مسجلة للصنف ده — دوس «أضف خامة».",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                rows.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                        BigField(r.name, { v -> setRow(i, r.copy(name = v.take(30))) }, "اسم الخامة", Modifier.weight(1f), height = 52)
+                        BigField(r.qty, { v -> setRow(i, r.copy(qty = v.filter { c -> c.isDigit() || c == '.' }.take(7))) }, "الكمية", Modifier.width(dp(110)), height = 52, keyboardNumbers = true)
+                        GhostBtn(r.unit, { val n = units.indexOf(r.unit); setRow(i, r.copy(unit = units[(n + 1) % units.size])) }, Modifier.width(dp(84)), height = 52)
+                        BigField(r.cost, { v -> setRow(i, r.copy(cost = v.filter { c -> c.isDigit() || c == '.' }.take(7))) }, "تكلفة الوحدة", Modifier.width(dp(140)), height = 52, keyboardNumbers = true)
+                        GhostBtn("✕", { rows = rows.toMutableList().also { it.removeAt(i) } }, Modifier.width(dp(48)), height = 52, tint = Pal.red)
+                    }
+                }
+                GhostBtn("أضف خامة", { rows = rows + RecipeRow() }, Modifier.width(dp(190)), height = 48)
+                HLine()
+                Text("تكلفة الصنف: " + money(cost) + " ج.م   ·   سعر البيع: " + money(sale) + " ج.م" +
+                     (if (margin != 0.0) "   ·   الهامش: " + margin + "%" else ""),
+                    color = if (sale > 0.004 && cost > sale) Pal.red else Pal.tealDeep,
+                    fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(tare, { v -> tare = v.filter { c -> c.isDigit() || c == '.' }.take(6) }, "وزن التارة (جرام)", Modifier.width(dp(240)), height = 52, keyboardNumbers = true)
+                    Text("وزن العلبة الفارغة اللي بيتخصم من الوزن عند البيع بالكيلو", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+            }
+        }
+    )
+}
+
 private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
     val live = store.db.items.firstOrNull { it.id == item.id } ?: item
     fun num(v: Double): String = if (v <= 0) "" else if (v == Math.floor(v)) v.toInt().toString() else v.toString()

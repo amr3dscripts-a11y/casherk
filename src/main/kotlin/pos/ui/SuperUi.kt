@@ -154,6 +154,8 @@ fun LooseWeightDialog(item: Item, have: Int, onAdd: (Int) -> Unit, onDismiss: ()
     var amount by remember { mutableStateOf("") }
     val price = item.salePrice
     val quick = if (item.scale == 100) listOf("1", "2", "3", "5") else listOf("0.25", "0.5", "1", "2")
+    // وزن التارة (العلبة الفارغة): بيتخصم من الوزن اللي على الميزان — حلويات وباتيسري
+    val tareMilli = if (item.tareG > 0 && item.scale == 1000) Math.round(item.tareG).toInt() else 0
     fun milliOf(w: String): Int = parseQ(w, item.scale) ?: 0
     fun setWeight(w: String) {
         weight = w
@@ -163,17 +165,21 @@ fun LooseWeightDialog(item: Item, have: Int, onAdd: (Int) -> Unit, onDismiss: ()
     fun setAmount(a: String) {
         amount = a
         val v = a.replace(",", "").toDoubleOrNull() ?: 0.0
-        weight = if (v > 0 && price > 0) fmtQ(Math.round(v / price * item.scale).toInt(), item.scale) else ""
+        // المبلغ بيحسب صافي الوزن، فالوزن المعروض بيرجّعله وزن التارة
+        val netM = if (v > 0 && price > 0) Math.round(v / price * item.scale).toInt() else 0
+        weight = if (netM > 0) fmtQ(netM + tareMilli, item.scale) else ""
     }
     val milli = milliOf(weight)
-    val total = if (milli > 0) price * milli / item.scale else 0.0
+    // الصافي بعد خصم التارة هو اللي بيتحاسب عليه
+    val netMilli = (milli - tareMilli).coerceAtLeast(0)
+    val total = if (netMilli > 0) price * netMilli / item.scale else 0.0
 
     WideAlertDialog(width = 628, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "إضافة للفاتورة", onClick = {
-                if (milli <= 0) { toast("اكتب الوزن أو المبلغ"); return@TextButton }
-                onAdd(milli)
+                if (netMilli <= 0) { toast("اكتب الوزن أو المبلغ"); return@TextButton }
+                onAdd(netMilli)
             }) { Text("إضافة للفاتورة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
@@ -202,10 +208,15 @@ fun LooseWeightDialog(item: Item, have: Int, onAdd: (Int) -> Unit, onDismiss: ()
                         GhostBtn("$w ${item.unitWord}", { setWeight(w) }, Modifier.weight(1f), height = 50)
                     }
                 }
-                if (milli > 0) {
+                if (tareMilli > 0 && milli > 0) {
+                    Spacer(Modifier.height(dp(8)))
+                    Text("بيتخصم وزن التارة " + fmtQty(tareMilli, item.scale, item.unitWord) + " — الصافي " + fmtQ(netMilli, item.scale, item.unitWord),
+                        color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                if (netMilli > 0) {
                     Spacer(Modifier.height(dp(12)))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtQty(milli, item.scale, item.unitWord), color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+                        Text(fmtQty(netMilli, item.scale, item.unitWord), color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
                         Spacer(Modifier.weight(1f))
                         Text("${money(total)} ج.م", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
                     }

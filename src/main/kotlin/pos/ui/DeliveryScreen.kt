@@ -33,6 +33,20 @@ fun DeliveryScreen(store: Store, user: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(4)))
         Text("الرسوم بند منفصل على الطلب، الكاشير بيكتبها وبتقدر تبقى صفر. الاقتراح بييجي من سعر المنطقة لو مسجل.",
             color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        val cash = store.repCash()
+        if (cash.isNotEmpty()) {
+            Spacer(Modifier.height(dp(10)))
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("درج المناديب — تحصيل عند الاستلام، بيتقفل مع وردية المندوب",
+                    color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    cash.forEach { (rep, amount) ->
+                        Chip(rep + ": " + money(amount) + " ج.م — اقفل الدرج", false, { toast(store.settleRepCash(rep, user)) })
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(dp(12)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
             Chip("الكل (" + all.size + ")", filter == "all", { filter = "all" })

@@ -2674,6 +2674,32 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    /** اللي مع كل مندوب كاش من الطلبات المتسلمة (تحصيل عند الاستلام) ولسه ما اتقفلش */
+    fun repCash(): Map<String, Double> = db.deliveries
+        .filter { it.status == "delivered" && it.payment == "cod" && !it.settled }
+        .groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
+        .mapValues { (_, v) -> Math.round(v.sumOf { it.total } * 100.0) / 100.0 }
+
+    /** تقفيل درج مندوب مع ورديته: بيسجل المبلغ وبيعلّم طلباته مقفولة. بيرجع رسالة للكاشير */
+    fun settleRepCash(rep: String, by: User?): String {
+        val orders = db.deliveries.filter {
+            it.status == "delivered" && it.payment == "cod" && !it.settled &&
+                (if (it.repName.isBlank()) "من غير مندوب" else it.repName) == rep
+        }
+        if (orders.isEmpty()) return "مفيش فلوس مستحقة على المندوب ده"
+        val ids = orders.map { it.id }.toSet()
+        val amount = Math.round(orders.sumOf { it.total } * 100.0) / 100.0
+        mutate { d0 ->
+            d0.copy(
+                deliveries = d0.deliveries.map { if (it.id in ids) it.copy(settled = true) else it },
+                repSettlements = d0.repSettlements + RepSettlement(
+                    rep = rep, amount = amount, orders = orders.size, ts = nowStamp(), by = by?.name ?: ""
+                )
+            )
+        }
+        return "اتقفل درج " + rep + " على " + "%.2f".format(amount) + " ج.م (" + orders.size + " طلب)"
+    }
+
     /** طلب توصيل لطلب مسبق (حلويات): ميعاد التوصيل مربوط بميعاد التسليم، والباقي بيتحصّل عند الاستلام */
     fun addPreorderDelivery(p: Preorder, fee: Double, rep: String, by: User?): DeliveryOrder {
         val due = if (p.dueDate.isBlank()) "" else toIsoDate(p.dueDate) + "T" + (if (p.dueTime.isBlank()) "00:00" else p.dueTime) + ":00"

@@ -526,6 +526,14 @@ data class DeliveryAddress(
 @Serializable
 data class DeliveryApp(val name: String = "", val pct: Double = 0.0)
 
+/** تسليم درج مندوب: المبلغ اللي كان معاه واتقفل */
+@Serializable
+data class RepSettlement(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val rep: String = "", val amount: Double = 0.0, val orders: Int = 0,
+    val ts: String = "", val by: String = ""
+)
+
 /** طلب توصيل: رسوم بند منفصل، مندوب أو عربية، حالة الطلب، والتحصيل */
 @Serializable
 data class DeliveryOrder(
@@ -548,6 +556,7 @@ data class DeliveryOrder(
     val outAt: String = "",                  // وقت خروج المندوب
     val deliveredAt: String = "",            // وقت التسليم
     val returnedAt: String = "",             // وقت الرجوع
+    val settled: Boolean = false,            // اتقفل درجه مع ورديته
     val by: String = ""
 ) {
     val total: Double get() = subtotal + fee
@@ -627,6 +636,7 @@ data class Db(
     val nextTableBooking: Long = 1,
     val deliveries: List<DeliveryOrder> = emptyList(),   // طلبات التوصيل (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextDeliveryNo: Long = 1,
+    val repSettlements: List<RepSettlement> = emptyList(),  // تقفيل درج المناديب (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

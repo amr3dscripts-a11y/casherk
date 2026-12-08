@@ -2640,6 +2640,37 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- فيب: جدول توافق الكويلات ----------
+    fun coilsLive(): List<Coil> = db.coils.sortedBy { it.brand + " " + it.model }
+    fun addCoil(c: Coil): String? {
+        if (c.name.isBlank()) return "اكتب اسم الكويل"
+        if (c.ohm <= 0.0) return "اكتب مقاومة الكويل بالأوم"
+        mutate { d0 -> d0.copy(coils = d0.coils + c) }
+        return null
+    }
+    fun updateCoil(c: Coil): String? {
+        if (c.name.isBlank()) return "اكتب اسم الكويل"
+        mutate { d0 -> d0.copy(coils = d0.coils.map { if (it.id == c.id) c else it }) }
+        return null
+    }
+    fun removeCoil(id: String) = mutate { d0 -> d0.copy(coils = d0.coils.filter { it.id != id }) }
+    /** الكويلات اللي بتركب على موديل جهاز معين */
+    fun coilsFor(deviceModel: String): List<Coil> {
+        val m = deviceModel.trim()
+        if (m.isBlank()) return emptyList()
+        return coilsLive().filter { c -> c.devices.any { it.trim() == m } }
+    }
+    /** الأجهزة اللي الكويل بيركب عليها */
+    fun devicesFor(coilId: String): List<String> = db.coils.firstOrNull { it.id == coilId }?.devices ?: emptyList()
+    /** الكويل متوافق مع الأجهزة اللي في الفاتورة؟ بيرجع سبب الرفض أو null */
+    fun coilMismatch(coilId: String, deviceModels: List<String>): String? {
+        val c = db.coils.firstOrNull { it.id == coilId } ?: return "الكويل مش مسجل في جدول التوافق"
+        if (deviceModels.isEmpty()) return null
+        val ok = deviceModels.any { m -> c.devices.any { it.trim() == m.trim() } }
+        if (ok) return null
+        return "الكويل «" + c.name + "» مش متوافق مع " + deviceModels.joinToString("، ") + " — الموديل مختلف"
+    }
+
     // ---------- التوصيل ----------
     /** حالات طلب التوصيل بالترتيب */
     val deliveryStatuses = listOf("new", "ready", "onway", "delivered", "returned")

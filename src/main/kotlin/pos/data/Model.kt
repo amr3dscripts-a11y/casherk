@@ -528,6 +528,20 @@ data class DeliveryAddress(
 @Serializable
 data class DeliveryApp(val name: String = "", val pct: Double = 0.0)
 
+/** كويل (فيب): ماركة وموديل ومقاومة، ومربوط بموديلات الأجهزة اللي بيركب عليها */
+@Serializable
+data class Coil(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val name: String = "",
+    val brand: String = "",
+    val model: String = "",
+    val ohm: Double = 0.0,             // المقاومة بالأوم
+    val minWatt: Int = 0,              // أقل واط مناسب
+    val maxWatt: Int = 0,              // أعلى واط مناسب
+    val kind: String = "ready",        // ready = جاهز | rba = يتلف | pod = بود قابل للتعبئة | cartridge = خرطوش
+    val devices: List<String> = emptyList()   // موديلات الأجهزة المتوافقة
+)
+
 /** تسليم درج مندوب: المبلغ اللي كان معاه واتقفل */
 @Serializable
 data class RepSettlement(
@@ -641,6 +655,7 @@ data class Db(
     val deliveries: List<DeliveryOrder> = emptyList(),   // طلبات التوصيل (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextDeliveryNo: Long = 1,
     val repSettlements: List<RepSettlement> = emptyList(),  // تقفيل درج المناديب (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val coils: List<Coil> = emptyList(),                    // كويلات الفيب وجدول التوافق (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val preorders: List<Preorder> = emptyList(),   // الطلبات المسبقة (حلويات): تورتة بمواصفاتها وميعادها وعربونها (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextPreorder: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)

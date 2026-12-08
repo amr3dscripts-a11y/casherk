@@ -412,6 +412,9 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var wholeP by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var warr by remember { mutableStateOf(item?.warrantyMonths?.takeIf { it > 0 }?.toString() ?: "") }
     fun modelList() = models.split("،", ",", "\n").map { it.trim() }.filter { it.isNotBlank() }
+    // الكافيه (والصنف المعمول في المحل) بالقطعة بس — مفيش كيلو ولا لتر ولا متر
+    val pieceOnly = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
+    LaunchedEffect(pieceOnly) { if (pieceOnly) unitType = "piece" }
     val looseOn = store.db.settings.looseItems
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
     val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
@@ -503,7 +506,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     finish(item.copy(noStock = noStockOn, name = name.trim(), group = group.trim().ifBlank { "أخرى" }, salePrice = if (canPrice) s else item.salePrice, buyPrice = if (noStockOn) 0.0 else (if (canPrice) b else item.buyPrice),
                         buyDate = buyDate, qty = item.qty, lowAt = if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: item.lowAt), barcode = barcode.trim(), packBarcode = if (packOn && !isLoose) packBarcode.trim() else "",
                         perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
-                        unitType = if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
+                        unitType = if (pieceOnly) "piece" else if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
                         needsCompletion = if (s > 0) false else item.needsCompletion,
 models = if (spare) modelList() else item.models, wholePrice = if (spare) (wholeP.replace(",", "").toDoubleOrNull() ?: 0.0) else item.wholePrice, warrantyMonths = if (spare) (warr.toIntOrNull() ?: 0) else item.warrantyMonths))
                     toast("اتحفظ: $name")
@@ -561,11 +564,18 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 if (looseOn) {
                     Spacer(Modifier.height(dp(16)))
                     lbl("نوع الوحدة")
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                        Chip("قطعة", unitType == "piece", { unitType = "piece" })
-                        Chip("كيلو (وزن)", unitType == "kg", { unitType = "kg" })
-                        Chip("لتر (سائل)", unitType == "l", { unitType = "l" })
-                        Chip("متر", unitType == "m", { unitType = "m" })
+                    if (pieceOnly) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            Chip("قطعة", true, { })
+                            Text("الكافيه بالقطعة بس — مفيش كيلو ولا لتر ولا متر", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            Chip("قطعة", unitType == "piece", { unitType = "piece" })
+                            Chip("كيلو (وزن)", unitType == "kg", { unitType = "kg" })
+                            Chip("لتر (سائل)", unitType == "l", { unitType = "l" })
+                            Chip("متر", unitType == "m", { unitType = "m" })
+                        }
                     }
                 }
                 if (!isLoose && packsAllowed) {

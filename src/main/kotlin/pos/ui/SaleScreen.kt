@@ -277,7 +277,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 TextButton(tip = "إضافة للفاتورة", onClick = {
                     val c = cell
                     if (c == null) toast("اختار المقاس واللون الأول")
-                    else if (c.qty <= 0) toast("⚠️ «" + vi.name + " " + c.size + "/" + c.color + "» خلص من المخزون")
+                    else if (!vi.noStock && c.qty <= 0) toast("⚠️ «" + vi.name + " " + c.size + "/" + c.color + "» خلص من المخزون")
                     else {
                         val line = SaleLine(vi.id, vi.name, cellPrice, 1, 1, size = c.size, color = c.color)
                         val ex = cart.indexOfFirst { it.lineKey == line.lineKey }

@@ -138,7 +138,15 @@ class Store(val dir: File = dataDir()) {
                 val d = migrateIfNeeded(raw)   // ترقية الشكل للأمام (ونسخة احتياطية قبلها لو فيه خطوة)
                 // صنف معمول في المحل مالوش سعر شراء ولا تنبيه كمية — تصفير أي رقم قديم اتسجل قبل كده
                 val migrated = withLayers(withUsernames(d)).let { dd -> dd.copy(users = dd.users.map { hashUser(it) }) }
-                    .let { dd -> dd.copy(items = dd.items.map { i -> if (i.noStock && (i.buyPrice != 0.0 || i.lowAt != 0)) i.copy(buyPrice = 0.0, lowAt = 0) else i }) }
+                    .let { dd -> dd.copy(items = dd.items.map { i ->
+                        var x = i
+                        if (x.noStock && (x.buyPrice != 0.0 || x.lowAt != 0)) x = x.copy(buyPrice = 0.0, lowAt = 0)
+                        // الكافيه مفيش فيه كيلو ولا لتر ولا متر: بنصلّح أصناف قديمة اتسجلت بالوزن لو مالهاش مخزون.
+                        // اللي عليها مخزون بنسيبها زي ما هي — تحويلها محتاج جرد، ومش بنغيّر وحدة بصمت.
+                        if (x.unitType != "piece" && x.qty == 0 && x.wqty == 0 && BusinessTypes.pieceOnly(dd.settings, x.group, x.noStock))
+                            x = x.copy(unitType = "piece", wastePct = 0.0)
+                        x
+                    }) }
                 if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded || migrated.items != raw.items) save(migrated)
                 return migrated
             } catch (_: Throwable) {

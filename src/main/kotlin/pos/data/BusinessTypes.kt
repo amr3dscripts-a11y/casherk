@@ -51,4 +51,15 @@ object BusinessTypes {
     /** الأقسام اللي نوع النشاط بيملكها — مصدر واحد للقائمة والتنقل والاختصارات والتقارير */
     fun sectionsOf(s: Settings): Set<String> = of(effective(s)).sections
     fun owns(s: Settings, tab: String): Boolean = tab in sectionsOf(s)
+
+    /** الكافيه مفيش فيه كيلو ولا لتر ولا متر: وحدة الصنف «قطعة» بس.
+     *  الصنف المعمول في المحل دايمًا قطعة، وأي صنف في مجموعة من مجموعات الكافيه (مشروبات/سناكس/أكل) قطعة.
+     *  البقالة والجملة زي ما هما — فيهم كيلو ولتر ومتر. */
+    fun pieceOnly(s: Settings, group: String, noStock: Boolean): Boolean {
+        if (noStock) return true
+        val t = effective(s)
+        if (t != "restaurant" && t != "play") return false
+        val g = norm(group)
+        return g.isNotBlank() && of(t).groups.any { norm(it) == g }
+    }
 }

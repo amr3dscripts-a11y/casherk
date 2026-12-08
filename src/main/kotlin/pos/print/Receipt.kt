@@ -154,6 +154,9 @@ object Receipt {
         if (inv.table > 0) {
             rightText(if (inv.table >= pos.data.TAKE_FROM) "سفري" else "طاولة ${inv.table}", y, f(30f, true)); y += 34
         }
+        // مصدر الطلب: بيطبع بس لو مش واضح من الطاولة/السفري، عشان الورقة ماتبقاش مكررة
+        val impliedSource = if (inv.table >= pos.data.TAKE_FROM) "سفري" else if (inv.table > 0) "صالة" else ""
+        if (inv.source.isNotBlank() && inv.source != impliedSource) { rightText("مصدر الطلب: " + inv.source, y, f(25f, true)); y += 30 }
         rightText(fmtDate(inv.ts.substringBefore('T')), y, f(23f, false))
         if (opts.seller && inv.sellerName.isNotBlank()) leftText("البائع: ${inv.sellerName}", y, f(23f, false))
         y += 28

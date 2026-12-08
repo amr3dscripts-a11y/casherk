@@ -34,6 +34,15 @@ object TableState {
     }
 }
 
+/** مصدر الطلب على الفاتورة (مطاعم): بيتسجل مع الفاتورة وبيطبع عليها، وبيبان في التقارير بعدين */
+object OrderSource {
+    val all = listOf("dine" to "صالة", "take" to "سفري", "delivery" to "دليفري", "app" to "تطبيق")
+    var current by mutableStateOf("dine")
+    fun label(k: String): String = all.firstOrNull { it.first == k }?.second ?: ""
+    /** الفاتورة اللي مش على طاولة تبقى سفري مهما كان المختار */
+    fun forTable(t: Int): String = if (t > 0) label(current) else label("take")
+}
+
 /** البيع: في المطاعم والكافيهات بيبدأ من الطاولات، وفي غيرها شاشة البيع زي ما هي */
 @Composable
 fun SaleEntry(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
@@ -150,6 +159,11 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
         Spacer(Modifier.weight(1f))
         Text(if (t >= TableState.TAKE) TableState.label(t) else if (t > 0) "طاولة $t" else "", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
     }
+    // مصدر الطلب: صالة/سفري/دليفري/تطبيق — بيتسجل على الفاتورة اللي بتتقفل من هنا
+    if (t > 0) Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+        Text("مصدر الطلب:", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+        OrderSource.all.forEach { (k, nm) -> Chip(nm, OrderSource.current == k, { OrderSource.current = k }) }
+    }
     if (splitOpen && t > 0) {
         SplitDialog(store, cart, t, user, toast) { splitOpen = false }
     }
@@ -241,7 +255,7 @@ private fun SplitDialog(store: Store, cart: MutableList<SaleLine>, table: Int, u
     val allTotal = lines.sumOf { it.total }
     fun payNow() {
         if (chosen.isEmpty()) { err = if (mode == "items") "اختار صنف واحد على الأقل" else "مفيش أصناف على " + people.getOrElse(person) { "الشخص ده" }; return }
-        val id = store.tableSplitByItems(table, chosen, user, method, chosenTotal)
+        val id = store.tableSplitByItems(table, chosen, user, method, chosenTotal, source = OrderSource.forTable(table))
         if (id == 0L) { err = "التقسيم ما اتمش — راجع الأصناف والكميات"; return }
         val rest = store.orderOf(table)?.lines ?: emptyList()
         cart.clear(); cart.addAll(rest)

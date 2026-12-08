@@ -2498,7 +2498,7 @@ class Store(val dir: File = dataDir()) {
      * والباقي يفضل مفتوح على الترابيزة. بيرجع رقم الفاتورة، أو 0 لو مفيش حاجة اتحصلت.
      * مابيغيّرش أي حاجة لو الأصناف المطلوبة مش موجودة في الطلب بنفس الكمية.
      */
-    fun tableSplitByItems(table: Int, payLines: List<SaleLine>, seller: User?, method: String = Pay.CASH, paid: Double = 0.0): Long {
+    fun tableSplitByItems(table: Int, payLines: List<SaleLine>, seller: User?, method: String = Pay.CASH, paid: Double = 0.0, source: String = ""): Long {
         val o = orderOf(table) ?: return 0
         if (payLines.isEmpty()) return 0
         val need = HashMap<String, Int>()
@@ -2506,7 +2506,7 @@ class Store(val dir: File = dataDir()) {
         val have = HashMap<String, Int>()
         o.lines.forEach { have[lineKey(it)] = (have[lineKey(it)] ?: 0) + it.qty }
         need.forEach { (k, q) -> if ((have[k] ?: 0) < q) return 0 }
-        val id = sell(payLines, seller = seller, method = method, paid = paid, table = table)
+        val id = sell(payLines, seller = seller, method = method, paid = paid, table = table, source = source)
         if (id == 0L) return 0
         val left = HashMap(need)
         val rest = ArrayList<SaleLine>()
@@ -2929,7 +2929,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = ""): Long {
         if (lines.isEmpty()) return 0
         val svc = Math.round(service.coerceAtLeast(0.0) * 100.0) / 100.0
         val balUse = Math.round(balanceUsed.coerceAtLeast(0.0) * 100.0) / 100.0
@@ -3012,7 +3012,7 @@ class Store(val dir: File = dataDir()) {
                 items = items,
                 invoices = d.invoices + Invoice(
                     id = id, ts = nowStamp(), lines = lines, total = total,
-                    sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount, service = svc, table = table,
+                    sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount, service = svc, table = table, source = source.trim(),
                     payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,

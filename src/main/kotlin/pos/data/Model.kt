@@ -329,6 +329,7 @@ data class Settings(
     val printPayMethod: Boolean = true,       // طباعة طريقة الدفع
     val printFooter: Boolean = true,          // طباعة التذييل (الشكر + الباركود + سياسة الاستبدال)
     val printFooterText: String = "",         // سطر زيادة من المحل في التذييل (فاضي = مفيش)
+    val repairSlipMsg: String = "",          // رسالة اختيارية على إيصال الصيانة (فاضي = مفيش)
     val labelMm: Int = 40                     // عرض ليبل الباركود بالمم
 )
 

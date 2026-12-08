@@ -93,6 +93,8 @@ private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: 
                 if (bits.isNotEmpty()) Text(bits.joinToString(" · "), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                GhostBtn("إيصال", { printRepair(store, r, toast, label = false) }, Modifier.width(dp(90)), height = 42)
+                GhostBtn("ليبل", { printRepair(store, r, toast, label = true) }, Modifier.width(dp(80)), height = 42)
                 GhostBtn("تعديل", onEdit, Modifier.width(dp(100)), height = 42)
                 if (r.status == "in") GhostBtn("خلص", { store.repairSetStatus(r.id, "done"); toast("خلص — ${r.code}") }, Modifier.width(dp(90)), height = 42)
                 if (r.status == "done") GhostBtn("اتسلّم", { store.repairSetStatus(r.id, "delivered"); toast("اتسلّم — ${r.code}") }, Modifier.width(dp(100)), height = 42)
@@ -149,10 +151,23 @@ private fun RepairDialog(store: Store, existing: Repair?, toast: (String) -> Uni
                     )
                     if (existing == null) {
                         val id = store.repairAdd(rec, by = "")
-                        if (id > 0) { toast("اتسجل — كود الجهاز " + store.repairById(id)?.code); onClose() } else err = "مش قادر أسجل دلوقتي."
+                        if (id > 0) {
+                            val saved = store.repairById(id)
+                            toast("اتسجل — كود الجهاز " + (saved?.code ?: ""))
+                            if (saved != null) { printRepair(store, saved, toast, label = true); printRepair(store, saved, toast, label = false) }
+                            onClose()
+                        } else err = "مش قادر أسجل دلوقتي."
                     } else { store.repairUpdate(rec); toast("اتحفظ — " + rec.code); onClose() }
                 }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58)
             }
         }
     )
+}
+
+/** طباعة ورق الصيانة: ليبل الجهاز أو إيصال العميل. أي خطأ في الطابعة بيرجع كرسالة، مش بيوقف التسجيل. */
+private fun printRepair(store: Store, r: Repair, toast: (String) -> Unit, label: Boolean) {
+    val s = store.db.settings
+    val img = if (label) pos.print.RepairPrint.label(r, s.shopName) else pos.print.RepairPrint.slip(r, s.shopName, s.repairSlipMsg, pos.data.nowStamp())
+    val err = pos.print.Printers.print(img, s, label = label)
+    if (err != null) toast(err) else toast((if (label) "اتطبع ليبل " else "اتطبع إيصال ") + r.code)
 }

@@ -340,6 +340,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(10)))
             var foot by remember { mutableStateOf(s.printFooterText) }
             BigField(foot, { foot = it.take(70); store.updateSettings { st -> st.copy(printFooterText = foot) } }, "سطر زيادة تحت في البون (اختياري) — مثل: التوصيل 01000000000", Modifier.fillMaxWidth(), height = 54)
+            var slipMsg by remember { mutableStateOf(s.repairSlipMsg) }
+            BigField(slipMsg, { slipMsg = it.take(120); store.updateSettings { st -> st.copy(repairSlipMsg = slipMsg) } }, "رسالة على إيصال الصيانة (اختياري) — مثل: الجهاز اللي ما بيتصلحش عليه كشف بس", Modifier.fillMaxWidth(), height = 54)
             Spacer(Modifier.height(dp(6)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                 Text("مقاس ليبل الباركود:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -906,5 +906,7 @@ data class PsSession(
     val platform: String = "",
     // باكدج مدفوع مقدماً: ساعات محددة بسعر واحد. أي وقت زيادة بعد الساعات دي بيتحسب بسعر ساعة الجهاز
     val bundleName: String = "",
-    val bundleHours: Double = 0.0
+    val bundleHours: Double = 0.0,
+    // جلسة مجهّزة ومستنية البدء: الجهاز والعميل اتحددوا بس العدّاد لسه مابيمشيش (startTs فاضي)
+    val pending: Boolean = false
 )

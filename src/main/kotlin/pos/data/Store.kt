@@ -1320,7 +1320,8 @@ class Store(val dir: File = dataDir()) {
 
     /** فتح جلسة على جهاز. بيرجع رقم الجلسة، أو 0 لو الجهاز مشغول. */
     fun psStart(device: PsDevice, multi: Boolean, user: String, customerName: String = "", customerPhone: String = "",
-                mode: String = "play", platform: String = "", bundleName: String = "", bundleHours: Double = 0.0): Long {
+                mode: String = "play", platform: String = "", bundleName: String = "", bundleHours: Double = 0.0,
+                pending: Boolean = false): Long {
         if (psOpenOf(device.id) != null) return 0
         var id = 0L
         mutate { d ->
@@ -1329,7 +1330,8 @@ class Store(val dir: File = dataDir()) {
                 id = id, deviceId = device.id, deviceName = device.name, multi = multi,
                 // وضع الفيلم ليه سعره المستقل، ولو مش متسعّر بنرجع لسعر اللعب
                 ratePerHour = if (mode == "film" && device.filmRate > 0) device.filmRate else if (multi) device.multiRate else device.singleRate,
-                startTs = nowStamp(), open = true, user = user,
+                // pending = تجهيز بس: العدّاد مابيبدأش غير لما الكاشير يدوس «بدء الجلسة»
+                startTs = if (pending) "" else nowStamp(), open = true, user = user, pending = pending,
                 customerName = customerName.trim(), customerPhone = customerPhone.trim(),
                 mode = mode, platform = platform.trim(),
                 bundleName = bundleName.trim(), bundleHours = bundleHours
@@ -1338,6 +1340,23 @@ class Store(val dir: File = dataDir()) {
         }
         return id
     }
+
+    /** بدء جلسة كانت مجهّزة: أول لحظة بيتحسب منها الوقت هي دلوقتي. بيرجع رسالة لو مفيش حاجة تبدأ */
+    fun psStartNow(sessionId: Long): String? {
+        val s = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
+        if (!s.pending) return null
+        mutate { d -> d.copy(psSessions = d.psSessions.map { if (it.id != sessionId) it else it.copy(startTs = nowStamp(), pending = false) }) }
+        return null
+    }
+
+    /** ثواني الجلسة من أول ما بدأت — للعدّاد اللي بيعرض ساعات:دقايق:ثواني */
+    fun psSeconds(s: PsSession, until: String = nowStamp()): Int = try {
+        if (s.startTs.isBlank()) 0 else {
+            val a = LocalDateTime.parse(s.startTs)
+            val b = LocalDateTime.parse(until)
+            ChronoUnit.SECONDS.between(a, b).toInt().coerceAtLeast(0)
+        }
+    } catch (_: Throwable) { 0 }
 
     /** بيانات العميل على جلسة (تتكتب وقت الفتح أو وقت الحساب لو اتنسيت) */
     fun psSetCustomer(sessionId: Long, name: String, phone: String) {

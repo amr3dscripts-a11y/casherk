@@ -141,7 +141,8 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
 
 @Composable
 private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
-    var tab by remember { mutableStateOf("sale") }
+    // محل بلايستيشن: القاعة هي الصفحة الرئيسية، مش البيع
+    var tab by remember { mutableStateOf(if (pos.data.BusinessTypes.effective(store.db.settings) == "play") "ps" else "sale") }
     val user = store.db.users.firstOrNull { it.id == userId }
     if (user == null) { LaunchedEffect(Unit) { onLogout() }; return }
     val cart = remember { mutableStateListOf<SaleLine>() }

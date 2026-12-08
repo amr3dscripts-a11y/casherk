@@ -37,11 +37,11 @@ private const val PS_MAINT_WARN_H = 5.0
  */
 @Composable
 fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
-    // تحديث العدّاد كل ٣٠ ثانية عشان الأرقام تتحرك من غير ما الشاشة تتعب
+    // العدّاد بقى فيه ثواني، فالتحديث كل ثانية — الشاشة كانت بتبان ميتة في أول دقيقة
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(30000)
+            kotlinx.coroutines.delay(1000)
             tick++
         }
     }
@@ -54,6 +54,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     var drinkFor by remember { mutableStateOf(0L) }
     var platsOpen by remember { mutableStateOf(false) }
     var booksOpen by remember { mutableStateOf(false) }
+    var sellPick by remember { mutableStateOf(false) }
     var cancelTarget by remember { mutableStateOf(0L) }
 
     // تعديل الأجهزة والأسعار والمنصات للمدير (أو اللي عنده صلاحية الأسعار) بس.
@@ -78,9 +79,12 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
             Text("البلايستيشن", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
             Text(
-                "· ${open.size} شغال من ${devices.size} · النهاردة ${closedToday.size} جلسة · لعب ${minsToday / 60} س ${minsToday % 60} د · ${money(timeMoney)} ج.م من غير المشروبات",
+                "· ${open.count { !it.pending }} شغال من ${devices.size} · النهاردة ${closedToday.size} جلسة · لعب ${minsToday / 60} س ${minsToday % 60} د · ${money(timeMoney)} ج.م من غير المشروبات",
                 color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f)
             )
+            // «بيع» بعيد عن الحجز والمنصات وبشكله المميز — بيع أصناف الكافيه على جهاز شغال
+            PrimaryBtn("بيع", { sellPick = true }, Modifier.width(dp(96)), color = Pal.tealBtn, height = 40)
+            Spacer(Modifier.width(dp(22)))
             val bookCount = store.psBookingsOn().size
             GhostBtn(if (bookCount > 0) "الحجز ($bookCount)" else "الحجز", { booksOpen = true }, Modifier.width(dp(120)), height = 40)
             if (canEdit) {
@@ -182,7 +186,8 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             Modifier.fillMaxWidth().animateItem(placementSpec = tween(200)),
                             side,
                             onFree = { starting = dev },
-                            onBusy = { s -> closing = s }
+                            onBusy = { s -> closing = s },
+                            onStart = { s -> store.psStartNow(s.id)?.let { toast(it) }; toast("بدأت الجلسة على " + s.deviceName) }
                         )
                     }
                 }
@@ -293,6 +298,30 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 
 
+    // بيع صنف: تختار الجهاز الأول، وبعدها تختار الصنف — الأصناف بتروح على حساب الجلسة
+    if (sellPick) {
+        val openS = store.psOpenSessions().filter { !it.pending }
+        WideAlertDialog(
+            width = 520,
+            onDismissRequest = { sellPick = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {}, dismissButton = { TextButton(tip = "رجوع", onClick = { sellPick = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("بيع على جهاز", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(470)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (openS.isEmpty()) Text("مفيش جهاز شغال دلوقتي — ابدأ جلسة الأول وبعدها تبيع عليها.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    else {
+                        Text("اختار الجهاز اللي هيتحسب عليه الصنف:", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        openS.forEach { ss ->
+                            GhostBtn(ss.deviceName + (if (ss.customerName.isNotBlank()) " — " + ss.customerName else ""), {
+                                sellPick = false; drinkFor = ss.id
+                            }, Modifier.fillMaxWidth(), height = 56)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
     starting?.let { dev ->
         WideAlertDialog(
             width = 548,
@@ -310,6 +339,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 val filmOn = store.db.settings.filmSection && dev.filmRate > 0
                 val plats = store.platforms()
                 Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("التجهيز مش بيشغّل العدّاد — العدّاد بيبدأ لما تدوس «بدء الجلسة» على الكارت.", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("السعر بالساعة: فردي ${money(dev.singleRate)} ج.م · ملتي ${money(dev.multiRate)} ج.م" +
                         (if (filmOn) " · فيلم ${money(dev.filmRate)} ج.م" else "") +
                         (if (dev.maxHours > 0) " · الحد ${money(dev.maxHours)} ساعة" else ""), color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
@@ -344,39 +374,39 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     // باكدجات البلايستيشن (ساعات + صنف) من شاشة العروض: زرار لكل باكدج بسعره
                     val bundles = store.psBundles()
                     if (mode == "play" && bundles.isNotEmpty()) bundles.forEach { b ->
-                        GhostBtn("ابدأ باكدج: ${b.name} — ${money(b.psPrice)} ج.م", {
-                            val sid = store.psStart(dev, false, user.name, cName, cPhone, "play", "", b.name, b.psHours)
+                        GhostBtn("جهّز باكدج: ${b.name} — ${money(b.psPrice)} ج.م", {
+                            val sid = store.psStart(dev, false, user.name, cName, cPhone, "play", "", b.name, b.psHours, pending = true)
                             if (sid > 0) {
                                 store.psBundleOn(sid, b)?.let { m -> toast(m) }
                                 if (withWifi) store.psWifiOn(sid)
                             }
                             starting = null
-                            toast("بدأ باكدج ${b.name} على ${dev.name}" + (if (withWifi) " + واي فاي" else ""))
+                            toast("اتجهّز باكدج ${b.name} على ${dev.name} — اضغط «بدء الجلسة» على الكارت" + (if (withWifi) " + واي فاي" else ""))
                         }, Modifier.fillMaxWidth(), height = 56)
                     }
                     if (mode == "film") {
-                        PrimaryBtn(if (plats.isEmpty()) "ابدأ فيلم (سجّل منصة الأول)" else "ابدأ فيلم" + (if (plat.isNotBlank()) " — $plat" else ""), {
+                        PrimaryBtn(if (plats.isEmpty()) "جهّز فيلم (سجّل منصة الأول)" else "جهّز فيلم" + (if (plat.isNotBlank()) " — $plat" else ""), {
                             if (plats.isEmpty()) toast("ضيف منصة من زر «المنصات» الأول")
                             else {
                                 val p0 = if (plat.isNotBlank()) plat else plats.first().name
-                                val sid = store.psStart(dev, false, user.name, cName, cPhone, "film", p0)
+                                val sid = store.psStart(dev, false, user.name, cName, cPhone, "film", p0, pending = true)
                                 if (withWifi && sid > 0) store.psWifiOn(sid)
                                 starting = null
-                                toast("بدأ فيلم على ${dev.name} — $p0" + (if (withWifi) " + واي فاي" else ""))
+                                toast("اتجهّز فيلم على ${dev.name} — $p0 · اضغط «بدء الجلسة» على الكارت" + (if (withWifi) " + واي فاي" else ""))
                             }
                         }, Modifier.fillMaxWidth(), color = Pal.accent, height = 60)
                     } else Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                        PrimaryBtn("ابدأ فردي", {
-                            val sid = store.psStart(dev, false, user.name, cName, cPhone)
+                        PrimaryBtn("جهّز فردي", {
+                            val sid = store.psStart(dev, false, user.name, cName, cPhone, pending = true)
                             if (withWifi && sid > 0) store.psWifiOn(sid)
                             starting = null
-                            toast("بدأ وقت على ${dev.name} — فردي" + (if (withWifi) " + واي فاي" else ""))
+                            toast("الجهاز اتجهّز — فردي. اضغط «بدء الجلسة» على الكارت لما تقعد الناس" + (if (withWifi) " + واي فاي" else ""))
                         }, Modifier.weight(1f), color = Pal.tealBtn, height = 60)
-                        PrimaryBtn("ابدأ ملتي", {
-                            val sid = store.psStart(dev, true, user.name, cName, cPhone)
+                        PrimaryBtn("جهّز ملتي", {
+                            val sid = store.psStart(dev, true, user.name, cName, cPhone, pending = true)
                             if (withWifi && sid > 0) store.psWifiOn(sid)
                             starting = null
-                            toast("بدأ وقت على ${dev.name} — ملتي" + (if (withWifi) " + واي فاي" else ""))
+                            toast("الجهاز اتجهّز — ملتي. اضغط «بدء الجلسة» على الكارت لما تقعد الناس" + (if (withWifi) " + واي فاي" else ""))
                         }, Modifier.weight(1f), color = Pal.accent, height = 60)
                     }
                 }
@@ -533,11 +563,12 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 }
 
 @Composable
-private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, sideDp: Float, onFree: () -> Unit, onBusy: (PsSession) -> Unit) {
-    val busy = session != null
-    val mins = if (session != null) store.psMinutes(session) else 0
-    val total = if (session != null) store.psSessionTimeTotal(session, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
-    val left = if (session != null) store.psMinutesLeft(session, dev) else null
+private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, sideDp: Float, onFree: () -> Unit, onBusy: (PsSession) -> Unit, onStart: (PsSession) -> Unit) {
+    val busy = session != null && !session.pending
+    val pending = session != null && session.pending
+    val mins = if (busy) store.psMinutes(session!!) else 0
+    val total = if (busy) store.psSessionTimeTotal(session!!, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
+    val left = if (busy) store.psMinutesLeft(session!!, dev) else null
     val over = left != null && left <= 0
     val near = left != null && left > 0 && left <= PS_WARN_MIN
     val bk = if (busy) null else store.psBookingsOn().firstOrNull { it.deviceId == dev.id }
@@ -548,19 +579,19 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
     val tired = assetLeft != null && assetLeft <= PS_MAINT_WARN_H
     // الحالة: الشغال هو أوضح حاجة (لون مليان وحد تخين)، والفاضي هادي (أبيض وحد رفيع)
     val state = when {
-        over -> "over"; near -> "near"; busy -> "run"
+        pending -> "ready"; over -> "over"; near -> "near"; busy -> "run"
         lateNow -> "late"; bk != null -> "book"; needsMaint -> "maint"; else -> "free"
     }
-    val bg = when (state) { "over" -> Pal.redSoft; "near" -> Pal.amberSoft; "run" -> Pal.tealSoft; "late" -> Pal.redSoft; "book" -> Pal.amberSoft; "maint" -> Pal.redSoft; else -> Pal.white }
-    val edge = when (state) { "over", "late", "maint" -> Pal.red; "near", "book" -> Pal.amber; "run" -> Pal.accent; else -> Pal.hair }
+    val bg = when (state) { "ready" -> Pal.amberSoft; "over" -> Pal.redSoft; "near" -> Pal.amberSoft; "run" -> Pal.tealSoft; "late" -> Pal.redSoft; "book" -> Pal.amberSoft; "maint" -> Pal.redSoft; else -> Pal.white }
+    val edge = when (state) { "over", "late", "maint" -> Pal.red; "near", "book", "ready" -> Pal.amber; "run" -> Pal.accent; else -> Pal.hair }
     val edgeW = if (state == "free") 1.4f else 3f
     val chipText = when (state) {
-        "over" -> "عدّى الحد ${-left!!} د"; "near" -> "قرب الحد · $left د"; "run" -> "شغال"
+        "ready" -> "جاهز"; "over" -> "عدّى الحد ${-left!!} د"; "near" -> "قرب الحد · $left د"; "run" -> "شغال"
         "late" -> "مجاش!"; "book" -> "محجوز"; "maint" -> "صيانة"; else -> "فاضي"
     }
     // شيب «فاضي» في الوضع الغامق كان رمادي غامق على كارت غامق — بقى أفتح بتباين واضح
     val freeChipBg = if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF5D6673) else Pal.chipBg
-    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book" -> Pal.amber; "run" -> Pal.accent; else -> freeChipBg }
+    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book", "ready" -> Pal.amber; "run" -> Pal.accent; else -> freeChipBg }
     val chipFg = if (state == "free") (if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else Pal.ink2)
         else if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF1B1B1F) else androidx.compose.ui.graphics.Color.White
     val quiet = state == "free"
@@ -584,10 +615,39 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                 Text(chipText, color = chipFg, fontSize = fs(if (quiet) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
             }
         }
+        // العدّاد: ساعات:دقايق:ثواني — الكارت نفسه بيحدّث الثواني كل ثانية،
+        // فمش بيعتمد على أي تحديث من برّه (كان بيقف على 00:00 أول دقيقة)
+        val secs = if (busy && session != null) {
+            val sess = session
+            var live by remember(sess.id) { mutableStateOf(store.psSeconds(sess)) }
+            LaunchedEffect(sess.id) {
+                while (true) { kotlinx.coroutines.delay(1000); live = store.psSeconds(sess) }
+            }
+            live
+        } else 0
+        val timerText = if (secs >= 3600) "%d:%02d:%02d".format(secs / 3600, (secs % 3600) / 60, secs % 60)
+                        else "%02d:%02d".format(secs / 60, secs % 60)
         // النص: التايمر كبير للشغال، وميعاد الحجز للمحجوز، وتلميح هادي للفاضي
-        if (busy) {
+        if (pending) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                val who = listOf(session!!.customerName, session.customerPhone).filter { it.isNotBlank() }.joinToString(" · ")
+                Text("جاهز للبدء", color = Pal.amber, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text(
+                    (if (who.isNotBlank()) who + " · " else "") +
+                        (if (session.mode == "film") "فيلم · " + session.platform else if (session.multi) "ملتي" else "فردي") +
+                        " · ${money(session.ratePerHour)} ج.م/س",
+                    color = Pal.ink, fontSize = fs(14), fontFamily = Body, maxLines = 2, textAlign = TextAlign.Center
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(dp(52)).clip(RoundedCornerShape(dp(14)))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.tealBtn, Pal.tealDeep)))
+                        .clickable { onStart(session) },
+                    contentAlignment = Alignment.Center
+                ) { Text("بدء الجلسة", color = Pal.onPrimary, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) }
+            }
+        } else if (busy) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(50), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Text(timerText, color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(if (timerText.length > 5) 42 else 50), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                 Text(
                     (if (session.bundleHours > 0) {
                         val incl = (session.bundleHours * 60).toInt()
@@ -624,7 +684,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                         .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep)))
                         .clickable { onFree() },
                     contentAlignment = Alignment.Center
-                ) { Text("ابدأ وقت", color = Pal.onPrimary, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) }
+                ) { Text("جهّز الجلسة", color = Pal.onPrimary, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) }
                 Text("فردي ${money(dev.singleRate)} · ملتي ${money(dev.multiRate)} ج.م/س", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
             }
         }

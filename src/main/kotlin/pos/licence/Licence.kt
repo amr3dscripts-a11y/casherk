@@ -139,6 +139,8 @@ object Licence {
 
     /** بصمة الجهاز للطلب */
     fun fingerprint(): String = st.fingerprint
+    /** التوكن الحالي — بيستخدمه سجل السيريال المشترك في الهيدر */
+    internal fun token(): String = st.token
 
     /**
      * بيحسب الحالة من غير شبكة. hasData = المحل فيه بيانات (أصناف/فواتير/مستخدمين).

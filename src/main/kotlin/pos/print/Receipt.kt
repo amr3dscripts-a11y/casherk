@@ -396,9 +396,17 @@ object Receipt {
      * بنبعت الصورة على مقاس ورق 80 مم، فأي طابعة حرارية متسطة عندها درايفر تطبعها زي أي مستند.
      * بترجع رسالة خطأ بالعربي، أو null لو الطباعة اتبعتت.
      */
-    fun print(img: BufferedImage, silent: Boolean = false): String? {
+    fun print(img: BufferedImage, silent: Boolean = false): String? = printTo(img, "", silent)
+
+    /** طباعة على طابعة بالاسم (فاضي = الافتراضية في ويندوز). طابعة البوفيه بتستخدم دي عشان تطلع على غير طابعة الكاشير. */
+    fun printTo(img: BufferedImage, printerName: String, silent: Boolean = false): String? {
         return try {
             val job = PrinterJob.getPrinterJob()
+            if (printerName.isNotBlank()) {
+                val svc = javax.print.PrintServiceLookup.lookupPrintServices(null, null)
+                    .firstOrNull { it.name.trim().equals(printerName.trim(), true) }
+                if (svc != null) job.printService = svc
+            }
             val wIn = 80.0 / 25.4
             val sideIn = 4.0 / 25.4
             val hIn = img.height / DPI

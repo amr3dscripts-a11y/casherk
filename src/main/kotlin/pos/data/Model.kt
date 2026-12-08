@@ -324,6 +324,13 @@ data class Settings(
     val goldMakingDefault: Double = 0.0,      // مصنعية الجرام الافتراضية لأي قطعة ذهب جديدة
     // ---------- إعدادات الطباعة (للمدير بس) ----------
     val paperMm: Int = 80,                    // عرض ورق الطابعة بالمم: 58 أو 80 (بيغيّر عرض صورة الإيصال)
+    // طابعة البوفيه (بلايستيشن): منفصلة عن طابعة الكاشير، ولو مقفولة مفيش أي تغيير في السلوك
+    val buffetOn: Boolean = false,
+    val buffetMode: String = "driver",      // driver | net | com
+    val buffetName: String = "",            // اسم الطابعة في ويندوز (فاضي = الافتراضية)
+    val buffetHost: String = "", val buffetPort: Int = 9100,
+    val buffetCom: String = "",
+    val buffetPaperMm: Int = 80,
     val printLogo: Boolean = true,            // طباعة شعار المحل
     val printShopName: Boolean = true,        // طباعة اسم المحل
     val printSub: Boolean = true,             // طباعة العنوان والتليفون تحت الاسم
@@ -815,7 +822,8 @@ data class PsDevice(
     val active: Boolean = true,
     val note: String = "",
     val maxHours: Double = 0.0,      // أقصى مدة للجلسة بالساعات (0 = مفيش حد). تحذير قبلها بربع ساعة
-    val filmRate: Double = 0.0       // سعر ساعة وضع الأفلام على الجهاز (0 = الجهاز مش بيعرض أفلام)
+    val filmRate: Double = 0.0,      // سعر ساعة وضع الأفلام على الجهاز (0 = الجهاز مش بيعرض أفلام)
+    val room: String = ""            // رقم/اسم الروم اللي الجهاز فيه — بيطلع على ورقة البوفيه
 )
 
 // ---------------- أصول بباركود وعدّاد ساعات وصيانة ----------------

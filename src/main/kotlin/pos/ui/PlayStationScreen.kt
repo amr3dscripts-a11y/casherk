@@ -266,6 +266,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 }
                                 Spacer(Modifier.height(dp(6)))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    LblField("رقم الروم", d.room, { v -> draft = draft.toMutableList().also { it[i] = d.copy(room = v) } }, Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(dp(6)))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     LblField("فردي / ساعة", money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
                                     LblField("ملتي / ساعة", money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
                                     if (store.db.settings.filmSection)
@@ -458,7 +462,17 @@ private fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) 
                                     .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
                                     .clickable {
                                         val err = store.psAddItem(session.id, it0.id)
-                                        if (err != null) toast(err) else { toast("اتضاف ${it0.name} على ${session.deviceName}"); onClose() }
+                                        if (err != null) toast(err) else {
+                                            // ورقة البوفيه: طلب جديد لو الجلسة كانت فاضية، وزيادة لو فيها حاجة
+                                            val had = session.lines.isNotEmpty()
+                                            Thread {
+                                                val warn = pos.print.Buffet.send(
+                                                    store, session, listOf(pos.print.Buffet.Line(it0.name, 1)), if (had) "add" else "new"
+                                                )
+                                                if (warn != null) toast(warn)
+                                            }.start()
+                                            toast("اتضاف ${it0.name} على ${session.deviceName}"); onClose()
+                                        }
                                     }
                                     .padding(horizontal = dp(12)),
                                 verticalAlignment = Alignment.CenterVertically

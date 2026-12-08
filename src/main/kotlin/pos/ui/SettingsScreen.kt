@@ -307,6 +307,54 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
+        // طابعة البوفيه (بلايستيشن): طابعة تانية غير طابعة الكاشير، بمفتاح تشغيل لوحدها
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("طابعة البوفيه (بلايستيشن)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(4)))
+            Text(
+                "الأوردر بيتاخد على الكاشير، والورقة بتروح البوفيه فيها رقم الروم والأصناف والكميات — من غير أسعار ولا إجمالي. لو المفتاح مقفول، مفيش أي ورقة بتطلع ومفيش أي تغيير في الشغل.",
+                color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+            )
+            Spacer(Modifier.height(dp(8)))
+            MethodRow("مفتاح طابعة البوفيه", if (s.buffetOn) "شغالة — الورق بيطلع على الطابعة دي" else "مقفولة — مفيش أي ورقة بوفيه", s.buffetOn) { store.updateSettings { it.copy(buffetOn = !it.buffetOn) } }
+            if (s.buffetOn) {
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("درايفر ويندوز", s.buffetMode == "driver", { store.updateSettings { it.copy(buffetMode = "driver") } })
+                    Chip("شبكة IP:9100", s.buffetMode == "net", { store.updateSettings { it.copy(buffetMode = "net") } })
+                    Chip("منفذ COM", s.buffetMode == "com", { store.updateSettings { it.copy(buffetMode = "com") } })
+                }
+                Spacer(Modifier.height(dp(8)))
+                if (s.buffetMode == "driver") {
+                    var bName by remember { mutableStateOf(s.buffetName) }
+                    BigField(bName, { bName = it.take(60); store.updateSettings { st -> st.copy(buffetName = bName.trim()) } }, "اسم طابعة البوفيه في ويندوز (فاضي = الافتراضية)", Modifier.width(dp(460)), height = 54)
+                    Spacer(Modifier.height(dp(6)))
+                    Text("سيبها فاضية لو طابعة البوفيه هي الافتراضية في ويندوز. الاسم لازم يطابق اللي في Devices and Printers بالحرف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                }
+                if (s.buffetMode == "net") {
+                    var bHost by remember { mutableStateOf(s.buffetHost) }
+                    BigField(bHost, { bHost = it.take(40); store.updateSettings { st -> st.copy(buffetHost = bHost.trim()) } }, "IP طابعة البوفيه (مثل 192.168.1.51)", Modifier.width(dp(320)), height = 54)
+                }
+                if (s.buffetMode == "com") {
+                    var bCom by remember { mutableStateOf(s.buffetCom) }
+                    BigField(bCom, { bCom = it.take(12); store.updateSettings { st -> st.copy(buffetCom = bCom.trim()) } }, "منفذ طابعة البوفيه (مثل COM2)", Modifier.width(dp(260)), height = 54)
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    GhostBtn("اطبع ورقة تجربة", {
+                        Thread {
+                            val err = pos.print.Buffet.print(
+                                pos.print.Buffet.render(s.shopName, "3", "جهاز 1", listOf(pos.print.Buffet.Line("شاي", 2), pos.print.Buffet.Line("قهوة", 1)), "new", paperMm = s.buffetPaperMm), s
+                            )
+                            toast(err ?: "اتبعتت ورقة تجربة للطابعة")
+                        }.start()
+                    }, Modifier.width(dp(220)), height = 50)
+                    Chip("ورق ٥٨ مم", s.buffetPaperMm == 58, { store.updateSettings { it.copy(buffetPaperMm = 58) } })
+                    Chip("ورق ٨٠ مم", s.buffetPaperMm == 80, { store.updateSettings { it.copy(buffetPaperMm = 80) } })
+                }
+            }
+        }
         CardBox(Modifier.fillMaxWidth()) {
             Text("مقاس الورق وعناصر الفاتورة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             if (me.role != "manager") {

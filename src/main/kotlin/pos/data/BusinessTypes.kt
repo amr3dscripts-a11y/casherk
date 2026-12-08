@@ -57,9 +57,9 @@ object BusinessTypes {
      *  البقالة والجملة زي ما هما — فيهم كيلو ولتر ومتر. */
     fun pieceOnly(s: Settings, group: String, noStock: Boolean): Boolean {
         if (noStock) return true
-        // الوحدة حسب نوع النشاط: كافيه/مطاعم/بلايستيشن/موبايلات/قطع غيار = قطعة بس. سوبر ماركت وجملة فيهم كيلو ولتر ومتر.
+        // الوحدة حسب نوع النشاط: كافيه/مطاعم/بلايستيشن/موبايلات/قطع غيار = قطعة بس، والذهب قطعة (الجرام له حسابه لوحده).
         return when (effective(s)) {
-            "restaurant", "play", "mobile", "spare" -> true
+            "restaurant", "play", "mobile", "spare", "gold" -> true
             else -> false
         }
     }

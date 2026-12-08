@@ -2745,6 +2745,21 @@ class Store(val dir: File = dataDir()) {
     fun workOrdersLate(): List<WorkOrder> = db.workOrders.filter { it.open && it.dueAt.isNotBlank() && it.dueAt.take(10) < today() }
     fun workOrdersForTech(tech: String): List<WorkOrder> =
         db.workOrders.filter { it.technician.trim() == tech.trim() && it.open }.sortedBy { it.dueAt.ifBlank { "9999" } }
+    /** قيمة أمر الشغل ونسبة عمولة الفني */
+    fun setWorkOrderValue(id: String, value: Double, pct: Double): String? {
+        if (db.workOrders.none { it.id == id }) return "أمر الشغل مش موجود"
+        mutate { d0 -> d0.copy(workOrders = d0.workOrders.map { if (it.id == id) it.copy(value = Math.round(value.coerceAtLeast(0.0) * 100.0) / 100.0, commissionPct = pct.coerceIn(0.0, 100.0)) else it }) }
+        return null
+    }
+    /** عمولة كل فني في فترة من أوامر الشغل اللي خلصت */
+    fun techCommissions(fromIso: String, toIso: String): Map<String, Double> {
+        val f = toIsoDate(fromIso); val t = toIsoDate(toIso)
+        return db.workOrders
+            .filter { it.status == "done" && it.value > 0 && it.commissionPct > 0 && it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
+            .groupBy { if (it.technician.isBlank()) "من غير فني" else it.technician }
+            .mapValues { (_, v) -> Math.round(v.sumOf { it.value * it.commissionPct / 100.0 } * 100.0) / 100.0 }
+    }
+
     fun addContract(c: MaintenanceContract): String? {
         if (c.customerName.isBlank()) return "اكتب اسم العميل"
         if (c.startDate.isBlank()) return "اكتب تاريخ بداية العقد"

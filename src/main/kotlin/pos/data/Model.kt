@@ -603,6 +603,8 @@ data class WorkOrder(
     val leftAt: String = "",                 // وقت الخروج من الموقع
     val report: String = "",                 // تقرير الفني
     val workWarrantyMonths: Int = 0,         // ضمان على الشغل نفسه
+    val value: Double = 0.0,                 // قيمة الشغل (أساس عمولة الفني)
+    val commissionPct: Double = 0.0,         // نسبة عمولة الفني %
     val createdAt: String = "",
     val by: String = ""
 ) {

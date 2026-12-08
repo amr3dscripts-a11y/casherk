@@ -154,6 +154,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                 }
                 RCard("المشتريات", Modifier.fillMaxWidth()) {
                     RLine("بضاعة اتشترت", m(r.purchases), sub = "مش بتتخصم من الربح، التكلفة محسوبة فوق عند البيع")
+                    if (r.purchasesCafe > 0.004) RLine("منها مشتريات كافيه", m(r.purchasesCafe), sub = "المشتريات الموسومة «كافيه» بس")
                 }
                 RCard("المصروفات", Modifier.fillMaxWidth()) {
                     if (r.expenses.isEmpty()) Text("مفيش مصروفات في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
@@ -177,7 +178,6 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     if (r.byGroup.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.byGroup.forEach { (g, q, v) -> RLine(g, m(v), sub = "$q قطعة") }
                     if (r.psRevenue > 0.004) RLine("البلايستيشن (وقت وواي فاي)", m(r.psRevenue))
-                    RLine("مشتريات الكافيه", m(r.purchasesCafe))
                 }
                 RCard("مبيعات كل موظف", Modifier.fillMaxWidth()) {
                     if (r.bySeller.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

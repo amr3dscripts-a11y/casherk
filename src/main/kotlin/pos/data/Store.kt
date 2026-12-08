@@ -1517,6 +1517,41 @@ class Store(val dir: File = dataDir()) {
             deliveredAt = if (status == "delivered") nowStamp() else it.deliveredAt) }) }
     }
 
+    // ---------- السجل المشترك للسيريال (نسخة المحل) ----------
+    fun serialReports(): List<SerialReport> = db.serialReports.sortedByDescending { it.ts }
+
+    /** تسجيل بلاغ أو شك عند المحل — محلي الأول، والرفع للسجل بيتسجل معاه */
+    fun serialSave(imei: String, proof: String, reportNo: String, reportDate: String,
+                   ownerName: String, ownerPhone: String, note: String, state: String,
+                   uploaded: Boolean, by: String, serverWhy: String = ""): Long {
+        var id = 0L
+        mutate { d ->
+            id = d.nextSerialReport
+            val rec = SerialReport(
+                id = id, imei = SerialRegistry.digits(imei), proof = proof,
+                reportNo = reportNo.trim(), reportDate = reportDate.trim(),
+                ownerName = ownerName.trim(), ownerPhone = ownerPhone.trim(), note = note.trim(),
+                state = state, uploaded = uploaded, ts = nowStamp(), by = by, serverWhy = serverWhy
+            )
+            d.copy(serialReports = d.serialReports + rec, nextSerialReport = id + 1)
+        }
+        return id
+    }
+
+    fun serialSetState(id: Long, state: String) = mutate { d ->
+        d.copy(serialReports = d.serialReports.map { if (it.id == id) it.copy(state = state) else it })
+    }
+
+    fun serialMarkUploaded(id: Long, uploaded: Boolean, why: String = "") = mutate { d ->
+        d.copy(serialReports = d.serialReports.map { if (it.id == id) it.copy(uploaded = uploaded, serverWhy = why) else it })
+    }
+
+    /** آخر بلاغ ساري عند المحل على السيريال ده (لو موجود) */
+    fun serialOf(imei: String): SerialReport? {
+        val n = SerialRegistry.digits(imei)
+        return db.serialReports.filter { it.imei == n && it.state != "withdrawn" }.maxByOrNull { it.ts }
+    }
+
     // ---------- الحجز المسبق (من غير عربون) ----------
     // الحجز بيمسك جهاز في يوم وساعة. العميل مبيقطعش عربون، فالحجز مش بيمنع البيع —
     // بس لو الميعاد عدّى ١٠ دقايق والعميل مجاش، النظام بينبّه المدير عشان يقرر: يستنى أو يفضي الجهاز.

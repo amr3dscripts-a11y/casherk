@@ -504,6 +504,9 @@ data class Db(
     val nextPlatform: Long = 1,
     val nextAsset: Long = 1,
     val nextMaint: Long = 1,
+    // بلاغات السيريال عند المحل (والشك المحلي اللي مابيطلعش للسجل) — إضافة بس
+    val serialReports: List<SerialReport> = emptyList(),
+    val nextSerialReport: Long = 1,
     val collections: List<DebtPayment> = emptyList(),
     val nextCollection: Long = 1,
     val stocktake: StockCount? = null,
@@ -878,6 +881,25 @@ data class Platform(
     val renewDate: String = "",      // تاريخ التجديد القادم
     val active: Boolean = true,
     val note: String = ""
+)
+
+/** بلاغ سيريال عند المحل — نسخة محلية دايمًا، والرفع للسجل المشترك بيتسجل معاها.
+ *  نوع الإثبات: police (بلاغ بوليس برقم) أو owner (المالك جه بالعلبة) أو local (شك محلي — مابيطلعش للسجل). */
+@Serializable
+data class SerialReport(
+    val id: Long = 0,
+    val imei: String = "",
+    val proof: String = "police",
+    val reportNo: String = "",
+    val reportDate: String = "",
+    val ownerName: String = "",
+    val ownerPhone: String = "",
+    val note: String = "",
+    val state: String = "stolen",     // stolen | recovered | withdrawn | local
+    val uploaded: Boolean = false,    // اترفع للسجل المشترك فعلًا
+    val ts: String = "",
+    val by: String = "",
+    val serverWhy: String = ""        // رد السجل لو رفض النوع أو البلاغ
 )
 
 /** سطر مشروب/سناك على الجلسة */

@@ -2674,6 +2674,32 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    /** طلب توصيل لطلب مسبق (حلويات): ميعاد التوصيل مربوط بميعاد التسليم، والباقي بيتحصّل عند الاستلام */
+    fun addPreorderDelivery(p: Preorder, fee: Double, rep: String, by: User?): DeliveryOrder {
+        val due = if (p.dueDate.isBlank()) "" else toIsoDate(p.dueDate) + "T" + (if (p.dueTime.isBlank()) "00:00" else p.dueTime) + ":00"
+        return addDelivery(
+            DeliveryOrder(
+                customerName = p.customer,
+                address = DeliveryAddress(phone = p.phone),
+                fee = fee.coerceAtLeast(0.0),
+                repName = rep,
+                payment = "cod",
+                subtotal = Math.round((p.total - p.deposit).coerceAtLeast(0.0) * 100.0) / 100.0,
+                note = "طلب مسبق رقم " + p.id,
+                dueAt = due,
+                preorderId = p.id
+            ), by
+        )
+    }
+    /** تعديل رسوم التوصيل على طلب مفتوح (الكاشير بيغيّرها أو يخليها صفر) */
+    fun setDeliveryFee(id: String, fee: Double, by: User?): String? {
+        val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
+        if (!o.open) return "الطلب مقفول، الرسوم مش بتتغير"
+        val f = Math.round(fee.coerceAtLeast(0.0) * 100.0) / 100.0
+        mutate { d0 -> d0.copy(deliveries = d0.deliveries.map { if (it.id == id) it.copy(fee = f) else it }) }
+        return null
+    }
+
     /** تقرير التوصيل لفترة: عدد الطلبات، المتسلم والمرتجع، الرسوم المحصلة، ولكل مندوب */
     fun deliveryReport(fromIso: String, toIso: String): DeliveryReport {
         val f = toIsoDate(fromIso); val t = toIsoDate(toIso)

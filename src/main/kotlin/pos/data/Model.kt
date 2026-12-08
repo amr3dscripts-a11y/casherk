@@ -542,6 +542,8 @@ data class DeliveryOrder(
     val subtotal: Double = 0.0,
     val note: String = "",
     val appName: String = "",                // لو الطلب جاي من تطبيق توصيل
+    val dueAt: String = "",                  // ميعاد التسليم (حلويات: مربوط بميعاد تسليم الطلب المخصوص)
+    val preorderId: Long = 0,                // لو الطلب جاي من طلب مسبق
     val createdAt: String = "",
     val outAt: String = "",                  // وقت خروج المندوب
     val deliveredAt: String = "",            // وقت التسليم

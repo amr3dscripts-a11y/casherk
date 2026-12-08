@@ -88,6 +88,10 @@ private fun DeliveryCard(store: Store, o: DeliveryOrder, user: User, toast: (Str
             Spacer(Modifier.height(dp(4)))
             Text(times, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
+        if (o.dueAt.isNotBlank()) {
+            Spacer(Modifier.height(dp(4)))
+            Text("ميعاد التسليم " + fmtDate(o.dueAt.take(10)) + " الساعة " + fmtTime(o.dueAt), color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
         if (o.repName.isNotBlank()) {
             Spacer(Modifier.height(dp(4)))
             Text("المندوب: " + o.repName, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

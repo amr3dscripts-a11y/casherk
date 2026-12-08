@@ -15,6 +15,8 @@ import pos.data.Repair
 import pos.data.Store
 import pos.data.User
 import pos.data.money
+import pos.data.fmtDate
+import pos.data.toIsoDate
 import pos.data.today
 
 /**
@@ -138,7 +140,7 @@ private fun RepairDialog(store: Store, existing: Repair?, toast: (String) -> Uni
                     BigField(est, { est = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "تكلفة تقديرية (اختياري)", Modifier.weight(1f), 54, keyboardNumbers = true)
                     BigField(fee, { fee = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "سعر الكشف على العطل", Modifier.weight(1f), 54, keyboardNumbers = true)
                 }
-                BigField(due, { due = it.take(10) }, "تاريخ التسليم (سنة-شهر-يوم، اختياري)", Modifier.fillMaxWidth(), 54)
+                BigField(fmtDate(due), { due = toIsoDate(it.take(10)) }, "تاريخ التسليم (يوم-شهر-سنة، اختياري)", Modifier.fillMaxWidth(), 54)
                 BigField(note, { note = it.take(120) }, "ملاحظات داخلية (اختياري)", Modifier.fillMaxWidth(), 54)
                 if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 PrimaryBtn(if (existing == null) "سجّل الجهاز" else "احفظ التعديل", {

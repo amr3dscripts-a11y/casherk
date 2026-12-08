@@ -243,7 +243,7 @@ private fun ManualAttDialog(store: Store, user: User, onClose: () -> Unit, toast
                     Column(Modifier.weight(1.5f)) {
                         Text("اليوم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         Spacer(Modifier.height(dp(4)))
-                        BigField(date, { date = it }, "2026-12-06", Modifier.fillMaxWidth(), 52, keyboardNumbers = true, textSize = 17)
+                        BigField(fmtDate(date), { date = toIsoDate(it) }, "08-12-2026", Modifier.fillMaxWidth(), 52, keyboardNumbers = true, textSize = 17)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("حضور", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)

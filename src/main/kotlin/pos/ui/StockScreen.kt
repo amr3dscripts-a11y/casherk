@@ -751,7 +751,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     }
                     Spacer(Modifier.height(dp(14)))
                     lbl("تاريخ الشراء")
-                    BigField(buyDate, { buyDate = it }, "2026-11-28", Modifier.fillMaxWidth(), height = 58)
+                    BigField(fmtDate(buyDate), { buyDate = toIsoDate(it) }, "28-11-2026", Modifier.fillMaxWidth(), height = 58)
                     if (isLoose) {
                         Spacer(Modifier.height(dp(14)))
                         lbl("نسبة الهالك المتوقعة % (بتتسجل تلقائي مع كل بيع)")

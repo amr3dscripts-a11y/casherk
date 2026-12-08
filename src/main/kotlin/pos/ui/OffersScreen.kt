@@ -364,12 +364,12 @@ private fun AddOfferDialog(store: Store, preset: OfferPreset?, onDismiss: () -> 
                     Column(Modifier.weight(1f)) {
                         Text("من يوم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         Spacer(Modifier.height(dp(4)))
-                        BigField(start, { start = it }, "2026-11-28", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
+                        BigField(fmtDate(start), { start = toIsoDate(it) }, "28-11-2026", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("لحد يوم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         Spacer(Modifier.height(dp(4)))
-                        BigField(end, { end = it }, "2026-12-05", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
+                        BigField(fmtDate(end), { end = toIsoDate(it) }, "05-12-2026", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
                     }
                 }
                 if (clash.isNotEmpty()) {

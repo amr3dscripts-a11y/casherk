@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.SerialRegistry
+import pos.data.fmtDate
+import pos.data.toIsoDate
 import pos.data.SerialReport
 import pos.data.Store
 import pos.data.User
@@ -142,7 +144,7 @@ private fun SerialReportPane(store: Store, user: User, toast: (String) -> Unit) 
                 }
                 Column(Modifier.width(dp(220))) {
                     Text("تاريخ البلاغ (سنة-شهر-يوم)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    BigField(reportDate, { reportDate = it.filter { c -> c.isDigit() || c == '-' }.take(10) }, "2026-12-08", Modifier.fillMaxWidth(), 58, keyboardNumbers = true)
+                    BigField(fmtDate(reportDate), { reportDate = toIsoDate(it.take(10)) }, "08-12-2026", Modifier.fillMaxWidth(), 58)
                 }
             }
         } else {

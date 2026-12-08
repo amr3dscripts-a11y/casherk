@@ -1030,8 +1030,8 @@ private fun PlatformsDialog(store: Store, toast: (String) -> Unit, onClose: () -
                             }
                             Spacer(Modifier.height(dp(6)))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                BigField(pl.subDate, { v -> draft = draft.toMutableList().also { it[i] = pl.copy(subDate = v.take(10)) } }, "تاريخ الاشتراك", Modifier.weight(1f), 52)
-                                BigField(pl.renewDate, { v -> draft = draft.toMutableList().also { it[i] = pl.copy(renewDate = v.take(10)) } }, "التجديد القادم", Modifier.weight(1f), 52)
+                                BigField(fmtDate(pl.subDate), { v -> draft = draft.toMutableList().also { it[i] = pl.copy(subDate = toIsoDate(v.take(10))) } }, "تاريخ الاشتراك", Modifier.weight(1f), 52)
+                                BigField(fmtDate(pl.renewDate), { v -> draft = draft.toMutableList().also { it[i] = pl.copy(renewDate = toIsoDate(v.take(10))) } }, "التجديد القادم", Modifier.weight(1f), 52)
                             }
                         }
                     }
@@ -1082,7 +1082,7 @@ private fun BookingsDialog(store: Store, user: User, toast: (String) -> Unit, ca
                     Column(Modifier.weight(1.4f)) {
                         Text("اليوم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         Spacer(Modifier.height(dp(4)))
-                        BigField(date, { date = it }, today(), Modifier.fillMaxWidth(), 50, keyboardNumbers = true, textSize = 17)
+                        BigField(fmtDate(date), { date = toIsoDate(it) }, fmtDate(today()), Modifier.fillMaxWidth(), 50, keyboardNumbers = true, textSize = 17)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("الساعة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)

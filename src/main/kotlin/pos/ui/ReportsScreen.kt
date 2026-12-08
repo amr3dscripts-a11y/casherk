@@ -179,9 +179,18 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     r.byGroup.forEach { (g, q, v) -> RLine(g, m(v), sub = "$q قطعة") }
                     if (r.psRevenue > 0.004) RLine("البلايستيشن (وقت وواي فاي)", m(r.psRevenue))
                 }
-                RCard("مبيعات كل موظف", Modifier.fillMaxWidth()) {
+                RCard(if (store.db.settings.businessType == "restaurant") "مبيعات كل ويتر" else "مبيعات كل موظف", Modifier.fillMaxWidth()) {
                     if (r.bySeller.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.bySeller.forEach { (n, c, v) -> RLine(n, m(v), sub = "$c فاتورة") }
+                }
+                RCard("المبيعات بالساعة", Modifier.fillMaxWidth()) {
+                    if (r.byHour.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    val peak = r.byHour.maxByOrNull { it.third }
+                    r.byHour.forEach { (h, c, v) ->
+                        val isPeak = peak != null && peak.first == h
+                        RLine(h, m(v), sub = if (isPeak) "$c فاتورة · الذروة" else "$c فاتورة", bold = isPeak, color = if (isPeak) Pal.tealDeep else Pal.ink)
+                    }
+                    if (peak != null) RLine("ساعة الذروة", peak.first, sub = "أعلى مبيعات في اليوم", bold = true, color = Pal.tealDeep)
                 }
                 RCard("عجز وزيادة الورديات", Modifier.fillMaxWidth()) {
                     if (r.shifts.isEmpty()) Text("مفيش ورديات اتقفلت في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

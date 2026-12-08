@@ -18,7 +18,8 @@ data class Report(
     val deliveryCount: Int = 0, val deliveryFees: Double = 0.0, val failedCount: Int = 0, val failedLoss: Double = 0.0,
     val byGroup: List<Triple<String, Int, Double>> = emptyList(),
     val purchasesCafe: Double = 0.0,
-    val psRevenue: Double = 0.0
+    val psRevenue: Double = 0.0,
+    val byHour: List<Triple<String, Int, Double>> = emptyList()   // مبيعات كل ساعة: (الساعة، عدد الفواتير، الإجمالي)
 )
 
 fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
@@ -59,6 +60,9 @@ fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
     val sh = d.shifts.filter { it.closed && inR(it.endTs) }
     val byGroup = sales.flatMap { it.lines }.groupBy { items[it.itemId]?.group ?: "أخرى" }
         .map { (g, ls) -> Triple(g, ls.sumOf { it.pieces }, ls.sumOf { it.total }) }.sortedByDescending { it.third }
+    // المبيعات بالساعة: الساعة من وقت الفاتورة نفسها، مرتبة من أول اليوم لآخره
+    val byHour = sales.groupBy { runCatching { java.time.LocalDateTime.parse(it.ts).hour }.getOrDefault(0) }
+        .toSortedMap().map { (h, v) -> Triple(String.format("%02d:00", h), v.size, v.sumOf { i -> i.total }) }
     val purchasesCafe = d.purchases.filter { inR(it.date.ifBlank { it.ts }) && it.cafe }.sumOf { it.total }
     val psRevenue = d.psSessions.filter { !it.open && inR(it.endTs) }.sumOf { it.timeTotal + it.wifiTotal }
     return Report(from, to, salesTotal, sales.size, retTotal, salesTotal - retTotal, cogs, gross, purchases, exps, expTotal, gross - expTotal - wasteTotal,
@@ -66,5 +70,5 @@ fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
         d.collections.filter { it.kind != "applied" && it.kind != "returncredit" && inR(it.ts.ifBlank { it.date }) }.sumOf { it.amount }, top, sell, sh, sh.filterNot { it.auto }.sumOf { it.variance }, wasteBy, wasteTotal, flags,
         sales.count { it.delivery && !failedDelivery(it.id) }, sales.filter { it.delivery && !failedDelivery(it.id) }.sumOf { it.deliveryFee },
         rets.count { it.failedDelivery }, rets.filter { it.failedDelivery }.sumOf { it.deliveryLoss },
-        byGroup = byGroup, purchasesCafe = purchasesCafe, psRevenue = psRevenue)
+        byGroup = byGroup, purchasesCafe = purchasesCafe, psRevenue = psRevenue, byHour = byHour)
 }

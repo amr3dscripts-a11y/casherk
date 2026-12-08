@@ -179,7 +179,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     r.byGroup.forEach { (g, q, v) -> RLine(g, m(v), sub = "$q قطعة") }
                     if (r.psRevenue > 0.004) RLine("البلايستيشن (وقت وواي فاي)", m(r.psRevenue))
                 }
-                RCard(if (store.db.settings.businessType == "restaurant") "مبيعات كل ويتر" else "مبيعات كل موظف", Modifier.fillMaxWidth()) {
+                RCard(if (BusinessTypes.hasTables(store.db.settings)) "مبيعات كل ويتر" else "مبيعات كل موظف", Modifier.fillMaxWidth()) {
                     if (r.bySeller.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.bySeller.forEach { (n, c, v) -> RLine(n, m(v), sub = "$c فاتورة") }
                 }

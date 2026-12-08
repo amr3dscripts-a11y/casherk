@@ -46,7 +46,7 @@ object OrderSource {
 /** البيع: في المطاعم والكافيهات بيبدأ من الطاولات، وفي غيرها شاشة البيع زي ما هي */
 @Composable
 fun SaleEntry(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
-    if (store.db.settings.businessType != "restaurant") { SaleScreen(store, cart, user, toast); return }
+    if (!BusinessTypes.hasTables(store.db.settings)) { SaleScreen(store, cart, user, toast); return }
     if (TableState.onTables) TablesScreen(store, cart, toast)
     else Column(Modifier.fillMaxSize()) {
         TableBar(store, cart, user, toast)

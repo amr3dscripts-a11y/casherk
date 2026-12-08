@@ -66,6 +66,9 @@ object BusinessTypes {
         }
     }
 
+    /** في النوع ده طاولات وطلبات مفتوحة؟ المطعم دايمًا، والحلويات بس لو صاحب المحل فعّل «فيه صالة» */
+    fun hasTables(s: Settings): Boolean = effective(s) == "restaurant" || (effective(s) == "sweets" && s.hasHall)
+
     /** الوحدات المسموحة للنوع: الحلويات كيلو وقطعة بس (مفيش لتر ولا متر)، والباقي زي ما كان */
     fun unitsOf(s: Settings): Set<String> = when (effective(s)) {
         "sweets" -> setOf("piece", "kg")

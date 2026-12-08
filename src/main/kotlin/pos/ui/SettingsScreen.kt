@@ -144,6 +144,32 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 BigField(kp, { v -> kp = v.filter { it.isDigit() }.take(3); store.updateSettings { st -> st.copy(kitchenPrepMin = (kp.toIntOrNull() ?: 15).coerceIn(1, 240)) } }, "دقيقة", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
             }
         }
+        if (s.businessType == "sweets") {
+            Spacer(Modifier.height(dp(14)))
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("الصالة والترابيزات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("لو عندك صالة قعدة، شغّل المفتاح ده: بتظهر شاشة الطاولات والطلبات المفتوحة زي المطعم. مقفول = بيع وخلاص (تورته تاخدها وتمشي).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                MethodRow("فيه صالة", if (s.hasHall) "شغالة" else "مقفولة", s.hasHall) { store.updateSettings { it.copy(hasHall = !it.hasHall) } }
+                if (s.hasHall) {
+                    Spacer(Modifier.height(dp(14)))
+                    Text("عدد الطاولات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.height(dp(6)))
+                    Text("عدد الطاولات اللي بتظهر في شاشة الطاولات (من 1 لـ 99). ينفع تزوّدها كمان من «طاولة +» جوه الشاشة.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    var tc by remember { mutableStateOf(store.tablesN().toString()) }
+                    BigField(tc, { v -> tc = v.filter { it.isDigit() }.take(2); tc.toIntOrNull()?.let { store.setTables(it) } }, "عدد الطاولات", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+                    Spacer(Modifier.height(dp(14)))
+                    Text("وقت التحضير المتوقع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.height(dp(6)))
+                    Text("كام دقيقة المتوقع إن الطلب يخلص. شاشة المطبخ بتلوّن الطلب أصفر لما يعدّي الوقت ده، وأحمر لما يتأخر أكتر.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    var kp by remember { mutableStateOf(s.kitchenPrepMin.toString()) }
+                    BigField(kp, { v -> kp = v.filter { it.isDigit() }.take(3); store.updateSettings { st -> st.copy(kitchenPrepMin = (kp.toIntOrNull() ?: 15).coerceIn(1, 240)) } }, "دقيقة", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+                }
+            }
+        }
         if (s.businessType == "gold") {
             Spacer(Modifier.height(dp(14)))
             CardBox(Modifier.fillMaxWidth()) {

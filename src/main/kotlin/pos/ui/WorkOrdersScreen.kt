@@ -22,6 +22,7 @@ import pos.data.*
 fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("open") }
+    var contracts by remember { mutableStateOf(false) }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -34,6 +35,8 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            GhostBtn("عقود الصيانة", { contracts = true }, Modifier.width(dp(200)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             PrimaryBtn("أمر جديد +", { adding = true }, Modifier.width(dp(230)), height = 56)
         }
         Spacer(Modifier.height(dp(4)))
@@ -62,6 +65,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
     }
     if (adding) NewWorkOrderDialog(store, user, toast) { adding = false }
+    if (contracts) ContractsDialog(store, user, toast) { contracts = false }
 }
 
 fun workOrderKindLabel(k: String): String = when (k) {
@@ -204,6 +208,64 @@ private fun NewWorkOrderDialog(store: Store, user: User, toast: (String) -> Unit
                 }
                 BigField(works, { v -> works = v.take(200) }, "الأعمال المطلوبة", Modifier.fillMaxWidth(), height = 56)
                 BigField(parts, { v -> parts = v.take(150) }, "قطع الغيار المتوقعة", Modifier.fillMaxWidth(), height = 56)
+            }
+        }
+    )
+}
+
+/** عقود الصيانة الدورية: القايمة بميعاد التجديد، وتنبيه للي قرب، وإضافة عقد وتجديده */
+@Composable
+private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf("") }
+    var months by remember { mutableStateOf("12") }
+    var price by remember { mutableStateOf("") }
+    val all = store.contractsLive()
+    val due = store.contractsDue(30)
+    WideAlertDialog(width = 780,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("عقود الصيانة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(710)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text(if (due.isEmpty()) "مفيش عقود محتاجة تجديد خلال ٣٠ يوم." else "محتاج تجديد خلال ٣٠ يوم: " + due.size,
+                    color = if (due.isEmpty()) Pal.ink2 else Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Column(Modifier.heightIn(max = dp(320)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (all.isEmpty()) Text("مفيش عقود مسجلة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    all.forEach { c ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.customerName + (if (c.phone.isNotBlank()) " · " + c.phone else ""),
+                                    color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("بيتجدد " + fmtDate(c.renewDate) + " · " + c.months + " شهر · " + money(c.price) + " ج.م",
+                                    color = if (c.renewDate <= java.time.LocalDate.now().plusDays(30).toString()) Pal.amber else Pal.ink2,
+                                    fontSize = fs(16), fontFamily = Body)
+                            }
+                            GhostBtn("تجديد", { toast(store.renewContract(c.id, user) ?: "اتجدد العقد من النهاردة") }, Modifier.width(dp(100)), height = 44)
+                        }
+                    }
+                }
+                HLine()
+                Text("عقد جديد", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(name, { v -> name = v.take(35) }, "اسم العميل", Modifier.weight(1f), height = 52)
+                    BigField(phone, { v -> phone = v.filter { c -> c.isDigit() || c == '+' }.take(15) }, "التليفون", Modifier.width(dp(180)), height = 52, keyboardNumbers = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(start, { v -> start = v.filter { c -> c.isDigit() || c == '-' }.take(10) }, "البداية (يوم-شهر-سنة)", Modifier.width(dp(230)), height = 52)
+                    BigField(months, { v -> months = v.filter { c -> c.isDigit() }.take(3) }, "المدة (شهر)", Modifier.width(dp(150)), height = 52, keyboardNumbers = true)
+                    BigField(price, { v -> price = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "السعر", Modifier.width(dp(160)), height = 52, keyboardNumbers = true)
+                    GhostBtn("أضف العقد", {
+                        val err = store.addContract(MaintenanceContract(
+                            customerName = name.trim(), phone = phone.trim(),
+                            startDate = start, months = months.toIntOrNull() ?: 12,
+                            price = price.toDoubleOrNull() ?: 0.0
+                        ))
+                        if (err != null) toast(err) else { toast("اتضاف العقد"); name = ""; phone = ""; start = ""; price = "" }
+                    }, Modifier.width(dp(180)), height = 52)
+                }
             }
         }
     )

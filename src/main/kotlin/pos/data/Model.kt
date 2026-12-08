@@ -459,6 +459,16 @@ data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleL
     val total: Double get() = lines.sumOf { it.total }
 }
 
+/** حجز طاولة: تاريخ ووقت وعدد ضيوف وعربون. الحالة: booked (محجوز) | arrived (وصل) | cancelled (ملغي بسبب) */
+@Serializable
+data class TableBooking(
+    val id: Long, val table: Int, val date: String = "", val time: String = "", val guests: Int = 0,
+    val name: String = "", val phone: String = "", val note: String = "",
+    val deposit: Double = 0.0, val depositMethod: String = Pay.CASH,
+    val status: String = "booked", val byName: String = "", val byId: String = "", val ts: String = "",
+    val cancelReason: String = ""
+)
+
 @Serializable
 data class CartDraft(val userId: String, val userName: String = "", val ts: String = "", val lines: List<SaleLine> = emptyList())
 
@@ -542,6 +552,8 @@ data class Db(
     val importedSuppliers: Map<String, String> = emptyMap(),   // uuid طلب مورد جديد من الموبايل -> id المورد اللي اتعمل (عشان الاستيراد مايتكررش)
     val processedCmds: Map<String, String> = emptyMap(),   // cmdId -> وقت التنفيذ (منع إعادة التنفيذ، بيتنضف بعد 30 يوم)
     val tableOrders: List<TableOrder> = emptyList(),   // الطلبات المفتوحة على الطاولات (مطاعم وكافيهات): إضافة جديدة
+    val tableBookings: List<TableBooking> = emptyList(),   // حجوزات الطاولات (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val nextTableBooking: Long = 1,
     val cartDrafts: List<CartDraft> = emptyList(),   // مسودة الفاتورة المفتوحة لكل موظف: بتتحفظ مع كل تغيير عشان انقطاع الكهربا (محلي بس، مش بيتزامن)
     val newItemDrafts: List<NewItemDraft> = emptyList(),   // طلبات أصناف جديدة من الموبايل مستنية اعتماد المدير
     val layers: List<CostLayer> = emptyList(),   // طبقات التكلفة FIFO

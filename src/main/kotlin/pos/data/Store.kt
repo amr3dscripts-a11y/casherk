@@ -2534,6 +2534,58 @@ class Store(val dir: File = dataDir()) {
         return id
     }
 
+    // ---------- حجز الطاولات (بتاريخ ووقت وضيوف وعربون) ----------
+    fun tableBookingsOn(date: String = today()): List<TableBooking> = db.tableBookings.filter { it.date == date }.sortedBy { it.time }
+    /** حجز طاولة. العربون الكاش بيدخل الدرج بإيداع مسمّى. بيرجع رسالة الخطأ أو null */
+    fun bookTable(table: Int, date: String, time: String, guests: Int, name: String, phone: String, note: String,
+                  deposit: Double, method: String, by: User?): String? {
+        if (table < 1 || table > tablesN()) return "اختار رقم طاولة موجود"
+        if (date.isBlank()) return "اكتب تاريخ الحجز"
+        if (time.isBlank()) return "اكتب وقت الحجز"
+        if (name.isBlank()) return "اكتب اسم العميل"
+        val dep = Math.round(deposit.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (dep > 0.004 && method !in Pay.all) return "طريقة دفع العربون غلط"
+        if (db.tableBookings.any { it.status == "booked" && it.table == table && it.date == date && it.time == time })
+            return "الطاولة $table محجوزة في نفس الوقت ده"
+        mutate { d ->
+            var nd = d.copy(tableBookings = d.tableBookings + TableBooking(d.nextTableBooking, table, date.trim(), time.trim(),
+                guests.coerceAtLeast(0), name.trim(), phone.trim(), note.trim(), dep, method, "booked", by?.name ?: "", by?.id ?: "", nowStamp()),
+                nextTableBooking = d.nextTableBooking + 1)
+            // كل جنيه بيدخل الدرج له سجل واسم — العربون الكاش إيداع مسمّى
+            if (dep > 0.004 && Pay.isCash(method)) {
+                nd = nd.copy(drawerDeposits = nd.drawerDeposits + DrawerDeposit(d.nextDrawerDeposit, nowStamp(), dep,
+                    "عربون حجز طاولة $table — " + name.trim(), by?.id ?: "", by?.name ?: "", workDay()), nextDrawerDeposit = d.nextDrawerDeposit + 1)
+            }
+            nd
+        }
+        return null
+    }
+    /** إلغاء حجز بسبب إلزامي، والعربون الكاش بيرجع بمصروف مربوط بالسبب (بعد بوابة الدرج) */
+    fun cancelTableBooking(id: Long, reason: String, by: User?): String? {
+        val b = db.tableBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
+        if (b.status != "booked") return "الحجز مش في حالة «محجوز»"
+        if (reason.isBlank()) return "اكتب سبب الإلغاء (إلزامي)"
+        val cashBack = b.deposit > 0.004 && Pay.isCash(b.depositMethod)
+        if (cashBack) cashOutBlocked(b.deposit, "العربون اللي بيرجع")?.let { return it }
+        mutate { d ->
+            var nd = d.copy(tableBookings = d.tableBookings.map { if (it.id == id) it.copy(status = "cancelled", cancelReason = reason.trim()) else it })
+            if (cashBack) {
+                nd = nd.copy(expenses = nd.expenses + Expense(d.nextExpense, today(), "رد عربون حجز", b.deposit,
+                    "إلغاء حجز طاولة ${b.table} — " + reason.trim(), by?.name ?: "", Pay.CASH, "", by?.id ?: "", nowStamp(), 0L, workDay()),
+                    nextExpense = d.nextExpense + 1)
+            }
+            nd
+        }
+        return null
+    }
+    /** العميل وصل: الحجز يتعلّم «وصل» ويرجع رقم الطاولة اللي تتفتح */
+    fun arriveTableBooking(id: Long): Int {
+        val b = db.tableBookings.firstOrNull { it.id == id } ?: return 0
+        if (b.status != "booked") return 0
+        mutate { d -> d.copy(tableBookings = d.tableBookings.map { if (it.id == id) it.copy(status = "arrived") else it }) }
+        return b.table
+    }
+
     // أرقام الطاولات لحد 99 بس: من 100 وطالع محجوزة لطلبات السفري
     fun addTable() { if (tablesN() < 99) mutate { d -> d.copy(settings = d.settings.copy(tableCount = tablesN() + 1)) } }
     /** عدد الطاولات من الإعدادات: من 1 لـ 99، ومش بينزل تحت أعلى طاولة مفتوحة دلوقتي. بيرجع العدد اللي اتطبق */

@@ -57,7 +57,9 @@ fun SaleEntry(store: Store, cart: MutableList<SaleLine>, user: User, toast: (Str
 @Composable
 private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (String) -> Unit) {
     var kitchenOpen by remember { mutableStateOf(false) }
+    var bookOpen by remember { mutableStateOf(false) }
     if (kitchenOpen) { KitchenBoard(store, toast) { kitchenOpen = false }; return }
+    if (bookOpen) BookingDialog(store, toast) { bookOpen = false }
     val n = store.tablesN()
     val kt = store.kitchenTickets()
     val takes = store.db.tableOrders.filter { it.table >= TableState.TAKE }
@@ -93,6 +95,7 @@ private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (Stri
                     if (takes.isEmpty()) Text("مفيش طلبات سفري مفتوحة — أي طلب سفري جديد هيتفتح من هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     takes.forEach { o -> TakeChip(TableState.label(o.table), money(o.total) + " ج.م", true, Modifier.width(dp(200))) { open(o.table, o) } }
                 }
+                GhostBtn("الحجز", { bookOpen = true }, Modifier.width(dp(140)), height = 64)
                 GhostBtn(if (kt.isEmpty()) "المطبخ" else "المطبخ (" + kt.size + ")", { kitchenOpen = true }, Modifier.width(dp(170)), height = 64)
                 GhostBtn("طاولة +", { store.addTable() }, Modifier.width(dp(140)), height = 64)
             }
@@ -378,5 +381,95 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
                 }
             }
         }
+    }
+}
+
+/**
+ * حجز طاولة: تاريخ ووقت وعدد ضيوف واسم وتليفون وعربون اختياري.
+ * العربون الكاش بيدخل الدرج بإيداع مسمّى، والإلغاء بيطلب سبب إلزامي ويرجّع العربون بمصروف.
+ * «وصل» بيعلّم الحجز ويفتح الطاولة على طول.
+ */
+@Composable
+private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
+    var table by remember { mutableStateOf("1") }
+    var date by remember { mutableStateOf(today()) }
+    var time by remember { mutableStateOf("") }
+    var guests by remember { mutableStateOf("2") }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var dep by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(Pay.CASH) }
+    var err by remember { mutableStateOf("") }
+    var cancelId by remember { mutableStateOf(0L) }
+    var reason by remember { mutableStateOf("") }
+    val list = store.tableBookingsOn(date)
+    WideAlertDialog(width = 960, maxHeight = 760,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            PrimaryBtn("احجز الطاولة", {
+                val e = store.bookTable(table.toIntOrNull() ?: 0, date, time, guests.toIntOrNull() ?: 0, name, phone, note, dep.toDoubleOrNull() ?: 0.0, method, null)
+                if (e != null) err = e else { err = ""; time = ""; name = ""; phone = ""; note = ""; dep = ""; toast("الحجز اتسجل — طاولة $table") }
+            }, Modifier.width(dp(300)), height = 56)
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("حجز طاولة", fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(900)).heightIn(max = dp(620)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(table, { v -> table = v.filter { it.isDigit() }.take(2) }, "الطاولة", Modifier.width(dp(120)), height = 54, keyboardNumbers = true)
+                    BigField(date, { v -> date = v.take(10) }, "التاريخ (سنة-شهر-يوم)", Modifier.width(dp(250)), height = 54)
+                    BigField(time, { v -> time = v.take(5) }, "الوقت (مثل 20:30)", Modifier.width(dp(210)), height = 54)
+                    BigField(guests, { v -> guests = v.filter { it.isDigit() }.take(2) }, "عدد الضيوف", Modifier.width(dp(140)), height = 54, keyboardNumbers = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(name, { v -> name = v.take(40) }, "اسم العميل", Modifier.width(dp(320)), height = 54)
+                    BigField(phone, { v -> phone = v.take(15) }, "التليفون", Modifier.width(dp(220)), height = 54)
+                    BigField(dep, { v -> dep = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "عربون", Modifier.width(dp(160)), height = 54, keyboardNumbers = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    Text("العربون:", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Pay.all.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
+                }
+                BigField(note, { v -> note = v.take(60) }, "ملاحظة (اختياري)", Modifier.width(dp(520)), height = 54)
+                if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("حجوزات " + date, color = Pal.tealDeep, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                if (list.isEmpty()) Text("مفيش حجوزات في اليوم ده", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                list.forEach { b ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(if (b.status == "booked") Pal.white else Pal.chipBg)
+                        .border(BorderStroke(dp(1.4f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(14), vertical = dp(10)),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Text("طاولة ${b.table}", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text(b.time + " · " + b.name + (if (b.guests > 0) " · ${b.guests} ضيف" else "") + (if (b.note.isNotBlank()) " · " + b.note else ""),
+                            color = Pal.ink, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                        if (b.deposit > 0.004) Text("عربون " + money(b.deposit) + " ج.م", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(when (b.status) { "booked" -> "محجوز"; "arrived" -> "وصل"; "cancelled" -> "ملغي"; else -> b.status },
+                            color = if (b.status == "cancelled") Pal.red else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        if (b.status == "booked") {
+                            GhostBtn("وصل", {
+                                val t = store.arriveTableBooking(b.id)
+                                if (t > 0) { TableState.active = t; TableState.onTables = false; onClose() }
+                            }, Modifier.width(dp(90)), height = 44)
+                            GhostBtn("إلغاء", { cancelId = b.id; reason = "" }, Modifier.width(dp(100)), height = 44)
+                        }
+                        if (b.status == "cancelled" && b.cancelReason.isNotBlank())
+                            Text("· " + b.cancelReason, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1)
+                    }
+                }
+            }
+        }
+    )
+    if (cancelId > 0L) {
+        WideAlertDialog(width = 580, onDismissRequest = { cancelId = 0L }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                PrimaryBtn("الغي الحجز", {
+                    val e = store.cancelTableBooking(cancelId, reason, null)
+                    if (e != null) toast(e) else { toast("الحجز اتلغى"); cancelId = 0L }
+                }, Modifier.width(dp(240)), height = 52)
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { cancelId = 0L }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("سبب إلغاء الحجز", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = { BigField(reason, { reason = it.take(60) }, "السبب (إلزامي)", Modifier.fillMaxWidth(), height = 54) }
+        )
     }
 }

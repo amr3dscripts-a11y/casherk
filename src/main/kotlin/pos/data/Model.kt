@@ -88,7 +88,8 @@ data class Item(
             else -> (if (p == 1) "علبة" else if (p == 2) "علبتين" else if (p <= 10) "$p علب" else "$p علبة") + " و$r قطعة"
         }
     }
-    val low: Boolean get() = qty <= lowAt
+    // صنف معمول في المحل مالوش مخزون ولا تنبيه كمية — ميتحسبش في النواقص
+    val low: Boolean get() = !noStock && qty <= lowAt
     /** المحل خلص أو قارب بس في المخزن بضاعة */
     val moveHint: Boolean get() = low && wqty > 0
     val belowCost: Boolean get() = buyPrice > 0 && salePrice < buyPrice

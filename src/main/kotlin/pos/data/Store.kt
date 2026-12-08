@@ -136,8 +136,10 @@ class Store(val dir: File = dataDir()) {
                 val raw = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
                 loadFailed = false
                 val d = migrateIfNeeded(raw)   // ترقية الشكل للأمام (ونسخة احتياطية قبلها لو فيه خطوة)
+                // صنف معمول في المحل مالوش سعر شراء ولا تنبيه كمية — تصفير أي رقم قديم اتسجل قبل كده
                 val migrated = withLayers(withUsernames(d)).let { dd -> dd.copy(users = dd.users.map { hashUser(it) }) }
-                if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded) save(migrated)
+                    .let { dd -> dd.copy(items = dd.items.map { i -> if (i.noStock && (i.buyPrice != 0.0 || i.lowAt != 0)) i.copy(buyPrice = 0.0, lowAt = 0) else i }) }
+                if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded || migrated.items != raw.items) save(migrated)
                 return migrated
             } catch (_: Throwable) {
                 try { Thread.sleep(250) } catch (_: Throwable) {}

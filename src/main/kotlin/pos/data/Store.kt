@@ -2629,6 +2629,17 @@ class Store(val dir: File = dataDir()) {
     /** صافي الوزن بعد خصم التارة (العلبة الفارغة): مش بيرجع أقل من صفر */
     fun netWeight(item: Item, grossG: Double): Double = (grossG - item.tareG.coerceAtLeast(0.0)).coerceAtLeast(0.0)
 
+    // ---------- فيب: بوابة السن ----------
+    /** النشاط فيب؟ البيع فيه بيتقفل من غير تأكيد إن العميل ١٨ سنة أو أكتر */
+    fun ageGateRequired(): Boolean = BusinessTypes.effective(db.settings) == "vape"
+    /** السن من سنة الميلاد (بتحسب بالسنين الكاملة) */
+    fun ageFromYear(birthYear: Int, todayIso: String = today()): Int {
+        val y = toIsoDate(todayIso).take(4).toIntOrNull() ?: return 0
+        return if (birthYear <= 0) 0 else y - birthYear
+    }
+    /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
+    fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
+
     // ---------- التوصيل ----------
     /** حالات طلب التوصيل بالترتيب */
     val deliveryStatuses = listOf("new", "ready", "onway", "delivered", "returned")

@@ -334,13 +334,16 @@ private fun SplitDialog(store: Store, cart: MutableList<SaleLine>, table: Int, u
 @Composable
 private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
     var tick by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); kotlinx.coroutines.delay(15000) } }
+    LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); kotlinx.coroutines.delay(10000) } }
+    // الساعة دي مقصودة: بتحرّك إعادة الرسم كل ١٠ ثواني عشان عدّاد الدقايق يتحدث لوحده
+    val nowTxt = try { fmtTime(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(tick), java.time.ZoneId.systemDefault()).toString()) } catch (e: Exception) { "" }
     val prep = store.db.settings.kitchenPrepMin.coerceAtLeast(1)
     val tickets = store.kitchenTickets()
     Column(Modifier.fillMaxSize().padding(dp(16)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
             Text("المطبخ", color = Pal.tealDeep, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
             Text("وقت التحضير المتوقع: $prep دقيقة", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            Text("دلوقتي $nowTxt", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
             Spacer(Modifier.weight(1f))
             GhostBtn("الطاولات", onClose, Modifier.width(dp(170)), height = 58)
         }

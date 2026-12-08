@@ -13,7 +13,7 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders"
+        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils"
     )
     /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس، و«البلايستيشن» لبلايستيشن كافيه بس. */
     val common: Set<String> = all.toSet() - setOf("testing", "ps", "serial")
@@ -43,7 +43,7 @@ object BusinessTypes {
             line1 = "حلويات بالكيلو والقطعة والعلبة، مع طلبات مسبقة بمواصفاتها.", line2 = "التورتة بمقاسها وطبقاتها ونكهتها، والعربون بيتسجل على الطلب."),
         BizType("gold", "ذهب ومجوهرات", "البيع بالجرام والعيار، والسعر بيتحسب من سعر جرام اليوم", listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر"), true,
             line1 = "بيع بالوزن والعيار، والسعر بيتحسب من سعر جرام اليوم.", line2 = "تحدّث سعر الجرام مرة واحدة، وكل القطع تتسعّر لوحدها."),
-        BizType("vape", "فيب", "أجهزة وبودات وكويلات وسوائل — البيع ١٨ سنة وطالع، ومن غير أي سطر ضريبة", listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات"), false,
+        BizType("vape", "فيب", "أجهزة وبودات وكويلات وسوائل — البيع ١٨ سنة وطالع، ومن غير أي سطر ضريبة", listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات"), false, BizTabs.common + "coils",
             line1 = "أجهزة وبودات وكويلات وسوائل، والبيع ١٨ سنة وطالع.", line2 = "الكويل بيتباع بالعلبة والمخزون بيتخصم بالكويل، والسوائل بالزجاجة والمل."),
         BizType("general", "عام", "من غير تغيير في الشاشات", emptyList(), null, BizTabs.common,
             line1 = "من غير أي إعدادات زيادة.", line2 = "شاشات البيع والمخزون زي ما هي بالظبط."),

@@ -25,6 +25,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var contracts by remember { mutableStateOf(false) }
     var quotes by remember { mutableStateOf(false) }
     var serials by remember { mutableStateOf(false) }
+    var comms by remember { mutableStateOf(false) }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -37,6 +38,8 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            GhostBtn("عمولات الفنيين", { comms = true }, Modifier.width(dp(200)), height = 56)
+            Spacer(Modifier.width(dp(10)))
             GhostBtn("سجل السيريال", { serials = true }, Modifier.width(dp(190)), height = 56)
             Spacer(Modifier.width(dp(10)))
             GhostBtn("عروض الأسعار", { quotes = true }, Modifier.width(dp(190)), height = 56)
@@ -74,6 +77,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (contracts) ContractsDialog(store, user, toast) { contracts = false }
     if (quotes) QuotesDialog(store, user, toast) { quotes = false }
     if (serials) SerialsDialog(store, toast) { serials = false }
+    if (comms) TechCommissionsDialog(store) { comms = false }
 }
 
 fun workOrderKindLabel(k: String): String = when (k) {
@@ -86,6 +90,8 @@ fun workOrderKindLabel(k: String): String = when (k) {
 @Composable
 private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String) -> Unit) {
     var report by remember(o.id) { mutableStateOf(o.report) }
+    var value by remember(o.id) { mutableStateOf(if (o.value > 0) o.value.toString() else "") }
+    var pct by remember(o.id) { mutableStateOf(if (o.commissionPct > 0) o.commissionPct.toString() else "") }
     CardBox(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -132,6 +138,15 @@ private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String
         if (o.workWarrantyMonths > 0) {
             Spacer(Modifier.height(dp(4)))
             Text("ضمان الشغل: " + o.workWarrantyMonths + " شهر", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(10)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+            BigField(value, { v -> value = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "قيمة الشغل", Modifier.width(dp(200)), height = 48, keyboardNumbers = true)
+            BigField(pct, { v -> pct = v.filter { c -> c.isDigit() || c == '.' }.take(5) }, "عمولة الفني %", Modifier.width(dp(180)), height = 48, keyboardNumbers = true)
+            GhostBtn("حفظ القيمة", {
+                val e = store.setWorkOrderValue(o.id, value.toDoubleOrNull() ?: 0.0, pct.toDoubleOrNull() ?: 0.0)
+                toast(e ?: "اتحفظت قيمة الشغل والعمولة")
+            }, Modifier.width(dp(170)), height = 48)
         }
         if (o.open) {
             Spacer(Modifier.height(dp(10)))
@@ -419,6 +434,29 @@ private fun SerialsDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
                         val e = store.addSerialUnit(serial, "", itemName.trim(), cust, phone)
                         if (e != null) toast(e) else { toast("اتسجل الجهاز بالسيريال"); serial = ""; itemName = ""; cust = ""; phone = "" }
                     }, Modifier.width(dp(200)), height = 52)
+                }
+            }
+        }
+    )
+}
+
+/** عمولات الفنيين النهاردة: قيمة الشغل اللي خلص ونسبة كل فني */
+@Composable
+private fun TechCommissionsDialog(store: Store, onClose: () -> Unit) {
+    val rows = store.techCommissions(today(), today()).toList().sortedByDescending { it.second }
+    WideAlertDialog(width = 620,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("عمولات الفنيين النهاردة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(550)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (rows.isEmpty()) Text("مفيش أوامر شغل خلصت النهاردة بقيمة وعمولة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                rows.forEach { (tech, amount) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tech, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(money(amount) + " ج.م", color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    }
                 }
             }
         }

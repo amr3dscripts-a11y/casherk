@@ -133,8 +133,24 @@ private fun DeliveryCard(store: Store, o: DeliveryOrder, user: User, toast: (Str
                 BigField(rep, { v -> rep = v.take(30) }, "المندوب أو العربية", Modifier.width(dp(260)), height = 48)
                 if (o.status == "new") Chip("جاهز", false, { toast(store.setDeliveryStatus(o.id, "ready", user, rep) ?: "الطلب بقى جاهز") })
                 if (o.status != "onway") Chip("في الطريق", false, { toast(store.setDeliveryStatus(o.id, "onway", user, rep) ?: "الطلب خرج مع المندوب") })
-                Chip("اتسلم", false, { toast(store.setDeliveryStatus(o.id, "delivered", user, rep) ?: "الطلب اتسلم") })
-                Chip("مرتجع", false, { toast(store.setDeliveryStatus(o.id, "returned", user, rep) ?: "الطلب رجع، ورسوم التوصيل بتتحصل عليه") })
+                if (o.items.isNotEmpty() && !o.dispatched) Chip("خرجت البضاعة", false, {
+                    val e = store.dispatchDeliveryStock(o.id, user)
+                    toast(e ?: "البضاعة بقت «في الطريق» لحد التوقيع")
+                })
+                Chip("اتسلم", false, {
+                    val e = store.setDeliveryStatus(o.id, "delivered", user, rep)
+                    if (e != null) toast(e) else {
+                        val se = if (o.dispatched && !o.stockSettled) store.settleDeliveryStock(o.id, user) else null
+                        toast(se ?: "الطلب اتسلم")
+                    }
+                })
+                Chip("مرتجع", false, {
+                    val e = store.setDeliveryStatus(o.id, "returned", user, rep)
+                    if (e != null) toast(e) else {
+                        val se = if (o.dispatched && !o.stockSettled) store.returnDeliveryStock(o.id, user) else null
+                        toast(se ?: "الطلب رجع، ورسوم التوصيل بتتحصل عليه")
+                    }
+                })
             }
         } else {
             Spacer(Modifier.height(dp(6)))
@@ -152,12 +168,15 @@ private fun NewDeliveryDialog(store: Store, user: User, toast: (String) -> Unit,
     var street by remember { mutableStateOf("") }
     var landmark by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf(listOf<SaleLine>()) }
+    var q by remember { mutableStateOf("") }
     var fee by remember { mutableStateOf("") }
     var rep by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var prepaid by remember { mutableStateOf(false) }
     var method by remember { mutableStateOf("كاش") }
-    val sub = amount.toDoubleOrNull() ?: 0.0
+    val linesTotal = Math.round(lines.sumOf { it.total } * 100.0) / 100.0
+    val sub = if (lines.isEmpty()) (amount.toDoubleOrNull() ?: 0.0) else linesTotal
     val f = fee.toDoubleOrNull() ?: 0.0
     val suggest = store.deliverySuggest(area.trim())
     WideAlertDialog(width = 780,
@@ -174,6 +193,7 @@ private fun NewDeliveryDialog(store: Store, user: User, toast: (String) -> Unit,
                         payment = if (prepaid) "prepaid" else "cod",
                         prepaidMethod = if (prepaid) method.trim() else "",
                         subtotal = sub.coerceAtLeast(0.0),
+                        items = lines,
                         note = note.trim()
                     ), user
                 )
@@ -197,8 +217,28 @@ private fun NewDeliveryDialog(store: Store, user: User, toast: (String) -> Unit,
                     BigField(street, { v -> street = v.take(50) }, "الشارع", Modifier.weight(1f), height = 56)
                     BigField(landmark, { v -> landmark = v.take(40) }, "علامة مميزة", Modifier.weight(1f), height = 56)
                 }
+                Text("أصناف الطلب (للجملة والتوصيل بالبضاعة) — اختار من المخزن:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                BigField(q, { v -> q = v.take(30) }, "ابحث باسم الصنف أو امسح الباركود", Modifier.fillMaxWidth(), height = 52)
+                if (q.isNotBlank()) {
+                    val found = searchItems(store.liveItems, q, 8)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        found.forEach { it0 ->
+                            GhostBtn(it0.name + " · " + money(it0.salePrice), {
+                                lines = lines + SaleLine(itemId = it0.id, name = it0.name, price = it0.salePrice, qty = 1,
+                                    unit = 1, scale = it0.scale, unitWord = it0.unitWord, cost = it0.buyPrice)
+                                q = ""
+                            }, Modifier.width(dp(230)), height = 46)
+                        }
+                    }
+                }
+                lines.forEachIndexed { i, l ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Text(l.name + " × " + l.qty + " — " + money(l.total) + " ج.م", color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+                        GhostBtn("✕", { lines = lines.toMutableList().also { it.removeAt(i) } }, Modifier.width(dp(48)), height = 44, tint = Pal.red)
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(amount, { v -> amount = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "مبلغ الطلب", Modifier.width(dp(220)), height = 56, keyboardNumbers = true)
+                    BigField(amount, { v -> amount = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "مبلغ الطلب (لو مفيش أصناف)", Modifier.width(dp(250)), height = 56, keyboardNumbers = true)
                     BigField(fee, { v -> fee = v.filter { c -> c.isDigit() || c == '.' }.take(7) }, "رسوم التوصيل", Modifier.width(dp(220)), height = 56, keyboardNumbers = true)
                     Text("الإجمالي " + money(sub + f) + " ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }

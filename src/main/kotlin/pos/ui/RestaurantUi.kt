@@ -192,61 +192,88 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
         )
     }
 }
-
 /**
- * تقسيم فاتورة الطاولة: تختار أصناف (أو كمية من صنف) وتدفعها لوحدها كفاتورة، والباقي يفضل مفتوح على الطاولة.
+ * تقسيم فاتورة الطاولة بطريقتين:
+ * - بالأصناف: تختار أصناف أو كميات وتدفعها لوحدها كفاتورة، والباقي يفضل مفتوح.
+ * - بالأفراد: كل صنف بيتنسب لشخص، وكل شخص بيتدفع نصيبه لوحده.
  * لو مفيش باقي، الطاولة بتتقفل والشاشة ترجع للطاولات.
  */
 @Composable
 private fun SplitDialog(store: Store, cart: MutableList<SaleLine>, table: Int, user: User?, toast: (String) -> Unit, onClose: () -> Unit) {
     val lines = cart.toList()
+    var mode by remember { mutableStateOf("items") }
     val picked = remember { mutableStateMapOf<Int, Int>() }
+    val people = remember { mutableStateListOf("شخص ١", "شخص ٢") }
+    var person by remember { mutableStateOf(0) }
+    val assign = remember { mutableStateMapOf<Int, Int>() }
     var method by remember { mutableStateOf(Pay.CASH) }
     var err by remember { mutableStateOf("") }
-    val chosen = lines.indices.mapNotNull { i -> val q = picked[i] ?: 0; if (q > 0) lines[i].copy(qty = q) else null }
+    val chosen: List<SaleLine> =
+        if (mode == "items") lines.indices.mapNotNull { i -> val q = picked[i] ?: 0; if (q > 0) lines[i].copy(qty = q) else null }
+        else lines.indices.mapNotNull { i -> if ((assign[i] ?: -1) == person) lines[i] else null }
     val chosenTotal = chosen.sumOf { it.total }
     val allTotal = lines.sumOf { it.total }
-    WideAlertDialog(width = 920, maxHeight = 700,
+    fun payNow() {
+        if (chosen.isEmpty()) { err = if (mode == "items") "اختار صنف واحد على الأقل" else "مفيش أصناف على " + people.getOrElse(person) { "الشخص ده" }; return }
+        val id = store.tableSplitByItems(table, chosen, user, method, chosenTotal)
+        if (id == 0L) { err = "التقسيم ما اتمش — راجع الأصناف والكميات"; return }
+        val rest = store.orderOf(table)?.lines ?: emptyList()
+        cart.clear(); cart.addAll(rest)
+        toast(if (rest.isEmpty()) "فاتورة $id اتدفعت — الطاولة اتقفلت"
+        else "فاتورة $id اتدفعت — فاضل " + money(rest.sumOf { it.total }) + " ج.م على الطاولة")
+        if (rest.isEmpty()) { TableState.active = 0; TableState.onTables = true }
+        onClose()
+    }
+    WideAlertDialog(width = 940, maxHeight = 720,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = {
-            PrimaryBtn("ادفع المختار", {
-                if (chosen.isEmpty()) err = "اختار صنف واحد على الأقل"
-                else {
-                    val id = store.tableSplitByItems(table, chosen, user, method, chosenTotal)
-                    if (id == 0L) err = "التقسيم ما اتمش — راجع الأصناف والكميات"
-                    else {
-                        val rest = store.orderOf(table)?.lines ?: emptyList()
-                        cart.clear(); cart.addAll(rest)
-                        toast(if (rest.isEmpty()) "فاتورة $id اتدفعت — الطاولة اتقفلت"
-                        else "فاتورة $id اتدفعت — فاضل " + money(rest.sumOf { it.total }) + " ج.م على الطاولة")
-                        if (rest.isEmpty()) { TableState.active = 0; TableState.onTables = true }
-                        onClose()
-                    }
-                }
-            }, Modifier.width(dp(320)), height = 58)
-        },
+        confirmButton = { PrimaryBtn(if (mode == "items") "ادفع المختار" else "ادفع نصيب " + people.getOrElse(person) { "" }, { payNow() }, Modifier.width(dp(340)), height = 58) },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("تقسيم " + TableState.label(table), fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(860)).heightIn(max = dp(540)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-                Text("اختار اللي هيتدفع دلوقتي — الباقي يفضل مفتوح على الطاولة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                lines.forEachIndexed { i, l ->
-                    val q = picked[i] ?: 0
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(if (q > 0) Pal.tealSoft else Pal.white)
-                        .border(BorderStroke(dp(1.4f), if (q > 0) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
-                        .padding(horizontal = dp(14), vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                        Text(l.name + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else ""), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(money(l.price) + " ج.م × " + l.qty, color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.width(dp(170)))
-                        GhostBtn("−", { picked[i] = (q - 1).coerceAtLeast(0) }, Modifier.width(dp(58)), height = 44, enabled = q > 0)
-                        Text("$q", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.width(dp(46)), textAlign = TextAlign.Center)
-                        GhostBtn("+", { picked[i] = (q + 1).coerceAtMost(l.qty) }, Modifier.width(dp(58)), height = 44, enabled = q < l.qty)
-                        Text(if (q > 0) money(l.copy(qty = q).total) + " ج.م" else "—", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(140)), textAlign = TextAlign.End)
+            Column(Modifier.width(dp(880)).heightIn(max = dp(560)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Chip("بالأصناف", mode == "items", { mode = "items" })
+                    Chip("بالأفراد", mode == "people", { mode = "people" })
+                }
+                if (mode == "items") {
+                    Text("اختار اللي هيتدفع دلوقتي — الباقي يفضل مفتوح على الطاولة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    lines.forEachIndexed { i, l ->
+                        val q = picked[i] ?: 0
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(if (q > 0) Pal.tealSoft else Pal.white)
+                            .border(BorderStroke(dp(1.4f), if (q > 0) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
+                            .padding(horizontal = dp(14), vertical = dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(l.name + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else ""), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text(money(l.price) + " ج.م × " + l.qty, color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.width(dp(170)))
+                            GhostBtn("−", { picked[i] = (q - 1).coerceAtLeast(0) }, Modifier.width(dp(58)), height = 44, enabled = q > 0)
+                            Text("$q", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.width(dp(46)), textAlign = TextAlign.Center)
+                            GhostBtn("+", { picked[i] = (q + 1).coerceAtMost(l.qty) }, Modifier.width(dp(58)), height = 44, enabled = q < l.qty)
+                            Text(if (q > 0) money(l.copy(qty = q).total) + " ج.م" else "—", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(140)), textAlign = TextAlign.End)
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        people.forEachIndexed { i, nm -> Chip(nm, person == i, { person = i }) }
+                        GhostBtn("شخص +", { if (people.size < 12) { people.add("شخص " + (people.size + 1)); person = people.size - 1 } }, Modifier.width(dp(120)), height = 44, enabled = people.size < 12)
+                    }
+                    Text("دوس على الصنف عشان تحطه على " + people.getOrElse(person) { "" } + " — وكل شخص بيتدفع نصيبه لوحده.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    lines.forEachIndexed { i, l ->
+                        val who = assign[i] ?: -1
+                        val mine = who == person
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(if (mine) Pal.tealSoft else Pal.white)
+                            .border(BorderStroke(dp(1.4f), if (mine) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
+                            .clickable { assign[i] = person }
+                            .padding(horizontal = dp(14), vertical = dp(12)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(l.name + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else ""), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text(money(l.price) + " ج.م × " + l.qty, color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.width(dp(150)))
+                            Text(if (who >= 0) people.getOrElse(who) { "" } else "لسه مش متوزع", color = if (who >= 0) Pal.tealDeep else Pal.ink2, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(180)))
+                            Text(money(l.total) + " ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.End)
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     Pay.all.forEach { m -> Chip(Pay.label(m), method == m, { method = m }) }
                 }
-                Text("المختار: " + money(chosenTotal) + " ج.م · إجمالي الفاتورة: " + money(allTotal) + " ج.م", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text((if (mode == "items") "المختار: " else "نصيب " + people.getOrElse(person) { "" } + ": ") + money(chosenTotal) + " ج.م · إجمالي الفاتورة: " + money(allTotal) + " ج.م", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }

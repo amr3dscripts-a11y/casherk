@@ -196,7 +196,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serial" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null),
         "القاعة" to listOf("ps" to "البلايستيشن"),
-        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "van" to "العربية", "deadstock" to "أصناف راكدة")),
+        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة") + (if (store.db.settings.deliveryEnabled) listOf("van" to "العربية") else emptyList())),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
@@ -205,7 +205,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
         // صلاحيات إضافية من المدير
         listOf(
-            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null, if (user.allows("stock") || user.allows("reports")) "deadstock" to "أصناف راكدة" else null)),
+            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null, if (store.db.settings.deliveryEnabled && user.allows("stock")) "van" to "العربية" else null, if (user.allows("stock") || user.allows("reports")) "deadstock" to "أصناف راكدة" else null)),
             "التوريد" to (if (user.allows("suppliers")) listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين", "purchases" to "المشتريات") else emptyList()),
             "الفلوس" to listOfNotNull(
                 if (user.allows("customers") || user.allows("collect")) "customers" to "العملاء" else null,

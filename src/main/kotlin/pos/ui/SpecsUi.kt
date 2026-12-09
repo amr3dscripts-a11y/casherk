@@ -26,6 +26,7 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
     var f4 by remember(live.id) { mutableStateOf(val0("القاعدة")) }
     var f5 by remember(live.id) { mutableStateOf(val0("الواط")) }
     var f6 by remember(live.id) { mutableStateOf(val0("اللون")) }
+    var roll by remember(live.id) { mutableStateOf(if (live.rollSize > 0) live.rollSize.toString() else "") }
     var tech by remember(live.id) { mutableStateOf(num0(live.techPrice)) }
     var contr by remember(live.id) { mutableStateOf(num0(live.contractorPrice)) }
     val vals = listOf(f1, f2, f3, f4, f5, f6)
@@ -37,7 +38,8 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
                 val map = keys.mapIndexedNotNull { i, k -> if (vals[i].isBlank()) null else k to vals[i].trim() }.toMap()
                 val err = store.setItemSpecs(live.id, map,
                     tech.replace(",", "").toDoubleOrNull() ?: 0.0,
-                    contr.replace(",", "").toDoubleOrNull() ?: 0.0)
+                    contr.replace(",", "").toDoubleOrNull() ?: 0.0,
+                    roll.toIntOrNull() ?: 0)
                 if (err != null) { toast(err); return@TextButton }
                 toast("اتحفظت المقاسات وأسعار الفئات")
                 onClose()
@@ -66,6 +68,12 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     BigField(tech, { v -> tech = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر الفني", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
                     BigField(contr, { v -> contr = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر المقاول", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
+                }
+                Text("اللفة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    BigField(roll, { v -> roll = v.filter { c -> c.isDigit() }.take(5) }, "متر في اللفة", Modifier.width(dp(220)), height = 54, keyboardNumbers = true)
+                    Text("سيبها فاضية لو الصنف مش لفة. رصيد العربية: " + live.stockText(live.vqty),
+                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }
                 Text("المقاسات اللي بتتكتب هنا هي اللي البحث بالمقاس بيدور فيها.",
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)

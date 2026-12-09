@@ -27,6 +27,7 @@ import pos.data.*
 
 @Composable
 fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
+    val hasVan = store.db.items.any { it.vqty > 0 }
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Item?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -102,6 +103,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
             Text(if (store.hasWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
             if (store.hasWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
+            if (hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
             Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
@@ -130,7 +132,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Text(item.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)
                         }
-                        Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
+                        Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
@@ -138,6 +140,9 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     }
                     if (store.hasWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
                         if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
+                    }
+                    if (hasVan) Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
+                        Pill(item.stockText(item.vqty), if (item.vqty > 0) Pal.ink else Pal.ink2, Pal.sand)
                     }
                     Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
                         fontFamily = Head, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
@@ -958,39 +963,60 @@ private fun LayersDialog(store: Store, user: User?, item: Item, onClose: () -> U
 
 @Composable
 private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    val hasVan = store.db.items.any { it.vqty > 0 } || true
     var n by remember { mutableStateOf("") }
-    var packs by remember { mutableStateOf(item.hasPack) }
-    val unit = if (packs && item.hasPack) item.perPack else 1
+    var packs by remember { mutableStateOf(live.hasPack) }
+    val places = listOf("shop", "wh", "van")
+    var from by remember { mutableStateOf(if (store.hasWarehouse) "wh" else "shop") }
+    var to by remember { mutableStateOf(if (store.hasWarehouse) "shop" else "van") }
+    if (to == from) to = places.first { it != from }
+    val unit = if (packs && live.hasPack) live.perPack else 1
     val k = (n.toIntOrNull() ?: 0) * unit
+    val have = store.qtyAt(live, from)
     WideAlertDialog(
-        width = 468,
+        width = 520,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(tip = "انقل للمحل", onClick = {
-                if (k <= 0 || k > item.wqty) { toast("اكتب كمية لحد ${item.stockText(item.wqty)}"); return@TextButton }
-                if (store.transfer(item.id, k, user, unit)) { toast("اتنقل ${if (unit > 1) "${k / unit} علبة = $k قطعة" else "$k"} من المخزن للمحل"); onClose() }
-            }) { Text("انقل للمحل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            TextButton(tip = "انقل", onClick = {
+                val err = store.vanTransfer(live.id, k, from, to, user)
+                if (err != null) { toast(err); return@TextButton }
+                toast("اتنقل " + (if (unit > 1) "${k / unit} علبة = $k" else "$k") + " من " + store.placeName(from) + " لـ " + store.placeName(to))
+                onClose()
+            }) { Text("انقل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(tip = "إلغاء", onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("نقل من المخزن للمحل: ${item.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text("نقل بضاعة: ${live.name}", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(420))) {
-                Text("في المحل ${item.stockText(item.qty)} · في المخزن ${item.stockText(item.wqty)}", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+            Column(Modifier.width(dp(470))) {
+                Text("المحل ${live.stockText(live.qty)} · المخزن ${live.stockText(live.wqty)}" + (if (hasVan) " · العربية ${live.stockText(live.vqty)}" else ""),
+                    color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                 Spacer(Modifier.height(dp(12)))
-                if (item.hasPack) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("من", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    places.forEach { pl -> Chip(store.placeName(pl), from == pl, { from = pl; if (to == pl) to = places.first { it != pl } }) }
+                }
+                Spacer(Modifier.height(dp(10)))
+                Text("إلى", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    places.forEach { pl -> if (pl != from) Chip(store.placeName(pl), to == pl, { to = pl }) }
+                }
+                Spacer(Modifier.height(dp(12)))
+                if (live.hasPack) Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     Chip("علب", packs, { packs = true }); Chip("قطع", !packs, { packs = false })
                 }
                 Spacer(Modifier.height(dp(8)))
-                Text(if (packs && item.hasPack) "كام علبة هتنقل؟" else "كام قطعة هتنقل؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text(if (packs && live.hasPack) "كام علبة هتنقل؟" else "كام " + if (live.scale > 1) live.unitWord else "قطعة" + " هتنقل؟", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 BigField(n, { n = it.filter { c -> c.isDigit() }.take(5) }, "0", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
-                if (unit > 1 && k > 0) Text("$k قطعة هتتشال من المخزن وتتضاف للمحل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                if (k > item.wqty) Text("المخزن فيه ${item.stockText(item.wqty)} بس.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                if (unit > 1 && k > 0) Text("$k قطعة هتتشال من " + store.placeName(from) + " وتتضاف لـ " + store.placeName(to), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (k > have) Text(store.placeName(from) + " فيه " + live.stockText(have) + " بس.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
             }
         }
     )
 }
-
 
 @Composable
 private fun WasteDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {

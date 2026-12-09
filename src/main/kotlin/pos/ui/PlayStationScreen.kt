@@ -235,7 +235,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                     Text(
                         "السعر بالساعة: فردي " + money(dev.singleRate) +
-                            " · زوجي " + money(if (dev.duoRate > 0) dev.duoRate else dev.multiRate) +
+                            " · زوجي " + (if (dev.duoRate > 0) money(dev.duoRate) else "غير متسعّر") +
                             " · ملتي " + money(dev.multiRate) + " ج.م" +
                             (if (store.db.settings.filmSection && dev.filmRate > 0) " · فيلم " + money(dev.filmRate) else ""),
                         color = Pal.ink2, fontSize = fs(16), fontFamily = Body
@@ -243,7 +243,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     Text("الشريحة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         listOf("single" to "فردي", "duo" to "زوجي", "multi" to "ملتي").forEach { (tid, lbl) ->
-                            Chip(lbl, tier == tid, { tier = tid; cErr = "" }, Modifier.weight(1f), stretch = true)
+                            val price = store.psRateFor(dev, tid)
+                            // النوع اللي مالوش سعر مايتختارش: مفيش جلسة بسعر نوع تاني
+                            if (price > 0.0) Chip(lbl, tier == tid, { tier = tid; cErr = "" }, Modifier.weight(1f), stretch = true)
+                            else Chip(lbl + " · حدد سعره", false, { cErr = "سعر " + lbl + " مش متحدد على " + dev.name + " — ظبطه من الأجهزة والأسعار" }, Modifier.weight(1f), stretch = true)
                         }
                         if (store.db.settings.filmSection && dev.filmRate > 0)
                             Chip("فيلم", tier == "film", { tier = "film"; cErr = "" }, Modifier.weight(1f), stretch = true)
@@ -365,7 +368,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 Spacer(Modifier.height(dp(6)))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     LblField("فردي / ساعة", money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
-                                    LblField("زوجي / ساعة", if (d.duoRate > 0) money(d.duoRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(duoRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
+                                    LblField("زوجي / ساعة (إجباري)", if (d.duoRate > 0) money(d.duoRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(duoRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
                                     LblField("ملتي / ساعة", money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
                                     if (store.db.settings.filmSection)
                                         LblField("فيلم / ساعة", if (d.filmRate > 0) money(d.filmRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(filmRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)

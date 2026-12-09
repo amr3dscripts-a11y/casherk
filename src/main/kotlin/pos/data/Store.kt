@@ -1523,6 +1523,8 @@ class Store(val dir: File = dataDir()) {
         // الشريحة: اللي جاية من الشاشة، وإلا بتتستنتج من النمط القديم (فيلم / ملتي / فردي)
         val t = if (tier.isNotBlank()) tier else if (mode == "film") "film" else if (multi) "multi" else "single"
         val rate = psRateFor(device, t)
+        // النوع اللي مش متسعّر مايبدأش بسعر نوع تاني: يتقال للمحل يحدد سعره
+        if (rate <= 0.0) return 0
         mutate { d ->
             id = d.nextPsSession
             val s = PsSession(
@@ -1670,8 +1672,9 @@ class Store(val dir: File = dataDir()) {
     fun psRateFor(device: PsDevice?, tier: String): Double {
         if (device == null) return 0.0
         return when (tier) {
-            "film" -> if (device.filmRate > 0) device.filmRate else device.singleRate
-            "duo" -> if (device.duoRate > 0) device.duoRate else device.multiRate
+            "film" -> device.filmRate
+            // مفيش استعارة صامتة: الزوجي ليه سعره، ولو مش متسعّر بيرجع صفر عشان الشاشة تقولها
+            "duo" -> device.duoRate
             "multi" -> device.multiRate
             else -> device.singleRate
         }

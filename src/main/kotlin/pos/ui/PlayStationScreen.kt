@@ -763,17 +763,13 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
 }
 
 /**
- * ترتيب الأجهزة على الشاشة: الشغال الأول، بعده المحجوز، وآخر حاجة الفاضي/الصيانة.
- * وجوه كل مجموعة بالرقم تصاعدي (الرقم بيتقري من اسم الجهاز، ولو مفيش رقم بيتقارن بالاسم).
+ * ترتيب الأجهزة على الشاشة: ثابت برقم الجهاز (PS-001، PS-002…) ومش بيتغير لما الحالة تتغير.
+ * الكارت اللي بيتحرك تحت إيد الكاشير بيخليه يدوس على جهاز تاني، فالترتيب ثابت حتى لو فيه شغال وفاضي.
+ * الرقم بيتقري من اسم الجهاز، ولو مفيش رقم بيتقارن بالكود بعدين بالاسم.
  */
 private fun rankDevices(store: Store, devices: List<PsDevice>): List<PsDevice> {
-    fun rank(d: PsDevice): Int = when {
-        store.psOpenOf(d.id) != null -> 0
-        store.psBookingsOn().any { it.deviceId == d.id } -> 1
-        else -> 2
-    }
     fun num(d: PsDevice): Int = Regex("\\d+").find(d.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE
-    return devices.sortedWith(compareBy({ rank(it) }, { num(it) }, { it.name }))
+    return devices.sortedWith(compareBy({ num(it) }, { it.name }, { it.id }))
 }
 
 /**

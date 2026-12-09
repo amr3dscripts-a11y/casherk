@@ -92,4 +92,28 @@ class PsSettleTest {
         assertTrue(msg.contains("مقفولة") || msg.contains("فاتورة"), msg)
         assertEquals(1, s.db.invoices.size, "اتعملت أكتر من فاتورة لنفس الجلسة")
     }
+
+    // ٥) رقم تحويل متكرر: الفاتورة التانية بترفض وبتقول رقم الفاتورة الأولى
+    @Test fun duplicateTransferNumberIsRefused() {
+        val s = newStore(); val m = manager(s); s.startShift(m, 0.0)
+        val dev = shop(s)
+        val tea = s.addItem("شاي", "بقالة", 20.0, 10.0, "2026-01-01", 10, 1)
+        val sid1 = s.psStart(dev, false, m.name, tier = "single")
+        s.psAddItem(sid1, tea.id)
+        val first = s.psSettle(sid1, Pay.VODAFONE, splits = listOf(PayPart(Pay.VODAFONE, 20.0, 0.0, "T-9911")), by = m)
+        assertNull(first.second, first.second ?: "")
+        val inv1 = s.db.invoices.first { it.id == first.first }
+        assertEquals("T-9911", inv1.parts.first().ref, "رقم التحويل مااتحفظش على الفاتورة")
+
+        val dev2 = s.db.psDevices.first()
+        val sid2 = s.psStart(dev2, false, m.name, tier = "single")
+        s.psAddItem(sid2, tea.id)
+        val second = s.psSettle(sid2, Pay.VODAFONE, splits = listOf(PayPart(Pay.VODAFONE, 20.0, 0.0, "T-9911")), by = m)
+        assertEquals(0L, second.first)
+        val msg = second.second ?: ""
+        assertTrue(msg.contains("متسجل قبل كده"), msg)
+        assertTrue(msg.contains(first.first.toString()), msg)
+        assertEquals(1, s.db.invoices.size, "اتعملت فاتورة برقم تحويل مكرر")
+        assertTrue(s.db.psSessions.first { it.id == sid2 }.open, "الجلسة اتقفلت والرقم مرفوض")
+    }
 }

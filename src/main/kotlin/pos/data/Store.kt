@@ -2301,6 +2301,15 @@ class Store(val dir: File = dataDir()) {
         }
         return closed
     }
+    /** رقم تحويل استُخدم قبل كده في فاتورة تانية؟ بيرجع رقم الفاتورة، أو صفر لو جديد */
+    fun transferRefUsed(ref: String, exceptInvoice: Long = 0L): Long {
+        val r = ref.trim()
+        if (r.isBlank()) return 0L
+        return db.invoices.firstOrNull { inv ->
+            inv.id != exceptInvoice && inv.status != "return" && inv.parts.any { it.ref.trim() == r }
+        }?.id ?: 0L
+    }
+
     /** قفل الجلسة وحسابها بفاتورة واحدة: الوقت + الواي فاي + البنود، والفلوس بتدخل الدرج من نفس مسار البيع.
      *  بيرجع (رقم الفاتورة, رسالة الخطأ). رقم صفر = مفيش فاتورة، والسبب مكتوب. */
     fun psSettle(sessionId: Long, method: String, splits: List<PayPart> = emptyList(), paid: Double = 0.0,
@@ -2327,6 +2336,13 @@ class Store(val dir: File = dataDir()) {
         val need = Math.round((gross - disc) * 100.0) / 100.0
         val owedEff = if (method == Pay.CREDIT) need else Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0
         if (owedEff > 0.004 && customerById(customerId) == null) return 0L to "الدفع آجل محتاج عميل مسجّل — اختار العميل"
+        // حماية رقم التحويل: نفس الرقم مايتحصلش بيه مرتين — الفلوس بتتسجل مرة واحدة والغلط بيتقال على الشاشة
+        splits.forEach { p ->
+            if (p.method != Pay.CASH && p.ref.isNotBlank()) {
+                val used = transferRefUsed(p.ref)
+                if (used > 0L) return 0L to "رقم التحويل " + p.ref.trim() + " متسجل قبل كده في فاتورة رقم " + used + " — راجع الرقم"
+            }
+        }
         val sl = ArrayList<SaleLine>()
         if (timeT > 0.004) sl.add(SaleLine("ps:time:" + s.id, "وقت " + psTierLabel(tier) + " · " + s.deviceName + " · " + m + " دقيقة", timeT, 1))
         if (wifiT > 0.004) sl.add(SaleLine("ps:wifi:" + s.id, "واي فاي · " + wm + " دقيقة", wifiT, 1))
@@ -4356,7 +4372,7 @@ class Store(val dir: File = dataDir()) {
         // حماية: مفيش بيع كاش بمبلغ أقل من الفاتورة (الفرق بيبقى آجل، مش كاش ناقص)
         val md = Math.round(manualDiscount.coerceAtLeast(0.0) * 100.0) / 100.0
         val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) - md + svc
-        val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0) }
+        val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0, it.ref.trim()) }
         val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
         if (splits.isNotEmpty()) {
             // دفع مقسّم: كل سطر طريقة معروفة (مش آجل)، ومجموع الأسطر + الآجل = الفاتورة بالظبط

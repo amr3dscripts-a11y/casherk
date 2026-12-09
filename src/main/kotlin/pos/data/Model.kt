@@ -1057,7 +1057,12 @@ object Pay {
 }
 
 @Serializable
-data class PayPart(val method: String, val amount: Double, val commission: Double = 0.0)
+data class PayPart(
+    val method: String,
+    val amount: Double,
+    val commission: Double = 0.0,
+    val ref: String = ""      // رقم التحويل (فودافون/انستاباي) — بيتحفظ عشان مايتحصلش مرتين بنفس الرقم
+)
 
 data class MethodTotal(val method: String, val count: Int, val total: Double, val commission: Double = 0.0)
 

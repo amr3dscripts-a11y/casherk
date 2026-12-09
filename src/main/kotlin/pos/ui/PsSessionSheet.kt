@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.Pay
+import pos.data.PayPart
 import pos.data.PsSession
 import pos.data.Store
 import pos.data.User
@@ -38,6 +39,10 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
     var custQ by remember { mutableStateOf("") }
     var custId by remember { mutableStateOf("") }
     var settleErr by remember { mutableStateOf<String?>(null) }
+    // تقسيم الدفع: كل طريقة بمبلغها ورقم التحويل بتاعها
+    var splitOn by remember { mutableStateOf(false) }
+    var splitAmts by remember { mutableStateOf(mapOf<String, String>()) }
+    var splitRefs by remember { mutableStateOf(mapOf<String, String>()) }
     val dev = store.db.psDevices.firstOrNull { it.id == live.deviceId }
     val linesTotal = live.lines.sumOf { it.price * it.qty }
     val canCancel = user.role == "manager" || user.allows("refund")
@@ -206,6 +211,38 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     }
                 }
                 Spacer(Modifier.height(dp(8)))
+                GhostBtn(if (splitOn) "دفع مقسوم: شغال — رجّع لطريقة واحدة" else "دفع مقسوم (أكتر من طريقة)", {
+                    splitOn = !splitOn; settleErr = null
+                }, Modifier.fillMaxWidth(), height = 46)
+                if (splitOn) {
+                    val splitSum = Math.round(splitAmts.values.sumOf { it.toDoubleOrNull() ?: 0.0 } * 100.0) / 100.0
+                    val remain = Math.round((needNow - splitSum) * 100.0) / 100.0
+                    Spacer(Modifier.height(dp(6)))
+                    listOf(Pay.CASH, Pay.VODAFONE, Pay.INSTAPAY, Pay.VISA).forEach { pm ->
+                        val txt = splitAmts[pm].orEmpty()
+                        val amt = txt.toDoubleOrNull() ?: 0.0
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(Pay.label(pm), color = if (amt > 0.004) Pal.ink else Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)))
+                            BigField(txt, { v ->
+                                val cleaned = v.filter { c -> c.isDigit() || c == '.' }.take(9)
+                                splitAmts = splitAmts + (pm to cleaned)
+                                settleErr = null
+                            }, "المبلغ", Modifier.width(dp(140)), 48, keyboardNumbers = true)
+                            if (pm != Pay.CASH && amt > 0.004) {
+                                BigField(splitRefs[pm].orEmpty(), { v ->
+                                    splitRefs = splitRefs + (pm to v.take(24)); settleErr = null
+                                }, if (pm == Pay.VODAFONE) "رقم التحويل" else "رقم العملية", Modifier.weight(1f), 48, keyboardNumbers = false)
+                            } else Spacer(Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(dp(5)))
+                    }
+                    Text(
+                        "المقسوم " + money(splitSum) + " · الباقي " + money(remain) + " ج.م",
+                        color = if (Math.abs(remain) < 0.011) Pal.tealDeep else Pal.red,
+                        fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body
+                    )
+                    Spacer(Modifier.height(dp(8)))
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                     BigField(discTxt, { v ->
                         val cleaned = v.filter { c -> c.isDigit() || c == '.' }.take(5)
@@ -239,12 +276,15 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     Text(e, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(8)))
-                PrimaryBtn("اقفل وحاسب " + money(needNow) + " ج.م", {
-                    val res = store.psSettle(live.id, payMethod, customerId = custId, discountPct = discPct, by = user)
+                // التحصيل: طريقة واحدة أو مقسوم — اللي بيتحصل لازم يساوي المطلوب بالظبط، والرفض بيتكتب على الشاشة
+                val settleNow: (List<PayPart>, String) -> Unit = { parts, meth ->
+                    val res = store.psSettle(live.id, meth, splits = parts, customerId = custId, discountPct = discPct, by = user)
                     val e = res.second
                     if (e != null) settleErr = e
                     else {
-                        toast("اتقفلت الجلسة — فاتورة رقم " + res.first + " · " + Pay.label(payMethod) + " " + money(needNow) + " ج.م")
+                        val paidTxt = if (parts.isEmpty()) Pay.label(meth) + " " + money(needNow)
+                            else parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) }
+                        toast("اتقفلت الجلسة — فاتورة رقم " + res.first + " · " + paidTxt + " ج.م")
                         // الفاتورة بتطبع على طول بعد التحصيل — لو مفيش طابعة الرسالة بتظهر للكاشير
                         Thread {
                             val inv = store.db.invoices.firstOrNull { it.id == res.first }
@@ -259,6 +299,20 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                             }
                         }.start()
                         onClose()
+                    }
+                }
+                PrimaryBtn("اقفل وحاسب " + money(needNow) + " ج.م", {
+                    if (!splitOn) settleNow(emptyList(), payMethod)
+                    else {
+                        val parts = splitAmts.entries.mapNotNull { en ->
+                            val a = Math.round((en.value.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+                            if (a > 0.004) PayPart(en.key, a, 0.0, (splitRefs[en.key] ?: "").trim()) else null
+                        }
+                        val sum = Math.round(parts.sumOf { it.amount } * 100.0) / 100.0
+                        if (parts.isEmpty()) settleErr = "التقسيم فاضي — اكتب مبلغ لكل طريقة"
+                        else if (Math.abs(sum - needNow) > 0.011) settleErr =
+                            "المقسوم " + money(sum) + " والمطلوب " + money(needNow) + " — الفرق " + money(Math.round((needNow - sum) * 100.0) / 100.0) + " ج.م"
+                        else settleNow(parts, parts.maxByOrNull { it.amount }?.method ?: Pay.CASH)
                     }
                 }, Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(14)))

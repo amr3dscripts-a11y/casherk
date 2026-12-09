@@ -138,6 +138,7 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
                 Text("هتجرد فين؟", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Chip("في المحل", place == "shop", { setPlace("shop") })
                 Chip("في المخزن", place == "wh", { setPlace("wh") })
+                if (store.db.items.any { it.vqty > 0 }) Chip("في العربية", place == "van", { setPlace("van") })
             }
         }
         Spacer(Modifier.height(dp(8)))

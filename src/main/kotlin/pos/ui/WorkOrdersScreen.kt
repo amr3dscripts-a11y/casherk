@@ -204,8 +204,9 @@ private fun NewWorkOrderDialog(store: Store, user: User, toast: (String) -> Unit
                         workWarrantyMonths = warranty.toIntOrNull() ?: 0
                     ), user
                 )
-                toast("اتعمل أمر شغل رقم " + made.no)
-                onClose()
+                val why = store.writeBlockReason() ?: store.writeFailed()
+                if (made.no <= 0 || why != null) toast(why ?: "أمر الشغل ماتعملش — حاول تاني")
+                else { toast("اتعمل أمر شغل رقم " + made.no); onClose() }
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },

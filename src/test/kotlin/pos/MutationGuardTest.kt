@@ -82,10 +82,11 @@ class MutationGuardTest {
 
     /** عملية تعديل بترجع Unit وبتتنادى كسطر لوحده وبعدها رسالة نجاح: لازم تتأكد من lastWriteError */
     @Test fun unitMutationsWithSuccessToastAreChecked() {
+        // Boolean/Unit (أو من غير نوع رجوع) = نتيجتها ممكن تتنسى؛ String? مستثناها لأن اختبار تاني بيغطيها
         val unitMuts = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
-            (f.body.contains("mutate {") || f.body.contains("mutate{")) &&
-                !Regex(""":\s*(String\?|Boolean|Long|Int|DeliveryOrder|WorkOrder|Pair)""").containsMatchIn(f.sig) &&
-                !f.sig.contains("= mutate")
+            if (!(f.body.contains("mutate {") || f.body.contains("mutate{"))) return@filter false
+            val t = Regex("""\)\s*:\s*([A-Za-z?]+)\s*[{=]""").find(f.sig)?.groupValues?.get(1)
+            t == null || t == "Boolean" || t == "Unit"
         }.map { it.name }.toSet()
         val bad = ArrayList<String>()
         File("src/main/kotlin/pos/ui").listFiles()?.filter { it.name.endsWith(".kt") }?.forEach { f ->

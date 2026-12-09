@@ -1,0 +1,75 @@
+package pos.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import pos.data.*
+
+/**
+ * مقاسات كخصائص + أسعار الفئات (فني/مقاول) — لبنود الكهرباء وقطع الغيار والكاميرات.
+ * المقاسات بتتخزن على الصنف نفسه، والبحث بالمقاس بيستخدمها.
+ */
+@Composable
+fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    val keys = listOf("المقطع", "الأمبير", "القطر", "القاعدة", "الواط", "اللون")
+    fun val0(k: String): String = live.specs[k] ?: ""
+    fun num0(v: Double): String = if (v <= 0.0) "" else if (v == Math.floor(v)) v.toInt().toString() else v.toString()
+
+    var f1 by remember(live.id) { mutableStateOf(val0("المقطع")) }
+    var f2 by remember(live.id) { mutableStateOf(val0("الأمبير")) }
+    var f3 by remember(live.id) { mutableStateOf(val0("القطر")) }
+    var f4 by remember(live.id) { mutableStateOf(val0("القاعدة")) }
+    var f5 by remember(live.id) { mutableStateOf(val0("الواط")) }
+    var f6 by remember(live.id) { mutableStateOf(val0("اللون")) }
+    var tech by remember(live.id) { mutableStateOf(num0(live.techPrice)) }
+    var contr by remember(live.id) { mutableStateOf(num0(live.contractorPrice)) }
+    val vals = listOf(f1, f2, f3, f4, f5, f6)
+
+    WideAlertDialog(width = 780,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                val map = keys.mapIndexedNotNull { i, k -> if (vals[i].isBlank()) null else k to vals[i].trim() }.toMap()
+                val err = store.setItemSpecs(live.id, map,
+                    tech.replace(",", "").toDoubleOrNull() ?: 0.0,
+                    contr.replace(",", "").toDoubleOrNull() ?: 0.0)
+                if (err != null) { toast(err); return@TextButton }
+                toast("اتحفظت المقاسات وأسعار الفئات")
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("مقاسات وأسعار: " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(700)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("سعر البيع للزبون: " + money(live.salePrice) + " ج.م — الفني والمقاول لو سايبين فاضي بياخدوا سعر البيع",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+
+                Text("المقاسات", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(f1, { v -> f1 = v.take(20) }, "المقطع (مم²)", Modifier.width(dp(220)), height = 54)
+                    BigField(f2, { v -> f2 = v.take(20) }, "الأمبير", Modifier.width(dp(220)), height = 54)
+                    BigField(f3, { v -> f3 = v.take(20) }, "القطر (بوصة)", Modifier.width(dp(220)), height = 54)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(f4, { v -> f4 = v.take(20) }, "قاعدة اللمبة", Modifier.width(dp(220)), height = 54)
+                    BigField(f5, { v -> f5 = v.take(20) }, "الواط", Modifier.width(dp(220)), height = 54)
+                    BigField(f6, { v -> f6 = v.take(20) }, "اللون", Modifier.width(dp(220)), height = 54)
+                }
+
+                Text("أسعار الفئات", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(tech, { v -> tech = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر الفني", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
+                    BigField(contr, { v -> contr = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر المقاول", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
+                }
+                Text("المقاسات اللي بتتكتب هنا هي اللي البحث بالمقاس بيدور فيها.",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
+}

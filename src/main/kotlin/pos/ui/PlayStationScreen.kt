@@ -325,6 +325,15 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         BigField(eveFacTxt, { v -> eveFacTxt = v.filter { c -> c.isDigit() || c == '.' }.take(4); store.updateSettings { st -> st.copy(psEveningFactor = eveFacTxt.toDoubleOrNull() ?: 0.0) } }, "مضاعف المساء (1.25)", Modifier.weight(1f), 52, keyboardNumbers = true)
                         Chip("تقريب لأقرب جنيه", store.db.settings.psRoundToPound, { store.updateSettings { st -> st.copy(psRoundToPound = !st.psRoundToPound) } }, Modifier.weight(1.2f), stretch = true)
                     }
+                    // سقف الخصم على الجلسة بالنسبة المئوية: صفر = مفيش سقف، والكاشير مش هيقدر يعديه
+                    var discCapTxt by remember { mutableStateOf(if (store.db.settings.psDiscountCapPct > 0) money(store.db.settings.psDiscountCapPct) else "") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(discCapTxt, { v ->
+                            discCapTxt = v.filter { c -> c.isDigit() || c == '.' }.take(5)
+                            store.updateSettings { st -> st.copy(psDiscountCapPct = (discCapTxt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) }
+                        }, "سقف الخصم %", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        Text("أقصى خصم يسمح به الكاشير على الجلسة · فاضي = مفيش سقف", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(2f))
+                    }
                     // قسم الأفلام: مقفول = كل حاجة الأفلام مستخبية (منصات وأسعار)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         Chip("قسم الأفلام شغال", store.db.settings.filmSection, { store.updateSettings { st -> st.copy(filmSection = !st.filmSection) } }, Modifier.weight(1f), stretch = true)

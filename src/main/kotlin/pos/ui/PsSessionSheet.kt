@@ -3,6 +3,8 @@ package pos.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -11,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import pos.data.Pay
 import pos.data.PsSession
 import pos.data.Store
 import pos.data.User
@@ -27,6 +30,12 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
     var reason by remember { mutableStateOf("") }
     var confirmCancel by remember { mutableStateOf(false) }
     var addOpen by remember { mutableStateOf(false) }
+    // تحصيل الجلسة: طريقة الدفع، الخصم بالنسبة، والعميل لو الدفع آجل
+    var payMethod by remember { mutableStateOf(Pay.CASH) }
+    var discTxt by remember { mutableStateOf("") }
+    var custQ by remember { mutableStateOf("") }
+    var custId by remember { mutableStateOf("") }
+    var settleErr by remember { mutableStateOf<String?>(null) }
     val dev = store.db.psDevices.firstOrNull { it.id == live.deviceId }
     val linesTotal = live.lines.sumOf { it.price * it.qty }
     val canCancel = user.role == "manager" || user.allows("refund")
@@ -46,7 +55,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head)
         },
         text = {
-            Column(Modifier.width(dp(672)).heightIn(max = dp(600))) {
+            Column(Modifier.width(dp(672)).heightIn(max = dp(620)).verticalScroll(rememberScrollState())) {
                 Text("أصناف على الجهاز: ${live.lines.sumOf { it.qty }} · بحساب ${money(linesTotal)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
                 // شريط الجلسة: الشريحة (بتتغير أثناء الجلسة)، الإيقاف المؤقت بسقفه، والماتشات
@@ -123,6 +132,74 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 }
                 Spacer(Modifier.height(dp(8)))
                 GhostBtn("أضف صنف كافيه على الجلسة", { addOpen = true }, Modifier.width(dp(300)), height = 50)
+                // ---------- اقفل وحاسب: الوقت + الواي فاي + الأصناف في فاتورة واحدة ----------
+                Spacer(Modifier.height(dp(12)))
+                HLine()
+                Spacer(Modifier.height(dp(10)))
+                val minsNow = store.psMinutes(live)
+                val timeNow = store.psSessionTimeTotal(live, minsNow)
+                val wifiNow = store.psWifiTotal(live)
+                val grossNow = Math.round((timeNow + wifiNow + linesTotal) * 100.0) / 100.0
+                val capPct = store.db.settings.psDiscountCapPct
+                val discPct = (discTxt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
+                val discNow = Math.round(grossNow * discPct / 100.0 * 100.0) / 100.0
+                val needNow = Math.round((grossNow - discNow) * 100.0) / 100.0
+                Text(
+                    "الحساب: وقت " + minsNow + " د = " + money(timeNow) + " ج.م" +
+                        (if (wifiNow > 0.004) " · واي فاي " + money(wifiNow) else "") +
+                        (if (linesTotal > 0.004) " · أصناف " + money(linesTotal) else ""),
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+                )
+                Spacer(Modifier.height(dp(4)))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("الإجمالي " + money(grossNow) + " ج.م", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.weight(1f))
+                    Text("المطلوب " + money(needNow) + " ج.م", color = Pal.tealDeep, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    listOf(Pay.CASH, Pay.VODAFONE, Pay.INSTAPAY, Pay.VISA, Pay.CREDIT).forEach { pm ->
+                        Chip(Pay.label(pm), payMethod == pm, { payMethod = pm; settleErr = null }, Modifier.weight(1f), stretch = true)
+                    }
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(discTxt, { discTxt = it.filter { c -> c.isDigit() || c == '.' }.take(5); settleErr = null }, "خصم %", Modifier.width(dp(150)), 50)
+                    Text(
+                        if (capPct > 0.0) "سقف الخصم " + money(capPct) + "%" else "مفيش سقف خصم محدد",
+                        color = if (capPct > 0.0 && discPct > capPct + 0.001) Pal.red else Pal.ink2,
+                        fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f)
+                    )
+                }
+                if (payMethod == Pay.CREDIT) {
+                    Spacer(Modifier.height(dp(8)))
+                    BigField(custQ, { custQ = it.take(40); settleErr = null }, "دور على العميل بالاسم أو التليفون", Modifier.fillMaxWidth(), 50)
+                    val found = if (custQ.isBlank()) emptyList() else store.db.customers.filter {
+                        it.name.contains(custQ.trim(), true) || it.phone.contains(custQ.trim())
+                    }.take(4)
+                    found.forEach { c ->
+                        Spacer(Modifier.height(dp(4)))
+                        GhostBtn(c.name + " · " + c.phone + (if (c.id == custId) "  ✓" else ""), { custId = c.id }, Modifier.fillMaxWidth(), height = 44)
+                    }
+                    if (custId.isNotBlank()) {
+                        val c = store.db.customers.firstOrNull { it.id == custId }
+                        Text("آجل على: " + (c?.name ?: ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    }
+                }
+                settleErr?.let { e ->
+                    Spacer(Modifier.height(dp(6)))
+                    Text(e, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(8)))
+                PrimaryBtn("اقفل وحاسب " + money(needNow) + " ج.م", {
+                    val res = store.psSettle(live.id, payMethod, customerId = custId, discountPct = discPct, by = user)
+                    val e = res.second
+                    if (e != null) settleErr = e
+                    else {
+                        toast("اتقفلت الجلسة — فاتورة رقم " + res.first + " · " + Pay.label(payMethod) + " " + money(needNow) + " ج.م")
+                        onClose()
+                    }
+                }, Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(14)))
                 HLine()
                 Spacer(Modifier.height(dp(10)))

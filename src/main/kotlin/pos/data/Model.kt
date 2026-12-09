@@ -343,6 +343,7 @@ data class Settings(
     val psEveningFromHour: Int = 0,       // بداية فترة المساء بالساعة (0 = مفيش مضاعف مساء)
     val psEveningFactor: Double = 0.0,    // مضاعف المساء (1.25 مثلًا). 0 = مقفول
     val psRoundToPound: Boolean = false,  // تقريب الحساب لأقرب جنيه
+    val psDiscountCapPct: Double = 0.0,   // سقف الخصم على جلسة البلايستيشن بالنسبة المئوية (صفر = مفيش سقف)
     val filmSection: Boolean = false,     // قسم الأفلام شغال (منصات + سعر ساعة مستقل). مقفول = كل حاجة الأفلام مستخبية
     val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
     val kitchenPrepMin: Int = 15,          // وقت التحضير المتوقع للطلب بالمطاعم (شاشة المطبخ بتنبه بعد كده)

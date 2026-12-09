@@ -2301,6 +2301,52 @@ class Store(val dir: File = dataDir()) {
         }
         return closed
     }
+    /** قفل الجلسة وحسابها بفاتورة واحدة: الوقت + الواي فاي + البنود، والفلوس بتدخل الدرج من نفس مسار البيع.
+     *  بيرجع (رقم الفاتورة, رسالة الخطأ). رقم صفر = مفيش فاتورة، والسبب مكتوب. */
+    fun psSettle(sessionId: Long, method: String, splits: List<PayPart> = emptyList(), paid: Double = 0.0,
+                 owed: Double = 0.0, customerId: String = "", discountPct: Double = 0.0,
+                 by: User? = null): Pair<Long, String?> {
+        val s = db.psSessions.firstOrNull { it.id == sessionId } ?: return 0L to "الجلسة مش موجودة"
+        if (!s.open) return 0L to "الجلسة مقفولة بالفعل"
+        if (s.invoiceId != 0L) return 0L to "الجلسة دي عليها فاتورة رقم ${s.invoiceId}"
+        val tier = psTierOf(s)
+        val dev0 = db.psDevices.firstOrNull { it.id == s.deviceId }
+        if (psRateFor(dev0, tier) <= 0.0) return 0L to "سعر ${psTierLabel(tier)} مش متحدد — حدده من «الأجهزة والأسعار» الأول"
+        if (method !in Pay.all && method != Pay.CREDIT) return 0L to "طريقة دفع غير معروفة"
+        val m = psMinutes(s)
+        val timeT = Math.round(psSessionTimeTotal(s, m) * 100.0) / 100.0
+        val wm = psWifiMinutes(s)
+        val wifiT = Math.round(psWifiTotal(s) * 100.0) / 100.0
+        val linesT = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0
+        val gross = Math.round((timeT + wifiT + linesT) * 100.0) / 100.0
+        if (gross <= 0.004) return 0L to "مفيش مبلغ على الجلسة — الوقت لسه ما كملش دقيقة ومفيش أصناف"
+        val cap = db.settings.psDiscountCapPct
+        val pct = discountPct.coerceIn(0.0, 100.0)
+        if (cap > 0.0 && pct > cap + 0.001) return 0L to "الخصم ${money(pct)}% أكبر من السقف المسموح (${money(cap)}%)"
+        val disc = Math.round(gross * pct / 100.0 * 100.0) / 100.0
+        val need = Math.round((gross - disc) * 100.0) / 100.0
+        val owedEff = if (method == Pay.CREDIT) need else Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (owedEff > 0.004 && customerById(customerId) == null) return 0L to "الدفع آجل محتاج عميل مسجّل — اختار العميل"
+        val sl = ArrayList<SaleLine>()
+        if (timeT > 0.004) sl.add(SaleLine("ps:time:" + s.id, "وقت " + psTierLabel(tier) + " · " + s.deviceName + " · " + m + " دقيقة", timeT, 1))
+        if (wifiT > 0.004) sl.add(SaleLine("ps:wifi:" + s.id, "واي فاي · " + wm + " دقيقة", wifiT, 1))
+        s.lines.forEach { l -> sl.add(SaleLine(l.itemId, l.name, l.price, l.qty)) }
+        val inv = sell(sl, seller = by, method = method, paid = if (method == Pay.CASH) need else paid,
+            customerId = customerId, owed = owedEff, splits = splits, source = "playstation",
+            stockAlreadyOut = true, manualDiscount = disc)
+        if (inv == 0L) return 0L to "الفاتورة ما اتعملتش — راجع طريقة الدفع والمبلغ (كاش أقل من الإجمالي أو تقسيم مش مطابق)"
+        mutate { d -> d.copy(psSessions = d.psSessions.map { x ->
+            if (x.id != sessionId) x else x.copy(open = false, endTs = nowStamp(), minutes = m, timeTotal = timeT,
+                wifiMinutes = wm, wifiTotal = wifiT, wifiStart = "", invoiceId = inv)
+        }) }
+        val after = db.psSessions.firstOrNull { it.id == sessionId }
+        if (after == null || after.open || after.invoiceId != inv) return inv to "الفاتورة ${inv} اتعملت بس الجلسة ما اتقفلتش — اقفلها من الشاشة"
+        if (m > 0) {
+            assetAddHours(s.deviceId, m / 60.0)
+            s.darts.forEach { b -> assetAddHoursBarcode(b, m / 60.0) }
+        }
+        return inv to null
+    }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
     private fun withQty(i: Item, place: String, q: Int): Item = when (place) {
         "wh" -> i.copy(wqty = q); "van" -> i.copy(vqty = q); else -> i.copy(qty = q)
@@ -4296,7 +4342,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = ""): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0): Long {
         if (lines.isEmpty()) return 0
         // ترخيص منتهي أو ملف مش مقروء = مفيش فاتورة، والكاشير بيشوف رسالة الفشل
         if (beginWrite() != null) { writeBlocked = true; try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}; return 0 }
@@ -4308,7 +4354,8 @@ class Store(val dir: File = dataDir()) {
             if (splits.isEmpty() && !Pay.isCash(method)) return 0
         }
         // حماية: مفيش بيع كاش بمبلغ أقل من الفاتورة (الفرق بيبقى آجل، مش كاش ناقص)
-        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) + svc
+        val md = Math.round(manualDiscount.coerceAtLeast(0.0) * 100.0) / 100.0
+        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) - md + svc
         val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0) }
         val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
         if (splits.isNotEmpty()) {
@@ -4330,7 +4377,7 @@ class Store(val dir: File = dataDir()) {
             invoiceId = id
             // تكلفة FIFO: خصم من طبقات المحل الأقدم تاريخًا، ومتوسط التكلفة الفعلي بيتسجل على السطر (ثابت بعد كده)
             // الهالك التلقائي (wastePct) بيتخصم من الطبقات هو كمان بتكلفته الفعلية، عشان الطبقات تفضل = الرصيد
-            val pcs0 = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+            val pcs0 = if (stockAlreadyOut) emptyMap<String, Int>() else lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             var layers = d.layers
             val fifoCost = HashMap<String, Double>()
             val wasteQty = HashMap<String, Int>()
@@ -4346,9 +4393,12 @@ class Store(val dir: File = dataDir()) {
                     layers = ls2; wasteQty[iid] = w; wasteCost[iid] = avg2
                 }
             }
-            val lines = lines.map { l -> l.copy(cost = fifoCost[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) }
+            val lines = lines.map { l ->
+                if (stockAlreadyOut) l.copy(cost = (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0))
+                else l.copy(cost = fifoCost[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0))
+            }
             val gross = lines.sumOf { it.total }
-            val discount = discountFor(offer, lines)
+            val discount = (discountFor(offer, lines) + md).coerceAtMost(gross)
             val total = gross - discount + svc
             val mEff = if (sp.isNotEmpty()) sp.maxByOrNull { it.amount }!!.method else method
             val credit = mEff == Pay.CREDIT
@@ -4356,7 +4406,7 @@ class Store(val dir: File = dataDir()) {
             val comm = if (sp.isNotEmpty()) sp.sumOf { it.commission } else if (Pay.isCash(method) || credit) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
             val pcs = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
             val autoW = ArrayList<Waste>()
-            val items = d.items.map { item ->
+            val items = if (stockAlreadyOut) d.items else d.items.map { item ->
                 val n = pcs[item.id]
                 if (n == null) item else {
                     val w = wasteQty[item.id] ?: 0

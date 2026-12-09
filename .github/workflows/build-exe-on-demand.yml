@@ -13,6 +13,9 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: write   # عشان نقدر نعلّق الـexe على draft release لما مساحة الـartifacts تخلص
+
 jobs:
   build-exe:
     runs-on: windows-latest
@@ -64,13 +67,35 @@ jobs:
       - name: Build EXE installer
         run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
 
+      # مساحة الـartifacts في الحساب محدودة (٥٠٠ ميجا) وبتقفل البناء كله لما تتملى،
+      # فالفشل هنا مش فشل بناء: بنكمل ونعلّق الملف على draft release بدالها.
       - name: Upload EXE artifact
+        id: artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: OdyCash-exe-1.0.${{ github.run_number }}
           path: build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
           retention-days: 7
+
+      # مساحة release assets مش بتتحسب من مساحة الـartifacts. draft بس — مش منشور ولا تاج إصدار.
+      - name: Attach EXE to a draft release
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exe = Get-ChildItem -Path build/compose/binaries/main/exe/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Host "No exe to attach"; exit 0 }
+          $tag = "build-${{ github.sha }}"
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --draft --title $tag --notes "Build ${{ github.run_number }} - commit ${{ github.sha }} - draft only, not for customers"
+          }
+          gh release upload $tag "$($exe.FullName)" --clobber
+          Write-Host "Attached to draft release:"
+          gh release view $tag --json url -q .url
 
       - name: Show jpackage logs on failure
         if: failure()

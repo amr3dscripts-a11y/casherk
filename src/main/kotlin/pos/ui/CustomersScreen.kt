@@ -145,6 +145,7 @@ fun CustomersScreen(store: Store, user: User, toast: (String) -> Unit) {
                     if (full && bal < -0.009) GhostBtn("صرف رصيد", { advancing = c to "refund" }, Modifier.width(dp(130)), height = 48)
                     if (full) GhostBtn("باركود", {
                         val code = store.ensureCustomerBarcode(c.id)
+                        if (code.isBlank()) { toast(store.writeBlockReason() ?: "مقدرتش أعمل باركود للعميل — حاول تاني"); return@GhostBtn }
                         try {
                             val dir = java.io.File(System.getProperty("user.home"), "Documents/Casherk")
                             val f = CustomerBarcode.save(CustomerBarcode.render(c.name, code, store.db.settings.shopName), dir, "barcode-${code}.png")

@@ -330,6 +330,8 @@ data class Settings(
     val brandMode: String = "both",       // شكل الهوية على الشاشة والفاتورة وتابلت الأسعار: both (صورة واسم) | image (صورة بس) | name (اسم بس)
     val logoPng: String = "",             // شعار المحل: PNG صغير base64 (إضافة جديدة، النسخ القديمة بتتجاهله)
     val licenceActivated: Boolean = false,   // الجهاز اتفعّل مرة واحدة على الأقل (إضافة جديدة، النسخ القديمة بتتجاهلها)
+    val licenceGraceStart: Long = 0,          // بداية أسبوع السماح بالثانية — نسخة في قاعدة البيانات عشان مسح licence.json مايبدأش سماح جديد
+    val licenceSeen: Long = 0,                // آخر تاريخ شافه البرنامج بالثانية: بيكشف رجوع ساعة الجهاز لورا
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
     val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
     val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)

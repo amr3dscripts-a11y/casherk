@@ -80,6 +80,18 @@ class MutationGuardTest {
         assertTrue(bad.isEmpty(), "نتيجة عملية حفظ اترمت من غير ما الكاشير يشوف السبب: " + bad.joinToString("، "))
     }
 
+    /** أي دالة بتكتب تحت synchronized(lock) لازم تعدي على بوابة الترخيص، أو تحمل أنكور الترخيص (بداية/استرجاع) */
+    @Test fun everyLockedWriteIsGuarded() {
+        val allow = setOf("mutate", "retryLoad", "markLicenceActivated")
+        val bad = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
+            val writes = f.body.contains("synchronized(lock)") &&
+                (Regex("\\bdb = ").containsMatchIn(f.body) || f.body.contains("save("))
+            if (!writes || f.name in allow) return@filter false
+            !(f.body.contains("writeBlockReason()") || f.body.contains("beginWrite()") || f.body.contains("licenceAnchor("))
+        }.map { it.name }
+        assertTrue(bad.isEmpty(), "كتابة بتعدي على بوابة الترخيص: " + bad.joinToString("، "))
+    }
+
     @Test fun expiredLicenceRefusesInsteadOfPretending() {
         val dir = Files.createTempDirectory("postest").toFile()
         val st = Store(dir)

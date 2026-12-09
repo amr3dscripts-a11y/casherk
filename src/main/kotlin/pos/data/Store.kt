@@ -276,7 +276,8 @@ class Store(val dir: File = dataDir()) {
         synchronized(lock) {
             try { if (file.exists()) file.copyTo(File(dir, "shop-discarded-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
             loadFailed = false
-            db = seed()
+            // إعادة ضبط المحل مش إعادة ضبط الترخيص: التفعيل وبداية السماح وآخر تاريخ بيفضلوا زي ما هما
+            db = licenceAnchor(seed(), db)
         }
     }
 
@@ -312,8 +313,8 @@ class Store(val dir: File = dataDir()) {
     fun restoreFrom(text: String): String? {
         val d = try { withLayers(withUsernames(json.decodeFromString(Db.serializer(), text))) } catch (t: Throwable) { return "النسخة دي تالفة" }
         try { if (file.exists()) file.copyTo(File(dir, "shop-before-restore-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
-        synchronized(lock) { loadFailed = false; db = d; save(d) }
-        return null
+        synchronized(lock) { loadFailed = false; db = licenceAnchor(d, db); save(d) }
+        return writeFailed()
     }
 
     /** كتابة مع fsync عشان قطع الكهربا ما يسيبش ملف فاضي أو ناقص */
@@ -360,6 +361,18 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** الجهاز اتفعّل مرة: العلامة بتتكتب هنا كمان، فمسح ملف الترخيص مايرجّعوش لحالة «مفعلش ولا مرة» */
+    /** أنكور الترخيص: التفعيل (أو)، بداية السماح (الأقدم)، آخر تاريخ (الأكبر) — عشان مسح licence.json أو استرجاع نسخة قديمة مايرجّعش السماح من الأول */
+    private fun licenceAnchor(fresh: Db, old: Db): Db {
+        val a = old.settings
+        val b = fresh.settings
+        val grace = listOf(a.licenceGraceStart, b.licenceGraceStart).filter { it > 0 }.minOrNull() ?: 0L
+        return fresh.copy(settings = b.copy(
+            licenceActivated = a.licenceActivated || b.licenceActivated,
+            licenceGraceStart = grace,
+            licenceSeen = maxOf(a.licenceSeen, b.licenceSeen)
+        ))
+    }
+
     fun markLicenceActivated() {
         try {
             if (db.settings.licenceActivated) return
@@ -1368,11 +1381,12 @@ class Store(val dir: File = dataDir()) {
     }
     /** بيع نهائي (بورد، IC، أدوات، معدات): على حساب المحل على طول بسعر الجملة */
     fun sellFinal(itemId: String, customerId: String, by: User?): String? = synchronized(lock) {
+        beginWrite()?.let { return it }
         val i = db.items.firstOrNull { it.id == itemId && !it.archived } ?: return "الصنف مش موجود"
         if (customerById(customerId) == null) return "اختار المحل الأول"
         if (availableQty(i) <= 0) return "الصنف خلص"
         val inv = sell(listOf(spareLine(i)), by, null, Pay.CREDIT, 0.0, 0.0, customerId)
-        if (inv == 0L) "الفاتورة ماتعملتش" else null
+        if (inv == 0L) "الفاتورة ماتعملتش" else writeFailed()
     }
 
     // ---------- جرد ----------
@@ -4212,6 +4226,7 @@ class Store(val dir: File = dataDir()) {
     // باركود العميل: 8 أرقام تبدأ بـ99، مش مكرر مع عميل ولا صنف
     fun customerByBarcode(code: String): Customer? = if (code.isBlank()) null else db.customers.firstOrNull { it.barcode == code.trim() }
     fun ensureCustomerBarcode(customerId: String): String {
+        writeBlockReason()?.let { return "" }
         val c = customerById(customerId) ?: return ""
         if (c.barcode.isNotBlank()) return c.barcode
         synchronized(lock) {

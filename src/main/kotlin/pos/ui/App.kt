@@ -61,6 +61,7 @@ fun App(store: Store) {
     LaunchedEffect(Unit) { pos.update.Update.cleanupTemp() }
     LaunchedEffect(Unit) { store.seedCafeDrinks() }
     val uid = userId
+    var toast by remember { mutableStateOf("") }
     // ---------- الترخيص ----------
     // الحالة بتتحسب من الملف المحلي أول حاجة (أوفلاين)، والفحص مع السيرفر في الخلفية بعد ما الشاشة تفتح.
     var showLic by remember { mutableStateOf(false) }
@@ -69,7 +70,8 @@ fun App(store: Store) {
     LaunchedEffect(store.needsSetup) { pos.licence.Licence.evaluate(hasData = !store.needsSetup) }
     LaunchedEffect(Unit) {
         val p0 = pos.licence.Licence.evaluate(hasData = hasData)
-        pos.licence.Licence.onBlocked = { }
+        // أي محاولة تعديل والترخيص موقوف لازم تبان للكاشير بكلام مفهوم، مش تتجاهل بصمت
+        pos.licence.Licence.onBlocked = { toast = "⚠ " + (store.writeBlockReason() ?: "الترخيص موقوف — مفيش أي تعديل بيتحفظ") }
         if (p0 != pos.licence.LicPhase.SETUP && pos.licence.Licence.email().isNotBlank()) {
             pos.licence.LicenceFlow.refresh(store)
         }

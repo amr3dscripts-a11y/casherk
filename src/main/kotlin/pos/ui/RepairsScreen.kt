@@ -187,6 +187,7 @@ private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit,
     var ins by remember { mutableStateOf(if (r0.inspectionFee > 0) num(r0.inspectionFee) else "") }
     var rep by remember { mutableStateOf(if (r0.estimate > 0) num(r0.estimate) else "") }
     var prt by remember { mutableStateOf("") }
+    var pcost by remember { mutableStateOf("") }
     var method by remember { mutableStateOf(Pay.CASH) }
     var err by remember { mutableStateOf("") }
     val total = Math.round(((ins.toDoubleOrNull() ?: 0.0) + (rep.toDoubleOrNull() ?: 0.0) + (prt.toDoubleOrNull() ?: 0.0)) * 100.0) / 100.0
@@ -194,7 +195,7 @@ private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             PrimaryBtn("حصّل " + money(total) + " ج.م", {
-                val (inv, e) = store.collectRepair(id, ins.toDoubleOrNull() ?: 0.0, rep.toDoubleOrNull() ?: 0.0, prt.toDoubleOrNull() ?: 0.0, method, null)
+                val (inv, e) = store.collectRepair(id, ins.toDoubleOrNull() ?: 0.0, rep.toDoubleOrNull() ?: 0.0, prt.toDoubleOrNull() ?: 0.0, method, null, pcost.toDoubleOrNull() ?: 0.0)
                 if (e != null) err = e else { toast("اتحصّل " + money(total) + " ج.م — فاتورة رقم " + inv); onClose() }
             }, Modifier.width(dp(320)), height = 56, enabled = total > 0.004)
         },
@@ -207,6 +208,10 @@ private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit,
                     BigField(ins, { v -> ins = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "سعر الكشف", Modifier.width(dp(200)), height = 56, keyboardNumbers = true)
                     BigField(rep, { v -> rep = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "تكلفة التصليح", Modifier.width(dp(200)), height = 56, keyboardNumbers = true)
                     BigField(prt, { v -> prt = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "قطع غيار على العميل", Modifier.width(dp(220)), height = 56, keyboardNumbers = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(pcost, { v -> pcost = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "تكلفة قطع الغيار (دفعها المحل)", Modifier.width(dp(320)), height = 56, keyboardNumbers = true)
+                    Text("بتخصم من الربح — مش بتتحسب على العميل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }
                 Text("الإجمالي " + money(total) + " ج.م", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Text("طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)

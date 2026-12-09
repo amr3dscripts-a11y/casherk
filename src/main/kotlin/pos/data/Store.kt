@@ -1795,7 +1795,7 @@ class Store(val dir: File = dataDir()) {
 
     /** تحصيل صيانة عند التسليم: كشف + تصليح + قطع غيار = فاتورة بيع حقيقية وقيد في الدرج والتقرير.
      *  تغيير الحالة لوحده مايحملش فلوس. بيرجع (رقم الفاتورة أو 0، رسالة خطأ أو null). */
-    fun collectRepair(id: Long, inspection: Double, repairCost: Double, parts: Double, method: String, by: User?): Pair<Long, String?> {
+    fun collectRepair(id: Long, inspection: Double, repairCost: Double, parts: Double, method: String, by: User?, partsCost: Double = 0.0): Pair<Long, String?> {
         beginWrite()?.let { return 0L to it }
         val r = db.repairs.firstOrNull { it.id == id } ?: return 0L to "الجهاز مش موجود"
         if (r.status == "canceled") return 0L to "الجهاز ملغي"
@@ -1803,19 +1803,21 @@ class Store(val dir: File = dataDir()) {
         val ins = Math.round(inspection.coerceAtLeast(0.0) * 100.0) / 100.0
         val rep = Math.round(repairCost.coerceAtLeast(0.0) * 100.0) / 100.0
         val prt = Math.round(parts.coerceAtLeast(0.0) * 100.0) / 100.0
+        val pcost = Math.round(partsCost.coerceAtLeast(0.0) * 100.0) / 100.0   // اللي المحل دفعه في قطع الغيار — بيخصم من الربح
         val total = Math.round((ins + rep + prt) * 100.0) / 100.0
         if (total <= 0.004) return 0L to "اكتب مبلغ التحصيل (كشف أو تصليح أو قطع غيار)"
         if (method !in Pay.all) return 0L to "اختار طريقة الدفع"
         val dev = (if (r.device.isNotBlank()) r.device else "جهاز") + " — " + r.code
         val lines = ArrayList<SaleLine>()
         if (ins > 0.004) lines.add(SaleLine(itemId = "", name = "كشف عطل " + dev, price = ins, qty = 1, cost = 0.0))
-        if (rep > 0.004) lines.add(SaleLine(itemId = "", name = "تصليح " + dev, price = rep, qty = 1, cost = 0.0))
-        if (prt > 0.004) lines.add(SaleLine(itemId = "", name = "قطع غيار " + dev, price = prt, qty = 1, cost = 0.0))
+        if (rep > 0.004) lines.add(SaleLine(itemId = "", name = "تصليح " + dev, price = rep, qty = 1, cost = pcost))
+        if (prt > 0.004) lines.add(SaleLine(itemId = "", name = "قطع غيار على العميل " + dev, price = prt, qty = 1, cost = 0.0))
+        if (rep <= 0.004 && prt <= 0.004 && ins > 0.004 && pcost > 0.004) lines[0] = lines[0].copy(cost = pcost)
         val inv = sell(lines = lines, seller = by, method = method, paid = if (Pay.isCash(method)) total else 0.0)
         if (inv <= 0L) return 0L to (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني")
         mutate { d -> d.copy(repairs = d.repairs.map {
             if (it.id != id) it else it.copy(status = "delivered", deliveredAt = if (it.deliveredAt.isBlank()) nowStamp() else it.deliveredAt,
-                invoiceId = inv, collected = total)
+                invoiceId = inv, collected = total, partsCost = pcost)
         }) }
         return inv to writeFailed()
     }
@@ -4889,9 +4891,13 @@ class Store(val dir: File = dataDir()) {
     fun lineCost(l: SaleLine): Double =
         (if (l.cost >= 0) l.cost else (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) * l.pieces / l.scale
 
-    fun profitOf(date: String = reportDay()): Double =
-        salesOf(date).sumOf { inv -> inv.lines.sumOf { l -> l.total - lineCost(l) } } -
+    /** الربح التقديري = إجمالي الفاتورة (بعد الخصم وقبل الرسوم) − تكلفة سطورها.
+     *  مجموع السطور مش إجمالي الفاتورة: أي خصم على الفاتورة كان بيخلي الربح أكبر من المبيعات. */
+    fun profitOf(date: String = reportDay()): Double {
+        val p = salesOf(date).sumOf { inv -> inv.total - inv.lines.sumOf { l -> lineCost(l) } } -
             returnRecs(date).sumOf { r -> r.amount - r.lines.sumOf { l -> lineCost(l) } }
+        return Math.round(p * 100.0) / 100.0
+    }
 
     /** توصيل: رسوم الفواتير اللي اتسلمت (مش اللي فشلت) */
     fun failedDelivery(invId: Long): Boolean = db.returns.any { it.invoiceId == invId && it.failedDelivery }

@@ -1342,5 +1342,6 @@ data class Repair(
     val deliveredAt: String = "",
     val note: String = "",
     val invoiceId: Long = 0,           // فاتورة التحصيل عند التسليم
-    val collected: Double = 0.0        // اللي اتحصّل فعلاً على الجهاز
+    val collected: Double = 0.0,       // اللي اتحصّل فعلاً على الجهاز
+    val partsCost: Double = 0.0        // تكلفة قطع الغيار اللي المحل دفعها (بتخصم من الربح)
 )

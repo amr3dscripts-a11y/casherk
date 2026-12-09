@@ -146,6 +146,15 @@ fun KeyboardPanel(t: KbTarget) {
 /** جوه أي نافذة: اللوحة بتترسم جوه كارت النافذة نفسها، مش كنافذة تانية فوقها */
 val LocalKbInline = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * الضغطة بره كارت النافذة: لو لوحة الأرقام فاتحة، الضغطة تقفل اللوحة بس والنافذة تفضل مفتوحة.
+ * غير كده الضغطة تقفل النافذة. القاعدة دي هي اللي بتمنع ضغطة واحدة إنها تقفل النافذة وتتنفذ على
+ * الشاشة اللي وراها في نفس الوقت (كانت بتفتح جلسة على جهاز تاني).
+ */
+fun outsideCardTap(kbOpen: Boolean, closeKeyboard: () -> Unit, closeDialog: () -> Unit) {
+    if (kbOpen) closeKeyboard() else closeDialog()
+}
+
 /** اللوحة نسخة مدمجة جوه النافذة — بتستدعيها النافذة نفسها تحت المحتوى */
 @Composable
 fun KeyboardInlineHost(t: KbTarget) { KeyboardPanel(t) }

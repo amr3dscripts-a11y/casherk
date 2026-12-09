@@ -317,14 +317,15 @@ private fun AutoDialog(
         val kbOpen = Kb.active != null
         Box(
             Modifier.width(winW).height(winH).background(Color(0x55000000)).pointerInput(kbOpen) {
-                detectTapGestures { if (kbOpen) Kb.active = null else onDismissRequest() }
+                detectTapGestures { outsideCardTap(kbOpen, { Kb.active = null }, onDismissRequest) }
             },
             contentAlignment = Alignment.Center
         ) {
             CompositionLocalProvider(LocalKbInline provides true) {
                 Column(Modifier.widthIn(max = maxW).heightIn(max = maxH)) {
-                    Box(Modifier.weight(1f, fill = false).pointerInput(Unit) { detectTapGestures { } }) { body(w) }
+                    // اللوحة فاتحة = المحتوى بياخد اللي فاضل بعد اللوحة، عشان مفاتيحها كلها تفضل جوه الكارت
                     val k = Kb.active
+                    Box(Modifier.weight(1f, fill = k != null).pointerInput(Unit) { detectTapGestures { } }) { body(w) }
                     if (k != null) {
                         Spacer(Modifier.height(dp(8)))
                         KeyboardInlineHost(k)

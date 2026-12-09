@@ -307,5 +307,10 @@ object Licence {
     fun clearError() { lastError = "" }
 
     /** للأختبارات: تصفير الحالة من غير لمس الملفات */
-    internal fun resetForTest(s: LicState, hasData: Boolean, nowSec: Long = System.currentTimeMillis() / 1000) { st = s; evaluate(hasData, nowSec = nowSec) }
+    internal fun resetForTest(s: LicState, hasData: Boolean, nowSec: Long = System.currentTimeMillis() / 1000) {
+        st = s; shopSeen = 0
+        evaluate(hasData, nowSec = nowSec)
+        // الاختبارات بتحسب بأوقات مختلفة، فأنكور الساعة ميتسجلش هنا (وإلا أول evaluate صغير يبقى CLOCK)
+        st = st.copy(lastSeenLocal = s.lastSeenLocal)
+    }
 }

@@ -46,10 +46,11 @@ class PsMoneyTest {
     @Test fun eveningFactorMultipliesOnlyTheEveningShare() {
         val s = newStore()
         s.updateSettings { it.copy(psEveningFromHour = 18, psEveningFactor = 1.25) }
-        val now = LocalDateTime.now().withNano(0)
-        val start = now.toLocalDate().atTime(17, 0)
+        // الجلسة نفسها من ١٧:٠٠ لـ ١٩:٠٠ بالظبط، والوقت الثابت هو اللي بيتحسب (مش الساعة الحالية)
+        val start = LocalDateTime.now().withNano(0).toLocalDate().atTime(17, 0)
+        val until = start.plusHours(2)
         val sess = PsSession(id = 1, deviceId = 1, ratePerHour = 20.0, startTs = start.toString())
-        assertEquals(45.0, s.psSessionTimeTotal(sess, 120, now.toString()), 0.01, "٢٠ + ٢٠×١.٢٥ = ٤٥")
+        assertEquals(45.0, s.psSessionTimeTotal(sess, 120, until.toString()), 0.01, "ساعة بـ٢٠ + ساعة بـ٢٥ = ٤٥")
     }
 
     @Test fun roundingToThePound() {

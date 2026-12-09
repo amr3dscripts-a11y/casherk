@@ -2657,6 +2657,36 @@ class Store(val dir: File = dataDir()) {
         if (k.isBlank()) return emptyList()
         return items.filter { it.specs[k]?.contains(v, true) == true }
     }
+    // ---------- وحدات الصنف بمعامل التحويل ----------
+    /** تعديل وحدات الصنف — للمدير بس */
+    fun setItemUnits(id: String, units: List<ItemUnit>, by: User?): String? {
+        if (by?.role != "manager") return "تعديل الوحدات للمدير بس"
+        if (db.items.none { it.id == id }) return "الصنف مش موجود"
+        val clean = units.filter { it.name.isNotBlank() && it.factor > 0 }.distinctBy { it.name.trim() }
+        if (clean.isEmpty()) return "لازم وحدة واحدة على الأقل"
+        if (clean.none { it.factor == 1 }) return "لازم تكون فيه وحدة أساسية بمعامل ١"
+        mutate { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(units = clean) else it }) }
+        return null
+    }
+    /** وحدات الصنف: المحفوظة، أو الافتراضية (قطعة + علبة لو فيه علبة) */
+    fun unitsOf(item: Item): List<ItemUnit> =
+        if (item.units.isNotEmpty()) item.units
+        else listOf(ItemUnit(if (item.unitWord.isNotBlank()) item.unitWord else "قطعة", 1)) +
+            (if (item.hasPack && item.perPack > 1) listOf(ItemUnit("علبة", item.perPack)) else emptyList())
+    /** سعر الوحدة = سعر القطعة × معاملها */
+    fun priceOfUnit(item: Item, unitName: String): Double {
+        val u = unitsOf(item).firstOrNull { it.name == unitName } ?: return item.salePrice
+        return Math.round(item.salePrice * u.factor * 100.0) / 100.0
+    }
+    /** تحويل كمية من وحدة لوحدة (null لو مش بتنقسم بالظبط) */
+    fun convertQty(item: Item, qty: Int, from: String, to: String): Int? {
+        val fu = unitsOf(item).firstOrNull { it.name == from } ?: return null
+        val tu = unitsOf(item).firstOrNull { it.name == to } ?: return null
+        val pcs = qty * fu.factor
+        if (tu.factor <= 0 || pcs % tu.factor != 0) return null
+        return pcs / tu.factor
+    }
+
     /** بدايل الصنف: بيربط الصنف ببدايله (لو خلص يتباع مكانه) */
     fun setItemAlternatives(id: String, ids: List<String>): String? {
         if (db.items.none { it.id == id }) return "الصنف مش موجود"

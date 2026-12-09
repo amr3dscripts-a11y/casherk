@@ -77,7 +77,8 @@ data class Item(
     val contractorPrice: Double = 0.0,          // سعر المقاول (0 = سعر البيع)
     val rollSize: Int = 0,                      // متر في اللفة (0 = مفيش لفة) — للأسلاك والمواسير
     val vqty: Int = 0,                          // رصيد العربية (مخزن مستقل للمندوب)
-    val altItemIds: List<String> = emptyList()  // بدايل الصنف: لو خلص يتباع مكانه
+    val altItemIds: List<String> = emptyList(), // بدايل الصنف: لو خلص يتباع مكانه
+    val units: List<ItemUnit> = emptyList()     // وحدات الصنف بمعامل التحويل (قطعة/علبة/كرتونة)
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */
@@ -900,6 +901,10 @@ data class Consignment(val id: Long, val ts: String, val holder: String = "", va
                        val lines: List<VanOrderLine> = emptyList(), val settled: Boolean = false, val settledAt: String = "",
                        val returnedQty: Map<String, Int> = emptyMap(), val cash: Double = 0.0,
                        val byName: String = "", val settledBy: String = "", val note: String = "")
+
+/** وحدة بيع للصنف: الاسم والمعامل (كام قطعة فيها) */
+@Serializable
+data class ItemUnit(val name: String = "قطعة", val factor: Int = 1)
 
 /** سطر في أمر التحميل/الرجوع */
 @Serializable

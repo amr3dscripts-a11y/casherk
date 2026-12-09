@@ -280,7 +280,10 @@ object Licence {
             token = token.trim(), expFloor = maxOf(st.expFloor, p.exp), graceDays = p.graceDays.coerceIn(0, 365),
             name = if (st.name.isBlank()) p.shopName else st.name,
             email = if (st.email.isBlank()) p.shopEmail.lowercase() else st.email,
-            lastCheckAt = System.currentTimeMillis(), graceStart = 0L, requestId = ""
+            lastCheckAt = System.currentTimeMillis(), graceStart = 0L, requestId = "",
+            // تحقق ناجح = ساعة الجهاز اتظبطت من السيرفر: بنمسح حجب الساعة ونأكد آخر تاريخ
+            clockOffset = p.iat - System.currentTimeMillis() / 1000,
+            lastSeenLocal = System.currentTimeMillis() / 1000
         )
         save()
         // توكن جديد ساري = مفيش سماح. القبول ده هو المكان الوحيد اللي بيمسح الأنكور

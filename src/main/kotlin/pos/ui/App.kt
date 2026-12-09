@@ -255,6 +255,11 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     Text(store.writeBlockReason() ?: "الكتابة متوقفة: مفيش أي تعديل بيتحفظ.",
                         color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
+                // ساعة الجهاز رجعت لورا: بانر أحمر ثابت بيقول السبب والعلاج
+                if (pos.licence.Licence.phase == pos.licence.LicPhase.CLOCK) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
+                    Text("ساعة الجهاز غلط — النظام للقراءة فقط. ظبط التاريخ والوقت من إعدادات ويندوز.",
+                        color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 // حالة النسخ الاحتياطي على الشاشة الرئيسية: لو واقف أو قديم يبان فورًا
                 val bk = store.backup
                 if (bk.signedIn) {

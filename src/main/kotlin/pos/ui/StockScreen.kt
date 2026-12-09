@@ -299,7 +299,18 @@ private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (St
                 onClose()
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GhostBtn("تيكيت", {
+                    val st = store.db.settings
+                    val mk = mf + mp * w
+                    val err = pos.print.Printers.print(pos.print.GoldTicket.ticket(live.name, live.code, k, w, gram, mk, price, st.shopName, pos.data.nowStamp()), st)
+                    toast(err ?: ("اتطبع تيكيت " + live.name))
+                }, Modifier.width(dp(120)), height = 44)
+                Spacer(Modifier.width(dp(8)))
+                TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) }
+            }
+        },
         title = { Text("الذهب: " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(590)), verticalArrangement = Arrangement.spacedBy(dp(12))) {

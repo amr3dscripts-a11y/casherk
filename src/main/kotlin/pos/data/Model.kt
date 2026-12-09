@@ -71,7 +71,10 @@ data class Item(
     val tareG: Double = 0.0,                    // وزن التارة/العلبة الفارغة بالجرام: بيتخصم من الوزن عند البيع بالكيلو
     val transitQty: Int = 0,                    // بضاعة خرجت مع مندوب التوصيل ولسه ما اتوقعتش (جملة: في الطريق)
     val puffs: Int = 0,                         // ديسپوزابل: عدد السحبات
-    val nicMg: Double = 0.0                     // تركيز النيكوتين (فيب)
+    val nicMg: Double = 0.0,                    // تركيز النيكوتين (فيب)
+    val specs: Map<String, String> = emptyMap(), // مقاسات كخصائص: مقطع السلك، أمبير القاطع، قطر الماسورة، قاعدة اللمبة، الواط، اللون
+    val techPrice: Double = 0.0,                // سعر الفني (0 = سعر البيع)
+    val contractorPrice: Double = 0.0           // سعر المقاول (0 = سعر البيع)
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */

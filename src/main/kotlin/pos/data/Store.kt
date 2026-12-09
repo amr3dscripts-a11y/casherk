@@ -2640,6 +2640,31 @@ class Store(val dir: File = dataDir()) {
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
 
+    // ---------- مقاسات كخصائص وأسعار الفئات (كهرباء وغيرها) ----------
+    /** سعر الصنف حسب فئة العميل: زبون عادي / فني / مقاول */
+    fun priceFor(item: Item, tier: String): Double = when (tier) {
+        "tech" -> if (item.techPrice > 0.0) item.techPrice else item.salePrice
+        "contractor" -> if (item.contractorPrice > 0.0) item.contractorPrice else item.salePrice
+        else -> item.salePrice
+    }
+    /** بحث بالمقاس: مفتاح الخصيصة وقيمتها (مثلًا المقطع = 2) */
+    fun searchBySpec(key: String, value: String, items: List<Item> = liveItems): List<Item> {
+        val k = key.trim(); val v = value.trim()
+        if (k.isBlank()) return emptyList()
+        return items.filter { it.specs[k]?.contains(v, true) == true }
+    }
+    /** كل مفاتيح المقاسات المستخدمة في المحل */
+    fun specKeys(items: List<Item> = liveItems): List<String> = items.flatMap { it.specs.keys }.distinct().sorted()
+    /** حفظ مقاسات وأسعار الفئات على صنف */
+    fun setItemSpecs(id: String, specs: Map<String, String>, tech: Double, contractor: Double): String? {
+        if (db.items.none { it.id == id }) return "الصنف مش موجود"
+        mutate { d0 -> d0.copy(items = d0.items.map {
+            if (it.id != id) it else it.copy(specs = specs.filter { e -> e.key.isNotBlank() && e.value.isNotBlank() },
+                techPrice = tech.coerceAtLeast(0.0), contractorPrice = contractor.coerceAtLeast(0.0))
+        }) }
+        return null
+    }
+
     // ---------- سجل السيريال المحلي: بيع وتركيب ورجوع ----------
     fun serialUnitsLive(): List<SerialUnit> = db.serialUnits.sortedByDescending { it.soldAt }
     fun serialUnit(serial: String): SerialUnit? = db.serialUnits.firstOrNull { it.serial == serial.trim() }

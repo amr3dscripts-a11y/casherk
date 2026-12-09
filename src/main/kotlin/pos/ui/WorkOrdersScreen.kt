@@ -413,6 +413,22 @@ private fun SerialsDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
                                     color = if (u.returned) Pal.red else if (u.installed) Pal.tealDeep else Pal.ink2,
                                     fontSize = fs(16), fontFamily = Body)
                             }
+                            GhostBtn("بطاقة ضمان", {
+                                if (u.warrantyMonths <= 0) {
+                                    val e0 = store.setSerialWarranty(u.serial, store.db.settings.warrantyMonths)
+                                    if (e0 != null) toast(e0) else {
+                                        val live = store.serialUnit(u.serial) ?: u
+                                        val st = store.db.settings
+                                        val err = pos.print.Printers.print(pos.print.WarrantyPrint.card(live, st.shopName, "", pos.data.nowStamp()), st)
+                                        toast(err ?: ("اتطبع ضمان " + live.warrantyMonths + " شهر لحد " + live.warrantyUntil))
+                                    }
+                                } else {
+                                    val live = store.serialUnit(u.serial) ?: u
+                                    val st = store.db.settings
+                                    val err = pos.print.Printers.print(pos.print.WarrantyPrint.card(live, st.shopName, "", pos.data.nowStamp()), st)
+                                    toast(err ?: ("اتطبع ضمان " + live.warrantyMonths + " شهر لحد " + live.warrantyUntil))
+                                }
+                            }, Modifier.width(dp(140)), height = 44)
                             if (!u.installed && !u.returned) GhostBtn("تركيب", {
                                 val e = store.installSerial(u.serial, if (where.isBlank()) "—" else where)
                                 toast(e ?: "اتسجل تركيب الجهاز")

@@ -197,6 +197,19 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     if (e != null) settleErr = e
                     else {
                         toast("اتقفلت الجلسة — فاتورة رقم " + res.first + " · " + Pay.label(payMethod) + " " + money(needNow) + " ج.م")
+                        // الفاتورة بتطبع على طول بعد التحصيل — لو مفيش طابعة الرسالة بتظهر للكاشير
+                        Thread {
+                            val inv = store.db.invoices.firstOrNull { it.id == res.first }
+                            if (inv != null) {
+                                val img = pos.print.Receipt.render(inv, store.db.settings.shopName,
+                                    logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode,
+                                    acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null,
+                                    opts = pos.print.PrintOpts.of(store.db.settings))
+                                val perr = pos.print.Printers.print(img, store.db.settings, silent = true,
+                                    noPrinter = "الفاتورة اتسجلت — مفيش طابعة موصولة")
+                                if (perr != null) toast(perr)
+                            }
+                        }.start()
                         onClose()
                     }
                 }, Modifier.fillMaxWidth(), height = 58)

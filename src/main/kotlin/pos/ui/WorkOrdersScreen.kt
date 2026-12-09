@@ -251,6 +251,8 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
     var start by remember { mutableStateOf("") }
     var months by remember { mutableStateOf("12") }
     var price by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(Pay.CASH) }
+    var renewId by remember { mutableStateOf("") }
     val all = store.contractsLive()
     val due = store.contractsDue(30)
     WideAlertDialog(width = 780,
@@ -273,7 +275,20 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
                                     color = if (c.renewDate <= java.time.LocalDate.now().plusDays(30).toString()) Pal.amber else Pal.ink2,
                                     fontSize = fs(16), fontFamily = Body)
                             }
-                            GhostBtn("تجديد", { toast(store.renewContract(c.id, user) ?: "اتجدد العقد من النهاردة") }, Modifier.width(dp(100)), height = 44)
+                            GhostBtn("تجديد", { renewId = c.id }, Modifier.width(dp(100)), height = 44)
+                        }
+                    }
+                }
+                if (renewId.isNotBlank()) {
+                    val c0 = all.firstOrNull { it.id == renewId }
+                    if (c0 != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            Text("تجديد " + c0.customerName + " — " + money(c0.price) + " ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k }) }
+                            PrimaryBtn("حصّل وجدد", {
+                                val (err, inv) = store.renewContract(c0.id, user, method)
+                                if (err != null) toast(err) else { toast(if (inv > 0L) "اتجدد العقد — فاتورة رقم " + inv else "اتجدد العقد"); renewId = "" }
+                            }, Modifier.width(dp(180)), height = 48)
                         }
                     }
                 }
@@ -288,13 +303,17 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
                     BigField(months, { v -> months = v.filter { c -> c.isDigit() }.take(3) }, "المدة (شهر)", Modifier.width(dp(150)), height = 52, keyboardNumbers = true)
                     BigField(price, { v -> price = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "السعر", Modifier.width(dp(160)), height = 52, keyboardNumbers = true)
                     GhostBtn("أضف العقد", {
-                        val err = store.addContract(MaintenanceContract(
+                        val (err, inv) = store.addContract(MaintenanceContract(
                             customerName = name.trim(), phone = phone.trim(),
                             startDate = start, months = months.toIntOrNull() ?: 12,
                             price = price.toDoubleOrNull() ?: 0.0
-                        ))
-                        if (err != null) toast(err) else { toast("اتضاف العقد"); name = ""; phone = ""; start = ""; price = "" }
+                        ), user, method)
+                        if (err != null) toast(err) else {
+                            toast(if (inv > 0L) "اتضاف العقد — فاتورة رقم " + inv else "اتضاف العقد")
+                            name = ""; phone = ""; start = ""; price = ""
+                        }
                     }, Modifier.width(dp(180)), height = 52)
+                    Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k }) }
                 }
             }
         }

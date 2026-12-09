@@ -24,6 +24,8 @@ import pos.print.Kitchen
 object TableState {
     var active by mutableStateOf(0)
     var onTables by mutableStateOf(true)
+    var bookingId by mutableStateOf(0L)        // حجز الطاولة اللي العميل وصل منه (0 = مفيش)
+    var bookingDeposit by mutableStateOf(0.0)  // عربون الحجز اللي هيتخصم من فاتورة الطاولة
     /** أرقام الطلبات من 100 وطالع هي طلبات سفري (من غير طاولة)؛ أقل من كده طاولات */
     const val TAKE = TAKE_FROM
     fun label(t: Int) = if (t >= TAKE) "سفري ${t - TAKE + 1}" else "$t"
@@ -31,6 +33,7 @@ object TableState {
     /** بعد ما فاتورة الطاولة تتقفل: الطلب يتشال والشاشة ترجع للطاولات */
     fun finishSale(store: Store) {
         if (active > 0) { store.closeTable(active); active = 0; onTables = true }
+        bookingId = 0L; bookingDeposit = 0.0
     }
 }
 
@@ -454,7 +457,14 @@ private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
                         if (b.status == "booked") {
                             GhostBtn("وصل", {
                                 val t = store.arriveTableBooking(b.id)
-                                if (t > 0) { TableState.active = t; TableState.onTables = false; onClose() }
+                                if (t > 0) {
+                                    TableState.active = t; TableState.onTables = false
+                                    val open = if (b.invoiceId == 0L) Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
+                                    TableState.bookingId = b.id
+                                    TableState.bookingDeposit = open
+                                    if (open > 0.004) toast("عربون الحجز " + money(open) + " ج.م هيتخصم من فاتورة الطاولة")
+                                    onClose()
+                                }
                             }, Modifier.width(dp(90)), height = 44)
                             GhostBtn("إلغاء", { cancelId = b.id; reason = "" }, Modifier.width(dp(100)), height = 44)
                         }

@@ -3056,6 +3056,25 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
     /** العميل وصل: الحجز يتعلّم «وصل» ويرجع رقم الطاولة اللي تتفتح */
+    /** العربون اتحصّل مرة واحدة: بيتعلّم على الحجز مع رقم الفاتورة اللي اتخصم فيها */
+    fun markBookingDepositUsed(bookingId: Long, invoiceId: Long): String? {
+        beginWrite()?.let { return it }
+        val b = db.tableBookings.firstOrNull { it.id == bookingId } ?: return "الحجز مش موجود"
+        if (b.invoiceId > 0L) return null
+        mutate { d -> d.copy(tableBookings = d.tableBookings.map {
+            if (it.id != bookingId) it else it.copy(invoiceId = invoiceId, depositUsed = it.deposit)
+        }) }
+        return writeFailed()
+    }
+    /** عربون حجز لسه مااتخصمش على طاولة: بيرجع (الحجز، المبلغ) */
+    fun bookingDepositOpen(bookingId: Long): Pair<TableBooking, Double>? {
+        val b = db.tableBookings.firstOrNull { it.id == bookingId } ?: return null
+        if (b.invoiceId > 0L) return null
+        val rest = Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
+        if (rest <= 0.004) return null
+        return b to rest
+    }
+
     fun arriveTableBooking(id: Long): Int {
         val b = db.tableBookings.firstOrNull { it.id == id } ?: return 0
         if (b.status != "booked") return 0
@@ -3410,12 +3429,21 @@ class Store(val dir: File = dataDir()) {
             .mapValues { (_, v) -> Math.round(v.sumOf { (if (it.collected > 0.004) it.collected else it.value) * it.commissionPct / 100.0 } * 100.0) / 100.0 }
     }
 
-    fun addContract(c: MaintenanceContract): String? {
-        beginWrite()?.let { return it }
-        if (c.customerName.isBlank()) return "اكتب اسم العميل"
-        if (c.startDate.isBlank()) return "اكتب تاريخ بداية العقد"
-        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts + c.copy(startDate = toIsoDate(c.startDate))) }
-        return writeFailed()
+    /** إنشاء عقد صيانة: لو ليه سعر بيتحصّل فاتورة حقيقية وقيد في الدرج والتقرير. مفيش عقد بسعر من غير فلوس. */
+    fun addContract(c: MaintenanceContract, by: User? = null, method: String = Pay.CASH): Pair<String?, Long> {
+        beginWrite()?.let { return it to 0L }
+        if (c.customerName.isBlank()) return "اكتب اسم العميل" to 0L
+        if (c.startDate.isBlank()) return "اكتب تاريخ بداية العقد" to 0L
+        val price = Math.round(c.price.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (price > 0.004 && method !in Pay.all) return "اختار طريقة الدفع" to 0L
+        var inv = 0L
+        if (price > 0.004) {
+            val line = SaleLine(itemId = "", name = "عقد صيانة " + c.months + " شهر — " + c.customerName.trim(), price = price, qty = 1, cost = 0.0)
+            inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) price else 0.0)
+            if (inv <= 0L) return (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني") to 0L
+        }
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts + c.copy(startDate = toIsoDate(c.startDate), invoiceId = inv)) }
+        return writeFailed() to inv
     }
     fun contractsLive(): List<MaintenanceContract> = db.maintenanceContracts.filter { it.active }.sortedBy { it.renewDate }
     /** عقود محتاجة تجديد خلال عدد أيام (تنبيه قبل التجديد) */
@@ -3424,11 +3452,20 @@ class Store(val dir: File = dataDir()) {
         return contractsLive().filter { it.renewDate.isNotBlank() && it.renewDate <= limit }
     }
     /** تجديد عقد: بينقل بدايته لليوم ويسجله */
-    fun renewContract(id: String, by: User?): String? {
-        beginWrite()?.let { return it }
-        val c = db.maintenanceContracts.firstOrNull { it.id == id } ?: return "العقد مش موجود"
-        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true) else it }) }
-        return writeFailed()
+    /** تجديد العقد: بيمد التاريخ وبيسجل التحصيل — تجديد من غير فلوس مرفوض. */
+    fun renewContract(id: String, by: User?, method: String = Pay.CASH): Pair<String?, Long> {
+        beginWrite()?.let { return it to 0L }
+        val c = db.maintenanceContracts.firstOrNull { it.id == id } ?: return "العقد مش موجود" to 0L
+        val price = Math.round(c.price.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (price > 0.004 && method !in Pay.all) return "اختار طريقة الدفع" to 0L
+        var inv = 0L
+        if (price > 0.004) {
+            val line = SaleLine(itemId = "", name = "تجديد عقد صيانة " + c.months + " شهر — " + c.customerName.trim(), price = price, qty = 1, cost = 0.0)
+            inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) price else 0.0)
+            if (inv <= 0L) return (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني") to 0L
+        }
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true, invoiceId = if (inv > 0L) inv else it.invoiceId) else it }) }
+        return writeFailed() to inv
     }
 
     // ---------- فيب: عمر الكويل وتنبيه التغيير ----------
@@ -4477,7 +4514,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0): Long {
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0): Long {
         if (lines.isEmpty()) return 0
         // ترخيص منتهي أو ملف مش مقروء = مفيش فاتورة، والكاشير بيشوف رسالة الفشل
         if (beginWrite() != null) { writeBlocked = true; try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}; return 0 }
@@ -4493,16 +4530,18 @@ class Store(val dir: File = dataDir()) {
         val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) - md + svc
         val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0, it.ref.trim()) }
         val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
+        // مدفوع قبل الفاتورة (عربون حجز طاولة): الفلوس اتسجلت في الدرج وقت الحجز، فبتقلل المطلوب دلوقتي ومش بتتحسب تاني
+        val preIn = Math.round(prepaid.coerceAtLeast(0.0).coerceAtMost((needAmt - owedIn).coerceAtLeast(0.0)) * 100.0) / 100.0
         if (splits.isNotEmpty()) {
             // دفع مقسّم: كل سطر طريقة معروفة (مش آجل)، ومجموع الأسطر + الآجل = الفاتورة بالظبط
             if (sp.isEmpty() || sp.any { it.method == Pay.CREDIT || it.method !in Pay.all }) return 0
-            if (Math.abs(sp.sumOf { it.amount } + owedIn - needAmt) > 0.011) return 0
+            if (Math.abs(sp.sumOf { it.amount } + owedIn + preIn - needAmt) > 0.011) return 0
             if (owedIn > 0.004 && customerById(customerId) == null) return 0
         } else if (owedIn > 0.004) {
             // دفع جزء والباقي آجل: لازم عميل موجود، والباقي مش أكتر من الفاتورة، واللي اتدفع يغطي الباقي من الفاتورة
             if (customerById(customerId) == null) return 0
             if (owedIn > needAmt + 0.005) return 0
-            if (paid + 0.005 < needAmt - owedIn + (if (delivery) deliveryFee else 0.0)) return 0
+            if (paid + 0.005 < needAmt - owedIn - preIn + (if (delivery) deliveryFee else 0.0)) return 0
         } else if (Pay.isCash(method) && paid > 0) {
             if (paid + 0.005 < needAmt + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)) return 0
         }
@@ -4571,15 +4610,15 @@ class Store(val dir: File = dataDir()) {
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
-                    workDay = workDay(),
+                    workDay = workDay(), prepaid = preIn,
                 ),
                 txns = if (sp.isNotEmpty()) d.txns + sp.mapIndexed { i, p -> Txn(
                     id = d.nextTxn + i, ts = nowStamp(), invoiceId = id, kind = "payment", method = p.method,
                     amount = p.amount, commission = p.commission, total = p.amount + p.commission,
                     seller = seller?.name ?: "", lines = 1, workDay = workDay()) }
-                else if (credit || total - minOf(owedIn, total) <= 0.004) d.txns else d.txns + Txn(
+                else if (credit || total - minOf(owedIn, total) - preIn <= 0.004) d.txns else d.txns + Txn(
                     id = d.nextTxn, ts = nowStamp(), invoiceId = id, kind = "payment", method = mEff,
-                    amount = total - minOf(owedIn, total), commission = comm, total = total - minOf(owedIn, total) + comm,
+                    amount = total - minOf(owedIn, total) - preIn, commission = comm, total = total - minOf(owedIn, total) - preIn + comm,
                     seller = seller?.name ?: "", lines = 1, workDay = workDay()
                 )
             )

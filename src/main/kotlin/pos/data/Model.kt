@@ -177,6 +177,7 @@ data class Invoice(
     val balanceUsed: Double = 0.0,   // جزء اتدفع من رصيد العميل (جوه owed، وبيتقفل بحركة applied)
     val owed: Double = 0.0,          // جزء من الفاتورة اتسجل آجل على العميل (دفع جزء والباقي عليه)
     val service: Double = 0.0,       // رسوم الخدمة (مطاعم: للأكل في المطعم بس)، جوه total
+    val prepaid: Double = 0.0,        // مبلغ مدفوع قبل الفاتورة (عربون حجز) — جوه الدرج قبلها فمش بيتحسب تاني
     val chequeNo: String = "",        // رقم الشيك لو الدفع بشيك
     val chequeDue: String = "",       // تاريخ استحقاق الشيك
     val table: Int = 0,              // رقم الطاولة (مطاعم). 0 = مش طاولة، ومن TAKE_FROM وطالع = سفري
@@ -523,7 +524,9 @@ data class TableBooking(
     val name: String = "", val phone: String = "", val note: String = "",
     val deposit: Double = 0.0, val depositMethod: String = Pay.CASH,
     val status: String = "booked", val byName: String = "", val byId: String = "", val ts: String = "",
-    val cancelReason: String = ""
+    val cancelReason: String = "",
+    val invoiceId: Long = 0,          // فاتورة الطاولة اللي العربون اتخصم فيها
+    val depositUsed: Double = 0.0     // العربون اللي اتخصم فعلاً من الفاتورة (أو اترد)
 )
 
 /** سطر في طلب مسبق: الصنف بمواصفاته (مقاس، طبقات، نكهة، كتابة، صورة مرجعية) */
@@ -668,6 +671,7 @@ data class MaintenanceContract(
     val price: Double = 0.0,
     val renewDaysBefore: Int = 15,           // تنبيه قبل التجديد بكام يوم
     val active: Boolean = true,
+    val invoiceId: Long = 0,                 // آخر فاتورة تحصيل للعقد (إنشاء أو تجديد)
     val note: String = ""
 ) {
     /** تاريخ التجديد = البداية + المدة */

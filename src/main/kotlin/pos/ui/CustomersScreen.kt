@@ -171,6 +171,7 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
     var name by remember { mutableStateOf(c?.name ?: "") }
     var phone by remember { mutableStateOf(c?.phone ?: "") }
     var limit by remember { mutableStateOf(c?.limit?.takeIf { it > 0 }?.let { money(it).replace(",", "") } ?: "") }
+    var tier by remember { mutableStateOf(c?.tier ?: 0) }
     var err by remember { mutableStateOf("") }
     WideAlertDialog(
         width = 488,
@@ -179,7 +180,8 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
             TextButton(tip = "حفظ", onClick = {
                 if (name.isBlank()) { err = "اكتب اسم العميل"; return@TextButton }
                 val lim = limit.toDoubleOrNull() ?: 0.0
-                if (c == null) store.newCustomer(name, phone, lim) else store.upsertCustomer(c.copy(name = name.trim(), phone = phone.trim(), limit = lim))
+                if (c == null) { val nc = store.newCustomer(name, phone, lim); store.setCustomerTier(nc.id, tier) }
+                else store.upsertCustomer(c.copy(name = name.trim(), phone = phone.trim(), limit = lim, tier = tier))
                 toast("اتحفظ: ${name.trim()}"); onDismiss()
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -197,6 +199,13 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
                 BigField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, "رقم التليفون (واتساب)", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                 BigField(limit, { limit = it.filter { ch -> ch.isDigit() || ch == '.' } }, "حد الآجل للموظف (اختياري، فاضي = من غير حد)", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                 Text("الحد بيمنع الموظف بس لو الفاتورة هتعدّيه. المدير بيتنبّه ويقدر يكمّل.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                Text("شريحة سعر العميل (بتتطبّق لوحدها في البيع)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                    store.tierNames().forEachIndexed { i, tn ->
+                        Chip(tn, tier == i, { tier = i }, modifier = Modifier.weight(1f))
+                    }
+                }
+                Text("الشريحة بتخصم سعر الجملة من غير ما الموظف يفتكر. تقدر تعدّل أسعار الشرائح من شاشة الأصناف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontFamily = Body)
             }
         }

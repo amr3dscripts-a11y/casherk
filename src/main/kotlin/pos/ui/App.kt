@@ -171,7 +171,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
         "البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "serial" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null),
         "القاعة" to listOf("ps" to "البلايستيشن"),
-        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة")),
+        "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "van" to "العربية", "deadstock" to "أصناف راكدة")),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
@@ -333,6 +333,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "workorders" -> WorkOrdersScreen(store, user) { toast = it }
                         "shifts" -> if (user.allows("reports")) ShiftsScreen(store, user)
                         "testing" -> if (spare) TestingScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "van" -> if (user.allows("stock")) VanScreen(store, user) { toast = it }
                         "stock" -> if (user.allows("stock")) StockScreen(store, user) { toast = it }
                         "suppliers" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "suppliers")
                         "orders" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "orders")

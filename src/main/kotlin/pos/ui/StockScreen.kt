@@ -540,11 +540,14 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
     val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
+    // نوع النشاط اللي الصنف بيظهر فيه — الصنف بيتختم بنوعه وقت الإنشاء، وده بيتيح تحويله لو اتعمل في النوع الغلط
+    var itemType by remember(item?.id) { mutableStateOf(item?.type?.ifBlank { BusinessTypes.effective(store.db.settings) } ?: BusinessTypes.effective(store.db.settings)) }
+
     fun finish(ni0: Item): Item {
         var ni = ni0
         if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
         if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
-        ni = ni.copy(mods = parseMods())
+        ni = ni.copy(mods = parseMods(), type = itemType)
         if (ni != ni0) store.upsertItem(ni)
         return ni
     }
@@ -683,6 +686,16 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     if (group.isNotBlank() && !exact)
                         Chip("+ إنشاء مجموعة «${group.trim()}»", false, { group = group.trim() })
                 }
+                Spacer(Modifier.height(dp(14)))
+                lbl("نوع النشاط اللي الصنف بيظهر فيه")
+                BusinessTypes.all.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        row.forEach { t -> Chip(t.label, itemType == t.id, { itemType = t.id }) }
+                    }
+                    Spacer(Modifier.height(dp(8)))
+                }
+                Text("الصنف بيظهر في شاشة البيع بتاعة نوعه بس. غيّره من هنا لو اتعمل في النوع الغلط.",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 if (looseOn) {
                     Spacer(Modifier.height(dp(16)))
                     lbl("نوع الوحدة")

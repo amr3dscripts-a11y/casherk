@@ -175,6 +175,8 @@ data class Invoice(
     val balanceUsed: Double = 0.0,   // جزء اتدفع من رصيد العميل (جوه owed، وبيتقفل بحركة applied)
     val owed: Double = 0.0,          // جزء من الفاتورة اتسجل آجل على العميل (دفع جزء والباقي عليه)
     val service: Double = 0.0,       // رسوم الخدمة (مطاعم: للأكل في المطعم بس)، جوه total
+    val chequeNo: String = "",        // رقم الشيك لو الدفع بشيك
+    val chequeDue: String = "",       // تاريخ استحقاق الشيك
     val table: Int = 0,              // رقم الطاولة (مطاعم). 0 = مش طاولة، ومن TAKE_FROM وطالع = سفري
     val source: String = "",         // مصدر الطلب (مطاعم): صالة | سفري | دليفري | تطبيق — نص عربي جاهز للطباعة والتقارير
     val parts: List<PayPart> = emptyList(), // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
@@ -998,14 +1000,17 @@ object Pay {
     const val VODAFONE = "vodafone"
     const val INSTAPAY = "instapay"
     const val VISA = "visa"
+    const val CHEQUE = "cheque"   // شيك: مش كاش، وليه تاريخ استحقاق
     const val CREDIT = "credit"   // آجل: مش جوه all عشان مش طريقة قبض
     // مصروف اتدفع من بره الدرج (كارت أو المالك دفع من جيبه): مابيلمسش رصيد الدرج خالص
     const val OUTSIDE = "outside"
 
+    // الشيك مش جوه all لحد ما شاشة البيع تجمع رقمه وتاريخ استحقاقه
     val all = listOf(CASH, VODAFONE, INSTAPAY, VISA)
 
     fun label(m: String): String = when (m) {
         CASH -> "كاش"
+        CHEQUE -> "شيك"
         VODAFONE -> "فودافون كاش"
         INSTAPAY -> "إنستاباي"
         VISA -> "فيزا"
@@ -1016,6 +1021,7 @@ object Pay {
 
     fun short(m: String): String = when (m) {
         CASH -> "كاش"
+        CHEQUE -> "شيك"
         VODAFONE -> "فودافون كاش"
         INSTAPAY -> "إنستاباي"
         VISA -> "فيزا"

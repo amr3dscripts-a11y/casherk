@@ -243,7 +243,7 @@ private fun RecipeDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
                 if (err != null) { toast(err); return@TextButton }
                 val fresh = store.db.items.firstOrNull { it.id == live.id }
                 if (fresh != null) store.upsertItem(fresh.copy(tareG = (tare.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)))
-                toast("اتحفظت الوصفة، تكلفة الصنف " + money(cost) + " ج.م")
+                toast(store.lastWriteError() ?: ("اتحفظت الوصفة، تكلفة الصنف " + money(cost) + " ج.م"))
                 onClose()
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -301,7 +301,7 @@ private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (St
                 if (k <= 0) { toast("اختار العيار الأول"); return@TextButton }
                 if (w <= 0) { toast("اكتب وزن القطعة بالجرام"); return@TextButton }
                 store.setItemGold(live.id, k, w, mp, mf)
-                toast("اتحفظت القطعة، وسعرها " + money(price) + " ج.م")
+                toast(store.lastWriteError() ?: ("اتحفظت القطعة، وسعرها " + money(price) + " ج.م"))
                 onClose()
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -450,7 +450,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
                 val b = newBuy.replace(",", "").toDoubleOrNull()
                 store.restock(item.id, n, if (b != null && b > 0) b / mult else -1.0)
                 if (b != null && b > 0) store.upsertItem(store.db.items.first { it.id == item.id }.copy(buyPrice = b / mult, buyDate = today()))
-                toast("${item.name}: اتضاف ${item.stockText(n)} (الكمية دلوقتي ${item.stockText(item.qty + n)})")
+                toast(store.lastWriteError() ?: ("${item.name}: اتضاف ${item.stockText(n)} (الكمية دلوقتي ${item.stockText(item.qty + n)})"))
                 onClose()
             }) { Text("زوّد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -588,7 +588,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
                 }
                     finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { applySizes(it.id) }.also(onCreated)
-                    toast("اتضاف: $name")
+                    toast(store.lastWriteError() ?: ("اتضاف: $name"))
                     name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
               }
@@ -634,7 +634,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         needsCompletion = if (s > 0) false else item.needsCompletion,
 models = if (spare) modelList() else item.models, wholePrice = if (spare) (wholeP.replace(",", "").toDoubleOrNull() ?: 0.0) else item.wholePrice, warrantyMonths = if (spare) (warr.toIntOrNull() ?: 0) else item.warrantyMonths))
                     applySizes(item.id)
-                    toast("اتحفظ: $name")
+                    toast(store.lastWriteError() ?: ("اتحفظ: $name"))
                 }
                 onClose()
             }) { Text(if (item == null) "إضافة" else "حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }

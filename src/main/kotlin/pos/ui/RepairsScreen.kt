@@ -155,11 +155,11 @@ private fun RepairDialog(store: Store, existing: Repair?, toast: (String) -> Uni
                         val id = store.repairAdd(rec, by = "")
                         if (id > 0) {
                             val saved = store.repairById(id)
-                            toast("اتسجل — كود الجهاز " + (saved?.code ?: ""))
+                            toast(store.lastWriteError() ?: ("اتسجل — كود الجهاز " + (saved?.code ?: "")))
                             if (saved != null) { printRepair(store, saved, toast, label = true); printRepair(store, saved, toast, label = false) }
                             onClose()
                         } else err = "مش قادر أسجل دلوقتي."
-                    } else { store.repairUpdate(rec); toast("اتحفظ — " + rec.code); onClose() }
+                    } else { store.repairUpdate(rec); toast(store.lastWriteError() ?: ("اتحفظ — " + rec.code)); onClose() }
                 }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58)
             }
         }

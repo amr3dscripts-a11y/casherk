@@ -73,7 +73,7 @@ fun CoilsScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Spacer(Modifier.width(dp(8)))
                         GhostBtn("تعديل", { editing = c }, Modifier.width(dp(90)), height = 44)
                         Spacer(Modifier.width(dp(8)))
-                        GhostBtn("مسح", { store.removeCoil(c.id); toast("اتمسح الكويل") }, Modifier.width(dp(80)), height = 44, tint = Pal.red)
+                        GhostBtn("مسح", { store.removeCoil(c.id); toast(store.lastWriteError() ?: ("اتمسح الكويل")) }, Modifier.width(dp(80)), height = 44, tint = Pal.red)
                     }
                 }
             }

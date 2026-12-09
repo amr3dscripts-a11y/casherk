@@ -274,7 +274,11 @@ private fun StartCount(store: Store, user: User, place: String, setPlace: (Strin
             width = 198,
             onDismissRequest = { delUuid = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(tip = "تأكيد المسح", onClick = { delUuid?.let { store.backup.deleteCount(it) }; delUuid = null; toast("اتمسحت ورقة الجرد من السجل") }) {
+                TextButton(tip = "تأكيد المسح", onClick = {
+                    val e = delUuid?.let { store.backup.deleteCount(it) }
+                    delUuid = null
+                    toast(e ?: "اتمسحت ورقة الجرد من السجل")
+                }) {
                     Text("مسح نهائي", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
             },
             dismissButton = { TextButton(tip = "رجوع", onClick = { delUuid = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },

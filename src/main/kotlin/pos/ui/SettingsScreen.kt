@@ -82,7 +82,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 if (store.db.settings.logoPng.isNotBlank()) LogoImage(store.db.settings.logoPng, 96)
                 PrimaryBtn(if (store.db.settings.logoPng.isBlank()) "اختار صورة الشعار" else "غيّر الشعار", {
                     val b = Logo.pick()
-                    if (b != null) { store.setLogo(b); toast("الشعار اتحفظ") } else toast("⚠️ مقدرتش أقرا الصورة دي")
+                    if (b != null) { store.setLogo(b); toast(store.lastWriteError() ?: ("الشعار اتحفظ")) } else toast("⚠️ مقدرتش أقرا الصورة دي")
                 }, Modifier.width(dp(240)), height = 56)
                 if (store.db.settings.logoPng.isNotBlank()) GhostBtn("شيل الشعار", { store.setLogo(""); toast("الشعار اتشال") }, Modifier.width(dp(170)), height = 56)
             }
@@ -662,7 +662,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             onDismiss = { edit = null; creating = false },
             onSaved = { name ->
                 edit = null; creating = false
-                toast("الحساب «$name» اتحفظ")
+                toast(store.lastWriteError() ?: ("الحساب «$name» اتحفظ"))
             }
         )
     }

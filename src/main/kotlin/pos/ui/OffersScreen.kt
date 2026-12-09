@@ -74,7 +74,7 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
     if (showAdd) {
         AddOfferDialog(store, preset, onDismiss = { showAdd = false; preset = null }) { name ->
             showAdd = false; preset = null
-            toast("العرض «$name» اتحفظ وشغال دلوقتي")
+            toast(store.lastWriteError() ?: ("العرض «$name» اتحفظ وشغال دلوقتي"))
         }
     }
 
@@ -86,7 +86,7 @@ fun OffersScreen(store: Store, toast: (String) -> Unit) {
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(tip = "امسح", onClick = { store.deleteOffer(o.id); confirmDelete = null; toast("العرض اتمسح") }) {
+                TextButton(tip = "امسح", onClick = { store.deleteOffer(o.id); confirmDelete = null; toast(store.lastWriteError() ?: ("العرض اتمسح")) }) {
                     Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
             },

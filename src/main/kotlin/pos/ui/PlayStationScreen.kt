@@ -792,7 +792,7 @@ private fun AssetsDialog(store: Store, user: User, onClose: () -> Unit, toast: (
                     store.maintSave(asset.id, work.trim().ifBlank { "صيانة" }, user.name,
                         cost.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0, reset, note.trim())
                     maintFor = null
-                    toast("اتسجلت صيانة ${asset.name} — العدّاد كان ${asset.hours.toInt()} س")
+                    toast(store.lastWriteError() ?: ("اتسجلت صيانة ${asset.name} — العدّاد كان ${asset.hours.toInt()} س"))
                 }) { Text("سجل الصيانة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(tip = "رجوع", onClick = { maintFor = null }) { Text("رجوع", fontSize = fs(17), fontFamily = Body) } },
@@ -998,7 +998,7 @@ private fun PlatformsDialog(store: Store, toast: (String) -> Unit, onClose: () -
             TextButton(tip = "حفظ", onClick = {
                 draft.forEach { store.platformSave(it) }
                 onClose()
-                toast("اتحفظت المنصات · حمل الشهر ${money(store.platformsMonthly())} ج.م")
+                toast(store.lastWriteError() ?: ("اتحفظت المنصات · حمل الشهر ${money(store.platformsMonthly())} ج.م"))
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },

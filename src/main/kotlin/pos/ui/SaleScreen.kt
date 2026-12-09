@@ -790,7 +790,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 cart.addAll(inv.lines); store.dropHeld(inv.id); showHeld = false
                             }) { Text("استكمال", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
                             TextButton(tip = "إلغاء", onClick = {
-                                if (confirmDropId == inv.id) { store.dropHeld(inv.id); confirmDropId = 0; toast("اتلغت الفاتورة المعلقة والقطع رجعت متاحة") }
+                                if (confirmDropId == inv.id) { store.dropHeld(inv.id); confirmDropId = 0; toast(store.lastWriteError() ?: "اتلغت الفاتورة المعلقة والقطع رجعت متاحة") }
                                 else confirmDropId = inv.id
                             }) {
                                 Text(if (confirmDropId == inv.id) "متأكد؟ اضغط تاني للإلغاء" else "إلغاء", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)

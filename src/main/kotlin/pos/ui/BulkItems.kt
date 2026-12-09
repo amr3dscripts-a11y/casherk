@@ -87,7 +87,7 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
             TextButton(onClick = {
                 if (rows.isEmpty()) { toast("مفيش سطور صالحة") } else {
                     store.addItemsBulk(rows)
-                    toast("اتضاف ${rows.size} ${itemsWord(rows.size)} — راجع الأسعار والكميات من القايمة")
+                    toast(store.lastWriteError() ?: "اتضاف ${rows.size} ${itemsWord(rows.size)} — راجع الأسعار والكميات من القايمة")
                     onClose()
                 }
             }) { Text("ضيف ${rows.size} ${itemsWord(rows.size)}", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }

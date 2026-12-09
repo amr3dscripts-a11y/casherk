@@ -450,11 +450,11 @@ private fun ColumnScope.NewOrder(store: Store, toast: (String) -> Unit, onDone: 
     Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
         PrimaryBtn("حفظ الطلب (اتبعت للمورد)", {
             val o = store.createOrder(sup!!, lines.toList(), false, note)
-            toast("اتسجل الطلب ${o.number} · مستني البضاعة"); onDone()
+            toast(store.lastWriteError() ?: ("اتسجل الطلب ${o.number} · مستني البضاعة")); onDone()
         }, Modifier.weight(1.4f), color = Pal.tealBtn, enabled = ok)
         GhostBtn("حفظ كمسودة", {
             val o = store.createOrder(sup!!, lines.toList(), true, note)
-            toast("اتحفظت المسودة"); onDone()
+            toast(store.lastWriteError() ?: ("اتحفظت المسودة")); onDone()
         }, Modifier.weight(1f), enabled = ok)
         GhostBtn("رجوع", onCancel, Modifier.width(dp(150)))
     }
@@ -474,7 +474,8 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
             TextButton(tip = "حفظ", onClick = {
                 if (name.isBlank()) { toast("اكتب اسم المورد"); return@TextButton }
                 if (s == null) onCreated(store.newSupplier(name, phone, notes)) else store.upsertSupplier(s.copy(name = name.trim(), phone = phone.trim(), notes = notes.trim()))
-                toast("اتحفظ: ${name.trim()}"); onDismiss()
+                val e2 = store.lastWriteError()
+                if (e2 != null) toast(e2) else { toast("اتحفظ: ${name.trim()}"); onDismiss() }
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = {

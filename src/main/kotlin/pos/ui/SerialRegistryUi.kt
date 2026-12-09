@@ -226,7 +226,7 @@ private fun SerialMinePane(store: Store, toast: (String) -> Unit) {
                 Spacer(Modifier.height(dp(8)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     if (r.state == "stolen") {
-                        GhostBtn("اتسترجع", { store.serialSetState(r.id, "recovered"); toast("اتسجل إن الجهاز اتسترجع") }, Modifier.width(dp(150)), height = 46)
+                        GhostBtn("اتسترجع", { store.serialSetState(r.id, "recovered"); toast(store.lastWriteError() ?: ("اتسجل إن الجهاز اتسترجع")) }, Modifier.width(dp(150)), height = 46)
                         GhostBtn("اسحب البلاغ", { store.serialSetState(r.id, "withdrawn"); toast("البلاغ اتسحب من عندك") }, Modifier.width(dp(160)), height = 46)
                     }
                     if (!r.uploaded && r.proof != "local") {

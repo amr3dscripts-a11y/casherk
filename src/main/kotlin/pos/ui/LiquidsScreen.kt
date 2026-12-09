@@ -70,7 +70,7 @@ fun LiquidsScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (expired) Pill("منتهي", Pal.red, Pal.red.copy(alpha = 0.12f))
                         else if (soonOne) Pill("قرب يخلص", Pal.amber, Pal.amberSoft)
                         Spacer(Modifier.width(dp(10)))
-                        GhostBtn("مسح", { store.removeVapeLiquid(l.id); toast("اتمسح السائل") }, Modifier.width(dp(80)), height = 44, tint = Pal.red)
+                        GhostBtn("مسح", { store.removeVapeLiquid(l.id); toast(store.lastWriteError() ?: ("اتمسح السائل")) }, Modifier.width(dp(80)), height = 44, tint = Pal.red)
                     }
                 }
             }

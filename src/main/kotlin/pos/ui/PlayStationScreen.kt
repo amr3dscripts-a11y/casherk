@@ -200,6 +200,44 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         PsSessionSheet(store, user, sess, toast) { closing = null }
     }
 
+    // تجهيز الجلسة من كارت الجهاز. النافذة دي كانت موجودة واتشالت بالغلط في كوميت البار (ee579e4)،
+    // فزرار «جهّز الجلسة» بقى بيظبط حالة `starting` ومفيش حاجة بتقراها — يعني دوسة ميتة من غير أي رسالة.
+    starting?.let { dev ->
+        var cName by remember(dev.id) { mutableStateOf("") }
+        var cPhone by remember(dev.id) { mutableStateOf("") }
+        var cErr by remember(dev.id) { mutableStateOf("") }
+        fun prep(multi: Boolean, mode: String = "play") {
+            val id = store.psStart(dev, multi, user.name, cName, cPhone, mode = mode, pending = true)
+            if (id <= 0L) {
+                // نفس فئة «النجاح الكاذب»: مفيش نجاح من غير كتابة، والسبب بيظهر في نفس السطر
+                cErr = store.writeBlockReason() ?: store.writeFailed() ?: "الجهاز مشغول — اقفل الجلسة اللي عليه الأول"
+                return
+            }
+            starting = null
+            toast("اتجهزت جلسة على " + dev.name + " — دوس «بدء الجلسة» لما العميل يقعد")
+        }
+        WideAlertDialog(width = 520,
+            onDismissRequest = { starting = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {},
+            dismissButton = { TextButton(tip = "رجوع", onClick = { starting = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("تجهيز " + dev.name, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("السعر بالساعة: فردي " + money(dev.singleRate) + " ج.م · ملتي " + money(dev.multiRate) + " ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                        PrimaryBtn("فردي", { prep(false) }, Modifier.weight(1f), color = Pal.tealBtn, height = 60)
+                        PrimaryBtn("ملتي", { prep(true) }, Modifier.weight(1f), color = Pal.accent, height = 60)
+                    }
+                    if (store.db.settings.filmSection && dev.filmRate > 0) {
+                        PrimaryBtn("فيلم · " + money(dev.filmRate) + " ج.م/س", { prep(false, "film") }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 56)
+                    }
+                    BigField(cName, { cName = it; cErr = "" }, "اسم العميل (اختياري)", Modifier.fillMaxWidth(), height = 54)
+                    BigField(cPhone, { cPhone = it.filter { c -> c.isDigit() }.take(15); cErr = "" }, "تليفونه (اختياري)", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+                    if (cErr.isNotBlank()) Text(cErr, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
+    }
+
     if (assetsOpen) {
         AssetsDialog(store, user, { assetsOpen = false }, toast)
     }

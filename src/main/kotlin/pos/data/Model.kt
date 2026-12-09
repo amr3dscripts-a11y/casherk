@@ -78,7 +78,8 @@ data class Item(
     val rollSize: Int = 0,                      // متر في اللفة (0 = مفيش لفة) — للأسلاك والمواسير
     val vqty: Int = 0,                          // رصيد العربية (مخزن مستقل للمندوب)
     val altItemIds: List<String> = emptyList(), // بدايل الصنف: لو خلص يتباع مكانه
-    val units: List<ItemUnit> = emptyList()     // وحدات الصنف بمعامل التحويل (قطعة/علبة/كرتونة)
+    val units: List<ItemUnit> = emptyList(),    // وحدات الصنف بمعامل التحويل (قطعة/علبة/كرتونة)
+    val tierPrices: List<Double> = emptyList()  // أسعار شرائح الجملة (نص جملة/جملة/جملة خاصة) — 0 = سعر التجزئة
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */
@@ -335,6 +336,7 @@ data class Settings(
     val deliveryEnabled: Boolean = false,  // التوصيل متفعّل للنشاط (ملابس وموبايلات: بيتفعّل من الإعدادات)
     val repCommissionPct: Double = 0.0,     // عمولة المندوب: نسبة من التحصيل (0 = مفيش عمولة)
     val warrantyMonths: Int = 3,            // ضمان الشغل الافتراضي بالشهور (المدير يغيّره من الإعدادات)
+    val tierNames: List<String> = listOf("تجزئة", "نص جملة", "جملة", "جملة خاصة"),  // أسماء شرائح السعر الأربعة (قابلة للتسمية)
     val deliveryAreaFees: Map<String, Double> = emptyMap(),  // سعر مقترح لكل منطقة — اقتراح بس، الكاشير بيغيّره أو يخليه صفر
     val deliveryApps: List<DeliveryApp> = emptyList(),       // تطبيقات التوصيل: أسماء ونسب يضيفها المدير
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
@@ -860,7 +862,8 @@ data class MobileCount(val uuid: String, val number: String = "", val name: Stri
 
 /** عميل آجل. limit = أقصى دين مسموح للموظف (0 = من غير حد) */
 @Serializable
-data class Customer(val id: String, val name: String, val phone: String = "", val limit: Double = 0.0, val barcode: String = "")
+data class Customer(val id: String, val name: String, val phone: String = "", val limit: Double = 0.0, val barcode: String = "",
+                    val tier: Int = 0)   // شريحة السعر: 0 تجزئة | 1 نص جملة | 2 جملة | 3 جملة خاصة
 
 /** تحصيل من عميل: بيدخل الدرج (cash) أو طريقة تحويل */
 @Serializable

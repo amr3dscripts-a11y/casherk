@@ -3187,6 +3187,44 @@ class Store(val dir: File = dataDir()) {
         .groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
         .mapValues { (_, v) -> Math.round(v.sumOf { it.total } * 100.0) / 100.0 }
 
+    // ---------- شرائح أسعار الجملة وحد الائتمان ----------
+    fun tierNames(): List<String> = if (db.settings.tierNames.size == 4) db.settings.tierNames else listOf("تجزئة", "نص جملة", "جملة", "جملة خاصة")
+    fun setTierName(index: Int, name: String): String? {
+        if (index !in 0..3) return "الشريحة غلط"
+        if (name.isBlank()) return "اكتب اسم الشريحة"
+        val names = tierNames().toMutableList()
+        names[index] = name.trim()
+        mutate { d -> d.copy(settings = d.settings.copy(tierNames = names)) }
+        return null
+    }
+    /** سعر الصنف لشريحة: 0 = تجزئة، والباقي بيرجع لسعر التجزئة لو الشريحة مش متسعّرة */
+    fun priceForTier(item: Item, tier: Int): Double {
+        if (tier !in 1..3) return item.salePrice
+        val p = item.tierPrices.getOrNull(tier - 1) ?: 0.0
+        return if (p > 0.0) p else item.salePrice
+    }
+    fun customerTier(customerId: String): Int = db.customers.firstOrNull { it.id == customerId }?.tier ?: 0
+    fun priceForCustomer(item: Item, customerId: String): Double = priceForTier(item, customerTier(customerId))
+    fun setCustomerTier(id: String, tier: Int): String? {
+        if (tier !in 0..3) return "الشريحة لازم تكون من ٠ لـ ٣"
+        if (db.customers.none { it.id == id }) return "العميل مش موجود"
+        mutate { d -> d.copy(customers = d.customers.map { if (it.id == id) it.copy(tier = tier) else it }) }
+        return null
+    }
+    fun setItemTierPrices(id: String, prices: List<Double>): String? {
+        if (db.items.none { it.id == id }) return "الصنف مش موجود"
+        mutate { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(tierPrices = prices.take(3).map { p -> p.coerceAtLeast(0.0) }) else it }) }
+        return null
+    }
+    /** تحذير حد الائتمان: رسالة لو التجاوز، أو null لو مسموح (البيع بيتم والمدير هو اللي يسمح) */
+    fun creditWarning(customerId: String, extra: Double): String? {
+        val c = db.customers.firstOrNull { it.id == customerId } ?: return null
+        if (c.limit <= 0.0) return null
+        val bal = balanceAsOf(customerId, nowStamp())
+        if (bal + extra <= c.limit + 0.001) return null
+        return "العميل " + c.name + " عدّى حد الائتمان: عليه " + "%.2f".format(bal) + " والحد " + "%.2f".format(c.limit) + " — التجاوز محتاج موافقة المدير"
+    }
+
     // ---------- شراء كسر الذهب من العملاء ----------
     /** شراء كسر: بيتسجل باسم البائع، والمبلغ بيخرج من الدرج كمصروف «شراء كسر» */
     fun buyScrap(sellerName: String, sellerPhone: String, sellerIdNo: String, karat: Int, weightG: Double,

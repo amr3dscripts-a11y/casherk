@@ -3948,6 +3948,28 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(status = status, deliveredTs = if (status == "delivered") nowStamp() else it.deliveredTs) else it }) }
         return writeFailed()
     }
+    /** تحصيل باقي طلب مسبق عند التسليم: فاتورة بيع بالباقي، قيد في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالطلب.
+     *  لو الباقي صفر (اتدفع كله عربون) الطلب يتقفل من غير أي حركة فلوس. بيرجع (رقم الفاتورة أو 0، رسالة خطأ أو null). */
+    fun collectPreorderBalance(id: Long, method: String, by: User?): Pair<Long, String?> {
+        beginWrite()?.let { return 0L to it }
+        val p = db.preorders.firstOrNull { it.id == id } ?: return 0L to "الطلب مش موجود"
+        if (p.status == "canceled") return 0L to "الطلب ملغي"
+        if (p.status == "delivered") return 0L to "الطلب اتسلم خلاص"
+        val rest = Math.round((p.total - p.deposit).coerceAtLeast(0.0) * 100.0) / 100.0
+        if (rest <= 0.004) {
+            setPreorderStatus(id, "delivered", by)?.let { return 0L to it }
+            return 0L to null
+        }
+        if (method !in Pay.all) return 0L to "اختار طريقة الدفع"
+        val costTot = p.lines.sumOf { l -> (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.qty }
+        val line = SaleLine(itemId = "", name = "باقي طلب مسبق رقم " + p.id, price = rest, qty = 1, cost = Math.round(costTot * 100.0) / 100.0)
+        val inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) rest else 0.0)
+        if (inv <= 0L) return 0L to (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني")
+        setPreorderStatus(id, "delivered", by)?.let { return inv to it }
+        mutate { d -> d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(invoiceId = inv) else it }) }
+        return inv to writeFailed()
+    }
+
     /** إلغاء طلب مسبق بسبب إلزامي، والعربون الكاش بيرجع بمصروف مربوط بالسبب (بعد بوابة الدرج) */
     fun cancelPreorder(id: Long, reason: String, by: User?): String? {
         beginWrite()?.let { return it }

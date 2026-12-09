@@ -33,6 +33,7 @@ private fun specLine(l: PreorderLine): String = listOfNotNull(
 fun PreordersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var cancelId by remember { mutableStateOf(0L) }
+    var deliverId by remember { mutableStateOf(0L) }
     val list = store.preordersLive()
     Column(Modifier.fillMaxSize().padding(dp(16))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -48,15 +49,16 @@ fun PreordersScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Text("مفيش طلبات مسبقة لسه. اضغط «طلب جديد +» واكتب العميل والميعاد ومواصفات التورتة أو الحلويات.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             }
         } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
-            list.forEach { p -> PreorderCard(store, p, user, toast, onCancel = { cancelId = p.id }) }
+            list.forEach { p -> PreorderCard(store, p, user, toast, onCancel = { cancelId = p.id }, onDeliver = { deliverId = p.id }) }
         }
     }
     if (adding) NewPreorderDialog(store, user, toast) { adding = false }
     if (cancelId > 0L) CancelPreorderDialog(store, cancelId, user, toast) { cancelId = 0L }
+    if (deliverId > 0L) DeliverPreorderDialog(store, deliverId, user, toast) { deliverId = 0L }
 }
 
 @Composable
-private fun PreorderCard(store: Store, p: Preorder, user: User, toast: (String) -> Unit, onCancel: () -> Unit) {
+private fun PreorderCard(store: Store, p: Preorder, user: User, toast: (String) -> Unit, onCancel: () -> Unit, onDeliver: () -> Unit) {
     CardBox(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -82,7 +84,7 @@ private fun PreorderCard(store: Store, p: Preorder, user: User, toast: (String) 
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
             if (p.status == "new") Chip("تحت التنفيذ", false, { val e = store.setPreorderStatus(p.id, "working", user); toast(e ?: "الطلب بقى تحت التنفيذ") })
             if (p.status == "working") Chip("جاهز", false, { val e = store.setPreorderStatus(p.id, "ready", user); toast(e ?: "الطلب جاهز للاستلام") })
-            if (p.status == "ready") Chip("اتسلم", false, { val e = store.setPreorderStatus(p.id, "delivered", user); toast(e ?: "الطلب اتسلم") })
+            if (p.status == "ready") Chip("اتسلم", false, onDeliver)
             Chip("توصيل", false, {
                 val d = store.addPreorderDelivery(p, 0.0, "", user)
                 val why = store.writeBlockReason() ?: store.writeFailed()
@@ -195,6 +197,46 @@ private fun CancelPreorderDialog(store: Store, id: Long, user: User, toast: (Str
                 Text((p?.customer ?: "") + " — عربون " + money(p?.deposit ?: 0.0) + " ج.م", color = Pal.ink, fontSize = fs(18), fontFamily = Body)
                 Text("السبب إلزامي، ولو العربون كاش بيرجع من الدرج بمصروف مسمّى.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 BigField(reason, { reason = it.take(80) }, "سبب الإلغاء", Modifier.fillMaxWidth(), height = 56)
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        })
+}
+
+/** تسليم طلب مسبق: بيع الباقي فاتورة حقيقية (قيد في الدرج والتقرير في نفس اللحظة)، أو قفل الطلب لو الباقي صفر */
+@Composable
+private fun DeliverPreorderDialog(store: Store, id: Long, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    var method by remember { mutableStateOf(Pay.CASH) }
+    var err by remember { mutableStateOf("") }
+    val p = store.db.preorders.firstOrNull { it.id == id }
+    if (p == null) { onClose(); return }
+    val rest = Math.round((p.total - p.deposit).coerceAtLeast(0.0) * 100.0) / 100.0
+    WideAlertDialog(width = 720, maxHeight = 520,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            PrimaryBtn(if (rest <= 0.004) "اقفل الطلب" else "حصّل " + money(rest) + " ج.م", {
+                val (inv, e) = store.collectPreorderBalance(id, method, user)
+                if (e != null) err = e
+                else {
+                    toast(if (rest <= 0.004) "الطلب اتقفل — الباقي صفر" else "اتحصّل " + money(rest) + " ج.م — فاتورة رقم " + inv)
+                    onClose()
+                }
+            }, Modifier.width(dp(320)), height = 56)
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("تسليم طلب مسبق رقم " + p.id, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text(p.customer + (if (p.phone.isNotBlank()) " · " + p.phone else "") + " · تسليم " + fmtDate(p.dueDate) + " " + p.dueTime, color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                Text("الإجمالي " + money(p.total) + " · العربون " + money(p.deposit) + " · الباقي " + money(rest) + " ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                if (rest <= 0.004) {
+                    Text("الباقي صفر — الطلب هيتقفل من غير أي حركة فلوس.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                } else {
+                    Text("طريقة تحصيل الباقي", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k; err = "" }) }
+                    }
+                    Text("المبلغ هيتسجل في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالطلب.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
                 if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         })

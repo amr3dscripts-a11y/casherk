@@ -842,6 +842,7 @@ class Store(val dir: File = dataDir()) {
                 }
                 val baseQty = if (r.qty > 0) r.qty else 0   // الكمية بتوصل هنا بالوحدة الصغرى (الكيلو = 1000)
                 items = items + Item(
+                    type = BusinessTypes.effective(d0.settings),
                     id = "MS-%04d".format(code),
                     name = r.name.trim(),
                     group = r.group.ifBlank { "أخرى" },
@@ -1044,7 +1045,8 @@ class Store(val dir: File = dataDir()) {
         mutate { d ->
             val maxCode = items.mapNotNull { it.code.substringAfter("-").toIntOrNull() }.maxOrNull() ?: 0
             d.copy(
-                items = d.items + items,
+                // الأصناف اللي جاية من ملف استيراد بتتختم بنوع المحل الحالي، فمابتختلطش مع نوع تاني
+                items = d.items + items.map { if (it.type.isBlank()) it.copy(type = BusinessTypes.effective(d.settings)) else it },
                 customers = d.customers + customers,
                 invoices = d.invoices + invoices,
                 purchases = d.purchases + purchases,
@@ -1114,6 +1116,7 @@ class Store(val dir: File = dataDir()) {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
+            type = BusinessTypes.effective(db.settings),
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
             buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim(),

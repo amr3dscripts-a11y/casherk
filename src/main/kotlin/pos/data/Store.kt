@@ -2657,6 +2657,19 @@ class Store(val dir: File = dataDir()) {
         if (k.isBlank()) return emptyList()
         return items.filter { it.specs[k]?.contains(v, true) == true }
     }
+    /** بدايل الصنف: بيربط الصنف ببدايله (لو خلص يتباع مكانه) */
+    fun setItemAlternatives(id: String, ids: List<String>): String? {
+        if (db.items.none { it.id == id }) return "الصنف مش موجود"
+        val known = db.items.map { it.id }.toSet()
+        val clean = ids.filter { it != id && it in known }.distinct()
+        mutate { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(altItemIds = clean) else it }) }
+        return null
+    }
+    fun alternativesOf(id: String): List<Item> =
+        db.items.firstOrNull { it.id == id }?.altItemIds?.mapNotNull { a -> liveItems.firstOrNull { it.id == a } } ?: emptyList()
+    /** البدايل المتاحة فعلًا في المحل */
+    fun alternativesInStock(id: String): List<Item> = alternativesOf(id).filter { it.qty > 0 }
+
     /** كل مفاتيح المقاسات المستخدمة في المحل */
     fun specKeys(items: List<Item> = liveItems): List<String> = items.flatMap { it.specs.keys }.distinct().sorted()
     /** حفظ مقاسات وأسعار الفئات على صنف */

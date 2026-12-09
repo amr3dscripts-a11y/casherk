@@ -76,7 +76,8 @@ data class Item(
     val techPrice: Double = 0.0,                // سعر الفني (0 = سعر البيع)
     val contractorPrice: Double = 0.0,          // سعر المقاول (0 = سعر البيع)
     val rollSize: Int = 0,                      // متر في اللفة (0 = مفيش لفة) — للأسلاك والمواسير
-    val vqty: Int = 0                           // رصيد العربية (مخزن مستقل للمندوب)
+    val vqty: Int = 0,                          // رصيد العربية (مخزن مستقل للمندوب)
+    val altItemIds: List<String> = emptyList()  // بدايل الصنف: لو خلص يتباع مكانه
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */

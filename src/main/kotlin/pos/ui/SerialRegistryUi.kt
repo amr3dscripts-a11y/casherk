@@ -170,9 +170,12 @@ private fun SerialReportPane(store: Store, user: User, toast: (String) -> Unit) 
             GhostBtn(if (busy) "بيبعت…" else "سجّل البلاغ", {
                 if (!SerialRegistry.valid(imei)) toast("رقم السيريال لازم ١٤–١٦ رقم")
                 else if (localOnly) {
-                    store.serialSave(imei, "local", "", "", "", "", note, "local", false, user.name)
-                    toast("الشك اتسجل عندك — مابيطلعش للسجل")
-                    imei = ""; note = ""; reportNo = ""; ownerName = ""; ownerPhone = ""
+                    val sid = store.serialSave(imei, "local", "", "", "", "", note, "local", false, user.name)
+                    if (sid <= 0L) toast(store.writeBlockReason() ?: store.writeFailed() ?: "الشك ماتسجلش — حاول تاني")
+                    else {
+                        toast("الشك اتسجل عندك — مابيطلعش للسجل")
+                        imei = ""; note = ""; reportNo = ""; ownerName = ""; ownerPhone = ""
+                    }
                 } else if (proof == "police" && reportNo.isBlank()) toast("اكتب رقم البلاغ/المحضر")
                 else if (proof == "owner_box" && ownerName.isBlank()) toast("اكتب اسم المالك")
                 else if (proof == "owner_box" && ownerPhone.isBlank()) toast("اكتب تليفون المالك")

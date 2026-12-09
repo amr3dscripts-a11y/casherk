@@ -202,6 +202,18 @@ object ExcelImport {
                 skipped++; return@forEachIndexed
             }
             val ut = unitOf(r["الوحدة"])
+            // المخطط: صف بوحدة أو قسم من نشاط تاني مايتسجلش، وبيتقال للمدير في تقرير الاستيراد
+            val rowGroup = r["المجموعة"]?.trim().takeUnless { it.isNullOrBlank() } ?: "أخرى"
+            val schemaWhy = run {
+                val sch = BizSchema.of(db.settings)
+                val tLabel = BusinessTypes.of(BusinessTypes.effective(db.settings)).label
+                when {
+                    ut !in sch.units -> "الوحدة «" + BizSchema.unitAr(ut) + "» مش من نشاط «" + tLabel + "» — المسموح: " + sch.units.joinToString("، ") { BizSchema.unitAr(it) }
+                    rowGroup !in sch.groups -> "القسم «" + rowGroup + "» مش من أقسام «" + tLabel + "» — الصف ده اتخطى"
+                    else -> null
+                }
+            }
+            if (schemaWhy != null) { issues += ImportIssue(rowNo, schemaWhy); skipped++; return@forEachIndexed }
             val sc = scaleOf(ut)
             toAdd += Item(
                 id = java.util.UUID.randomUUID().toString().substring(0, 8),

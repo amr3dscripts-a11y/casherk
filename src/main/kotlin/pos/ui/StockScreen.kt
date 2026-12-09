@@ -548,7 +548,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
         if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
         ni = ni.copy(mods = parseMods(), type = itemType)
-        if (ni != ni0) store.upsertItem(ni)
+        if (ni != ni0) store.upsertItem(ni)?.let { why -> toast(why) }
         return ni
     }
 

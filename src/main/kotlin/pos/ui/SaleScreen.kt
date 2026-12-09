@@ -122,6 +122,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         return true
     }
     fun add(item: Item, unit: Int = 1): Boolean {
+        // صنف مش من نشاط المحل مايتباعش، والسبب بيظهر للكاشير مش بيسكت
+        pos.data.BizSchema.checkItem(store.db.settings, item)?.let { why -> toast("مايتباعش: " + why); return false }
         if (item.salePrice <= 0 && !item.loose) {
             if (user.allows("prices")) { zeroPriceTxt = ""; zeroPriceFor = item } else toast("الصنف ده لسه من غير سعر، اطلب من المدير يحدده")
             return false

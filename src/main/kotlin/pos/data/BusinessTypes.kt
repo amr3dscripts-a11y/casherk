@@ -75,7 +75,7 @@ object BusinessTypes {
     fun effective(s: Settings): String = s.businessType.ifBlank { "general" }
     fun isSpare(s: Settings): Boolean = s.businessType == "spare"
     /** الأقسام اللي نوع النشاط بيملكها — مصدر واحد للقائمة والتنقل والاختصارات والتقارير */
-    fun sectionsOf(s: Settings): Set<String> = of(effective(s)).sections
+    fun sectionsOf(s: Settings): Set<String> = BizSchema.tabsOf(s)
     fun owns(s: Settings, tab: String): Boolean = tab in sectionsOf(s)
 
     /** الكافيه مفيش فيه كيلو ولا لتر ولا متر: وحدة الصنف «قطعة» بس.
@@ -94,10 +94,6 @@ object BusinessTypes {
     fun hasTables(s: Settings): Boolean = effective(s) == "restaurant" || (effective(s) == "sweets" && s.hasHall)
 
     /** الوحدات المسموحة للنوع: الحلويات كيلو وقطعة بس (مفيش لتر ولا متر)، والباقي زي ما كان */
-    fun unitsOf(s: Settings): Set<String> = when (effective(s)) {
-        "sweets" -> setOf("piece", "kg")
-        "restaurant", "play", "mobile", "spare", "gold", "vape", "camera" -> setOf("piece")
-        else -> setOf("piece", "kg", "l", "m")
-    }
+    fun unitsOf(s: Settings): Set<String> = BizSchema.unitsOf(s)
 
 }

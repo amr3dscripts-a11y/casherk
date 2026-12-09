@@ -123,6 +123,9 @@ object CsvItems {
             if (r.unit.isNotBlank() && unit == "piece" && normHead(r.unit) !in listOf("قطعه", "قطعة", "حبه", "piece", "pcs")) {
                 w.add("وحدة مش معروفة: «${r.unit}» — هتتسجل قطعة")
             }
+            if (group !in BizSchema.groupsOf(s)) {
+                w.add("القسم «" + group + "» مش من أقسام نوع المحل — الصف ده هيتخطى")
+            }
             if (unit != "piece" && BusinessTypes.pieceOnly(s, group, false)) {
                 w.add("الوحدة «${unitAr(unit)}» مش مسموحة في نوع المحل ده — هتتسجل قطعة")
                 unit = "piece"

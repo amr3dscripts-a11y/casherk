@@ -990,13 +990,18 @@ class Store(val dir: File = dataDir()) {
         return liveItems.count { it.type.isNotBlank() && it.type != t && it.type != "general" }
     }
 
-    fun upsertItem(item: Item) = mutate { d0 ->
+    fun upsertItem(item: Item): String? {
+        // الباب اللي بيتقفل: صنف بوحدة أو قسم أو نوع مش من نشاط المحل مايتحفظش، والسبب بيرجع للشاشة
+        BizSchema.checkItem(db.settings, item)?.let { return it }
+        mutate { d0 ->
         // الصنف بيتختم بنوع النشاط اللي اتعمل فيه، فمابيختلطش مع نوع تاني
         val it2 = if (item.type.isBlank()) item.copy(type = BusinessTypes.effective(d0.settings)) else item
         val d = if (it2.group.isNotBlank() && allGroups.none { it == it2.group }) d0.copy(settings = d0.settings.copy(groups = allGroups + it2.group)) else d0
         val exists = d.items.any { it.id == it2.id }
         val items = if (exists) d.items.map { if (it.id == it2.id) it2 else it } else d.items + it2
         d.copy(items = items)
+        }
+        return writeFailed()
     }
 
     /** تدوير مفتاح اقتران الموبايل (إعدادات المدير): بيلغي القديم فورًا. يرجع الكود المعروض (base32 مجموعات 4) */
@@ -1491,9 +1496,19 @@ class Store(val dir: File = dataDir()) {
      * تغيير نوع النشاط بكود المالك: بيغيّر الأقسام اللي بتظهر في القوايم بس.
      * مابيلمسش أصناف ولا فواتير ولا أرصدة ولا إعدادات الوزن ولا المجموعات — عرض مش بيانات.
      */
-    fun switchBusinessType(type: String): Boolean {
-        if (BusinessTypes.all.none { it.id == type }) return false
-        return mutate { d -> d.copy(settings = d.settings.copy(businessType = type)) }
+    fun switchBusinessType(type: String): Boolean = switchBusinessTypeWhy(type) == null
+
+    /** نفس التحويل بس بيرجع السبب لو اترفض — الأصناف اللي من نشاط تاني بتمنع التحويل بدل ما تتسرّب */
+    fun switchBusinessTypeWhy(type: String): String? {
+        if (BusinessTypes.all.none { it.id == type }) return "نوع محل غير معروف"
+        val target = db.settings.copy(businessType = type)
+        val bad = BizSchema.violations(target, db.items)
+        if (bad.isNotEmpty()) {
+            val names = bad.take(5).joinToString("، ") { it.name + " (" + it.group + (if (it.unitType != "piece") " · " + BizSchema.unitAr(it.unitType) else "") + ")" }
+            return "مش هينفع تحوّل لـ«" + BusinessTypes.of(type).label + "»: فيه " + bad.size + " صنف مش من النشاط ده — " + names +
+                (if (bad.size > 5) " وغيرهم" else "") + ". ظبطهم الأول (انقلهم لقسم «أخرى» أو غيّر الوحدة)."
+        }
+        return if (mutate { d -> d.copy(settings = d.settings.copy(businessType = type)) }) writeFailed() else null
     }
 
     // ---------------- بلايستيشن كافيه ----------------

@@ -1,0 +1,107 @@
+package pos.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * مخطط النشاط: وحدات الأصناف وأقسامها وشاشاته.
+ *
+ * المحتوى نفسه **بيانات** في `/biz-schema.json` جوّه البرنامج، مش if في الكود:
+ * البحث السوقي بيغيّر وحدات أو أقسام نشاط، فالتغيير بيحصل في الملف ده في مكان واحد.
+ * لو الملف مش موجود أو بايظ، بنرجع للمخطط الافتراضي اللي تحت (نفس المحتوى) عشان البرنامج يفتح.
+ */
+@Serializable
+data class BizTypeSchema(
+    val units: List<String> = listOf("piece"),
+    val groups: List<String> = listOf("أخرى"),
+    val tabs: List<String> = listOf("common")
+)
+
+@Serializable
+data class BizSchemaFile(
+    val version: Int = 1,
+    val types: Map<String, BizTypeSchema> = emptyMap()
+)
+
+data class BizRule(
+    val units: Set<String>,
+    val groups: List<String>,
+    val tabs: Set<String>
+)
+
+object BizSchema {
+    private val loader = Json { ignoreUnknownKeys = true }
+
+    /** المخطط الافتراضي — نسخة مطابقة للملف، عشان البرنامج مايقفش لو الملف اتشال أو اتكسر */
+    private val fallback: Map<String, BizTypeSchema> = mapOf(
+        "super" to BizTypeSchema(listOf("piece", "kg", "l"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أخرى"), listOf("common")),
+        "wholesale" to BizTypeSchema(listOf("piece"), listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية", "أخرى"), listOf("common")),
+        "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serial")),
+        "spare" to BizTypeSchema(listOf("piece"), listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى"), listOf("common", "testing", "serial")),
+        "restaurant" to BizTypeSchema(listOf("piece"), listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس", "أخرى"), listOf("common")),
+        "play" to BizTypeSchema(listOf("piece"), listOf("مشروبات", "سناكس", "أخرى"), listOf("common", "ps")),
+        "sweets" to BizTypeSchema(listOf("piece", "kg"), listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا", "أخرى"), listOf("common", "preorders")),
+        "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common")),
+        "vape" to BizTypeSchema(listOf("piece"), listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات", "أخرى"), listOf("common", "coils", "liquids")),
+        "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders")),
+        "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "أدوات منزلية", "أخرى"), listOf("common"))
+    )
+
+    /** الملف المقروء مرة واحدة. المصدر الحقيقي هو الملف، والافتراضي شبكة أمان بس. */
+    private val file: Map<String, BizTypeSchema> by lazy {
+        val loaded = runCatching {
+            BizSchema::class.java.getResourceAsStream("/biz-schema.json")?.use { s ->
+                loader.decodeFromString<BizSchemaFile>(s.readBytes().decodeToString())
+            }
+        }.getOrNull()
+        if (loaded == null || loaded.types.isEmpty()) fallback else fallback + loaded.types
+    }
+
+    /** هل المخطط جاي من الملف ولا من الافتراضي؟ (بيظهر في الإعدادات للتشخيص) */
+    val fromFile: Boolean by lazy {
+        runCatching { BizSchema::class.java.getResourceAsStream("/biz-schema.json") != null }.getOrDefault(false)
+    }
+
+    fun of(type: String): BizRule {
+        val t = file[type] ?: file["general"] ?: BizTypeSchema()
+        val tabs = t.tabs.flatMap { k ->
+            if (k == "common") BizTabs.common else setOf(k)
+        }.toSet()
+        return BizRule(t.units.toSet(), t.groups, tabs)
+    }
+
+    fun of(s: Settings): BizRule = of(BusinessTypes.effective(s))
+    fun unitsOf(s: Settings): Set<String> = of(s).units
+    fun groupsOf(s: Settings): List<String> = of(s).groups
+    fun tabsOf(s: Settings): Set<String> = of(s).tabs
+
+    fun unitAr(u: String): String = when (u) {
+        "piece" -> "قطعة"
+        "kg" -> "كيلو"
+        "l" -> "لتر"
+        "m" -> "متر"
+        else -> u
+    }
+
+    /** سبب رفض الصنف أو null لو مطابق لمخطط نشاطه */
+    fun checkItem(s: Settings, item: Item): String? {
+        val sch = of(s)
+        val type = BusinessTypes.effective(s)
+        if (item.type.isNotBlank() && item.type != type) {
+            return "الصنف ده متسجل على نشاط تاني («" + BusinessTypes.of(item.type).label + "») — ماينفعش يتحفظ في محل «" + BusinessTypes.of(type).label + "»"
+        }
+        val u = if (item.unitType.isBlank()) "piece" else item.unitType
+        if (u !in sch.units) {
+            return "الوحدة «" + unitAr(u) + "» مش من نشاط «" + BusinessTypes.of(type).label + "» — المسموح: " + sch.units.joinToString("، ") { unitAr(it) }
+        }
+        val g = item.group.trim().ifBlank { "أخرى" }
+        if (g !in sch.groups) {
+            return "القسم «" + g + "» مش من أقسام «" + BusinessTypes.of(type).label + "» — الأقسام: " + sch.groups.joinToString("، ")
+        }
+        return null
+    }
+
+    /** الأصناف الحالية المخالفة لمخطط النشاط */
+    fun violations(s: Settings, items: List<Item>): List<Item> =
+        items.filter { !it.archived && checkItem(s, it) != null }
+}

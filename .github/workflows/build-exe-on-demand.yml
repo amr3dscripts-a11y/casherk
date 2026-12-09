@@ -35,6 +35,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+          # من غير كاش: مساحة التخزين في الحساب ٥٠٠ ميجا، والكاش كان بياكلها كلها فالـexe مش بيتحمل
+          cache-read-only: true
 
       - name: Add Google client (optional, from repo secrets)
         shell: pwsh
@@ -68,7 +70,7 @@ jobs:
           name: OdyCash-exe-1.0.${{ github.run_number }}
           path: build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
 
       - name: Show jpackage logs on failure
         if: failure()

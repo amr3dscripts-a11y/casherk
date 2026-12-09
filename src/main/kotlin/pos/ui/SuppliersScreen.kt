@@ -520,8 +520,9 @@ private fun ReceiveDialog(store: Store, o: PurchaseOrder, onDismiss: () -> Unit,
                     val wh = if (d == "wh") g else if (d == "split") (whNs[l.itemId]?.toIntOrNull() ?: 0).coerceIn(0, g) else 0
                     if (wh > 0) l.itemId to wh else null
                 }.toMap()
-                store.receiveOrder(o.id, o.lines.associate { it.itemId to (got[it.itemId]?.toIntOrNull() ?: 0) }, "shop", closeAnyway, actual, whNow)
-                toast("اتسجل الاستلام، والمخزون زاد"); onDismiss()
+                val ok = store.receiveOrder(o.id, o.lines.associate { it.itemId to (got[it.itemId]?.toIntOrNull() ?: 0) }, "shop", closeAnyway, actual, whNow)
+                if (!ok) toast(store.writeBlockReason() ?: store.writeFailed() ?: "الاستلام ماتسجّلش — حاول تاني")
+                else { toast("اتسجل الاستلام، والمخزون زاد"); onDismiss() }
             }) { Text("تأكيد الاستلام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(tip = "إلغاء", onClick = onDismiss) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },

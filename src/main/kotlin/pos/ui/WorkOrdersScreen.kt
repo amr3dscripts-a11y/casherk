@@ -376,8 +376,9 @@ private fun QuotesDialog(store: Store, user: User, toast: (String) -> Unit, onCl
                             installFee = install.toDoubleOrNull() ?: 0.0,
                             servicesFee = services.toDoubleOrNull() ?: 0.0
                         ), user)
-                        toast("اتحفظ عرض سعر رقم " + made.no)
-                        name = ""; phone = ""; lines = emptyList(); install = ""; services = ""
+                        val why = store.writeBlockReason() ?: store.writeFailed()
+                        if (made.no <= 0 || why != null) toast(why ?: "عرض السعر ماتحفظش — حاول تاني")
+                        else { toast("اتحفظ عرض سعر رقم " + made.no); name = ""; phone = ""; lines = emptyList(); install = ""; services = "" }
                     }, Modifier.width(dp(180)), height = 52)
                 }
             }

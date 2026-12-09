@@ -1022,7 +1022,10 @@ class Store(val dir: File = dataDir()) {
     val liveItems: List<Item> get() = db.items.filter { !it.archived }
 
     /** لو الصنف ليه فواتير قديمة بنخفيه بس (عشان الربح والتكلفة القديمة تفضل صح)، غير كده بنمسحه */
-    fun deleteItem(id: String, by: User? = null) { if (by != null && !by.allows("item.delete")) return; deleteItemNow(id) }
+    fun deleteItem(id: String, by: User? = null): String? {
+        if (by != null && !by.allows("item.delete")) return "مفيش صلاحية حذف أصناف — كلم المدير"
+        return if (deleteItemNow(id)) writeFailed() else (writeBlockReason() ?: writeFailed() ?: "الصنف ماتمسحش — حاول تاني")
+    }
     private fun deleteItemNow(id: String) = mutate { d ->
         val used = d.invoices.any { inv -> inv.lines.any { it.itemId == id } }
         if (used) d.copy(items = d.items.map { if (it.id == id) it.copy(archived = true) else it })

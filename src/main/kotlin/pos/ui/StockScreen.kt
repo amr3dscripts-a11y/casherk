@@ -918,7 +918,11 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
             confirmButton = {
-                TextButton(tip = "امسح", onClick = { store.deleteItem(item.id, by); confirmDelete = false; onClose(); toast("اتمسح: ${item.name}") }) {
+                TextButton(tip = "امسح", onClick = {
+                    val e = store.deleteItem(item.id, by)
+                    confirmDelete = false
+                    if (e == null) { onClose(); toast("اتمسح: ${item.name}") } else toast(e)
+                }) {
                     Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)
                 }
             },

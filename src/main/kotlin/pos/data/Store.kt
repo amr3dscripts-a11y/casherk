@@ -1517,20 +1517,24 @@ class Store(val dir: File = dataDir()) {
     /** فتح جلسة على جهاز. بيرجع رقم الجلسة، أو 0 لو الجهاز مشغول. */
     fun psStart(device: PsDevice, multi: Boolean, user: String, customerName: String = "", customerPhone: String = "",
                 mode: String = "play", platform: String = "", bundleName: String = "", bundleHours: Double = 0.0,
-                pending: Boolean = false): Long {
+                pending: Boolean = false, tier: String = "", targetMinutes: Int = 0, targetAmount: Double = 0.0): Long {
         if (psOpenOf(device.id) != null) return 0
         var id = 0L
+        // الشريحة: اللي جاية من الشاشة، وإلا بتتستنتج من النمط القديم (فيلم / ملتي / فردي)
+        val t = if (tier.isNotBlank()) tier else if (mode == "film") "film" else if (multi) "multi" else "single"
+        val rate = psRateFor(device, t)
         mutate { d ->
             id = d.nextPsSession
             val s = PsSession(
-                id = id, deviceId = device.id, deviceName = device.name, multi = multi,
+                id = id, deviceId = device.id, deviceName = device.name, multi = t == "multi", tier = t,
                 // وضع الفيلم ليه سعره المستقل، ولو مش متسعّر بنرجع لسعر اللعب
-                ratePerHour = if (mode == "film" && device.filmRate > 0) device.filmRate else if (multi) device.multiRate else device.singleRate,
+                ratePerHour = rate,
                 // pending = تجهيز بس: العدّاد مابيبدأش غير لما الكاشير يدوس «بدء الجلسة»
                 startTs = if (pending) "" else nowStamp(), open = true, user = user, pending = pending,
                 customerName = customerName.trim(), customerPhone = customerPhone.trim(),
-                mode = mode, platform = platform.trim(),
-                bundleName = bundleName.trim(), bundleHours = bundleHours
+                mode = if (t == "film") "film" else mode, platform = platform.trim(),
+                bundleName = bundleName.trim(), bundleHours = bundleHours,
+                targetMinutes = targetMinutes.coerceAtLeast(0), targetAmount = targetAmount.coerceAtLeast(0.0)
             )
             d.copy(psSessions = d.psSessions + s, nextPsSession = id + 1)
         }
@@ -1551,7 +1555,11 @@ class Store(val dir: File = dataDir()) {
         if (s.startTs.isBlank()) 0 else {
             val a = LocalDateTime.parse(s.startTs)
             val b = LocalDateTime.parse(until)
-            ChronoUnit.SECONDS.between(a, b).toInt().coerceAtLeast(0)
+            val raw = ChronoUnit.SECONDS.between(a, b).toLong().coerceAtLeast(0)
+            val pauseNow = if (s.pausedAt.isBlank()) 0L else try {
+                ChronoUnit.SECONDS.between(LocalDateTime.parse(s.pausedAt), b).toLong().coerceAtLeast(0)
+            } catch (_: Throwable) { 0L }
+            (raw - s.pausedTotalMin * 60L - pauseNow).toInt().coerceAtLeast(0)
         }
     } catch (_: Throwable) { 0 }
 
@@ -1652,10 +1660,88 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** دقايق اللعب من بداية الجلسة لحد دلوقتي (أو لحد وقت معيّن) */
+    fun psTierLabel(tier: String): String = when (tier) {
+        "duo" -> "زوجي"; "multi" -> "ملتي"; "film" -> "فيلم"; else -> "فردي"
+    }
+    /** شريحة الجلسة: المخزنة، وإلا بتتستنتج من الجلسات القديمة (multi/mode) */
+    fun psTierOf(s: PsSession): String =
+        if (s.tier.isNotBlank()) s.tier else if (s.mode == "film") "film" else if (s.multi) "multi" else "single"
+    /** سعر الساعة للشريحة على الجهاز */
+    fun psRateFor(device: PsDevice?, tier: String): Double {
+        if (device == null) return 0.0
+        return when (tier) {
+            "film" -> if (device.filmRate > 0) device.filmRate else device.singleRate
+            "duo" -> if (device.duoRate > 0) device.duoRate else device.multiRate
+            "multi" -> device.multiRate
+            else -> device.singleRate
+        }
+    }
+    /** دقايق الإيقاف المؤقت الجارية دلوقتي (من لحظة الإيقاف لحد دلوقتي) */
+    fun psPausedNow(s: PsSession, until: String = nowStamp()): Int = try {
+        if (s.pausedAt.isBlank()) 0 else {
+            val a = LocalDateTime.parse(s.pausedAt); val b = LocalDateTime.parse(until)
+            ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
+        }
+    } catch (_: Throwable) { 0 }
+
+    /** إيقاف مؤقت بسقف من الإعدادات. الوقت الموقوف مش بيتحسب على العميل ومش بيدخل الحد الأدنى. */
+    fun psPause(sessionId: Long, user: String): String? {
+        beginWrite()?.let { return it }
+        val s = db.psSessions.firstOrNull { it.id == sessionId && it.open } ?: return "الجلسة مش موجودة"
+        if (s.pending || s.startTs.isBlank()) return "الجلسة لسه ما بدأتش"
+        if (s.pausedAt.isNotBlank()) return "الجلسة موقوفة بالفعل"
+        val cap = db.settings.pauseCapMin.coerceAtLeast(0)
+        if (cap <= 0) return "الإيقاف المؤقت مقفول من الإعدادات"
+        if (s.pausedTotalMin >= cap) return "سقف الإيقاف $cap دقيقة خلص — الوقت الجاي بيتحسب لعب"
+        mutate { d -> d.copy(psSessions = d.psSessions.map { if (it.id != sessionId) it else it.copy(pausedAt = nowStamp()) }) }
+        return writeFailed()
+    }
+
+    /** رجوع اللعب. اللي يعدّي سقف الإيقاف بيتحسب لعب، مش إيقاف. */
+    fun psResume(sessionId: Long): String? {
+        beginWrite()?.let { return it }
+        val s = db.psSessions.firstOrNull { it.id == sessionId && it.open } ?: return "الجلسة مش موجودة"
+        if (s.pausedAt.isBlank()) return "الجلسة مش موقوفة"
+        val cap = db.settings.pauseCapMin.coerceAtLeast(0)
+        val add = psPausedNow(s).coerceAtMost((cap - s.pausedTotalMin).coerceAtLeast(0))
+        mutate { d -> d.copy(psSessions = d.psSessions.map { if (it.id != sessionId) it else it.copy(pausedAt = "", pausedTotalMin = s.pausedTotalMin + add) }) }
+        return writeFailed()
+    }
+
+    /** +1 ماتش على الجلسة — عداد بيتسجل عليها وبيبان في الحساب */
+    fun psMatch(sessionId: Long): String? {
+        beginWrite()?.let { return it }
+        val s = db.psSessions.firstOrNull { it.id == sessionId && it.open } ?: return "الجلسة مش موجودة"
+        if (s.pending || s.startTs.isBlank()) return "الجلسة لسه ما بدأتش"
+        mutate { d -> d.copy(psSessions = d.psSessions.map { if (it.id != sessionId) it else it.copy(matches = it.matches + 1) }) }
+        return writeFailed()
+    }
+
+    /** تغيير الشريحة أثناء الجلسة: السعر الجديد بيسري من دلوقتي، وكل تغيير بيتسجل بمين وامتى وبأي سعر */
+    fun psSwitchTier(sessionId: Long, tier: String, user: String): String? {
+        beginWrite()?.let { return it }
+        val s = db.psSessions.firstOrNull { it.id == sessionId && it.open } ?: return "الجلسة مش موجودة"
+        if (s.pending || s.startTs.isBlank()) return "الجلسة لسه ما بدأتش"
+        val dev = db.psDevices.firstOrNull { it.id == s.deviceId }
+        val from = psTierOf(s)
+        if (from == tier) return "الجلسة على ${psTierLabel(tier)} بالفعل"
+        val newRate = psRateFor(dev, tier)
+        if (newRate <= 0.0) return "الشريحة دي مش متسعّرة على ${s.deviceName} — ظبطها من الأجهزة والأسعار"
+        val ch = PsTierChange(ts = nowStamp(), from = from, to = tier, fromRate = s.ratePerHour, rate = newRate, user = user)
+        mutate { d -> d.copy(psSessions = d.psSessions.map {
+            if (it.id != sessionId) it
+            else it.copy(tier = tier, multi = tier == "multi", mode = if (tier == "film") "film" else "play",
+                ratePerHour = newRate, tierLog = it.tierLog + ch)
+        }) }
+        return writeFailed()
+    }
+
     fun psMinutes(s: PsSession, until: String = nowStamp()): Int = try {
         val a = LocalDateTime.parse(s.startTs)
         val b = LocalDateTime.parse(until)
-        ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
+        val raw = ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
+        // الوقت الموقوف مش بيتحسب على العميل
+        (raw - s.pausedTotalMin - psPausedNow(s, until)).coerceAtLeast(0)
     } catch (_: Throwable) { 0 }
 
     // ---------- صيانة الموبايلات ----------
@@ -2091,9 +2177,30 @@ class Store(val dir: File = dataDir()) {
 
     /** قيمة الوقت على الجلسة: ساعات الباكدج متدفوعة في بند لوحده، فأي زيادة بعدها بسعر ساعة الجهاز */
     fun psSessionTimeTotal(s: PsSession, minutes: Int): Double {
-        if (s.bundleHours <= 0.0) return psTimeTotal(s.ratePerHour, minutes)
-        val included = (s.bundleHours * 60).toInt()
-        return psTimeTotal(s.ratePerHour, (minutes - included).coerceAtLeast(0))
+        val included = if (s.bundleHours > 0.0) (s.bundleHours * 60).toInt() else 0
+        val billable = (minutes - included).coerceAtLeast(0)
+        if (s.tierLog.isEmpty() || billable == 0) return psTimeTotal(s.ratePerHour, billable)
+        // تغيير الشريحة بيقسّم الوقت: كل جزء بسعر شريحته من لحظة التغيير.
+        // الدقايق الموقوفة مش بتتحسب، فالأجزاء بتتقاس على الوقت اللي اتحسب فعلًا (billable)
+        val start = runCatching { LocalDateTime.parse(s.startTs) }.getOrNull()
+        val end = runCatching { LocalDateTime.parse(nowStamp()) }.getOrNull()
+        if (start == null || end == null) return psTimeTotal(s.ratePerHour, billable)
+        val wall = ChronoUnit.MINUTES.between(start, end).toInt().coerceAtLeast(1)
+        val changes = s.tierLog.filter { it.ts.isNotBlank() }.sortedBy { it.ts }
+        var segTotal = 0.0
+        var cursor = start
+        var rate = changes.firstOrNull()?.fromRate ?: s.ratePerHour
+        changes.forEach { c ->
+            val t = runCatching { LocalDateTime.parse(c.ts) }.getOrNull()
+            if (t != null && !t.isBefore(cursor) && !t.isAfter(end)) {
+                val mm = ChronoUnit.MINUTES.between(cursor, t).toInt().coerceAtLeast(0)
+                segTotal += rate * mm / 60.0
+                cursor = t; rate = c.rate
+            }
+        }
+        segTotal += rate * ChronoUnit.MINUTES.between(cursor, end).toInt().coerceAtLeast(0) / 60.0
+        val scaled = segTotal * billable.toDouble() / wall.toDouble()
+        return Math.round(scaled * 100.0) / 100.0
     }
 
     /** الباكدجات الشغالة (بلايستيشن): بتظهر في نافذة بدء الجلسة كزرار واحد بسعرها */

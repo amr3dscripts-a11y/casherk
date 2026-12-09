@@ -336,6 +336,7 @@ data class Settings(
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
     val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
     val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)
+    val pauseCapMin: Int = 30,            // سقف الإيقاف المؤقت بالدقايق — 0 = الإيقاف مقفول
     val filmSection: Boolean = false,     // قسم الأفلام شغال (منصات + سعر ساعة مستقل). مقفول = كل حاجة الأفلام مستخبية
     val tableCount: Int = 0,              // عدد الطاولات (مطاعم وكافيهات): 0 = الافتراضي 8
     val kitchenPrepMin: Int = 15,          // وقت التحضير المتوقع للطلب بالمطاعم (شاشة المطبخ بتنبه بعد كده)
@@ -1147,6 +1148,7 @@ data class PsDevice(
     val kind: String = "PS5",         // PS4 / PS5 / إلخ
     val singleRate: Double = 0.0,     // سعر الساعة فردي
     val multiRate: Double = 0.0,      // سعر الساعة ملتي (أكتر من لاعب)
+    val duoRate: Double = 0.0,        // سعر الساعة زوجي (لاعبين اتنين) — 0 = زي الملتي
     val active: Boolean = true,
     val note: String = "",
     val maxHours: Double = 0.0,      // أقصى مدة للجلسة بالساعات (0 = مفيش حد). تحذير قبلها بربع ساعة
@@ -1242,6 +1244,17 @@ data class SerialReport(
 @Serializable
 data class PsLine(val itemId: String = "", val name: String = "", val qty: Int = 1, val price: Double = 0.0)
 
+/** تغيير شريحة أثناء الجلسة: من إيه لإيه، السعر القديم والجديد، ومين عملها وامتى */
+@Serializable
+data class PsTierChange(
+    val ts: String = "",
+    val from: String = "single",
+    val to: String = "single",
+    val fromRate: Double = 0.0,
+    val rate: Double = 0.0,
+    val user: String = ""
+)
+
 /** جلسة لعب: بتفتح على جهاز وبتتقفل بحساب الوقت + المشروبات اللي اتشربت */
 @Serializable
 data class PsSession(
@@ -1249,6 +1262,7 @@ data class PsSession(
     val deviceId: Long = 0,
     val deviceName: String = "",
     val multi: Boolean = false,
+    val tier: String = "",            // single | duo | multi | film (فاضي = جلسة قديمة: بيتستنتج من multi/mode)
     val ratePerHour: Double = 0.0,
     val startTs: String = "",
     val endTs: String = "",
@@ -1260,6 +1274,14 @@ data class PsSession(
     val user: String = "",
     val customerName: String = "",   // مين قاعد على الجهاز — للرجوع له لو حاجة ضاعت
     val customerPhone: String = "",
+    // اتفاق الجلسة: مفتوح، وقت محدد بالدقايق، أو مبلغ متفق عليه. صفر = مفتوح
+    val targetMinutes: Int = 0,
+    val targetAmount: Double = 0.0,
+    // الإيقاف المؤقت: الوقت الموقوف مش بيتحسب على العميل، والسقف من الإعدادات
+    val pausedAt: String = "",        // فاضي = شغال. فيه وقت = موقوف من اللحظة دي
+    val pausedTotalMin: Int = 0,      // مجموع الدقايق الموقوفة اللي اتحسبت
+    val matches: Int = 0,             // ماتشات اتضافت أثناء الجلسة
+    val tierLog: List<PsTierChange> = emptyList(),   // تغييرات الشريحة بسعرها ولحظتها
     val canceled: Boolean = false,   // الجلسة اتلغت (مش فاتورة): الأصناف رجعت للمخزون
     val cancelReason: String = "",
     val canceledBy: String = "",

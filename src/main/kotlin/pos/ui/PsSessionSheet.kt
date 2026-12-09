@@ -49,6 +49,55 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
             Column(Modifier.width(dp(672)).heightIn(max = dp(600))) {
                 Text("أصناف على الجهاز: ${live.lines.sumOf { it.qty }} · بحساب ${money(linesTotal)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
+                // شريط الجلسة: الشريحة (بتتغير أثناء الجلسة)، الإيقاف المؤقت بسقفه، والماتشات
+                val tierNow = store.psTierOf(live)
+                val pausedNow = live.pausedAt.isNotBlank()
+                val cap = store.db.settings.pauseCapMin
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("single" to "فردي", "duo" to "زوجي", "multi" to "ملتي", "film" to "فيلم").forEach { (tid, lbl) ->
+                        if (tid != "film" || store.db.settings.filmSection)
+                            Chip(lbl, tierNow == tid, {
+                                val e = store.psSwitchTier(live.id, tid, user.name)
+                                toast(e ?: ("الشريحة بقت " + store.psTierLabel(tid) + " — السعر الجديد من دلوقتي"))
+                            }, Modifier.weight(1f), stretch = true)
+                    }
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    GhostBtn(if (pausedNow) "استئناف اللعب" else "إيقاف مؤقت", {
+                        val e = if (pausedNow) store.psResume(live.id) else store.psPause(live.id, user.name)
+                        toast(e ?: if (pausedNow) "الجلسة رجعت والوقت بيمشي" else "الجلسة موقوفة — الوقت مش بيتحسب")
+                    }, Modifier.width(dp(190)), height = 48)
+                    GhostBtn("+1 ماتش", {
+                        val e = store.psMatch(live.id)
+                        toast(e ?: ("ماتش على " + live.deviceName + " · الإجمالي " + (live.matches + 1)))
+                    }, Modifier.width(dp(130)), height = 48)
+                    Text(
+                        (if (pausedNow) "موقوف دلوقتي · " else "") + "إيقاف ${live.pausedTotalMin} من $cap د" +
+                            (if (live.matches > 0) " · ${live.matches} ماتش" else ""),
+                        color = if (pausedNow) Pal.amber else Pal.ink2, fontSize = fs(15), fontFamily = Body,
+                        modifier = Modifier.weight(1f), maxLines = 2
+                    )
+                }
+                if (live.targetMinutes > 0 || live.targetAmount > 0) {
+                    Spacer(Modifier.height(dp(6)))
+                    Text(
+                        "اتفاق الجلسة: " + listOfNotNull(
+                            if (live.targetMinutes > 0) "${live.targetMinutes} دقيقة" else null,
+                            if (live.targetAmount > 0) money(live.targetAmount) + " ج.م" else null
+                        ).joinToString(" · "),
+                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+                    )
+                }
+                if (live.tierLog.isNotEmpty()) {
+                    Spacer(Modifier.height(dp(6)))
+                    Text("تغييرات الشريحة: " + live.tierLog.joinToString(" · ") {
+                        store.psTierLabel(it.from) + " ← " + store.psTierLabel(it.to) + " · " + it.ts.take(16).replace("T", " ") + " · " + it.user
+                    }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 3)
+                }
+                Spacer(Modifier.height(dp(8)))
+                HLine()
+                Spacer(Modifier.height(dp(6)))
                 if (live.lines.isEmpty()) {
                     Text("مفيش أصناف على الجهاز لسه.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                 }

@@ -206,15 +206,25 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         var cName by remember(dev.id) { mutableStateOf("") }
         var cPhone by remember(dev.id) { mutableStateOf("") }
         var cErr by remember(dev.id) { mutableStateOf("") }
-        fun prep(multi: Boolean, mode: String = "play") {
-            val id = store.psStart(dev, multi, user.name, cName, cPhone, mode = mode, pending = true)
+        // الشريحة واتفاق البداية: مفتوح، وقت محدد بالدقايق، أو مبلغ متفق عليه
+        var tier by remember(dev.id) { mutableStateOf("single") }
+        var startMode by remember(dev.id) { mutableStateOf("open") }
+        var targetTxt by remember(dev.id) { mutableStateOf("") }
+        fun prep() {
+            val mins = if (startMode == "time") targetTxt.toIntOrNull() ?: 0 else 0
+            val amt = if (startMode == "amount") targetTxt.toDoubleOrNull() ?: 0.0 else 0.0
+            if (startMode == "time" && mins <= 0) { cErr = "اكتب المدة بالدقايق عشان الجلسة تتحسب"; return }
+            if (startMode == "amount" && amt <= 0.0) { cErr = "اكتب المبلغ المتفق عليه"; return }
+            val id = store.psStart(dev, tier == "multi", user.name, cName, cPhone,
+                mode = if (tier == "film") "film" else "play", pending = true,
+                tier = tier, targetMinutes = mins, targetAmount = amt)
             if (id <= 0L) {
                 // نفس فئة «النجاح الكاذب»: مفيش نجاح من غير كتابة، والسبب بيظهر في نفس السطر
                 cErr = store.writeBlockReason() ?: store.writeFailed() ?: "الجهاز مشغول — اقفل الجلسة اللي عليه الأول"
                 return
             }
             starting = null
-            toast("اتجهزت جلسة على " + dev.name + " — دوس «بدء الجلسة» لما العميل يقعد")
+            toast("اتجهزت جلسة على " + dev.name + " · " + store.psTierLabel(tier) + " — دوس «بدء الجلسة» لما العميل يقعد")
         }
         WideAlertDialog(width = 520,
             onDismissRequest = { starting = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -223,14 +233,32 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             title = { Text("تجهيز " + dev.name, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-                    Text("السعر بالساعة: فردي " + money(dev.singleRate) + " ج.م · ملتي " + money(dev.multiRate) + " ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                        PrimaryBtn("فردي", { prep(false) }, Modifier.weight(1f), color = Pal.tealBtn, height = 60)
-                        PrimaryBtn("ملتي", { prep(true) }, Modifier.weight(1f), color = Pal.accent, height = 60)
+                    Text(
+                        "السعر بالساعة: فردي " + money(dev.singleRate) +
+                            " · زوجي " + money(if (dev.duoRate > 0) dev.duoRate else dev.multiRate) +
+                            " · ملتي " + money(dev.multiRate) + " ج.م" +
+                            (if (store.db.settings.filmSection && dev.filmRate > 0) " · فيلم " + money(dev.filmRate) else ""),
+                        color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+                    )
+                    Text("الشريحة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        listOf("single" to "فردي", "duo" to "زوجي", "multi" to "ملتي").forEach { (tid, lbl) ->
+                            Chip(lbl, tier == tid, { tier = tid; cErr = "" }, Modifier.weight(1f), stretch = true)
+                        }
+                        if (store.db.settings.filmSection && dev.filmRate > 0)
+                            Chip("فيلم", tier == "film", { tier = "film"; cErr = "" }, Modifier.weight(1f), stretch = true)
                     }
-                    if (store.db.settings.filmSection && dev.filmRate > 0) {
-                        PrimaryBtn("فيلم · " + money(dev.filmRate) + " ج.م/س", { prep(false, "film") }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 56)
+                    Text("بداية الجلسة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        listOf("open" to "مفتوح", "time" to "وقت محدد", "amount" to "بمبلغ").forEach { (mid, lbl) ->
+                            Chip(lbl, startMode == mid, { startMode = mid; targetTxt = ""; cErr = "" }, Modifier.weight(1f), stretch = true)
+                        }
                     }
+                    if (startMode == "time")
+                        BigField(targetTxt, { targetTxt = it.filter { c -> c.isDigit() }.take(4); cErr = "" }, "المدة بالدقايق (مثلًا 90)", Modifier.fillMaxWidth(), 54, keyboardNumbers = true)
+                    if (startMode == "amount")
+                        BigField(targetTxt, { targetTxt = it.filter { c -> c.isDigit() || c == '.' }; cErr = "" }, "المبلغ المتفق عليه (ج.م)", Modifier.fillMaxWidth(), 54, keyboardNumbers = true)
+                    PrimaryBtn("جهّز الجلسة", { prep() }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58)
                     BigField(cName, { cName = it; cErr = "" }, "اسم العميل (اختياري)", Modifier.fillMaxWidth(), height = 54)
                     BigField(cPhone, { cPhone = it.filter { c -> c.isDigit() }.take(15); cErr = "" }, "تليفونه (اختياري)", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
                     if (cErr.isNotBlank()) Text(cErr, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -269,6 +297,15 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             store.updateSettings { st -> st.copy(wifiRate = wifiTxt.toDoubleOrNull() ?: 0.0) }
                         }, "واي فاي / ساعة (ج.م)", Modifier.weight(1f), 52, keyboardNumbers = true)
                         Text("فاضي = الواي فاي مقفول", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                    // سقف الإيقاف المؤقت: 0 = الإيقاف مقفول خالص
+                    var capTxt by remember { mutableStateOf(store.db.settings.pauseCapMin.toString()) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(capTxt, { v ->
+                            capTxt = v.filter { c -> c.isDigit() }.take(3)
+                            store.updateSettings { st -> st.copy(pauseCapMin = capTxt.toIntOrNull() ?: 0) }
+                        }, "سقف الإيقاف المؤقت (دقيقة)", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        Text("الوقت الموقوف مش بيتحسب على العميل · 0 = مفيش إيقاف", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
                     }
                     // قسم الأفلام: مقفول = كل حاجة الأفلام مستخبية (منصات وأسعار)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -313,6 +350,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 Spacer(Modifier.height(dp(6)))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     LblField("فردي / ساعة", money(d.singleRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(singleRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
+                                    LblField("زوجي / ساعة", if (d.duoRate > 0) money(d.duoRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(duoRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
                                     LblField("ملتي / ساعة", money(d.multiRate), { v -> draft = draft.toMutableList().also { it[i] = d.copy(multiRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
                                     if (store.db.settings.filmSection)
                                         LblField("فيلم / ساعة", if (d.filmRate > 0) money(d.filmRate) else "", { v -> draft = draft.toMutableList().also { it[i] = d.copy(filmRate = v.filter { c -> c.isDigit() || c == '.' }.toDoubleOrNull() ?: 0.0) } }, Modifier.weight(1f), numbers = true)
@@ -552,6 +590,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
     val busy = session != null && !session.pending
     val pending = session != null && session.pending
     val mins = if (busy) store.psMinutes(session!!) else 0
+    val paused = busy && session!!.pausedAt.isNotBlank()
     val total = if (busy) store.psSessionTimeTotal(session!!, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
     val left = if (busy) store.psMinutesLeft(session!!, dev) else null
     val over = left != null && left <= 0
@@ -564,19 +603,19 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
     val tired = assetLeft != null && assetLeft <= PS_MAINT_WARN_H
     // الحالة: الشغال هو أوضح حاجة (لون مليان وحد تخين)، والفاضي هادي (أبيض وحد رفيع)
     val state = when {
-        pending -> "ready"; over -> "over"; near -> "near"; busy -> "run"
+        pending -> "ready"; paused -> "paused"; over -> "over"; near -> "near"; busy -> "run"
         lateNow -> "late"; bk != null -> "book"; needsMaint -> "maint"; else -> "free"
     }
-    val bg = when (state) { "ready" -> Pal.amberSoft; "over" -> Pal.redSoft; "near" -> Pal.amberSoft; "run" -> Pal.tealSoft; "late" -> Pal.redSoft; "book" -> Pal.amberSoft; "maint" -> Pal.redSoft; else -> Pal.white }
-    val edge = when (state) { "over", "late", "maint" -> Pal.red; "near", "book", "ready" -> Pal.amber; "run" -> Pal.accent; else -> Pal.hair }
+    val bg = when (state) { "ready" -> Pal.amberSoft; "paused" -> Pal.amberSoft; "over" -> Pal.redSoft; "near" -> Pal.amberSoft; "run" -> Pal.tealSoft; "late" -> Pal.redSoft; "book" -> Pal.amberSoft; "maint" -> Pal.redSoft; else -> Pal.white }
+    val edge = when (state) { "over", "late", "maint" -> Pal.red; "near", "book", "ready", "paused" -> Pal.amber; "run" -> Pal.accent; else -> Pal.hair }
     val edgeW = if (state == "free") 1.4f else 3f
     val chipText = when (state) {
-        "ready" -> "جاهز"; "over" -> "عدّى الحد ${-left!!} د"; "near" -> "قرب الحد · $left د"; "run" -> "شغال"
+        "ready" -> "جاهز"; "paused" -> "موقوف"; "over" -> "عدّى الحد ${-left!!} د"; "near" -> "قرب الحد · $left د"; "run" -> "شغال"
         "late" -> "مجاش!"; "book" -> "محجوز"; "maint" -> "صيانة"; else -> "فاضي"
     }
     // شيب «فاضي» في الوضع الغامق كان رمادي غامق على كارت غامق — بقى أفتح بتباين واضح
     val freeChipBg = if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF5D6673) else Pal.chipBg
-    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book", "ready" -> Pal.amber; "run" -> Pal.accent; else -> freeChipBg }
+    val chipBgC = when (state) { "over", "late", "maint" -> Pal.red; "near", "book", "ready", "paused" -> Pal.amber; "run" -> Pal.accent; else -> freeChipBg }
     val chipFg = if (state == "free") (if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else Pal.ink2)
         else if (ThemeState.dark) androidx.compose.ui.graphics.Color(0xFF1B1B1F) else androidx.compose.ui.graphics.Color.White
     val quiet = state == "free"
@@ -619,7 +658,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                 Text("جاهز للبدء", color = Pal.amber, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                 Text(
                     (if (who.isNotBlank()) who + " · " else "") +
-                        (if (session.mode == "film") "فيلم · " + session.platform else if (session.multi) "ملتي" else "فردي") +
+                        (if (session.mode == "film") "فيلم · " + session.platform else store.psTierLabel(store.psTierOf(session))) +
                         " · ${money(session.ratePerHour)} ج.م/س",
                     color = Pal.ink, fontSize = fs(14), fontFamily = Body, maxLines = 2, textAlign = TextAlign.Center
                 )
@@ -638,7 +677,7 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
                         val incl = (session.bundleHours * 60).toInt()
                         val extra = (mins - incl).coerceAtLeast(0)
                         "باكدج · " + session.bundleName + " · " + (if (extra > 0) "زيادة $extra د" else "فاضل ${incl - mins} د")
-                    } else if (session.mode == "film") "فيلم · " + session.platform else if (session.multi) "ملتي" else "فردي") +
+                    } else if (session.mode == "film") "فيلم · " + session.platform else store.psTierLabel(store.psTierOf(session))) +
                         " · ${money(session.ratePerHour)} ج.م/س" + (if (session.wifiStart.isNotBlank()) " · واي فاي" else ""),
                     color = Pal.ink, fontSize = fs(13), fontFamily = Body, maxLines = 2, textAlign = TextAlign.Center
                 )

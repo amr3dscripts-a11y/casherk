@@ -188,7 +188,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             side,
                             onFree = { starting = dev },
                             onBusy = { s -> closing = s },
-                            onStart = { s -> store.psStartNow(s.id)?.let { toast(it) }; toast("بدأت الجلسة على " + s.deviceName) }
+                            onStart = { s -> val e = store.psStartNow(s.id); if (e != null) toast(e) else toast("بدأت الجلسة على " + s.deviceName) }
                         )
                     }
                 }

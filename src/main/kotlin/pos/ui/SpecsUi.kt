@@ -50,11 +50,12 @@ fun SpecsDialog(store: Store, item: Item, user: User?, onClose: () -> Unit, toas
                 val ids = alts.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }.mapNotNull { t ->
                     store.liveItems.firstOrNull { it.code.trim() == t || it.name.trim() == t || it.barcode.trim() == t }?.id
                 }
-                store.setItemAlternatives(live.id, ids)
-                store.setItemTierPrices(live.id, listOf(
+                val eAlt = store.setItemAlternatives(live.id, ids)
+                val eTier = store.setItemTierPrices(live.id, listOf(
                     t1.replace(",", "").toDoubleOrNull() ?: 0.0,
                     t2.replace(",", "").toDoubleOrNull() ?: 0.0,
                     t3.replace(",", "").toDoubleOrNull() ?: 0.0))
+                if (eAlt != null || eTier != null) { toast(eAlt ?: eTier!!); return@TextButton }
                 if (user?.role == "manager") {
                     val us = unitsTxt.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }.mapNotNull { t ->
                         val n = t.substringBefore("=").trim()

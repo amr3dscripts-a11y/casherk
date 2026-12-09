@@ -706,7 +706,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "")
             if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
-            if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")
+            if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")?.let { toast(it) }
             autoPrintReceipt(store, id, toast)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             TableState.finishSale(store)

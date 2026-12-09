@@ -232,6 +232,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (store.saveError.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
+                if (store.writeBlocked) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
+                    Text(store.writeBlockReason() ?: "الكتابة متوقفة: مفيش أي تعديل بيتحفظ.",
+                        color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 // حالة النسخ الاحتياطي على الشاشة الرئيسية: لو واقف أو قديم يبان فورًا
                 val bk = store.backup
                 if (bk.signedIn) {

@@ -534,7 +534,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var sizeMenu by remember { mutableStateOf(false) }
     fun sizeNameAt(i: Int): String = sizeNames.getOrNull(i) ?: sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }
     fun finalSizes(): List<String> = if (sizeCount >= 2) (0 until sizeCount).map { sizeNameAt(it).trim() }.filter { it.isNotBlank() }.distinct() else emptyList()
-    fun applySizes(id: String) { val fs2 = finalSizes(); if (fs2.isNotEmpty()) store.setMatrix(id, fs2, listOf("بدون")) }
+    fun applySizes(id: String) { val fs2 = finalSizes(); if (fs2.isNotEmpty()) store.setMatrix(id, fs2, listOf("بدون"))?.let { toast(it) } }
     LaunchedEffect(pieceOnly) { if (pieceOnly) unitType = "piece" }
     val looseOn = store.db.settings.looseItems
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")

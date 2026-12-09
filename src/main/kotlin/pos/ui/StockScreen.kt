@@ -691,7 +691,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 lbl("نوع النشاط اللي الصنف بيظهر فيه")
                 BusinessTypes.all.chunked(4).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        row.forEach { t -> Chip(t.label, itemType == t.id, { itemType = t.id }) }
+                        row.forEach { t -> Chip(t.label, itemType == t.id, { itemType = t.id }, Modifier.weight(1f)) }
                     }
                     Spacer(Modifier.height(dp(8)))
                 }

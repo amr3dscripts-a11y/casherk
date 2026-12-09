@@ -228,7 +228,9 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         horizontalArrangement = Arrangement.spacedBy(dp(8))
     ) {
         Text(text, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold,
-            fontFamily = Body, maxLines = 1, softWrap = false)
+            fontFamily = Body, maxLines = 1, softWrap = false,
+            // نص طويل في شيب محصور كان بيبان منه آخره بس («ذهب ومجوهرات» كانت بتظهر «رات»)
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (badge.isNotEmpty()) {
             Text(badge, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(16), fontFamily = Body)
         }

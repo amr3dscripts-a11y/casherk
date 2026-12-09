@@ -138,7 +138,7 @@ object Licence {
     /** أقدم أنكور موجود بره (ملف أو ريجستري)، أو 0 */
     private fun extRead(): Long {
         if (!extEnabled && extDirOverride == null) return 0L
-        val f = try { if (extFile().isFile) extFile().readText().trim().toLongOrNull() ?: 0L } catch (_: Throwable) { 0L }
+        val f = try { if (extFile().isFile) extFile().readText().trim().toLongOrNull() ?: 0L else 0L } catch (_: Throwable) { 0L }
         val r = regRead()
         return listOf(f, r).filter { it > 0 }.minOrNull() ?: 0L
     }

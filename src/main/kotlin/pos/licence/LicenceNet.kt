@@ -49,12 +49,16 @@ object LicenceNet {
     } catch (_: Throwable) { "" }
 
     /** طلب تفعيل جديد */
-    fun activate(email: String, name: String, fingerprint: String, appVersion: String): Activate {
+    fun activate(email: String, name: String, fingerprint: String, appVersion: String, trialStart: Long = 0L): Activate {
         val body = buildString {
             append("{").append("\"email\":").append(JsonStr.of(email)).append(",")
             append("\"name\":").append(JsonStr.of(name)).append(",")
             append("\"fingerprint\":").append(JsonStr.of(fingerprint)).append(",")
-            append("\"app_version\":").append(JsonStr.of(appVersion)).append("}")
+            append("\"app_version\":").append(JsonStr.of(appVersion))
+            // بداية التجربة الفعلية على الجهاز (ثانية) — اختياري على السيرفر: السيرفر بيشوف بيه
+            // المحل اللي بيفعّل بعد «تجربة جديدة». العميل القديم مش بيبعته وبيتفعّل عادي.
+            if (trialStart > 0) append(",").append("\"trial_start\":").append(trialStart)
+            append("}")
         }
         return try {
             val (code, text, retry) = post("/v1/activate", body)

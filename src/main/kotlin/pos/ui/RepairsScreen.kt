@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import pos.data.Pay
 import pos.data.Repair
 import pos.data.Store
 import pos.data.User
@@ -27,6 +28,7 @@ import pos.data.today
 fun RepairsScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Repair?>(null) }
+    var collectId by remember { mutableStateOf(0L) }
     var filter by remember { mutableStateOf("open") }
     val all = store.repairs()
     val rows = when (filter) {
@@ -59,17 +61,18 @@ fun RepairsScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                items(rows, key = { it.id }) { r -> RepairRow(store, r, toast) { editing = r } }
+                items(rows, key = { it.id }) { r -> RepairRow(store, r, toast, { editing = r }, { collectId = r.id }) }
             }
         }
     }
 
     if (adding) RepairDialog(store, null, toast) { adding = false }
     editing?.let { r -> RepairDialog(store, r, toast) { editing = null } }
+    if (collectId > 0L) CollectRepairDialog(store, collectId, toast) { collectId = 0L }
 }
 
 @Composable
-private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: () -> Unit) {
+private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: () -> Unit, onCollect: () -> Unit) {
     val (label, fg) = when (r.status) {
         "done" -> "خلص" to Pal.tealDeep
         "delivered" -> "اتسلّم" to Pal.green
@@ -99,7 +102,8 @@ private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: 
                 GhostBtn("ليبل", { printRepair(store, r, toast, label = true) }, Modifier.width(dp(80)), height = 42)
                 GhostBtn("تعديل", onEdit, Modifier.width(dp(100)), height = 42)
                 if (r.status == "in") GhostBtn("خلص", { store.repairSetStatus(r.id, "done"); toast("خلص — ${r.code}") }, Modifier.width(dp(90)), height = 42)
-                if (r.status == "done") GhostBtn("اتسلّم", { store.repairSetStatus(r.id, "delivered"); toast("اتسلّم — ${r.code}") }, Modifier.width(dp(100)), height = 42)
+                if (r.status == "done") GhostBtn("اتسلّم — تحصيل", onCollect, Modifier.width(dp(150)), height = 42)
+                if (r.status == "delivered" && r.invoiceId > 0L) Text("فاتورة " + r.invoiceId, color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
             }
         }
     }
@@ -172,4 +176,45 @@ private fun printRepair(store: Store, r: Repair, toast: (String) -> Unit, label:
     val img = if (label) pos.print.RepairPrint.label(r, s.shopName) else pos.print.RepairPrint.slip(r, s.shopName, s.repairSlipMsg, pos.data.nowStamp())
     val err = pos.print.Printers.print(img, s, label = label)
     if (err != null) toast(err) else toast((if (label) "اتطبع ليبل " else "اتطبع إيصال ") + r.code)
+}
+
+/** تحصيل الصيانة عند التسليم: كشف + تصليح + قطع غيار = فاتورة بيع حقيقية وقيد في الدرج والتقرير في نفس اللحظة */
+@Composable
+private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit, onClose: () -> Unit) {
+    val r0 = store.db.repairs.firstOrNull { it.id == id }
+    if (r0 == null) { onClose(); return }
+    fun num(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+    var ins by remember { mutableStateOf(if (r0.inspectionFee > 0) num(r0.inspectionFee) else "") }
+    var rep by remember { mutableStateOf(if (r0.estimate > 0) num(r0.estimate) else "") }
+    var prt by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(Pay.CASH) }
+    var err by remember { mutableStateOf("") }
+    val total = Math.round(((ins.toDoubleOrNull() ?: 0.0) + (rep.toDoubleOrNull() ?: 0.0) + (prt.toDoubleOrNull() ?: 0.0)) * 100.0) / 100.0
+    WideAlertDialog(width = 760, maxHeight = 560,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            PrimaryBtn("حصّل " + money(total) + " ج.م", {
+                val (inv, e) = store.collectRepair(id, ins.toDoubleOrNull() ?: 0.0, rep.toDoubleOrNull() ?: 0.0, prt.toDoubleOrNull() ?: 0.0, method, null)
+                if (e != null) err = e else { toast("اتحصّل " + money(total) + " ج.م — فاتورة رقم " + inv); onClose() }
+            }, Modifier.width(dp(320)), height = 56, enabled = total > 0.004)
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("تسليم جهاز — " + r0.code, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text(r0.customerName + " · " + r0.device + (if (r0.fault.isNotBlank()) " · " + r0.fault else ""), color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    BigField(ins, { v -> ins = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "سعر الكشف", Modifier.width(dp(200)), height = 56, keyboardNumbers = true)
+                    BigField(rep, { v -> rep = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "تكلفة التصليح", Modifier.width(dp(200)), height = 56, keyboardNumbers = true)
+                    BigField(prt, { v -> prt = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "قطع غيار على العميل", Modifier.width(dp(220)), height = 56, keyboardNumbers = true)
+                }
+                Text("الإجمالي " + money(total) + " ج.م", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k; err = "" }) }
+                }
+                Text("المبلغ هيتسجل في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالجهاز.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        })
 }

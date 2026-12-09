@@ -27,6 +27,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var serials by remember { mutableStateOf(false) }
     var comms by remember { mutableStateOf(false) }
     var schedule by remember { mutableStateOf(false) }
+    var collectId by remember { mutableStateOf("") }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -73,9 +74,10 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
                     color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             }
         } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
-            shown.forEach { o -> WorkOrderCard(store, o, user, toast) }
+            shown.forEach { o -> WorkOrderCard(store, o, user, toast) { collectId = o.id } }
         }
     }
+    if (collectId.isNotBlank()) CollectWorkOrderDialog(store, collectId, user, toast) { collectId = "" }
     if (adding) NewWorkOrderDialog(store, user, toast) { adding = false }
     if (contracts) ContractsDialog(store, user, toast) { contracts = false }
     if (quotes) QuotesDialog(store, user, toast) { quotes = false }
@@ -92,7 +94,7 @@ fun workOrderKindLabel(k: String): String = when (k) {
 }
 
 @Composable
-private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String) -> Unit) {
+private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String) -> Unit, onCollect: () -> Unit) {
     var report by remember(o.id) { mutableStateOf(o.report) }
     var value by remember(o.id) { mutableStateOf(if (o.value > 0) o.value.toString() else "") }
     var pct by remember(o.id) { mutableStateOf(if (o.commissionPct > 0) o.commissionPct.toString() else "") }
@@ -158,9 +160,9 @@ private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String
                 if (o.status == "new") Chip("اتحدد ميعاده", false, { toast(store.setWorkOrderStatus(o.id, "scheduled", user) ?: "اتحدد ميعاد الأمر") })
                 if (o.status == "scheduled") Chip("في الطريق", false, { toast(store.setWorkOrderStatus(o.id, "onway", user) ?: "الفني في الطريق") })
                 if (o.status == "onway") Chip("وصل الموقع", false, { toast(store.setWorkOrderStatus(o.id, "working", user, arrived = true) ?: "اتسجل وقت الوصول") })
-                if (o.status == "working") Chip("خلص الشغل", false, {
-                    val e = store.setWorkOrderStatus(o.id, "done", user, left = true, report = report)
-                    toast(e ?: "الأمر خلص واتسجل وقت الخروج")
+                if (o.status == "working") Chip("خلص الشغل — تحصيل", false, {
+                    val e = store.setWorkOrderStatus(o.id, "working", user, left = true, report = report)
+                    if (e != null) toast(e) else onCollect()
                 })
                 Chip("إلغاء", false, { toast(store.setWorkOrderStatus(o.id, "canceled", user) ?: "الأمر اتلغى") })
             }
@@ -514,4 +516,41 @@ private fun TechScheduleDialog(store: Store, onClose: () -> Unit) {
             }
         }
     )
+}
+
+/** إقفال أمر الشغل بتحصيل قيمة الشغل: فاتورة حقيقية + قيد في الدرج والتقرير، والعمولة بتتحسب من المحصّل */
+@Composable
+private fun CollectWorkOrderDialog(store: Store, id: String, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    val o = store.db.workOrders.firstOrNull { it.id == id }
+    if (o == null) { onClose(); return }
+    fun num(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+    var amt by remember { mutableStateOf(if (o.value > 0) num(o.value) else "") }
+    var method by remember { mutableStateOf(Pay.CASH) }
+    var err by remember { mutableStateOf("") }
+    val amount = Math.round((amt.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+    WideAlertDialog(width = 720, maxHeight = 500,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            PrimaryBtn("اقفل وحصّل " + money(amount) + " ج.م", {
+                val (inv, e) = store.collectWorkOrder(id, amount, method, user)
+                if (e != null) err = e else { toast("الأمر اتقفل — فاتورة رقم " + inv); onClose() }
+            }, Modifier.width(dp(360)), height = 56, enabled = amount > 0.004)
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("تحصيل أمر شغل " + o.no, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text(workOrderKindLabel(o.kind) + " · " + o.customerName + (if (o.technician.isNotBlank()) " · الفني " + o.technician else ""), color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(12)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(amt, { v -> amt = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "قيمة الشغل المتحصّلة", Modifier.width(dp(300)), height = 56, keyboardNumbers = true)
+                    Text("العمولة بتتحسب من المحصّل", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+                Text("طريقة الدفع", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k; err = "" }) }
+                }
+                Text("المبلغ هيتسجل في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالأمر.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        })
 }

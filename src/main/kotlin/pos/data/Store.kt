@@ -1793,6 +1793,33 @@ class Store(val dir: File = dataDir()) {
             deliveredAt = if (status == "delivered") nowStamp() else it.deliveredAt) }) }
     }
 
+    /** تحصيل صيانة عند التسليم: كشف + تصليح + قطع غيار = فاتورة بيع حقيقية وقيد في الدرج والتقرير.
+     *  تغيير الحالة لوحده مايحملش فلوس. بيرجع (رقم الفاتورة أو 0، رسالة خطأ أو null). */
+    fun collectRepair(id: Long, inspection: Double, repairCost: Double, parts: Double, method: String, by: User?): Pair<Long, String?> {
+        beginWrite()?.let { return 0L to it }
+        val r = db.repairs.firstOrNull { it.id == id } ?: return 0L to "الجهاز مش موجود"
+        if (r.status == "canceled") return 0L to "الجهاز ملغي"
+        if (r.invoiceId > 0L) return 0L to "الجهاز ده اتحصّل وفاتورته رقم " + r.invoiceId
+        val ins = Math.round(inspection.coerceAtLeast(0.0) * 100.0) / 100.0
+        val rep = Math.round(repairCost.coerceAtLeast(0.0) * 100.0) / 100.0
+        val prt = Math.round(parts.coerceAtLeast(0.0) * 100.0) / 100.0
+        val total = Math.round((ins + rep + prt) * 100.0) / 100.0
+        if (total <= 0.004) return 0L to "اكتب مبلغ التحصيل (كشف أو تصليح أو قطع غيار)"
+        if (method !in Pay.all) return 0L to "اختار طريقة الدفع"
+        val dev = (if (r.device.isNotBlank()) r.device else "جهاز") + " — " + r.code
+        val lines = ArrayList<SaleLine>()
+        if (ins > 0.004) lines.add(SaleLine(itemId = "", name = "كشف عطل " + dev, price = ins, qty = 1, cost = 0.0))
+        if (rep > 0.004) lines.add(SaleLine(itemId = "", name = "تصليح " + dev, price = rep, qty = 1, cost = 0.0))
+        if (prt > 0.004) lines.add(SaleLine(itemId = "", name = "قطع غيار " + dev, price = prt, qty = 1, cost = 0.0))
+        val inv = sell(lines = lines, seller = by, method = method, paid = if (Pay.isCash(method)) total else 0.0)
+        if (inv <= 0L) return 0L to (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني")
+        mutate { d -> d.copy(repairs = d.repairs.map {
+            if (it.id != id) it else it.copy(status = "delivered", deliveredAt = if (it.deliveredAt.isBlank()) nowStamp() else it.deliveredAt,
+                invoiceId = inv, collected = total)
+        }) }
+        return inv to writeFailed()
+    }
+
     /**
      * إلغاء جلسة مفتوحة: بترجّع أصنافها للمخزون، وبتقفلها من غير فاتورة، وبتسجل مين وامتى وليه.
      * بيرجع رسالة لو مش ممكن، أو null لو اتلغت.
@@ -3344,6 +3371,28 @@ class Store(val dir: File = dataDir()) {
     fun workOrdersForTech(tech: String): List<WorkOrder> =
         db.workOrders.filter { it.technician.trim() == tech.trim() && it.open }.sortedBy { it.dueAt.ifBlank { "9999" } }
     /** قيمة أمر الشغل ونسبة عمولة الفني */
+    /** إقفال أمر الشغل بتحصيل: قيمة الشغل = فاتورة بيع حقيقية + قيد في الدرج والتقرير. العمولة بتتحسب من المحصّل. */
+    fun collectWorkOrder(id: String, amount0: Double, method: String, by: User?, report: String = ""): Pair<Long, String?> {
+        beginWrite()?.let { return 0L to it }
+        val o = db.workOrders.firstOrNull { it.id == id } ?: return 0L to "أمر الشغل مش موجود"
+        if (o.status == "canceled") return 0L to "الأمر ملغي"
+        if (o.invoiceId > 0L) return 0L to "الأمر ده اتحصّل وفاتورته رقم " + o.invoiceId
+        val amount = Math.round(amount0.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (amount <= 0.004) return 0L to "اكتب قيمة الشغل اللي اتحصّلت"
+        if (method !in Pay.all) return 0L to "اختار طريقة الدفع"
+        val kindLabel = when (o.kind) { "install" -> "تركيب"; "service" -> "صيانة"; "external" -> "شغل خارجي"; else -> o.kind }
+        val label = kindLabel + " — أمر " + o.no + (if (o.customerName.isNotBlank()) " · " + o.customerName else "")
+        val line = SaleLine(itemId = "", name = label, price = amount, qty = 1, cost = 0.0)
+        val inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) amount else 0.0)
+        if (inv <= 0L) return 0L to (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني")
+        mutate { d -> d.copy(workOrders = d.workOrders.map {
+            if (it.id != id) it else it.copy(status = "done", invoiceId = inv, collected = amount,
+                leftAt = if (it.leftAt.isBlank()) nowStamp() else it.leftAt,
+                report = if (report.isNotBlank()) report else it.report)
+        }) }
+        return inv to writeFailed()
+    }
+
     fun setWorkOrderValue(id: String, value: Double, pct: Double): String? {
         beginWrite()?.let { return it }
         if (db.workOrders.none { it.id == id }) return "أمر الشغل مش موجود"
@@ -3354,9 +3403,9 @@ class Store(val dir: File = dataDir()) {
     fun techCommissions(fromIso: String, toIso: String): Map<String, Double> {
         val f = toIsoDate(fromIso); val t = toIsoDate(toIso)
         return db.workOrders
-            .filter { it.status == "done" && it.value > 0 && it.commissionPct > 0 && it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
+            .filter { it.status == "done" && (if (it.collected > 0.004) it.collected else it.value) > 0 && it.commissionPct > 0 && it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
             .groupBy { if (it.technician.isBlank()) "من غير فني" else it.technician }
-            .mapValues { (_, v) -> Math.round(v.sumOf { it.value * it.commissionPct / 100.0 } * 100.0) / 100.0 }
+            .mapValues { (_, v) -> Math.round(v.sumOf { (if (it.collected > 0.004) it.collected else it.value) * it.commissionPct / 100.0 } * 100.0) / 100.0 }
     }
 
     fun addContract(c: MaintenanceContract): String? {

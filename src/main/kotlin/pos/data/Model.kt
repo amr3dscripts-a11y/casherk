@@ -650,7 +650,9 @@ data class WorkOrder(
     val value: Double = 0.0,                 // قيمة الشغل (أساس عمولة الفني)
     val commissionPct: Double = 0.0,         // نسبة عمولة الفني %
     val createdAt: String = "",
-    val by: String = ""
+    val by: String = "",
+    val invoiceId: Long = 0,           // فاتورة تحصيل قيمة الشغل
+    val collected: Double = 0.0        // اللي اتحصّل فعلاً (أساس العمولة)
 ) {
     val open: Boolean get() = status != "done" && status != "canceled"
 }
@@ -1338,5 +1340,7 @@ data class Repair(
     val receivedAt: String = "",
     val receivedBy: String = "",
     val deliveredAt: String = "",
-    val note: String = ""
+    val note: String = "",
+    val invoiceId: Long = 0,           // فاتورة التحصيل عند التسليم
+    val collected: Double = 0.0        // اللي اتحصّل فعلاً على الجهاز
 )

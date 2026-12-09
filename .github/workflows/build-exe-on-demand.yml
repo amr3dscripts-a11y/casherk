@@ -1,0 +1,72 @@
+name: Build Windows EXE (on demand)
+
+# بيتبني بس لما نطلبه بإيدينا من صفحة Actions. مفيش بناء تلقائي على أي push.
+on:
+  workflow_dispatch:
+    inputs:
+      testBuild:
+        description: 'نسخة اختبار (فيها مفتاح تغيير نوع النشاط بكود المالك)'
+        type: boolean
+        default: false
+      runTests:
+        description: 'شغّل الاختبارات قبل البناء'
+        type: boolean
+        default: true
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Add Google client (optional, from repo secrets)
+        shell: pwsh
+        env:
+          GID: ${{ secrets.CASHERK }}
+          GSEC: ${{ secrets.CASHERK2 }}
+        run: |
+          if ($env:GID -and $env:GSEC) {
+            New-Item -ItemType Directory -Force -Path src/main/resources | Out-Null
+            "clientId=$($env:GID)`nclientSecret=$($env:GSEC)" | Set-Content -Path src/main/resources/google-client.properties -Encoding UTF8
+            Write-Host "Google client added"
+          } else { Write-Host "No Google secrets set, skipping" }
+
+      - name: Build flags
+        id: flags
+        shell: pwsh
+        run: |
+          if ("${{ inputs.testBuild }}" -eq "true") { "EXTRA=-PtestBuild=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          else { "EXTRA=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Run tests
+        if: ${{ inputs.runTests }}
+        run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+
+      - name: Build EXE installer
+        run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OdyCash-exe-1.0.${{ github.run_number }}
+          path: build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Show jpackage logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path build/compose/logs -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "===== $($_.FullName) ====="
+            Get-Content $_.FullName
+          }

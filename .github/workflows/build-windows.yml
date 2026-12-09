@@ -1,12 +1,15 @@
 name: Build Windows EXE
 
 on:
-  push:
-    branches: [ main ]
+  # مفيش تشغيل تلقائي على أي push. البناء والنشر بيتم بأمر صريح من صفحة Actions بس.
   workflow_dispatch:
     inputs:
       testBuild:
         description: 'نسخة اختبار لأمرو (فيها تغيير نوع النشاط بكود المالك) — مفيش إصدار ومفيش latest.json'
+        type: boolean
+        default: false
+      release:
+        description: 'انشر إصدار على casherk-releases — بكلمة أمر من عمرو بس'
         type: boolean
         default: false
 
@@ -68,7 +71,7 @@ jobs:
           }
 
       - name: Publish release + latest.json (public releases repo)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ inputs.release }}
         shell: pwsh
         env:
           REL: ${{ secrets.RELEASE_TOKEN }}

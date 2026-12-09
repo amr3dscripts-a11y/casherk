@@ -68,13 +68,17 @@ fun App(store: Store) {
     val hasData = !store.needsSetup
     // أول ما المحل يتكريت (needsSetup بتقلب false) الحالة تتحدّث فورًا من SETUP لـ TRIAL من غير إعادة تشغيل
     // أنكور الترخيص من بيانات المحل قبل أي حساب: التفعيل وبداية السماح
-    fun syncLicenceAnchor() = pos.licence.Licence.adoptShopActivation(
+    fun syncLicenceAnchor() {
+        // بيانات فيها نشاط أقدم من بداية التجربة = جاية من تركيب قديم، فالتجربة بترجع لأقدم نشاط
+        pos.licence.Licence.adoptEarliestActivity(store.earliestActivitySec())
+        pos.licence.Licence.adoptShopActivation(
         store.db.settings.licenceActivated, store.db.settings.licenceGraceStart, store.db.settings.licenceSeen,
         { v -> if (v <= 0) store.clearLicenceGraceStart() else store.noteLicenceGraceStart(v) },
         { v -> store.noteLicenceSeen(v) },
         store.db.settings.licenceTrialStart,
         { v -> store.noteLicenceTrialStart(v) }
     )
+    }
     LaunchedEffect(store.needsSetup) {
         syncLicenceAnchor()
         pos.licence.Licence.evaluate(hasData = !store.needsSetup)

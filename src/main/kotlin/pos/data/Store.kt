@@ -394,6 +394,20 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
+    /**
+     * أقدم نشاط مسجّل في البيانات (فاتورة/وردية/جلسة) بالثواني — 0 لو مفيش.
+     * بيستخدم عشان بيانات مستوردة من تركيب قديم ماتجيبش تجربة جديدة: البداية بترجع لأقدم نشاط.
+     */
+    fun earliestActivitySec(): Long {
+        val days = buildList {
+            db.invoices.forEach { add(it.ts.take(10)) }
+            db.shifts.forEach { add(it.startTs.take(10)) }
+            db.psSessions.forEach { add(it.startTs.take(10)) }
+        }.filter { it.length == 10 }
+        val d = days.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.minOrNull() ?: return 0L
+        return d.atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+    }
+
     /** بداية التجربة في بيانات المحل: الأقدم هو اللي يمشي، ومسح licence.json مايبدأش ٣٠ يوم جداد */
     fun noteLicenceTrialStart(sec: Long) {
         if (sec <= 0) return

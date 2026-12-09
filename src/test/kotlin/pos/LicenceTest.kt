@@ -173,4 +173,33 @@ class LicenceTest {
         assertTrue(Licence.phase == LicPhase.READ_ONLY || Licence.phase == LicPhase.GRACE)
         assertFalse(Licence.clearClockByOwner(now))
     }
+
+    // ---------- الأنكور بره البرنامج (ثغرة التجربة المتكررة) ----------
+    @Test fun `أنكور بره مجلد البرنامج بيمنع تجربة جديدة لو الملف اتمسح`() {
+        val now = 1_800_000_000L
+        val dir = java.nio.file.Files.createTempDirectory("ody-anchor").toFile()
+        try {
+            dir.resolve("trial-anchor.txt").writeText((now - 40 * 86400L).toString())
+            Licence.extDirOverride = dir
+            Licence.extEnabled = true
+            Licence.resetForTest(LicState(), hasData = true, nowSec = now)
+            Licence.extEnabled = true
+            Licence.extDirOverride = dir
+            assertEquals(LicPhase.READ_ONLY, Licence.evaluate(hasData = true, nowSec = now))
+            assertTrue(Licence.blockReason().contains("التجربة خلصت"))
+        } finally {
+            Licence.extDirOverride = null
+            Licence.extEnabled = false
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun `نشاط قديم في البيانات بيرجّع بداية التجربة ومابيديش ٣٠ يوم جداد`() {
+        val now = 1_800_000_000L
+        Licence.resetForTest(LicState(), hasData = true, nowSec = now)
+        assertEquals(LicPhase.TRIAL, Licence.phase)
+        Licence.adoptEarliestActivity(now - 40 * 86400L)
+        assertEquals(LicPhase.READ_ONLY, Licence.evaluate(hasData = true, nowSec = now))
+        assertEquals(now - 40 * 86400L, Licence.state.trialStart)
+    }
 }

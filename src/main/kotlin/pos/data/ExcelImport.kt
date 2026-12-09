@@ -663,6 +663,8 @@ object ExcelImport {
         val issues = mutableListOf<ImportIssue>()
         var changed = 0
         var same = 0
+        var impTrial = 0L
+        var impGrace = 0L
         fun yes(v: String) = v.trim() == "نعم"
         fun onOff(b: Boolean) = if (b) "نعم" else "لا"
         fun note(label: String, before: String, after: String) { notes += "«$label»: كان $before، بقى $after" }
@@ -675,6 +677,9 @@ object ExcelImport {
             var hit = true
             when (label) {
                 "اسم المحل" -> { if (s.shopName != v) { note(label, s.shopName.ifBlank { "فاضي" }, v); s = s.copy(shopName = v) } else hit = false }
+                // أنكور التجربة/السماح: بيتاخد الأقدم بس، ولو الملف فيه أنكور أحدث بيتجاهل (ده باب التجاوز)
+                "بداية التجربة (ثانية)" -> { val n = v.toLongOrNull() ?: 0L; if (n > 0) { impTrial = n; hit = true } else hit = false }
+                "بداية السماح (ثانية)" -> { val n = v.toLongOrNull() ?: 0L; if (n > 0) { impGrace = n; hit = true } else hit = false }
                 "نوع النشاط" -> {
                     val t = when (v) { "سوبر ماركت" -> "supermarket"; "مطعم" -> "restaurant"; "محل موبايلات" -> "phone"; "بلايستيشن" -> "ps"; "عام" -> "general"; else -> v }
                     if (s.businessType != t) { note(label, s.businessType.ifBlank { "عام" }, v); s = s.copy(businessType = t) } else hit = false
@@ -718,6 +723,9 @@ object ExcelImport {
             if (hit) changed++ else same++
         }
         if (changed > 0) store.importSettings { s }
+        // الأقدم بيفوز: noteLicence* بترفض أي قيمة أحدث من اللي متسجلة
+        if (impTrial > 0) store.noteLicenceTrialStart(impTrial)
+        if (impGrace > 0) store.noteLicenceGraceStart(impGrace)
         return ImportResult("settings", file.name, changed, same, issues, notes)
     }
 

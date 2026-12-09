@@ -107,6 +107,72 @@ object Licence {
     private var shopTrialSink: ((Long) -> Unit)? = null
     /** التجربة خلصت؟ (عشان سبب القفل يبقى «التجربة خلصت» مش «الترخيص منتهي») */
     private var trialOver = false
+    /** مين اللي حدّد بداية التجربة اللي اتمسك بها — بيتكتب في السجل */
+    private var trialFrom = ""
+    /** للاختبارات: مسار بديل لأنكور الخارجي (بدل LOCALAPPDATA والريجستري) */
+    internal var extDirOverride: File? = null
+    /** للاختبارات: الأنكور الخارجي مقفول إلا لو الاختبار فتحه بمجلد مؤقت */
+    internal var extEnabled = true
+
+    // أنكور تاني بره مجلد البرنامج وبره بيانات المحل: ملف في LOCALAPPDATA + قيمة في الريجستري.
+    // الغرض إن مسح مجلد البرنامج أو مجلد البيانات مايرجّعش التجربة من الأول. بيتقرا كتلميح
+    // وبيتدمج بنفس قاعدة «الأقدم بيفوز»، مش مصدر وحيد.
+    private fun extDir(): File = extDirOverride ?: File(
+        System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"), "OdyCash"
+    )
+    private fun extFile() = File(extDir(), "trial-anchor.txt")
+
+    private fun regRead(): Long = try {
+        val p = ProcessBuilder("reg", "query", "HKCU\\Software\\OdyCash", "/v", "TrialAnchor")
+            .redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        Regex("TrialAnchor\\s+REG_\\w+\\s+(\\d+)").find(out)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+    } catch (_: Throwable) { 0L }
+
+    private fun regWrite(sec: Long) { try {
+        ProcessBuilder("reg", "add", "HKCU\\Software\\OdyCash", "/v", "TrialAnchor", "/t", "REG_SZ", "/d", sec.toString(), "/f")
+            .redirectErrorStream(true).start().waitFor()
+    } catch (_: Throwable) {} }
+
+    /** أقدم أنكور موجود بره (ملف أو ريجستري)، أو 0 */
+    private fun extRead(): Long {
+        if (!extEnabled && extDirOverride == null) return 0L
+        val f = try { if (extFile().isFile) extFile().readText().trim().toLongOrNull() ?: 0L } catch (_: Throwable) { 0L }
+        val r = regRead()
+        return listOf(f, r).filter { it > 0 }.minOrNull() ?: 0L
+    }
+
+    /** بيكتب الأنكور بره لو مفيش واحد أو اللي موجود متأخر عنه — الأقدم هو اللي يفضل */
+    private fun extWrite(sec: Long) {
+        if (sec <= 0 || (!extEnabled && extDirOverride == null)) return
+        try {
+            val cur = extFile().let { if (it.isFile) it.readText().trim().toLongOrNull() ?: 0L else 0L }
+            if (cur <= 0 || sec < cur) { extDir().mkdirs(); extFile().writeText(sec.toString()) }
+        } catch (_: Throwable) {}
+        val r = regRead()
+        if (r <= 0 || sec < r) regWrite(sec)
+    }
+
+    /** سطر في سجل الترخيص — كل قفل بيقول مين اللي قفله */
+    internal fun logLine(msg: String) { try {
+        File(dataDir(), "licence-log.txt").appendText(java.time.LocalDateTime.now().toString() + "  " + msg + "\n")
+    } catch (_: Throwable) {} }
+
+    /**
+     * نشاط قديم في البيانات (فواتير/ورديات/جلسات) أقدم من بداية التجربة الحالية:
+     * يعني البيانات دي جاية من تركيب قديم، فالتجربة مابتتبردش من الأول — البداية بترجع لأقدم نشاط.
+     */
+    fun adoptEarliestActivity(sec: Long) {
+        if (sec <= 0) return
+        val cur = maxOf(st.trialStart, shopTrial)
+        if (cur in 1..sec) return
+        st = st.copy(trialStart = sec); save()
+        shopTrial = sec
+        try { shopTrialSink?.invoke(sec) } catch (_: Throwable) {}
+        extWrite(sec)
+        trialFrom = "نشاط قديم في البيانات"
+    }
 
     /**
      * أنكور الترخيص من بيانات المحل. بيتنادى قبل كل evaluate.
@@ -222,17 +288,28 @@ object Licence {
             hasData -> {
                 // أول تشغيل للبناء ده على جهاز فيه بيانات وماتفعّلش: التجربة بتبدأ من هنا
                 var start = maxOf(st.trialStart, shopTrial)
+                // تلميح من بره البرنامج: لو فيه أنكور أقدم، هو اللي يمشي (والأقدم بيتكتب في كل الأماكن)
+                val ext = extRead()
+                if (ext > 0 && (start <= 0L || ext < start)) { start = ext; trialFrom = "أنكور بره البرنامج" }
                 if (start <= 0L) {
                     start = adjNow
-                    st = st.copy(trialStart = start); save()
+                    trialFrom = "أول تشغيل"
+                }
+                if (start != st.trialStart) { st = st.copy(trialStart = start); save() }
+                if (start != shopTrial) {
                     shopTrial = start
                     try { shopTrialSink?.invoke(start) } catch (_: Throwable) {}
                 }
+                extWrite(start)
                 if (adjNow < start + TRIAL_DAYS * 86400L) LicPhase.TRIAL else LicPhase.READ_ONLY
             }
             else -> LicPhase.SETUP
         }
-        trialOver = p == LicPhase.READ_ONLY && st.trialStart > 0 && exp <= 0L && !st.activatedOnce
+        val nowTrialOver = p == LicPhase.READ_ONLY && st.trialStart > 0 && exp <= 0L && !st.activatedOnce
+        if (nowTrialOver && !trialOver) {
+            logLine("trial blocked; start=" + st.trialStart + " source=" + trialFrom.ifBlank { "ملف/قاعدة المحل" })
+        }
+        trialOver = nowTrialOver
         val was = phase
         phase = p
         // آخر تاريخ بيتحفظ كل ٥ دقايق أو لما الحالة تتغير — مش مع كل تكة
@@ -378,7 +455,7 @@ object Licence {
 
     /** للأختبارات: تصفير الحالة من غير لمس الملفات */
     internal fun resetForTest(s: LicState, hasData: Boolean, nowSec: Long = System.currentTimeMillis() / 1000, shopTrialStart: Long = 0L) {
-        st = s; shopSeen = 0; shopTrial = shopTrialStart
+        st = s; shopSeen = 0; shopTrial = shopTrialStart; extEnabled = false
         evaluate(hasData, nowSec = nowSec)
         // الاختبارات بتحسب بأوقات مختلفة، فأنكور الساعة ميتسجلش هنا (وإلا أول evaluate صغير يبقى CLOCK)
         st = st.copy(lastSeenLocal = s.lastSeenLocal)

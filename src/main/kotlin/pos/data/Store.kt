@@ -389,6 +389,16 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
+    /** آخر تاريخ شافه البرنامج — نسخة قاعدة البيانات، بتعيش بعد مسح ملف الترخيص (بيكشف رجوع الساعة) */
+    fun noteLicenceSeen(sec: Long) {
+        if (sec <= 0 || sec <= db.settings.licenceSeen) return
+        synchronized(lock) {
+            val next = db.copy(settings = db.settings.copy(licenceSeen = sec))
+            db = next
+            save(next)
+        }
+    }
+
     /** قبول توكن جديد بس هو اللي بيمسح الأنكور (الترخيص رجع ساري، مفيش سماح) */
     fun clearLicenceGraceStart() {
         if (db.settings.licenceGraceStart == 0L) return

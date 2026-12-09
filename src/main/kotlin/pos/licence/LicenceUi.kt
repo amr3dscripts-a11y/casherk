@@ -89,6 +89,8 @@ object LicenceFlow {
 /** شاشة التفعيل الكاملة — بتظهر بس لجهاز جديد مفيش فيه بيانات */
 @Composable
 fun LicenceSetupScreen(store: Store, onDone: () -> Unit) {
+    // الشاشة بتفتح = نعيد حساب الحالة، عشان الأرقام المعروضة ماتكونش قديمة
+    LaunchedEffect(Unit) { Licence.evaluate(hasData = !store.needsSetup) }
     var name by remember { mutableStateOf(Licence.name().ifBlank { store.db.settings.shopName }) }
     var email by remember { mutableStateOf(Licence.email()) }
     var busy by remember { mutableStateOf(false) }
@@ -233,6 +235,7 @@ fun LicenceSettingsCard(store: Store, toast: (String) -> Unit) {
         LicPhase.GRACE -> "مهلة تجديد — فاضل ${daysLeft()} يوم"
         LicPhase.TRIAL -> "غير مفعّل — النسخة شغالة بالكامل"
         LicPhase.PENDING -> "مستني موافقة الإدارة"
+        LicPhase.CLOCK -> "ساعة الجهاز غلط — قراءة فقط لحد ما تتظبط"
         LicPhase.READ_ONLY -> "موقوف — قراءة فقط"
         LicPhase.EXPIRED -> "انتهى الترخيص — محتاج تجديد"
         LicPhase.REVOKED -> "موقوف من الإدارة"

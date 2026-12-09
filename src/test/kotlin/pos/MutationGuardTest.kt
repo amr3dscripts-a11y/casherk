@@ -84,7 +84,7 @@ class MutationGuardTest {
     @Test fun everyLockedWriteIsGuarded() {
         // noteLicenceGraceStart/clearLicenceGraceStart هم أنكور الترخيص: لازم يشتغلوا والترخيص موقوف،
         // وإلا مسح licence.json كل أسبوع يرجّع السماح من الأول
-        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart")
+        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart", "noteLicenceSeen")
         val bad = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
             val writes = f.body.contains("synchronized(lock)") &&
                 (Regex("\\bdb = ").containsMatchIn(f.body) || f.body.contains("save("))
@@ -92,6 +92,37 @@ class MutationGuardTest {
             !(f.body.contains("writeBlockReason()") || f.body.contains("beginWrite()") || f.body.contains("licenceAnchor("))
         }.map { it.name }
         assertTrue(bad.isEmpty(), "كتابة بتعدي على بوابة الترخيص: " + bad.joinToString("، "))
+    }
+
+    /** مسح أنكور السماح مسموح من مكان واحد بس (قبول توكن جديد). أي مكان تاني = تجربة بتتكرر */
+    @Test fun onlyAcceptTokenClearsTheGraceAnchor() {
+        val lic = File("src/main/kotlin/pos/licence/Licence.kt")
+        val lines = lic.readLines()
+        var inAccept = false
+        var depth = 0
+        val inAcceptCalls = ArrayList<Int>()
+        lines.forEachIndexed { i, line ->
+            if (line.contains("fun acceptToken(")) { inAccept = true; depth = 0 }
+            if (inAccept) {
+                if (line.contains("shopGraceSink?.invoke(0L)")) inAcceptCalls += i + 1
+                depth += line.count { it == '{' } - line.count { it == '}' }
+                if (depth <= 0 && line.contains('}')) inAccept = false
+            }
+        }
+        assertTrue(inAcceptCalls.size == 1, "قبول التوكن لازم يمسح الأنكور مرة واحدة: " + inAcceptCalls)
+        val others = ArrayList<String>()
+        for (d in listOf("data", "ui", "licence")) {
+            File("src/main/kotlin/pos/$d").listFiles()?.filter { it.name.endsWith(".kt") }?.forEach { f ->
+                f.readLines().forEachIndexed { i, line ->
+                    if (line.contains("clearLicenceGraceStart(") && !line.contains("fun clearLicenceGraceStart")) {
+                        val ok = (f.name == "Licence.kt" && inAcceptCalls.contains(i + 1)) ||
+                            (f.name == "App.kt" && line.contains("v <= 0"))
+                        if (!ok) others += f.name + ":" + (i + 1)
+                    }
+                }
+            }
+        }
+        assertTrue(others.isEmpty(), "أنكور السماح بيتمسح من مكان مش مسموح: " + others.joinToString("، "))
     }
 
     @Test fun expiredLicenceRefusesInsteadOfPretending() {
@@ -117,9 +148,10 @@ class MutationGuardTest {
         try {
             val eightDaysAgo = System.currentTimeMillis() / 1000 - 8 * 86400L
             st.noteLicenceGraceStart(eightDaysAgo)
-            Licence.adoptShopActivation(true, st.db.settings.licenceGraceStart) { v ->
-                if (v <= 0) st.clearLicenceGraceStart() else st.noteLicenceGraceStart(v)
-            }
+            Licence.adoptShopActivation(true, st.db.settings.licenceGraceStart, st.db.settings.licenceSeen,
+                { v -> if (v <= 0) st.clearLicenceGraceStart() else st.noteLicenceGraceStart(v) },
+                { v -> st.noteLicenceSeen(v) }
+            )
             val p = Licence.evaluate(hasData = true)
             assertTrue(p != LicPhase.TRIAL, "رجعت تجربة جديدة بعد مسح ملف الترخيص: $p")
             assertTrue(p == LicPhase.READ_ONLY, "المفروض قراءة فقط بعد أسبوع السماح: $p")

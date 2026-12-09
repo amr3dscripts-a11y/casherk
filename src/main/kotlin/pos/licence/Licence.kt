@@ -42,6 +42,8 @@ data class LicState(
     val lastCheckAt: Long = 0L,
     val requestId: String = "",          // رقم الطلب المعلق اللي السيرفر رجّعه
     val activatedOnce: Boolean = false,  // اتوصلنا بتوكن سليم مرة واحدة على الأقل (بيتكتب في مكانين)
+    val lastSeenLocal: Long = 0L,        // آخر تاريخ شافه البرنامج (ثانية): بيكشف رجوع ساعة الجهاز لورا
+    val clockOffset: Long = 0L,          // فرق ساعة الجهاز عن السيرفر (iat) بعد آخر تحقق ناجح
     val graceStart: Long = 0L            // بداية مهلة التحقق لو التوكن المحلي ضاع بعد التفعيل
 )
 
@@ -52,6 +54,7 @@ enum class LicPhase {
     ACTIVE,       // مفعّل وساري
     GRACE,        // الترخيص خلص بس لسه في مهلة السماح
     PENDING,      // مستني موافقة الإدارة
+    CLOCK,        // ساعة الجهاز رجعت لورا: قراءة فقط لحد ما تتظبط أو ينجح تحقق من السيرفر
     READ_ONLY,    // قراءة فقط (خلاص عدّت المهلة أو التوكن بايظ)
     EXPIRED,      // السيرفر قال expired
     REVOKED,      // السيرفر قال revoked
@@ -92,14 +95,19 @@ object Licence {
 
     /** كتابة بداية السماح في بيانات المحل (0 = امسحها). قاعدة البيانات هي الأصل، وبتتظبط من App */
     private var shopGraceSink: ((Long) -> Unit)? = null
+    /** آخر تاريخ محفوظ في بيانات المحل + طريقة تحديثه (نسخة قاعدة البيانات بتعيش بعد مسح ملف الترخيص) */
+    private var shopSeen: Long = 0L
+    private var shopSeenSink: ((Long) -> Unit)? = null
 
     /**
      * أنكور الترخيص من بيانات المحل. بيتنادى قبل كل evaluate.
      * لو قاعدة البيانات فيها بداية سماح أقدم، هي اللي تتاخد؛ ولو الملف أقدم، قاعدة البيانات تاخدها.
      * كده مسح licence.json مايبدأش أسبوع سماح جديد، والتجربة ليها نهاية معروفة.
      */
-    fun adoptShopActivation(shopActivated: Boolean, shopGrace: Long, sink: (Long) -> Unit) {
+    fun adoptShopActivation(shopActivated: Boolean, shopGrace: Long, seen: Long, sink: (Long) -> Unit, seenSink: (Long) -> Unit) {
         shopGraceSink = sink
+        shopSeenSink = seenSink
+        if (seen > shopSeen) shopSeen = seen
         if (shopActivated && !st.activatedOnce) { st = st.copy(activatedOnce = true); save(); markMarker() }
         val mine = st.graceStart
         when {
@@ -120,7 +128,7 @@ object Licence {
         private set
 
     val readOnly: Boolean get() = phase == LicPhase.READ_ONLY || phase == LicPhase.EXPIRED ||
-        phase == LicPhase.REVOKED || phase == LicPhase.INVALID
+        phase == LicPhase.REVOKED || phase == LicPhase.INVALID || phase == LicPhase.CLOCK
 
     val state: LicState get() = st
     fun email(): String = st.email
@@ -165,6 +173,10 @@ object Licence {
      * بيتنادى في أول تشغيل، وبعد كل تحقق، وعند تغيير التاريخ.
      */
     fun evaluate(hasData: Boolean, serverPhase: LicPhase? = null, nowSec: Long = System.currentTimeMillis() / 1000): LicPhase {
+        // ساعة رجعت لورا؟ بنقارن بأكبر تاريخ شفناه (في الملف أو في بيانات المحل). الفرق المسموح ساعة،
+        // عشان تصليح ساعة الجهاز بالغلط مايقفلش محل شغال.
+        val seenBefore = maxOf(st.lastSeenLocal, shopSeen)
+        if (seenBefore > 0 && nowSec + 3600L < seenBefore) { phase = LicPhase.CLOCK; return LicPhase.CLOCK }
         val exp = maxOf(st.expFloor, verifyToken(st.token)?.exp ?: 0L)
         val p: LicPhase = when {
             serverPhase == LicPhase.REVOKED -> LicPhase.REVOKED
@@ -188,8 +200,23 @@ object Licence {
             hasData -> LicPhase.TRIAL
             else -> LicPhase.SETUP
         }
+        val was = phase
         phase = p
+        // آخر تاريخ بيتحفظ كل ٥ دقايق أو لما الحالة تتغير — مش مع كل تكة
+        if (p != LicPhase.CLOCK && nowSec > st.lastSeenLocal) {
+            val moved = nowSec - st.lastSeenLocal
+            st = st.copy(lastSeenLocal = nowSec)
+            if (moved >= 300 || p != was) save()
+            if (nowSec - shopSeen >= 3600) { try { shopSeenSink?.invoke(nowSec) } catch (_: Throwable) {} }
+        }
         return p
+    }
+
+    /** تحقق ناجح من السيرفر: بنظبط الفرق ونمسح حجب الساعة */
+    fun clearClockBlock(serverIat: Long, nowSec: Long = System.currentTimeMillis() / 1000) {
+        st = st.copy(clockOffset = serverIat - nowSec, lastSeenLocal = nowSec)
+        save()
+        if (phase == LicPhase.CLOCK) phase = LicPhase.TRIAL
     }
 
     /** التحقق من التوكن أوفلاين: بيرجع المحتوى لو التوقيع والجهاز والإيميل صح، وإلا null */

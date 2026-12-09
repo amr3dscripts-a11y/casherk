@@ -69,8 +69,10 @@ fun App(store: Store) {
     // أول ما المحل يتكريت (needsSetup بتقلب false) الحالة تتحدّث فورًا من SETUP لـ TRIAL من غير إعادة تشغيل
     // أنكور الترخيص من بيانات المحل قبل أي حساب: التفعيل وبداية السماح
     fun syncLicenceAnchor() = pos.licence.Licence.adoptShopActivation(
-        store.db.settings.licenceActivated, store.db.settings.licenceGraceStart
-    ) { v -> if (v <= 0) store.clearLicenceGraceStart() else store.noteLicenceGraceStart(v) }
+        store.db.settings.licenceActivated, store.db.settings.licenceGraceStart, store.db.settings.licenceSeen,
+        { v -> if (v <= 0) store.clearLicenceGraceStart() else store.noteLicenceGraceStart(v) },
+        { v -> store.noteLicenceSeen(v) }
+    )
     LaunchedEffect(store.needsSetup) {
         syncLicenceAnchor()
         pos.licence.Licence.evaluate(hasData = !store.needsSetup)
@@ -83,9 +85,16 @@ fun App(store: Store) {
         if (p0 != pos.licence.LicPhase.SETUP && pos.licence.Licence.email().isNotBlank()) {
             pos.licence.LicenceFlow.refresh(store)
         }
+        // الترخيص بيتقاس كل ٥ دقايق في الجلسة الطويلة (مش كل ٦ ساعات)، والشبكة كل ١٢ تكة = ٦ ساعات
+        var ticks = 0
         while (true) {
-            kotlinx.coroutines.delay(6 * 3600_000L)
-            if (pos.licence.Licence.phase != pos.licence.LicPhase.SETUP) pos.licence.LicenceFlow.refresh(store)
+            kotlinx.coroutines.delay(5 * 60_000L)
+            if (pos.licence.Licence.phase != pos.licence.LicPhase.SETUP) {
+                syncLicenceAnchor()
+                pos.licence.Licence.evaluate(hasData = !store.needsSetup)
+            }
+            ticks++
+            if (ticks % 12 == 0 && pos.licence.Licence.phase != pos.licence.LicPhase.SETUP) pos.licence.LicenceFlow.refresh(store)
         }
     }
     if (store.loadFailed) {

@@ -191,7 +191,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
     matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
     goldFor?.let { item -> GoldDialog(store, item, onClose = { goldFor = null }, toast = toast) }
-    specsFor?.let { item -> SpecsDialog(store, item, onClose = { specsFor = null }, toast = toast) }
+    specsFor?.let { item -> SpecsDialog(store, item, user, onClose = { specsFor = null }, toast = toast) }
     recipeFor?.let { item -> RecipeDialog(store, item, onClose = { recipeFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,

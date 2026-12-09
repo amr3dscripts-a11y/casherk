@@ -14,7 +14,7 @@ import pos.data.*
  * المقاسات بتتخزن على الصنف نفسه، والبحث بالمقاس بيستخدمها.
  */
 @Composable
-fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+fun SpecsDialog(store: Store, item: Item, user: User?, onClose: () -> Unit, toast: (String) -> Unit) {
     val live = store.db.items.firstOrNull { it.id == item.id } ?: item
     val keys = listOf("المقطع", "الأمبير", "القطر", "القاعدة", "الواط", "اللون")
     fun val0(k: String): String = live.specs[k] ?: ""
@@ -27,6 +27,7 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
     var f5 by remember(live.id) { mutableStateOf(val0("الواط")) }
     var f6 by remember(live.id) { mutableStateOf(val0("اللون")) }
     var roll by remember(live.id) { mutableStateOf(if (live.rollSize > 0) live.rollSize.toString() else "") }
+    var unitsTxt by remember(live.id) { mutableStateOf(live.units.joinToString("، ") { it.name + "=" + it.factor }) }
     var alts by remember(live.id) {
         mutableStateOf(live.altItemIds.mapNotNull { id -> store.liveItems.firstOrNull { it.id == id }?.code?.ifBlank { null } ?: store.liveItems.firstOrNull { it.id == id }?.name }.joinToString("، "))
     }
@@ -47,6 +48,15 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
                     store.liveItems.firstOrNull { it.code.trim() == t || it.name.trim() == t || it.barcode.trim() == t }?.id
                 }
                 store.setItemAlternatives(live.id, ids)
+                if (user?.role == "manager") {
+                    val us = unitsTxt.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }.mapNotNull { t ->
+                        val n = t.substringBefore("=").trim()
+                        val f = t.substringAfter("=", "").trim().toIntOrNull() ?: 1
+                        if (n.isBlank()) null else ItemUnit(n, f)
+                    }
+                    val ue = store.setItemUnits(live.id, us, user)
+                    if (ue != null) toast(ue)
+                }
                 if (err != null) { toast(err); return@TextButton }
                 toast("اتحفظت المقاسات وأسعار الفئات")
                 onClose()
@@ -75,6 +85,12 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     BigField(tech, { v -> tech = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر الفني", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
                     BigField(contr, { v -> contr = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر المقاول", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
+                }
+                if (user?.role == "manager") {
+                    Text("الوحدات (للمدير)", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    BigField(unitsTxt, { v -> unitsTxt = v.take(120) }, "قطعة=1، علبة=12، كرتونة=120", Modifier.width(dp(660)), height = 54)
+                    Text("المعامل = كام قطعة في الوحدة. لازم وحدة أساسية بمعامل ١.",
+                        color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
                 Text("البديل", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 BigField(alts, { v -> alts = v.take(120) }, "كود أو اسم البديل (بينهم فاصلة)", Modifier.width(dp(660)), height = 54)

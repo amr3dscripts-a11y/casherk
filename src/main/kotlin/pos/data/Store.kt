@@ -380,9 +380,20 @@ class Store(val dir: File = dataDir()) {
         else -> null
     }
 
+    /** آخر كتابة نجحت فعلًا على القرص؟ بيترجع true قبل أي كتابة، وبيتحدد بعد كل mutate */
+    private var lastWriteOk = true
+
+    /** أول سطر في أي عملية بتعدّل: بيرجّع سبب الرفض (ترخيص/ملف) أو null، وبيصفّر نتيجة آخر كتابة */
+    private fun beginWrite(): String? { lastWriteOk = true; return writeBlockReason() }
+
+    /** سبب فشل الكتابة بعد المحاولة، أو null لو اتحفظت فعلًا. بيمنع أي «اتحفظ» بعد حفظ فشل. */
+    fun writeFailed(): String? = if (lastWriteOk) null
+        else saveError.ifBlank { "الحفظ فشل والبيانات في الذاكرة بس. اتأكد من مساحة القرص، واعمل نسخة احتياطية قبل ما تقفل البرنامج." }
+
     /** true لو الكتابة حصلت فعلًا. false = العملية اترفضت (ترخيص منتهي أو ملف مش مقروء) ومفيش حاجة اتكتبت. */
     private fun mutate(f: (Db) -> Db): Boolean {
         // الترخيص الموقوف = قراءة فقط: مفيش أي كتابة على بيانات المحل. القراءة والتقارير والتصدير شغالين عادي.
+        lastWriteOk = true
         if (writeBlockReason() != null) {
             writeBlocked = true
             try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}
@@ -394,7 +405,9 @@ class Store(val dir: File = dataDir()) {
             save(next)
         }
         writeBlocked = false
-        return true
+        lastWriteOk = saveError.isEmpty()
+        if (!lastWriteOk) writeBlocked = true
+        return lastWriteOk
     }
 
     // ---------- مستخدمين وعروض ----------
@@ -675,7 +688,7 @@ class Store(val dir: File = dataDir()) {
 
     /** حضور بكود الموظف. بيرجع رسالة لو مش ممكن، أو null لو اتسجل */
     fun attIn(user: User, by: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val open = attOpenOf(user.id)
         if (open != null) return "${user.name} مسجّل حضور النهاردة الساعة ${open.inTs.substringAfter('T').take(5)} — لازم انصراف الأول"
         val now = nowStamp()
@@ -685,24 +698,24 @@ class Store(val dir: File = dataDir()) {
                 inTs = now, byName = by.ifBlank { user.name }
             ), nextAtt = d.nextAtt + 1)
         }
-        return null
+        return writeFailed()
     }
 
     /** انصراف بكود الموظف */
     fun attOut(user: User, by: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val open = attOpenOf(user.id) ?: return "${user.name} مش مسجّل حضور النهاردة"
         mutate { d ->
             d.copy(attendance = d.attendance.map {
                 if (it.id == open.id) it.copy(outTs = nowStamp(), byName = if (by.isBlank()) it.byName else by) else it
             })
         }
-        return null
+        return writeFailed()
     }
 
     /** تسجيل يدوي من المدير (نسي يبصم أو الجهاز كان مقفول) — بسبب مكتوب ومين عمله */
     fun attManual(user: User, date: String, inTime: String, outTime: String, reason: String, by: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (reason.isBlank()) return "اكتب سبب التسجيل اليدوي"
         if (inTime.isBlank()) return "وقت الحضور مطلوب"
         if (outTime.isNotBlank() && outTime <= inTime) return "وقت الانصراف لازم يكون بعد الحضور"
@@ -713,7 +726,7 @@ class Store(val dir: File = dataDir()) {
                 note = reason.trim(), byName = by, manual = true
             ), nextAtt = d.nextAtt + 1)
         }
-        return null
+        return writeFailed()
     }
 
     /** دقايق الشغل المسجلة في يوم (المفتوح بيتحسب لحد دلوقتي) */
@@ -978,19 +991,19 @@ class Store(val dir: File = dataDir()) {
 
     /** بيرجع رسالة خطأ أو null */
     fun addGroup(name: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val n = name.trim()
         if (n.isEmpty()) return "اكتب اسم المجموعة"
         if (allGroups.any { it == n }) return "المجموعة دي موجودة"
         mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + n)) }
-        return null
+        return writeFailed()
     }
 
     fun renameGroup(old: String, name: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val n = name.trim()
         if (n.isEmpty()) return "اكتب اسم المجموعة"
-        if (n == old) return null
+        if (n == old) return writeFailed()
         if (allGroups.any { it == n }) return "المجموعة دي موجودة"
         mutate { d ->
             d.copy(
@@ -999,7 +1012,7 @@ class Store(val dir: File = dataDir()) {
                 offers = d.offers.map { o -> if (old in o.groups) o.copy(groups = o.groups.map { if (it == old) n else it }) else o }
             )
         }
-        return null
+        return writeFailed()
     }
 
     /** الأصناف اللي فيها بتتنقل لـ «أخرى» */
@@ -1097,8 +1110,8 @@ class Store(val dir: File = dataDir()) {
 
     /** باركود جديد لصنف (من تقرير الاستيراد لما الباركود يتعارض) */
     fun reissueBarcode(itemId: String): String? {
-        writeBlockReason()?.let { return it }
-        val it0 = db.items.firstOrNull { it.id == itemId } ?: return null
+        beginWrite()?.let { return it }
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return writeFailed()
         val nb = generateBarcode()
         mutate { d -> d.copy(items = d.items.map { if (it.id == it0.id) it.copy(barcode = nb) else it }) }
         return nb
@@ -1174,7 +1187,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun setMatrix(itemId: String, sizes: List<String>, colors: List<String>): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val sz = sizes.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val cl = colors.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         if (sz.isEmpty()) return "اكتب مقاس واحد على الأقل"
@@ -1187,7 +1200,7 @@ class Store(val dir: File = dataDir()) {
                 i.copy(variants = cells, qty = cells.sumOf { it.qty })
             }
         }) }
-        return null
+        return writeFailed()
     }
 
     /**
@@ -1195,7 +1208,7 @@ class Store(val dir: File = dataDir()) {
      * والنقص بياكل من الطبقات عشان مجموع الطبقات يفضل = الرصيد.
      */
     fun setVariantQty(itemId: String, size: String, color: String, qty: Int, price: Double = 0.0, barcode: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val i0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
         if (!i0.matrix) return "الصنف ده مفيهوش مصفوفة — اعمل المصفوفة الأول"
         val cell = i0.variants.firstOrNull { it.size == size && it.color == color } ?: return "الخلية «$size / $color» مش في المصفوفة"
@@ -1208,12 +1221,12 @@ class Store(val dir: File = dataDir()) {
             d.copy(items = d.items.map { i -> if (i.id == itemId) i.copy(variants = vs, qty = vs.sumOf { it.qty }) else i },
                 layers = layers, nextLayer = if (delta > 0) d.nextLayer + 1 else d.nextLayer)
         }
-        return null
+        return writeFailed()
     }
 
     /** بيع من خلية: بتنقص من الخلية بس، ومجموع كمية الصنف بينقص معاها. مش بتسجّل فاتورة — دي للاختبارات ولأي مسار بيع بيعرف المقاس واللون */
     fun sellVariant(itemId: String, size: String, color: String, qty: Int = 1): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (qty <= 0) return "الكمية لازم تكون أكبر من صفر"
         val i0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
         val cell = i0.variants.firstOrNull { it.size == size && it.color == color } ?: return "الخلية «$size / $color» مش في المصفوفة"
@@ -1224,7 +1237,7 @@ class Store(val dir: File = dataDir()) {
                 i.copy(variants = vs, qty = vs.sumOf { it.qty })
             }
         }) }
-        return null
+        return writeFailed()
     }
 
     /** بتشيل كمية من طبقات التكلفة من الأحدث للأقدم */
@@ -1273,10 +1286,10 @@ class Store(val dir: File = dataDir()) {
         upsertCustomer(c); return c
     }
     fun deleteCustomer(id: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (balanceOf(id) > 0.009) return "عليه فلوس، حصّلها الأول"
         if (balanceOf(id) < -0.009) return "له رصيد عندنا، استخدمه أو صفّيه الأول"
-        mutate { d -> d.copy(customers = d.customers.filterNot { it.id == id }) }; return null
+        mutate { d -> d.copy(customers = d.customers.filterNot { it.id == id }) }; return writeFailed()
     }
     /** هل الفاتورة دي هتعدي حد العميل؟ (الحد 0 = من غير حد) */
     fun overLimit(customerId: String, amount: Double): Boolean {
@@ -1293,7 +1306,7 @@ class Store(val dir: File = dataDir()) {
             .map { it to invoiceDue(it) }.filter { it.second > 0.004 }
     /** تحصيل. لو invoiceId اتحدد: اللي لحد دين الفاتورة بيتسجل «تحصيل فاتورة»، والزيادة عليها بتتسجل «زيادة تحصيل فاتورة» (رصيد للعميل) على نفس الفاتورة. من غير فاتورة: زي ما كان. */
     fun collect(customerId: String, amount: Double, method: String, by: User?, invoiceId: Long = 0L): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (by == null || !(by.allows("customers") || by.allows("collect"))) return "مش مسموحلك تستلم دفعات من عملاء الآجل"
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (amount <= 0) return "اكتب مبلغ"
@@ -1308,7 +1321,7 @@ class Store(val dir: File = dataDir()) {
             if (excess > 0.004) add += DebtPayment(n++, c.id, c.name, nowStamp(), today(), excess, method, by?.name ?: "", "overpay", "", inv?.id ?: 0L, workDay())
             d.copy(collections = d.collections + add, nextCollection = n)
         }
-        return null
+        return writeFailed()
     }
     fun creditSalesOf(date: String = reportDay()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
     fun collectionsOf(date: String = reportDay()): List<DebtPayment> = db.collections.filter { dayKey(it.workDay, it.date) == date && it.kind != "applied" && it.kind != "returncredit" }
@@ -1323,35 +1336,35 @@ class Store(val dir: File = dataDir()) {
     private fun spareLine(i: Item): SaleLine = SaleLine(i.id, i.name + (if (i.warrantyMonths > 0) " (ضمان ${i.warrantyMonths} شهر)" else ""), wholeOf(i), 1)
     /** خروج قطعة للتجربة عند محل. بيرجع null لو تمام أو رسالة */
     fun sendOut(itemId: String, customerId: String, by: User?): String? = synchronized(lock) {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val i = db.items.firstOrNull { it.id == itemId && !it.archived } ?: return "الصنف مش موجود"
         val c = customerById(customerId) ?: return "اختار المحل الأول"
         if (!SpareParts.testable.contains(i.group)) return "القسم ده بيع نهائي من غير تجربة"
         if (availableQty(i) <= 0) return "مفيش رصيد متاح من الصنف ده"
         mutate { d -> d.copy(testings = d.testings + TestOut(d.nextTest, i.id, c.id, nowStamp(), wholeOf(i), by?.name ?: ""), nextTest = d.nextTest + 1) }
-        null
+        return writeFailed()
     }
     /** اشتغلت: فاتورة آجل على المحل بسعر الجملة */
     fun testWorked(testId: Long, by: User?): String? = synchronized(lock) {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val t = db.testings.firstOrNull { it.id == testId } ?: return "مش موجودة"
         val i = db.items.firstOrNull { it.id == t.itemId } ?: return "الصنف اتمسح"
         if (customerById(t.customerId) == null) return "المحل مش موجود"
         val inv = sell(listOf(spareLine(i).copy(price = t.price)), by, null, Pay.CREDIT, 0.0, 0.0, t.customerId)
         if (inv == 0L) return "الفاتورة ماتعملتش"
         mutate { d -> d.copy(testings = d.testings.filterNot { it.id == testId }) }
-        null
+        return writeFailed()
     }
     fun testBack(testId: Long) = mutate { d -> d.copy(testings = d.testings.filterNot { it.id == testId }) }
     /** تالفة: بتتشال من المخزون كهالك (تقدر ترجعها للمورد من مرتجع مورد قبل كده لو عاوز) */
     fun testDamaged(testId: Long, by: User?): String? = synchronized(lock) {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val t = db.testings.firstOrNull { it.id == testId } ?: return "مش موجودة"
         val i = db.items.firstOrNull { it.id == t.itemId } ?: return "الصنف اتمسح"
         val err = recordWaste(i, 1, "تالفة في التجربة عند " + (customerById(t.customerId)?.name ?: ""), by)
         if (err != null) return err
         mutate { d -> d.copy(testings = d.testings.filterNot { it.id == testId }) }
-        null
+        return writeFailed()
     }
     /** بيع نهائي (بورد، IC، أدوات، معدات): على حساب المحل على طول بسعر الجملة */
     fun sellFinal(itemId: String, customerId: String, by: User?): String? = synchronized(lock) {
@@ -1440,11 +1453,11 @@ class Store(val dir: File = dataDir()) {
 
     /** بدء جلسة كانت مجهّزة: أول لحظة بيتحسب منها الوقت هي دلوقتي. بيرجع رسالة لو مفيش حاجة تبدأ */
     fun psStartNow(sessionId: Long): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val s = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
-        if (!s.pending) return null
+        if (!s.pending) return writeFailed()
         mutate { d -> d.copy(psSessions = d.psSessions.map { if (it.id != sessionId) it else it.copy(startTs = nowStamp(), pending = false) }) }
-        return null
+        return writeFailed()
     }
 
     /** ثواني الجلسة من أول ما بدأت — للعدّاد اللي بيعرض ساعات:دقايق:ثواني */
@@ -1505,17 +1518,17 @@ class Store(val dir: File = dataDir()) {
 
     /** تشغيل الواي فاي على جلسة. بيرجع رسالة لو مش ممكن، أو null لو اشتغل */
     fun psWifiOn(sessionId: Long): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val rate = db.settings.wifiRate
         if (rate <= 0.0) return "حدد سعر ساعة الواي فاي من «الأجهزة والأسعار» الأول"
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
-        if (s0.wifiStart.isNotBlank()) return null
+        if (s0.wifiStart.isNotBlank()) return writeFailed()
         mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
             if (s.id != sessionId || !s.open || s.wifiStart.isNotBlank()) s
             else s.copy(wifiStart = nowStamp(), wifiRate = rate)
         }) }
-        return null
+        return writeFailed()
     }
 
     /** قفل الواي فاي: الدقايق اللي عدّت بتتضاف للمتراكم */
@@ -1593,7 +1606,7 @@ class Store(val dir: File = dataDir()) {
      * بيرجع رسالة لو مش ممكن، أو null لو اتلغت.
      */
     fun psCancelSession(sessionId: Long, reason: String, by: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (reason.isBlank()) return "اكتب سبب الإلغاء الأول"
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة خلاص"
@@ -1617,7 +1630,7 @@ class Store(val dir: File = dataDir()) {
                 }
             )
         }
-        return null
+        return writeFailed()
     }
 
     // ---------- السجل المشترك للسيريال (نسخة المحل) ----------
@@ -1679,7 +1692,7 @@ class Store(val dir: File = dataDir()) {
 
     /** إضافة أو تعديل حجز. بيرجع رسالة لو مش ممكن، أو null */
     fun psBookSave(b: PsBooking): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (b.date.isBlank() || b.fromTime.isBlank()) return "اليوم والساعة مطلوبين"
         if (b.deviceId <= 0) return "اختار الجهاز"
         if (b.customerName.isBlank() && b.customerPhone.isBlank()) return "اكتب اسم العميل أو تليفونه"
@@ -1693,12 +1706,12 @@ class Store(val dir: File = dataDir()) {
                     nextPsBooking = id + 1)
             }
         }
-        return null
+        return writeFailed()
     }
 
     /** إلغاء حجز بسبب مكتوب — السبب بيفضل في السجل */
     fun psBookCancel(id: Long, reason: String, by: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (reason.isBlank()) return "اكتب سبب الإلغاء"
         val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
         if (b.status != "booked") return "الحجز مش قايم"
@@ -1707,12 +1720,12 @@ class Store(val dir: File = dataDir()) {
                 if (it.id == id) it.copy(status = "cancelled", cancelReason = reason.trim() + (if (by.isNotBlank()) " — $by" else "")) else it
             })
         }
-        return null
+        return writeFailed()
     }
 
     /** العميل مجاش: الحجز بيتقفل كـ «مجاش» والسبب بيفضل مسجل */
     fun psBookNoShow(id: Long, by: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
         if (b.status != "booked") return "الحجز مش قايم"
         mutate { d ->
@@ -1720,12 +1733,12 @@ class Store(val dir: File = dataDir()) {
                 if (it.id == id) it.copy(status = "noshow", cancelReason = "العميل مجاش" + (if (by.isNotBlank()) " — $by" else "")) else it
             })
         }
-        return null
+        return writeFailed()
     }
 
     /** تحويل الحجز لجلسة على نفس الجهاز، ببيانات العميل المحجوز */
     fun psBookSeat(id: Long, user: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
         if (b.status != "booked") return "الحجز مش قايم"
         val dev = psDevices().firstOrNull { it.id == b.deviceId } ?: return "الجهاز مش موجود"
@@ -1737,7 +1750,7 @@ class Store(val dir: File = dataDir()) {
                 if (it.id == id) it.copy(status = "seated", sessionId = sid) else it
             })
         }
-        return null
+        return writeFailed()
     }
 
     /**
@@ -1745,7 +1758,7 @@ class Store(val dir: File = dataDir()) {
      * المهلة بتتسجل بالساعة ومين داها، والتنبيه بيرجع تاني لما الـ١٠ دقايق دول يخلصوا.
      */
     fun psBookGrace(id: Long, by: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val b = db.psBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
         if (b.status != "booked") return "الحجز مش قايم"
         val stamp = nowStamp().substringAfter('T').take(5)
@@ -1757,7 +1770,7 @@ class Store(val dir: File = dataDir()) {
                 )
             })
         }
-        return null
+        return writeFailed()
     }
 
     /** الحجز فات وقته؟ أول تنبيه بعد ١٠ دقايق، وكل مهلة المدير بيدّيها بتزوّد ١٠ كمان */
@@ -1783,7 +1796,7 @@ class Store(val dir: File = dataDir()) {
 
     /** إضافة دراع للجلسة بالباركود. بيرجع رسالة لو مش ممكن، أو null */
     fun psAddDart(sessionId: Long, barcode: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val b = barcode.trim()
         if (b.isEmpty()) return "اكتب باركود الدراع"
         val a = assetByBarcode(b) ?: return "مفيش أصل بالباركود ده"
@@ -1791,12 +1804,12 @@ class Store(val dir: File = dataDir()) {
         if (a.status == "maint") return "الدراع في الصيانة — مش بيطلع للقاعة"
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
-        if (s0.darts.any { it.trim().equals(b, ignoreCase = true) }) return null
+        if (s0.darts.any { it.trim().equals(b, ignoreCase = true) }) return writeFailed()
         if (dartsFree().none { it.barcode.trim().equals(b, ignoreCase = true) }) return "الدراع ده على جلسة تانية"
         mutate { d -> d.copy(psSessions = d.psSessions.map { s ->
             if (s.id != sessionId || !s.open) s else s.copy(darts = s.darts + a.barcode)
         }) }
-        return null
+        return writeFailed()
     }
 
     /** رجوع الدراع من الجلسة للمخزون (من غير كسر) */
@@ -1808,7 +1821,7 @@ class Store(val dir: File = dataDir()) {
 
     /** تبديل دراع في خطوة واحدة: القديم يرجع متاح، والجديد يطلع على نفس الجلسة */
     fun psSwapDart(sessionId: Long, oldBarcode: String, newBarcode: String, who: String = "", reason: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val e = psAddDart(sessionId, newBarcode)
         if (e != null) return e
         psRemoveDart(sessionId, oldBarcode)
@@ -1823,7 +1836,7 @@ class Store(val dir: File = dataDir()) {
             )
             d.copy(dartSwaps = d.dartSwaps + rec, nextDartSwap = id + 1)
         }
-        return null
+        return writeFailed()
     }
 
     /** سجل تبديل الدراعات — الأحدث الأول */
@@ -1831,7 +1844,7 @@ class Store(val dir: File = dataDir()) {
 
     /** دراع اتكسر: الأصل بيروح الصيانة ببلاغ مسجل، ولو العميل هو اللي كسره بيتحسب بند على الجلسة */
     fun psBreakDart(sessionId: Long, barcode: String, onCustomer: Boolean, price: Double, by: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val a = assetByBarcode(barcode) ?: return "مفيش أصل بالباركود ده"
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
@@ -1852,7 +1865,7 @@ class Store(val dir: File = dataDir()) {
                 if (s.id != sessionId) s else s.copy(lines = s.lines + PsLine("dart:" + a.barcode, "دراع مكسور (${a.barcode})", 1, price))
             }) }
         }
-        return null
+        return writeFailed()
     }
 
     // ---------- منصات الأفلام ----------
@@ -2002,7 +2015,7 @@ class Store(val dir: File = dataDir()) {
 
     /** تسجيل الباكدج على الجلسة: بند بسعره + الصنف المجاني بصفر، وكل واحد بيبان في الحساب */
     fun psBundleOn(sessionId: Long, offer: Offer): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
         if (s0.lines.any { it.itemId.startsWith("bundle:") }) return "فيه باكدج على الجلسة بالفعل"
@@ -2027,7 +2040,7 @@ class Store(val dir: File = dataDir()) {
                 }
             )
         }
-        return null
+        return writeFailed()
     }
 
     /** قفل الجلسة وحساب الوقت */
@@ -2096,7 +2109,7 @@ class Store(val dir: File = dataDir()) {
     /** بداية شيفت: بيرفض لو فيه وردية مفتوحة لموظف تاني (المدير يقفلها بعدّ الدرج من شاشة الورديات، مفيش قفل تلقائي من غير جرد).
      *  بيرجع null لو بدأ فعلًا، أو رسالة السبب. الفرق عن آخر عدّ بيتسجل في openDiff. */
     fun startShift(u: User, openFloat: Double): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         var err: String? = null
         mutate { d ->
             val other = d.shifts.lastOrNull { !it.closed && it.userId != u.id }
@@ -2108,7 +2121,7 @@ class Store(val dir: File = dataDir()) {
             val diff = if (last > 0) Math.round((openFloat - last) * 100.0) / 100.0 else 0.0
             d.copy(shifts = fixed + Shift((d.shifts.maxOfOrNull { it.id } ?: 0L) + 1, u.id, u.name, now, openFloat, openDiff = diff))
         }
-        return err
+        return err ?: writeFailed()
     }
     /** أرقام شيفت من وقت البداية لوقت النهاية (الدرج واحد للمحل) */
     fun shiftFigures(start: String, end: String = nowStamp(), openFloat: Double): Shift {
@@ -2168,7 +2181,7 @@ class Store(val dir: File = dataDir()) {
     fun canSupReturn(u: User?): Boolean = u == null || u.role == "manager" || u.canSupReturn
     private fun isEmp(u: User?) = u != null && u.role != "manager"
     fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L, paidNow0: Double = -1.0, cafe: Boolean = false): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة"
         val lines = if (isEmp(by)) lines0.map { l -> l.copy(cost = (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) } else lines0
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
@@ -2222,7 +2235,7 @@ class Store(val dir: File = dataDir()) {
                 layers = layers, nextLayer = nextL,
                 expenses = d.expenses + expense, nextExpense = d.nextExpense + expense.size)
         }
-        return null
+        return writeFailed()
     }
 
     /** نقل من المخزن للمحل */
@@ -2255,7 +2268,7 @@ class Store(val dir: File = dataDir()) {
     }
     /** هالك: بينقص من المحل، بمتوسط تكلفة الطبقات الفعلي */
     fun recordWaste(item: Item, qty: Int, reason: String, by: User?, place: String = "shop"): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (qty <= 0) return "اكتب الكمية"
         if (qty > qtyAt(item, place)) return "الكمية أكبر من اللي في المخزون (${item.stockText(qtyAt(item, place))})"
         mutate { d ->
@@ -2265,7 +2278,7 @@ class Store(val dir: File = dataDir()) {
                 layers = ls,
                 wastes = d.wastes + Waste(d.wastes.size.toLong() + 1, nowStamp(), today(), item.id, item.name, qty, item.scale, item.unitWord, reason, cost, by?.name ?: ""))
         }
-        return null
+        return writeFailed()
     }
     /** الأصناف اللي بتتباع بالمتر */
     fun meterItems(): List<Item> = liveItems.filter { it.unitType == "m" }.sortedBy { it.name }
@@ -2650,7 +2663,7 @@ class Store(val dir: File = dataDir()) {
     /** حجز طاولة. العربون الكاش بيدخل الدرج بإيداع مسمّى. بيرجع رسالة الخطأ أو null */
     fun bookTable(table: Int, date: String, time: String, guests: Int, name: String, phone: String, note: String,
                   deposit: Double, method: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (table < 1 || table > tablesN()) return "اختار رقم طاولة موجود"
         if (date.isBlank()) return "اكتب تاريخ الحجز"
         if (time.isBlank()) return "اكتب وقت الحجز"
@@ -2670,11 +2683,11 @@ class Store(val dir: File = dataDir()) {
             }
             nd
         }
-        return null
+        return writeFailed()
     }
     /** إلغاء حجز بسبب إلزامي، والعربون الكاش بيرجع بمصروف مربوط بالسبب (بعد بوابة الدرج) */
     fun cancelTableBooking(id: Long, reason: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val b = db.tableBookings.firstOrNull { it.id == id } ?: return "الحجز مش موجود"
         if (b.status != "booked") return "الحجز مش في حالة «محجوز»"
         if (reason.isBlank()) return "اكتب سبب الإلغاء (إلزامي)"
@@ -2689,7 +2702,7 @@ class Store(val dir: File = dataDir()) {
             }
             nd
         }
-        return null
+        return writeFailed()
     }
     /** العميل وصل: الحجز يتعلّم «وصل» ويرجع رقم الطاولة اللي تتفتح */
     fun arriveTableBooking(id: Long): Int {
@@ -2711,7 +2724,7 @@ class Store(val dir: File = dataDir()) {
     }
     /** حفظ وصفة صنف: لازم اسم لكل سطر، والكمية أكبر من صفر. بيرجع رسالة الخطأ أو null */
     fun setRecipe(itemId: String, lines: List<RecipeLine>): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
         for (l in lines) {
             if (l.name.isBlank()) return "فيه سطر من غير اسم خامة"
@@ -2719,7 +2732,7 @@ class Store(val dir: File = dataDir()) {
             if (l.unitCost < 0.0) return "تكلفة «" + l.name + "» مش ممكن تكون سالبة"
         }
         mutate { d -> d.copy(items = d.items.map { if (it.id == it0.id) it.copy(recipe = lines) else it }) }
-        return null
+        return writeFailed()
     }
     /** صافي الوزن بعد خصم التارة (العلبة الفارغة): مش بيرجع أقل من صفر */
     fun netWeight(item: Item, grossG: Double): Double = (grossG - item.tareG.coerceAtLeast(0.0)).coerceAtLeast(0.0)
@@ -2751,14 +2764,14 @@ class Store(val dir: File = dataDir()) {
     // ---------- وحدات الصنف بمعامل التحويل ----------
     /** تعديل وحدات الصنف — للمدير بس */
     fun setItemUnits(id: String, units: List<ItemUnit>, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (by?.role != "manager") return "تعديل الوحدات للمدير بس"
         if (db.items.none { it.id == id }) return "الصنف مش موجود"
         val clean = units.filter { it.name.isNotBlank() && it.factor > 0 }.distinctBy { it.name.trim() }
         if (clean.isEmpty()) return "لازم وحدة واحدة على الأقل"
         if (clean.none { it.factor == 1 }) return "لازم تكون فيه وحدة أساسية بمعامل ١"
         mutate { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(units = clean) else it }) }
-        return null
+        return writeFailed()
     }
     /** وحدات الصنف: المحفوظة، أو الافتراضية (قطعة + علبة لو فيه علبة) */
     fun unitsOf(item: Item): List<ItemUnit> =
@@ -2781,12 +2794,12 @@ class Store(val dir: File = dataDir()) {
 
     /** بدايل الصنف: بيربط الصنف ببدايله (لو خلص يتباع مكانه) */
     fun setItemAlternatives(id: String, ids: List<String>): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (db.items.none { it.id == id }) return "الصنف مش موجود"
         val known = db.items.map { it.id }.toSet()
         val clean = ids.filter { it != id && it in known }.distinct()
         mutate { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(altItemIds = clean) else it }) }
-        return null
+        return writeFailed()
     }
     fun alternativesOf(id: String): List<Item> =
         db.items.firstOrNull { it.id == id }?.altItemIds?.mapNotNull { a -> liveItems.firstOrNull { it.id == a } } ?: emptyList()
@@ -2797,20 +2810,20 @@ class Store(val dir: File = dataDir()) {
     fun specKeys(items: List<Item> = liveItems): List<String> = items.flatMap { it.specs.keys }.distinct().sorted()
     /** حفظ مقاسات وأسعار الفئات على صنف */
     fun setItemSpecs(id: String, specs: Map<String, String>, tech: Double, contractor: Double, rollMeters: Int = 0): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (db.items.none { it.id == id }) return "الصنف مش موجود"
         if (rollMeters < 0) return "متر اللفة مينفعش يكون أقل من صفر"
         mutate { d0 -> d0.copy(items = d0.items.map {
             if (it.id != id) it else it.copy(specs = specs.filter { e -> e.key.isNotBlank() && e.value.isNotBlank() },
                 techPrice = tech.coerceAtLeast(0.0), contractorPrice = contractor.coerceAtLeast(0.0), rollSize = rollMeters)
         }) }
-        return null
+        return writeFailed()
     }
 
     // ---------- العربية كمخزن مستقل: تحميل ورجوع ----------
     /** نقل بين المحل والمخزن والعربية. بيرجع رسالة خطأ أو null لو نجح */
     fun vanTransfer(itemId: String, n: Int, from: String, to: String, by: User?, note: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (n <= 0) return "اكتب الكمية"
         if (from == to) return "المكان اللي رايح له هو نفسه اللي جاي منه"
         val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
@@ -2824,7 +2837,7 @@ class Store(val dir: File = dataDir()) {
             }, layers = ls, nextLayer = nextL,
                 transfers = d.transfers + StockTransfer(d.transfers.size.toLong() + 1, nowStamp(), it0.id, it0.name, n, by?.name ?: "", 1, n, from, to))
         }
-        return null
+        return writeFailed()
     }
     data class VanLineReq(val itemId: String, val qty: Int)
     /** ترحيل أمر تحميل أو رجوع: بيتحقق من كل السطور الأول، وبعدين بينفذ ويحفظ المستند مرة واحدة */
@@ -2880,24 +2893,24 @@ class Store(val dir: File = dataDir()) {
     fun serialUnit(serial: String): SerialUnit? = db.serialUnits.firstOrNull { it.serial == serial.trim() }
     /** تسجيل جهاز اتباع لعميل (سيريال + عميل) */
     fun addSerialUnit(serial: String, itemId: String, itemName: String, customerName: String, phone: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val sn = serial.trim()
         if (sn.isBlank()) return "اكتب السيريال"
         if (db.serialUnits.any { it.serial == sn }) return "السيريال ده مسجل قبل كده"
         mutate { d0 -> d0.copy(serialUnits = d0.serialUnits + SerialUnit(serial = sn, itemId = itemId, itemName = itemName, customerName = customerName.trim(), phone = phone.trim(), soldAt = nowStamp())) }
-        return null
+        return writeFailed()
     }
     /** تركيب الجهاز في مكان: بيسجل التاريخ وأمر التركيب */
     fun installSerial(serial: String, where: String, workOrderNo: Long = 0): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val u = serialUnit(serial) ?: return "السيريال مش مسجل — سجّله على العميل الأول"
         if (u.returned) return "الجهاز رجع للمخزن، مش هينفع يتركب"
         mutate { d0 -> d0.copy(serialUnits = d0.serialUnits.map { if (it.serial == u.serial) it.copy(installedAt = nowStamp(), installedWhere = where.trim(), workOrderNo = workOrderNo) else it }) }
-        return null
+        return writeFailed()
     }
     /** ضبط ضمان جهاز: الشهور من تاريخ التركيب (أو البيع، أو النهاردة) */
     fun setSerialWarranty(serial: String, months: Int): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val u = serialUnit(serial) ?: return "السيريال مش مسجل"
         if (months < 0) return "الشهور مينفعش تكون أقل من صفر"
         val base = u.installedAt.ifBlank { u.soldAt.ifBlank { nowStamp() } }.take(10)
@@ -2905,7 +2918,7 @@ class Store(val dir: File = dataDir()) {
             if (months <= 0) "" else java.time.LocalDate.parse(base).plusMonths(months.toLong()).toString()
         } catch (t: Throwable) { "" }
         mutate { d -> d.copy(serialUnits = d.serialUnits.map { if (it.serial == u.serial) it.copy(warrantyMonths = months, warrantyUntil = until) else it }) }
-        return null
+        return writeFailed()
     }
     /** الضمان لسه ساري؟ */
     fun serialWarrantyActive(serial: String): Boolean = serialUnit(serial)?.warrantyActive(today()) == true
@@ -2918,11 +2931,11 @@ class Store(val dir: File = dataDir()) {
 
     /** رجوع الجهاز من العميل */
     fun returnSerial(serial: String, note: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val u = serialUnit(serial) ?: return "السيريال مش مسجل"
         if (u.returned) return "الجهاز رجع قبل كده"
         mutate { d0 -> d0.copy(serialUnits = d0.serialUnits.map { if (it.serial == u.serial) it.copy(returnedAt = nowStamp(), note = if (note.isBlank()) it.note else note.trim()) else it }) }
-        return null
+        return writeFailed()
     }
 
     // ---------- عروض أسعار المشاريع (كاميرات) ----------
@@ -2937,11 +2950,11 @@ class Store(val dir: File = dataDir()) {
         return made
     }
     fun setQuoteStatus(id: String, status: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (db.quotes.none { it.id == id }) return "عرض السعر مش موجود"
         if (status !in listOf("draft", "accepted", "installed", "canceled")) return "حالة مش معروفة"
         mutate { d0 -> d0.copy(quotes = d0.quotes.map { if (it.id == id) it.copy(status = status) else it }) }
-        return null
+        return writeFailed()
     }
     /** تحويل عرض السعر لأمر تركيب: الأجهزة والكابل والتركيب بينزلوا في الأعمال، والعرض بيتعلّم مقبول */
     fun quoteToWorkOrder(id: String, tech: String, dueAt: String, by: User?): Pair<WorkOrder?, String?> {
@@ -2985,7 +2998,7 @@ class Store(val dir: File = dataDir()) {
     }
     /** تغيير حالة أمر الشغل: بيسجل وقت الوصول والخروج والتقرير */
     fun setWorkOrderStatus(id: String, status: String, by: User?, arrived: Boolean = false, left: Boolean = false, report: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val o = db.workOrders.firstOrNull { it.id == id } ?: return "أمر الشغل مش موجود"
         if (status !in workOrderStatuses) return "حالة مش معروفة"
         if (!o.open && status != "canceled") return "أمر الشغل مقفول (" + workOrderStatusLabel(o.status) + ")"
@@ -3000,7 +3013,7 @@ class Store(val dir: File = dataDir()) {
                 )
             })
         }
-        return null
+        return writeFailed()
     }
     /** أوامر الشغل المتأخرة: ميعادها عدّى ولسه مفتوحة */
     fun workOrdersLate(): List<WorkOrder> = db.workOrders.filter { it.open && it.dueAt.isNotBlank() && it.dueAt.take(10) < today() }
@@ -3008,10 +3021,10 @@ class Store(val dir: File = dataDir()) {
         db.workOrders.filter { it.technician.trim() == tech.trim() && it.open }.sortedBy { it.dueAt.ifBlank { "9999" } }
     /** قيمة أمر الشغل ونسبة عمولة الفني */
     fun setWorkOrderValue(id: String, value: Double, pct: Double): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (db.workOrders.none { it.id == id }) return "أمر الشغل مش موجود"
         mutate { d0 -> d0.copy(workOrders = d0.workOrders.map { if (it.id == id) it.copy(value = Math.round(value.coerceAtLeast(0.0) * 100.0) / 100.0, commissionPct = pct.coerceIn(0.0, 100.0)) else it }) }
-        return null
+        return writeFailed()
     }
     /** عمولة كل فني في فترة من أوامر الشغل اللي خلصت */
     fun techCommissions(fromIso: String, toIso: String): Map<String, Double> {
@@ -3023,11 +3036,11 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun addContract(c: MaintenanceContract): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (c.customerName.isBlank()) return "اكتب اسم العميل"
         if (c.startDate.isBlank()) return "اكتب تاريخ بداية العقد"
         mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts + c.copy(startDate = toIsoDate(c.startDate))) }
-        return null
+        return writeFailed()
     }
     fun contractsLive(): List<MaintenanceContract> = db.maintenanceContracts.filter { it.active }.sortedBy { it.renewDate }
     /** عقود محتاجة تجديد خلال عدد أيام (تنبيه قبل التجديد) */
@@ -3037,10 +3050,10 @@ class Store(val dir: File = dataDir()) {
     }
     /** تجديد عقد: بينقل بدايته لليوم ويسجله */
     fun renewContract(id: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val c = db.maintenanceContracts.firstOrNull { it.id == id } ?: return "العقد مش موجود"
         mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true) else it }) }
-        return null
+        return writeFailed()
     }
 
     // ---------- فيب: عمر الكويل وتنبيه التغيير ----------
@@ -3073,12 +3086,12 @@ class Store(val dir: File = dataDir()) {
     // ---------- فيب: السوائل والصلاحية ----------
     fun liquidsLive(): List<VapeLiquid> = db.vapeLiquids.sortedBy { it.expiry.ifBlank { "9999" } }
     fun addVapeLiquid(l: VapeLiquid): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (l.name.isBlank()) return "اكتب اسم السائل"
         if (l.bottleMl <= 0.0) return "اكتب حجم الزجاجة بالمل"
         if (l.expiry.isBlank()) return "اكتب تاريخ الانتهاء — مينفعش سائل من غير تاريخ"
         mutate { d0 -> d0.copy(vapeLiquids = d0.vapeLiquids + l.copy(expiry = toIsoDate(l.expiry), madeDate = toIsoDate(l.madeDate))) }
-        return null
+        return writeFailed()
     }
     fun removeVapeLiquid(id: String) = mutate { d0 -> d0.copy(vapeLiquids = d0.vapeLiquids.filter { it.id != id }) }
     /** السوائل اللي هتنتهي خلال عدد أيام */
@@ -3101,17 +3114,17 @@ class Store(val dir: File = dataDir()) {
     // ---------- فيب: جدول توافق الكويلات ----------
     fun coilsLive(): List<Coil> = db.coils.sortedBy { it.brand + " " + it.model }
     fun addCoil(c: Coil): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (c.name.isBlank()) return "اكتب اسم الكويل"
         if (c.ohm <= 0.0) return "اكتب مقاومة الكويل بالأوم"
         mutate { d0 -> d0.copy(coils = d0.coils + c) }
-        return null
+        return writeFailed()
     }
     fun updateCoil(c: Coil): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (c.name.isBlank()) return "اكتب اسم الكويل"
         mutate { d0 -> d0.copy(coils = d0.coils.map { if (it.id == c.id) c else it }) }
-        return null
+        return writeFailed()
     }
     fun removeCoil(id: String) = mutate { d0 -> d0.copy(coils = d0.coils.filter { it.id != id }) }
     /** الكويلات اللي بتركب على موديل جهاز معين */
@@ -3158,7 +3171,7 @@ class Store(val dir: File = dataDir()) {
     }
     /** تغيير حالة الطلب: بيسجل وقت الخروج والتسليم والرجوع. بيرجع رسالة الخطأ أو null */
     fun setDeliveryStatus(id: String, status: String, by: User?, rep: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (status !in deliveryStatuses) return "حالة مش معروفة"
         if (!o.open) return "الطلب مقفول (" + deliveryStatusLabel(o.status) + ") ومش بيتغير"
@@ -3175,7 +3188,7 @@ class Store(val dir: File = dataDir()) {
                 )
             })
         }
-        return null
+        return writeFailed()
     }
     /** أداء كل مندوب في فترة: المتسلم والمرتجع والرسوم */
     fun repStats(fromIso: String, toIso: String): Map<String, RepStat> {
@@ -3204,7 +3217,7 @@ class Store(val dir: File = dataDir()) {
 
     /** خروج البضاعة مع المندوب: بتخرج من المخزون لـ«في الطريق» لحد توقيع المستلم (الجملة) */
     fun dispatchDeliveryStock(id: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (o.dispatched) return "البضاعة خرجت قبل كده"
         if (o.items.isEmpty()) return "الطلب مالوش أصناف — التوصيل بالبضاعة محتاج بنود"
@@ -3224,12 +3237,12 @@ class Store(val dir: File = dataDir()) {
             }
             d0.copy(items = items, deliveries = d0.deliveries.map { if (it.id == id) it.copy(dispatched = true) else it })
         }
-        return null
+        return writeFailed()
     }
 
     /** توقيع المستلم: البضاعة بتخرج من «في الطريق» وتتحسب مبيعات */
     fun settleDeliveryStock(id: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (!o.dispatched) return "البضاعة لسه ما خرجتش"
         if (o.stockSettled) return "الطلب اتقفل مخزنيًا قبل كده"
@@ -3244,12 +3257,12 @@ class Store(val dir: File = dataDir()) {
             }
             d0.copy(items = items, deliveries = d0.deliveries.map { if (it.id == id) it.copy(stockSettled = true) else it })
         }
-        return null
+        return writeFailed()
     }
 
     /** رجوع البضاعة مع المندوب: بترجع للمخزون تاني */
     fun returnDeliveryStock(id: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (!o.dispatched) return "البضاعة لسه ما خرجتش"
         if (o.stockSettled) return "الطلب اتقفل مخزنيًا قبل كده"
@@ -3264,7 +3277,7 @@ class Store(val dir: File = dataDir()) {
             }
             d0.copy(items = items, deliveries = d0.deliveries.map { if (it.id == id) it.copy(stockSettled = true) else it })
         }
-        return null
+        return writeFailed()
     }
 
     /** اللي مع كل مندوب كاش من الطلبات المتسلمة (تحصيل عند الاستلام) ولسه ما اتقفلش */
@@ -3276,13 +3289,13 @@ class Store(val dir: File = dataDir()) {
     // ---------- شرائح أسعار الجملة وحد الائتمان ----------
     fun tierNames(): List<String> = if (db.settings.tierNames.size == 4) db.settings.tierNames else listOf("تجزئة", "نص جملة", "جملة", "جملة خاصة")
     fun setTierName(index: Int, name: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (index !in 0..3) return "الشريحة غلط"
         if (name.isBlank()) return "اكتب اسم الشريحة"
         val names = tierNames().toMutableList()
         names[index] = name.trim()
         mutate { d -> d.copy(settings = d.settings.copy(tierNames = names)) }
-        return null
+        return writeFailed()
     }
     /** سعر الصنف لشريحة: 0 = تجزئة، والباقي بيرجع لسعر التجزئة لو الشريحة مش متسعّرة */
     fun priceForTier(item: Item, tier: Int): Double {
@@ -3293,17 +3306,17 @@ class Store(val dir: File = dataDir()) {
     fun customerTier(customerId: String): Int = db.customers.firstOrNull { it.id == customerId }?.tier ?: 0
     fun priceForCustomer(item: Item, customerId: String): Double = priceForTier(item, customerTier(customerId))
     fun setCustomerTier(id: String, tier: Int): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (tier !in 0..3) return "الشريحة لازم تكون من ٠ لـ ٣"
         if (db.customers.none { it.id == id }) return "العميل مش موجود"
         mutate { d -> d.copy(customers = d.customers.map { if (it.id == id) it.copy(tier = tier) else it }) }
-        return null
+        return writeFailed()
     }
     fun setItemTierPrices(id: String, prices: List<Double>): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (db.items.none { it.id == id }) return "الصنف مش موجود"
         mutate { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(tierPrices = prices.take(3).map { p -> p.coerceAtLeast(0.0) }) else it }) }
-        return null
+        return writeFailed()
     }
     /** تحذير حد الائتمان: رسالة لو التجاوز، أو null لو مسموح (البيع بيتم والمدير هو اللي يسمح) */
     fun creditWarning(customerId: String, extra: Double): String? {
@@ -3318,7 +3331,7 @@ class Store(val dir: File = dataDir()) {
     /** شراء كسر: بيتسجل باسم البائع، والمبلغ بيخرج من الدرج كمصروف «شراء كسر» */
     fun buyScrap(sellerName: String, sellerPhone: String, sellerIdNo: String, karat: Int, weightG: Double,
                  gramPrice: Double, by: User?, note: String = "", paidFrom: String = Pay.CASH): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (sellerName.isBlank()) return "اكتب اسم البائع"
         if (weightG <= 0) return "اكتب الوزن بالجرام"
         if (gramPrice <= 0) return "اكتب سعر الجرام"
@@ -3329,7 +3342,7 @@ class Store(val dir: File = dataDir()) {
         val expId = db.expenses.lastOrNull()?.id ?: 0L
         mutate { d -> d.copy(scrapBuys = d.scrapBuys + ScrapBuy((d.scrapBuys.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(),
             sellerName.trim(), sellerPhone.trim(), sellerIdNo.trim(), karat, weightG, gramPrice, amount, note.trim(), by?.name ?: "", workDay(), false, expId)) }
-        return null
+        return writeFailed()
     }
     fun scrapBuys(): List<ScrapBuy> = db.scrapBuys.sortedByDescending { it.id }
     /** الكسر اللي لسه مااتسلمش للمورد: الوزن الكلي ولكل عيار */
@@ -3338,12 +3351,12 @@ class Store(val dir: File = dataDir()) {
         .groupBy { it.karat }.mapValues { (_, v) -> Math.round(v.sumOf { it.weightG } * 1000.0) / 1000.0 }
     /** تسليم الكسر للمورد: بيعلّم السطور مسلّمة ويسجل الفرق في الوزن */
     fun settleScrapToSupplier(supplier: String, deliveredWeight: Double, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val open = db.scrapBuys.filter { !it.settledToSupplier }
         if (open.isEmpty()) return "مفيش كسر مفتوح"
         if (deliveredWeight <= 0) return "اكتب الوزن اللي اتسلم"
         mutate { d -> d.copy(scrapBuys = d.scrapBuys.map { if (it.settledToSupplier) it else it.copy(settledToSupplier = true) }) }
-        return null
+        return writeFailed()
     }
 
     // ---------- خط سير المندوبين ----------
@@ -3358,7 +3371,7 @@ class Store(val dir: File = dataDir()) {
     fun routeFor(delegate: String): DelegateRoute? = db.delegateRoutes.firstOrNull { it.delegate == delegate.trim() }
     /** حفظ خط سير مندوب: أيام ومناطق. لو مفيش أيام بيرجع رسالة */
     fun setDelegateRoute(delegate: String, days: List<String>, areas: List<String>, note: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val d = delegate.trim()
         if (d.isBlank()) return "اكتب اسم المندوب"
         if (days.isEmpty()) return "اختار يوم مرور واحد على الأقل"
@@ -3367,7 +3380,7 @@ class Store(val dir: File = dataDir()) {
             val exists = dd.delegateRoutes.any { it.delegate == d }
             dd.copy(delegateRoutes = if (exists) dd.delegateRoutes.map { if (it.delegate == d) row.copy(id = it.id) else it } else dd.delegateRoutes + row)
         }
-        return null
+        return writeFailed()
     }
     fun removeDelegateRoute(delegate: String) {
         mutate { dd -> dd.copy(delegateRoutes = dd.delegateRoutes.filter { it.delegate != delegate.trim() }) }
@@ -3421,7 +3434,7 @@ class Store(val dir: File = dataDir()) {
         Math.round(c.lines.sumOf { it.qty * it.cost / it.scale.coerceAtLeast(1) } * 100.0) / 100.0
     /** تسوية أمانة: اللي رجع بيتحط تاني في المخزون بتكلفته، والكاش بيتحول إيداع في الدرج */
     fun settleConsignment(id: Long, returned: Map<String, Int>, cash: Double, by: User?, note: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val c = consignment(id) ?: return "الأمانة مش موجودة"
         if (c.settled) return "الأمانة دي متسوّاة خلاص"
         val cashV = Math.round(cash * 100.0) / 100.0
@@ -3452,7 +3465,7 @@ class Store(val dir: File = dataDir()) {
                     if (it.id != id) it else it.copy(settled = true, settledAt = nowStamp(), returnedQty = back, cash = cashV, settledBy = by?.name ?: "")
                 })
         }
-        return null
+        return writeFailed()
     }
 
     // ---------- عهدة نقدية للمندوب ----------
@@ -3467,7 +3480,7 @@ class Store(val dir: File = dataDir()) {
         db.repFloats.filter { rep == null || it.rep == rep.trim() }.sortedByDescending { it.id }
     /** تسليم عهدة للمندوب: بتخرج من الدرج كمصروف «عهدة مندوب»، فبتخضع لنفس بوابات الدرج */
     fun giveRepFloat(rep: String, amount: Double, by: User?, note: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val r = rep.trim()
         if (r.isBlank()) return "اكتب اسم المندوب"
         if (amount <= 0) return "اكتب المبلغ"
@@ -3475,11 +3488,11 @@ class Store(val dir: File = dataDir()) {
         if (err != null) return err
         val expId = db.expenses.lastOrNull()?.id ?: 0L
         mutate { d -> d.copy(repFloats = d.repFloats + RepFloat((d.repFloats.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), r, amount, "out", by?.name ?: "", note.trim(), expId)) }
-        return null
+        return writeFailed()
     }
     /** رجوع عهدة من المندوب: بتتحول إيداع في الدرج، وبتنقص من العهدة اللي معاه */
     fun returnRepFloat(rep: String, amount: Double, by: User?, note: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val r = rep.trim()
         if (r.isBlank()) return "اكتب اسم المندوب"
         if (amount <= 0) return "اكتب المبلغ"
@@ -3491,7 +3504,7 @@ class Store(val dir: File = dataDir()) {
                 nextDrawerDeposit = d.nextDrawerDeposit + 1,
                 repFloats = d.repFloats + RepFloat((d.repFloats.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), r, amount, "in", by?.name ?: "", note.trim(), 0L))
         }
-        return null
+        return writeFailed()
     }
     /** عمولة المندوب على التحصيل في فترة (نسبة من الإعدادات) */
     fun repCommission(rep: String, fromIso: String, toIso: String): Double {
@@ -3515,7 +3528,7 @@ class Store(val dir: File = dataDir()) {
         if (orders.isEmpty()) return "مفيش فلوس مستحقة على المندوب ده"
         val ids = orders.map { it.id }.toSet()
         val amount = Math.round(orders.sumOf { it.total } * 100.0) / 100.0
-        mutate { d0 ->
+        val ok = mutate { d0 ->
             d0.copy(
                 deliveries = d0.deliveries.map { if (it.id in ids) it.copy(settled = true) else it },
                 repSettlements = d0.repSettlements + RepSettlement(
@@ -3523,6 +3536,7 @@ class Store(val dir: File = dataDir()) {
                 )
             )
         }
+        if (!ok) return writeFailed() ?: "درج المندوب ماتقفلش — حاول تاني"
         return "اتقفل درج " + rep + " على " + "%.2f".format(amount) + " ج.م (" + orders.size + " طلب)"
     }
 
@@ -3545,12 +3559,12 @@ class Store(val dir: File = dataDir()) {
     }
     /** تعديل رسوم التوصيل على طلب مفتوح (الكاشير بيغيّرها أو يخليها صفر) */
     fun setDeliveryFee(id: String, fee: Double, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val o = db.deliveries.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (!o.open) return "الطلب مقفول، الرسوم مش بتتغير"
         val f = Math.round(fee.coerceAtLeast(0.0) * 100.0) / 100.0
         mutate { d0 -> d0.copy(deliveries = d0.deliveries.map { if (it.id == id) it.copy(fee = f) else it }) }
-        return null
+        return writeFailed()
     }
 
     /** تقرير التوصيل لفترة: عدد الطلبات، المتسلم والمرتجع، الرسوم المحصلة، ولكل مندوب */
@@ -3579,7 +3593,7 @@ class Store(val dir: File = dataDir()) {
     /** طلب مسبق جديد: العميل والميعاد والأصناف إلزاميين، والعربون الكاش بيدخل الدرج بإيداع مسمّى */
     fun addPreorder(customer: String, phone: String, dueDate: String, dueTime: String, lines: List<PreorderLine>,
                     deposit: Double, method: String, note: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (customer.isBlank()) return "اكتب اسم العميل"
         if (dueDate.isBlank()) return "اكتب تاريخ التسليم"
         if (dueTime.isBlank()) return "اكتب ساعة التسليم"
@@ -3598,21 +3612,21 @@ class Store(val dir: File = dataDir()) {
             }
             nd
         }
-        return null
+        return writeFailed()
     }
     /** تحريك حالة الطلب: جديد ← تحت التنفيذ ← جاهز ← اتسلم. التسليم بيسجل وقته */
     fun setPreorderStatus(id: Long, status: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val p = db.preorders.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (p.status == "canceled") return "الطلب ملغي"
         if (p.status == "delivered") return "الطلب اتسلم خلاص"
         if (status !in setOf("new", "working", "ready", "delivered")) return "حالة غير معروفة"
         mutate { d -> d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(status = status, deliveredTs = if (status == "delivered") nowStamp() else it.deliveredTs) else it }) }
-        return null
+        return writeFailed()
     }
     /** إلغاء طلب مسبق بسبب إلزامي، والعربون الكاش بيرجع بمصروف مربوط بالسبب (بعد بوابة الدرج) */
     fun cancelPreorder(id: Long, reason: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val p = db.preorders.firstOrNull { it.id == id } ?: return "الطلب مش موجود"
         if (p.status == "canceled") return "الطلب ملغي خلاص"
         if (p.status == "delivered") return "الطلب اتسلم — مينفعش يتلغي"
@@ -3628,7 +3642,7 @@ class Store(val dir: File = dataDir()) {
             }
             nd
         }
-        return null
+        return writeFailed()
     }
 
     // أرقام الطاولات لحد 99 بس: من 100 وطالع محجوزة لطلبات السفري
@@ -3648,13 +3662,13 @@ class Store(val dir: File = dataDir()) {
 
     // ---------- مصروفات ----------
     fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         // أي فلوس بتخرج من الدرج لازم تكون موجودة فيه فعلًا
         if (Pay.isCash(paidFrom)) cashOutBlocked(amount, "المصروف")?.let { return it }
         mutate { d ->
             d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp(), 0L, workDay()), nextExpense = d.nextExpense + 1)
         }
-        return null
+        return writeFailed()
     }
     /** يوم المصروف لسه مفتوح؟ (وردية مفتوحة، والمصروف على نفس يوم العمل) — غير كده المسح ممنوع، يتعمل عكس */
     fun expenseDayOpen(e: Expense): Boolean = anyOpenShift() != null && dayKey(e.workDay, e.date) == workDay()
@@ -3677,20 +3691,20 @@ class Store(val dir: File = dataDir()) {
      * وبيسجل مين مسحه وامتى. مصروف في وردية/يوم مقفول: ممنوع يتمسح، يتعمل «عكس المصروف».
      */
     fun deleteExpense(id: Long, by: User? = null, managerPin: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val e = db.expenses.firstOrNull { it.id == id } ?: return "المصروف مش موجود"
         if (e.reversalOf != 0L) return "القيد العكسي مايتمسحش — ده أثر مصروف اتقفل يومه"
         if (!expenseDayOpen(e)) return "يوم المصروف اتقفل — مفيش مسح. اعمل «عكس المصروف» بسبب"
         val mgr = managerFor(by, managerPin) ?: return "كود المدير غلط"
         mutate { d -> logExpense(d.copy(expenses = d.expenses.filterNot { it.id == id }), e, "delete", by ?: mgr, mgr.name, "") }
-        return null
+        return writeFailed()
     }
 
     /**
      * عكس مصروف في وردية/يوم مقفول: قيد جديد بالمبلغ بالسالب، بسبب إلزامي، باسم المدير — والأصل بيفضل ظاهر.
      */
     fun reverseExpense(id: Long, reason: String, by: User? = null, managerPin: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val e = db.expenses.firstOrNull { it.id == id } ?: return "المصروف مش موجود"
         if (e.reversalOf != 0L) return "ده قيد عكسي أصلاً — مايتعكش تاني"
         // سداد المورد مربوط بدفعة سداد على حساب المورد — عكسه لوحده بيكدب حساب المورد
@@ -3712,7 +3726,7 @@ class Store(val dir: File = dataDir()) {
             }
             logExpense(nd, e, "reverse", by ?: mgr, mgr.name, reason)
         }
-        return err
+        return err ?: writeFailed()
     }
 
     /**
@@ -3730,11 +3744,11 @@ class Store(val dir: File = dataDir()) {
     fun drawerExpenses(date: String = reportDay()): Double = expensesOf(date).filter { it.paidFrom == Pay.CASH }.sumOf { it.amount }
     /** سحوبات الإيراد من الدرج (المدير) */
     fun addCashTake(amount: Double, note: String, by: User): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (amount <= 0.0) return "اكتب مبلغ صحيح أكبر من صفر"
         cashOutBlocked(amount, "السحب")?.let { return it }
         mutate { d -> d.copy(cashTakes = d.cashTakes + CashTake(d.nextCashTake, nowStamp(), amount, note.trim(), by.id, by.name, workDay()), nextCashTake = d.nextCashTake + 1) }
-        return null
+        return writeFailed()
     }
     fun cashTakesOf(date: String = reportDay()): List<CashTake> = db.cashTakes.filter { dayKey(it.workDay, it.ts.take(10)) == date }.sortedByDescending { it.id }
     fun drawerCashTakes(date: String = reportDay()): Double = cashTakesOf(date).sumOf { it.amount }
@@ -3787,7 +3801,7 @@ class Store(val dir: File = dataDir()) {
 
     /** سداد لمورد: كامل أو جزئي، على فاتورة معينة أو على الحساب. بيتسجل مصروف عشان الدرج يفضل مظبوط. المدير بس. الزيادة على المستحق بتتسجل رصيد لنا عند المورد. */
     fun paySupplier(s: Supplier, purchaseId: Long, amount0: Double, method: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (by != null && !by.allows("suppliers")) return "مش مسموحلك تسدد للمورد"
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
@@ -3802,11 +3816,11 @@ class Store(val dir: File = dataDir()) {
             val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, "دفعة لـ ${s.name}" + (if (purchaseId > 0) " · فاتورة شراء ${ltr("#$purchaseId")}" else " (على الحساب)") + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L, workDay())
             dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
-        return null
+        return writeFailed()
     }
     /** سداد مورد من شاشة المصروفات: لازم مورد حقيقي من القايمة. بيتسجل دفعة سداد على حسابه (بينقص المستحق) + مصروف عشان الدرج يفضل مظبوط. الزيادة على المستحق بتتسجل رصيد لنا عنده. متاح للموظف زي تسجيل المصروف نفسه. */
     fun paySupplierExpense(s: Supplier, amount0: Double, note: String, method: String, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val amount = Math.round(amount0 * 100.0) / 100.0
         if (amount <= 0.004) return "اكتب مبلغ صحيح"
         if (Pay.isCash(method)) cashOutBlocked(amount, "السداد", "قلّل المبلغ، أو سدّد بتحويل.")?.let { return it }
@@ -3820,7 +3834,7 @@ class Store(val dir: File = dataDir()) {
             val exp = Expense(dd.nextExpense, today(), "سداد مورد", amount, (note.trim().ifBlank { "دفعة لـ ${s.name} (على الحساب)" }) + (if (extra > 0.004) " · منها ${money(extra)} رصيد لنا عنده" else ""), by?.name ?: "", method, s.name, by?.id ?: "", nowStamp(), 0L, workDay())
             dd.copy(expenses = dd.expenses + exp, nextExpense = dd.nextExpense + 1)
         }
-        return null
+        return writeFailed()
     }
     fun openExchanges(supplierId: String): List<SupplierReturn> = db.supplierReturns.filter { it.supplierId == supplierId && it.settle == "exchange" && it.status == "open" }
     fun closeExchange(id: Long) = mutate { d -> d.copy(supplierReturns = d.supplierReturns.map { if (it.id == id && it.status == "open") it.copy(status = "done") else it }) }
@@ -3828,7 +3842,7 @@ class Store(val dir: File = dataDir()) {
 
     /** مرتجع لمورد: المخزون بينقص فورًا. settle: cash (فلوس للدرج/تحويل) أو exchange (تبديل معلّق) أو credit (رصيد عند المورد) */
     fun returnToSupplier(sp: Supplier, lines: List<GoodsLine>, place: String, reason: String, settle: String, method: String, amount: Double, by: User?): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (!canSupReturn(by)) return "مفيش صلاحية لمرتجع الموردين"
         val real = lines.filter { it.units > 0 }
         if (real.isEmpty()) return "ضيف صنف وكمية"
@@ -3863,7 +3877,7 @@ class Store(val dir: File = dataDir()) {
                 expenses = d.expenses + expense, nextExpense = d.nextExpense + expense.size,
                 supCredits = credits)
         }
-        return null
+        return writeFailed()
     }
     fun purchasesList(): List<Purchase> = db.purchases.sortedByDescending { it.id }.take(100)
 
@@ -3886,8 +3900,8 @@ class Store(val dir: File = dataDir()) {
     }
     /** استيراد مورد جديد من الموبايل: idempotent بالـ uuid، ولو فيه مورد بنفس الاسم والتليفون بيتربط من غير تكرار. بيرجع id المورد. */
     @Synchronized fun importNewSupplier(uuid: String, name: String, phone: String, note: String): String? {
-        writeBlockReason()?.let { return it }
-        if (uuid.isBlank() || name.isBlank()) return null
+        beginWrite()?.let { return it }
+        if (uuid.isBlank() || name.isBlank()) return writeFailed()
         db.importedSuppliers[uuid]?.let { return it }
         // مورد اتعمل من طلب توريد وصل قبل ملف المورد (id = uuid بتاع الموبايل): بيتربط من غير تكرار
         db.suppliers.firstOrNull { it.id == uuid }?.let { found ->
@@ -4050,7 +4064,7 @@ class Store(val dir: File = dataDir()) {
     fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = ""): Long {
         if (lines.isEmpty()) return 0
         // ترخيص منتهي أو ملف مش مقروء = مفيش فاتورة، والكاشير بيشوف رسالة الفشل
-        if (writeBlockReason() != null) { writeBlocked = true; return 0 }
+        if (beginWrite() != null) { writeBlocked = true; try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}; return 0 }
         val svc = Math.round(service.coerceAtLeast(0.0) * 100.0) / 100.0
         val balUse = Math.round(balanceUsed.coerceAtLeast(0.0) * 100.0) / 100.0
         if (balUse > 0.004) {
@@ -4158,7 +4172,7 @@ class Store(val dir: File = dataDir()) {
     fun custCredit(customerId: String): Double = (-balanceOf(customerId)).coerceAtLeast(0.0).let { Math.round(it * 100.0) / 100.0 }
     /** إضافة رصيد لعميل (دفعة مقدمة من المدير، أو باقي فاتورة العميل سابه). الفلوس النقدية بتدخل الدرج في يومها (تحصيل) والرصيد التزام مش إيراد. */
     fun addAdvance(customerId: String, amount0: Double, method: String, by: User?, kind: String = "advance", note: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (kind == "advance" && by != null && !by.allows("customers")) return "مش مسموحلك تضيف رصيد"
         val amount = Math.round(amount0 * 100.0) / 100.0
@@ -4167,11 +4181,11 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(
             collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), amount, method, by?.name ?: "", kind, note, workDay = workDay()),
             nextCollection = d.nextCollection + 1) }
-        return null
+        return writeFailed()
     }
     /** تسوية رصيد (خصم) بحركة عكسية: المدير بس، بسبب. مابتدخلش ولا بتطلّع من الدرج. */
     fun adjustCredit(customerId: String, amount0: Double, by: User?, reason: String): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (by == null || !by.allows("customers")) return "مش مسموحلك تعمل تسوية"
         if (reason.isBlank()) return "اكتب السبب"
@@ -4181,7 +4195,7 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(
             collections = d.collections + DebtPayment(d.nextCollection, c.id, c.name, nowStamp(), today(), -amount, Pay.CASH, by.name, "refund", reason.trim(), workDay = workDay()),
             nextCollection = d.nextCollection + 1) }
-        return null
+        return writeFailed()
     }
     /** كشف حساب العميل: كل الحركات بالترتيب مع الرصيد الجاري (موجب عليه، سالب له) */
     data class StmtLine(val ts: String, val text: String, val amount: Double, val running: Double)
@@ -4212,7 +4226,7 @@ class Store(val dir: File = dataDir()) {
     fun voidOf(invId: Long): VoidRec? = db.voids.firstOrNull { it.invoiceId == invId }
     /** إلغاء كامل للفاتورة: بيرجّع الكميات للمخزون (بطبقات التكلفة الأصلية) ويعكس الفلوس بنفس طريقة الدفع، ويسجل «ملغية» باسم المدير مع السبب. المدير بس. */
     fun voidInvoice(invId: Long, by: User?, reason: String): String? = synchronized(lock) {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (by == null || !by.allows("void")) return "مش مسموحلك تلغي فاتورة"
         if (reason.isBlank()) return "اكتب سبب الإلغاء"
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
@@ -4231,7 +4245,7 @@ class Store(val dir: File = dataDir()) {
         val rid = db.returns.lastOrNull { it.invoiceId == invId }?.id ?: 0L
         val amt = db.returns.drop(before).sumOf { it.amount }
         mutate { d -> d.copy(voids = d.voids + VoidRec((d.voids.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), invId, by.name, reason.trim(), Math.round(amt * 100.0) / 100.0, rid)) }
-        null
+        return writeFailed()
     }
 
     // ---------- التراجع عن استلام توريد غلط ----------
@@ -4254,7 +4268,7 @@ class Store(val dir: File = dataDir()) {
     }
     /** تراجع مسجّل باسم المدير: بينقص المخزون والطبقات، بيلغي دين المورد من الاستلام ده، وبيرجّع الطلب لمرحلة قبل الاستلام. */
     fun reverseReceipt(receiptId: Long, by: User?, reason: String): String? = synchronized(lock) {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         if (by == null || !by.allows("suppliers")) return "مش مسموحلك تتراجع عن استلام"
         if (reason.isBlank()) return "اكتب السبب"
         val rec = db.receipts.firstOrNull { it.id == receiptId } ?: return "الاستلام مش موجود"
@@ -4276,12 +4290,12 @@ class Store(val dir: File = dataDir()) {
             d.copy(items = items, layers = layers, purchases = purchases, orders = orders,
                 receipts = d.receipts.map { if (it.id == receiptId) it.copy(reversed = true, reversedAt = nowStamp(), reversedBy = by.name, reason = reason.trim()) else it })
         }
-        null
+        return writeFailed()
     }
 
-    fun hold(lines: List<SaleLine>) {
-        if (lines.isEmpty()) return
-        mutate { d ->
+    fun hold(lines: List<SaleLine>): Boolean {
+        if (lines.isEmpty()) return true
+        return mutate { d ->
             d.copy(
                 nextInvoice = d.nextInvoice + 1,
                 invoices = d.invoices + Invoice(d.nextInvoice, nowStamp(), lines, lines.sumOf { it.total }, "held")
@@ -4383,7 +4397,7 @@ class Store(val dir: File = dataDir()) {
     fun returnedOrig(method: String, date: String = reportDay()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
 
     fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?, overrideAmount: Double? = null, failedDelivery: Boolean = false, deliveryLoss: Double = 0.0, reason: String = "", damaged: Boolean = false, overrideBy: String = ""): String? {
-        writeBlockReason()?.let { return it }
+        beginWrite()?.let { return it }
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
         val real = picks.filter { it.qty > 0 }
         if (real.isEmpty()) return "اختار كمية الأول"
@@ -4449,7 +4463,7 @@ class Store(val dir: File = dataDir()) {
                 txns = if (refund <= 0 || toBalance) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
                     amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1, workDay = workDay()))
         }
-        return null
+        return writeFailed()
     }
 
     /** تكلفة سطر: السعر اللي اتسجل وقت البيع، ولو الفاتورة قديمة بسعر الشراء الحالي */

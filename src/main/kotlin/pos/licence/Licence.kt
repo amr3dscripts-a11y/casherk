@@ -88,7 +88,7 @@ object Licence {
 
     /** الحالة اللي الشاشة بتقراها — Compose state عشان أي تغيير يعمل recompose */
     var phase by mutableStateOf(LicPhase.TRIAL)
-        private set
+        internal set
 
     /** اللي بيتنادى لو المستخدم حاول يكتب في وضع القراءة فقط (عشان الشاشة تقول السبب) */
     var onBlocked: (() -> Unit)? = null

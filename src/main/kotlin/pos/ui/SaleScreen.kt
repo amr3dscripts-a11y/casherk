@@ -190,7 +190,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Key.F1 -> { searchFocus.requestFocus(); return true }
                 Key.F2 -> { if (cart.isNotEmpty()) showPay = true; return true }
                 Key.F3 -> {
-                    if (cart.isNotEmpty()) { store.hold(cart.toList()); cart.clear(); toast("الفاتورة اتحفظت في المعلقة") }
+                    if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
                     return true
                 }
                 Key.F4 -> { if (cart.isNotEmpty()) showDiscount = true; return true }
@@ -486,7 +486,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Spacer(Modifier.height(dp(8)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
-                        if (cart.isNotEmpty()) { store.hold(cart.toList()); cart.clear(); toast("الفاتورة اتحفظت في المعلقة") }
+                        if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = 46)
                     KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = 46)
                     KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = 50, danger = true)
@@ -705,16 +705,23 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val finalTotal = total - discount + svc
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "")
-            if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة."); return@PayDialog }
+            if (id == 0L) {
+                showPay = false
+                toast(store.writeBlockReason() ?: store.writeFailed() ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
+                return@PayDialog
+            }
+            // حفظ فشل = مفيش «تمت الفاتورة»: الكاشير لازم يعرف إنها في الذاكرة بس
+            val notSaved = store.writeFailed()
             if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")?.let { toast(it) }
-            autoPrintReceipt(store, id, toast)
+            autoPrintReceipt(store, id, toast, notSaved)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             TableState.finishSale(store)
             cart.clear()
             showPay = false
             val change = received - (finalTotal - owed) - (if (dv.on) dv.fee else 0.0)
             toast(
-                when {
+                if (notSaved != null) "⚠ الفاتورة ${ltr("#$id")} اتسجلت في الذاكرة بس ومش محفوظة على القرص: $notSaved"
+                else when {
                     keep > 0.004 && customerId.isNotBlank() -> "تمت الفاتورة ${ltr("#$id")} — الفكة ${money(keep)} ج.م اتضافت لرصيد ${store.customerById(customerId)?.name ?: ""}، رصيده دلوقتي ${money(store.custCredit(customerId))} ج.م"
                     dv.bal > 0 && owed - dv.bal < 0.005 -> "تمت الفاتورة ${ltr("#$id")} — اتخصم ${money(dv.bal)} ج.م من رصيد ${store.customerById(customerId)?.name ?: ""}"
                     owed > 0 -> "تمت الفاتورة ${ltr("#$id")} — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
@@ -734,15 +741,21 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "")
-            if (id == 0L) { showPay = false; toast("البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة."); return@PayDialog }
-            autoPrintReceipt(store, id, toast)
+            if (id == 0L) {
+                showPay = false
+                toast(store.writeBlockReason() ?: store.writeFailed() ?: "البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة.")
+                return@PayDialog
+            }
+            val notSaved = store.writeFailed()
+            autoPrintReceipt(store, id, toast, notSaved)
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
             TableState.finishSale(store)
             cart.clear()
             showPay = false
-            toast("تمت الفاتورة ${ltr("#$id")} — " + parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) } +
+            val okMsg = "تمت الفاتورة ${ltr("#$id")} — " + parts.joinToString(" + ") { Pay.label(it.method) + " " + money(it.amount) } +
                 (if (owedS > 0) " + آجل ${money(owedS)} على ${store.customerById(customerId)?.name ?: ""}" else "") +
-                (if (dv.on) " · توصيل ${money(dv.fee)} للمندوب كاش" else ""))
+                (if (dv.on) " · توصيل ${money(dv.fee)} للمندوب كاش" else "")
+            toast(if (notSaved != null) "⚠ الفاتورة ${ltr("#$id")} اتسجلت في الذاكرة بس ومش محفوظة على القرص: $notSaved" else okMsg)
         })
     }
 
@@ -1550,11 +1563,11 @@ private val lastPrintMsgState = mutableStateOf("")
 private var lastPrintMsg: String
     get() = lastPrintMsgState.value
     set(v) { lastPrintMsgState.value = v }
-private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit) {
+private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit, saveNote: String? = null) {
     if (!store.db.settings.autoPrint) return
     val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
     Thread {
-        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null, opts = pos.print.PrintOpts.of(store.db.settings)), store.db.settings, silent = true)
+        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null, opts = pos.print.PrintOpts.of(store.db.settings)), store.db.settings, silent = true, noPrinter = saveNote ?: pos.print.Printers.NO_PRINTER)
         // الطباعة التلقائية في السكات: لو مفيش طابعة بنقولها مرة واحدة في الجلسة، مش مع كل بيعة
         lastPrintMsg = err ?: "طبعت الفاتورة ${ltr("#${inv.id}")} على الطابعة"
         if (err != null && !autoPrintWarned) { autoPrintWarned = true; toast(err) }
@@ -1755,7 +1768,7 @@ private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
             TextButton(tip = "جرّب", enabled = !busy, onClick = {
                 busy = true
                 Thread {
-                    val err = pos.print.Printers.print(pos.print.Printers.testImage(store.db.settings.shopName), store.db.settings, silent = true)
+                    val err = pos.print.Printers.print(pos.print.Printers.testImage(store.db.settings.shopName), store.db.settings, silent = true, noPrinter = "مفيش طابعة متسجلة على الجهاز — اتأكد من إعدادات الطباعة الأول")
                     lastPrintMsg = err ?: "طبعت صفحة تجربة على الطابعة"
                     busy = false
                 }.start()

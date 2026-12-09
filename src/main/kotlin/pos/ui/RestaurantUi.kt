@@ -159,7 +159,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                         // الطلب بيروح للمطبخ (الشاشة) على طول، والطباعة لوحة منفصلة — طابعة مش موصولة مابتوقفش الطلب
                         val img = Kitchen.render(store.db.settings.shopName, t, pending)
                         store.markKitchenSent(t)
-                        Thread { val err = Kitchen.print(img, store.db.settings); if (err != null) toast("الطلب على شاشة المطبخ، بس الطباعة ما تمتش: " + err) }.start()
+                        Thread { val err = Kitchen.print(img, store.db.settings); val note = store.writeFailed(); if (err != null) toast((if (note != null) "⚠ الطلب مش محفوظ على القرص: " + note + " — " else "") + "الطلب على شاشة المطبخ، بس الطباعة ما تمتش: " + err) }.start()
                         toast("راحت للمطبخ: " + pending.size + " سطر")
                     }
                 }
@@ -369,7 +369,7 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
                         if (veryLate) Text("متأخر", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
                             modifier = Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.red).padding(horizontal = dp(10), vertical = dp(4)))
                         Spacer(Modifier.weight(1f))
-                        PrimaryBtn("تم التحضير", { store.kitchenDone(o.table); toast("المطبخ خلّص " + TableState.label(o.table)) }, Modifier.width(dp(200)), height = 52)
+                        PrimaryBtn("تم التحضير", { if (store.kitchenDone(o.table)) toast("المطبخ خلّص " + TableState.label(o.table)) else toast(store.writeFailed() ?: "المطبخ مااتعلمش — حاول تاني") }, Modifier.width(dp(200)), height = 52)
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                         o.lines.forEach { l ->

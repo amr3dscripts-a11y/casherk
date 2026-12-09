@@ -5,23 +5,26 @@ import kotlin.test.assertTrue
 import pos.data.Store
 import pos.licence.LicPhase
 import pos.licence.Licence
+import java.io.File
 import java.nio.file.Files
 
 /**
  * بوابة ضد «النجاح الكاذب»: أي عملية بتعدّل بيانات المحل وترجّع String?
- * لازم تسأل writeBlockReason() الأول، وإلا هتقول «تمت» وهي مش كاتبة حاجة.
+ * لازم تسأل beginWrite() الأول (ترخيص منتهي / ملف مش مقروء)، ولازم ترجّع
+ * writeFailed() لو الكتابة نفسها فشلت — مش null. ولو العملية رجّعت null
+ * معناها اتكتبت فعلًا، فالواجهة مسموح لها تقول «اتحفظ».
  */
 class MutationGuardTest {
 
-    @Test fun everyStringMutationIsGuarded() {
-        val src = java.io.File("src/main/kotlin/pos/data/Store.kt")
-        assertTrue(src.exists(), "ملف Store.kt مش موجود من مكان تشغيل الاختبار")
+    private data class Fn(val name: String, val sig: String, val body: String)
+
+    /** يمشي على دوال Store.kt ويطلع الاسم والتوقيع والجسم */
+    private fun functions(src: File): List<Fn> {
         val lines = src.readLines()
-        val bad = ArrayList<String>()
+        val out = ArrayList<Fn>()
         var i = 0
         while (i < lines.size) {
-            val m = Regex("^    fun ([A-Za-z0-9_]+)\\(").find(lines[i])
-            if (m == null) { i++; continue }
+            val m = Regex("^    fun ([A-Za-z0-9_]+)\\(").find(lines[i]) ?: run { i++; null } ?: continue
             val name = m.groupValues[1]
             var j = i
             var depth = 0
@@ -42,13 +45,39 @@ class MutationGuardTest {
                 if (started && d == 0) break
                 k++
             }
-            val body = lines.subList(i, minOf(k, lines.size - 1) + 1).joinToString("\n")
-            val returnsString = Regex("\\)\\s*:\\s*String\\?\\s*\\{").containsMatchIn(sig)
-            val mutates = body.contains("mutate {") || body.contains("mutate{")
-            if (returnsString && mutates && !body.contains("writeBlockReason()?.let { return it }")) bad += name
+            out += Fn(name, sig, lines.subList(bodyStart, minOf(k, lines.size - 1) + 1).joinToString("\n"))
             i = k + 1
         }
-        assertTrue(bad.isEmpty(), "عمليات بتعدّل بيانات وممكن تقول «تمت» من غير ما تكتب: " + bad.joinToString("، "))
+        return out
+    }
+
+    private fun stringMutations(): List<Fn> {
+        val src = File("src/main/kotlin/pos/data/Store.kt")
+        assertTrue(src.exists(), "ملف Store.kt مش موجود من مكان تشغيل الاختبار")
+        return functions(src).filter {
+            Regex("\\)\\s*:\\s*String\\?\\s*\\{").containsMatchIn(it.sig) &&
+                (it.body.contains("mutate {") || it.body.contains("mutate{"))
+        }
+    }
+
+    @Test fun everyStringMutationIsGuarded() {
+        val bad = stringMutations().filter { !it.body.contains("beginWrite()?.let { return it }") }.map { it.name }
+        assertTrue(bad.isEmpty(), "عمليات بتعدّل بيانات وممكن تقول «تمت» من غير ما تسأل الترخيص: " + bad.joinToString("، "))
+    }
+
+    @Test fun everyStringMutationReportsFailedSave() {
+        val bad = stringMutations().filter { !it.body.contains("writeFailed()") }.map { it.name }
+        assertTrue(bad.isEmpty(), "عمليات بترجّع null (يعني «تمت») حتى لو الحفظ على القرص فشل: " + bad.joinToString("، "))
+    }
+
+    @Test fun noDiscardedStoreMutationInUi() {
+        val ui = File("src/main/kotlin/pos/ui").listFiles()?.filter { it.name.endsWith(".kt") } ?: emptyList()
+        val pat = Regex("^\\s*(?:else\\s+)?store\\.(hold|sell)\\s*\\(")
+        val bad = ArrayList<String>()
+        for (f in ui) f.readLines().forEachIndexed { idx, line ->
+            if (pat.containsMatchIn(line)) bad += f.name + ":" + (idx + 1)
+        }
+        assertTrue(bad.isEmpty(), "نتيجة عملية حفظ اترمت من غير ما الكاشير يشوف السبب: " + bad.joinToString("، "))
     }
 
     @Test fun expiredLicenceRefusesInsteadOfPretending() {
@@ -64,5 +93,22 @@ class MutationGuardTest {
             assertTrue(err != null && err.contains("الترخيص"), "الرفض مش بيقول السبب: $err")
             assertTrue(st.allGroups.size == before, "المجموعة اتضافت رغم إن الترخيص منتهي")
         } finally { Licence.phase = saved }
+    }
+
+    /** قرص فاضي/مقفول: التعديل لازم يقول السبب، ومفيش «اتحفظ» ولا بيانات على القرص */
+    @Test fun failedDiskSaveIsLoud() {
+        val dir = Files.createTempDirectory("postest-disk").toFile()
+        // مسار الملف المؤقت بقى مجلد: أي كتابة عليه بتفشل زي قرص مليان أو ملف مقفول
+        File(dir, "shop.tmp").mkdirs()
+        val st = Store(dir)
+        val name = "مجموعة فشل الحفظ"
+        val err = st.addGroup(name)
+        assertTrue(err != null, "الحفظ فشل والعملية رجّعت null (نجاح كاذب)")
+        assertTrue(st.saveError.isNotBlank(), "مفيش رسالة فشل ظاهرة للكاشير")
+        assertTrue(err!!.contains("الحفظ") || err.contains("القرص"), "الرسالة مش مفهومة للكاشير: $err")
+        assertTrue(st.writeFailed() != null, "writeFailed لسه بيقول تمام رغم إن الحفظ فشل")
+        assertTrue(!File(dir, "shop.json").exists(), "اتكتب ملف المحل رغم إن الكتابة المفروض تفشل")
+        val fresh = Store(dir)
+        assertTrue(fresh.allGroups.none { it == name }, "البيانات بانها محفوظة وهي مش محفوظة")
     }
 }

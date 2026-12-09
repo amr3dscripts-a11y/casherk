@@ -44,7 +44,13 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
 
     val all = store.liveItems
-    val shown = if (query.isBlank()) all else searchItems(all, query, 200)
+    val shown = if (query.isBlank()) all else run {
+        val q = query.trim()
+        val base = searchItems(all, q, 200)
+        // بحث بالمقاس: بيدور في مفاتيح الخصائص وقيمها (المقطع، الأمبير، القطر...)
+        val bySpec = all.filter { i -> i.specs.values.any { it.contains(q, true) } || i.specs.keys.any { it.contains(q, true) } }
+        (base + bySpec).distinctBy { it.id }
+    }
     val lowCount = all.count { it.low }
     // قيمة مخزون المحل بتكلفة الطبقات الفعلية (FIFO)، واللي مش متغطي بطبقات بسعر الشراء الحالي
     val stockValue = all.sumOf { i ->
@@ -1022,7 +1028,7 @@ private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Uni
 private fun WasteDialog(store: Store, user: User?, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("تلف") }
-    val reasons = listOf("تلف", "انسكاب", "انتهاء صلاحية", "فرق وزن")
+    val reasons = listOf("تلف", "انسكاب", "انتهاء صلاحية", "فرق وزن") + (if (item.rollSize > 0) listOf("فاقد لفة") else emptyList())
     val qv = if (item.loose) parseQ(q, item.scale) ?: 0 else (q.toIntOrNull() ?: 0)
     WideAlertDialog(
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,

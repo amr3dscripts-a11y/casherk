@@ -2204,6 +2204,10 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    /** فاقد اللفات: هالك متسجل بسبب «فاقد لفة» في فترة */
+    fun rollLosses(fromIso: String, toIso: String): List<Waste> =
+        db.wastes.filter { it.reason.contains("لفة") && it.ts >= fromIso && it.ts <= toIso }
+
     /** شكل قراية واحدة من ملصق الميزان */
     data class ScaleRead(val prefix: String, val codeLen: Int, val valLen: Int, val item: Item, val milli: Int)
     /** نتيجة قراية ملصق حقيقي في الإعدادات: الشكل اللي الملصق بيتبعه + اللي اتقرا منه */

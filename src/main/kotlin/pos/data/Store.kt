@@ -1316,7 +1316,9 @@ class Store(val dir: File = dataDir()) {
 
     // ---------- جرد ----------
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
-    fun qtyAt(i: Item, place: String): Int = if (place == "wh") i.wqty else i.qty
+    fun qtyAt(i: Item, place: String): Int = when (place) { "wh" -> i.wqty; "van" -> i.vqty; else -> i.qty }
+    /** اسم المكان بالعربي — المحل / المخزن / العربية */
+    fun placeName(p: String): String = when (p) { "wh" -> "المخزن"; "van" -> "العربية"; else -> "المحل" }
     /** كام صنف بالوزن/اللتر هيتخفوا لو النوع الجديد من غير وزن */
     fun looseCountHiddenBy(type: String): Int = if (BusinessTypes.of(type).loose == false) liveItems.count { it.loose } else 0
     /** تغيير نوع النشاط: بيحفظ النوع، ولو applyDefaults بيطبق افتراضيات النوع (الوزن/اللتر + المجموعات الناقصة). الأصناف نفسها مابتتمسحش. */
@@ -1994,7 +1996,9 @@ class Store(val dir: File = dataDir()) {
         return closed
     }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
-    private fun withQty(i: Item, place: String, q: Int): Item = if (place == "wh") i.copy(wqty = q) else i.copy(qty = q)
+    private fun withQty(i: Item, place: String, q: Int): Item = when (place) {
+        "wh" -> i.copy(wqty = q); "van" -> i.copy(vqty = q); else -> i.copy(qty = q)
+    }
     /** استلام بضاعة مباشر (شراء بنفسه، من غير طلب شراء): المخزون بيزيد فورًا. cost = سعر الوحدة (علبة أو قطعة) اختياري */
     // ---------- شيفت ----------
     fun openShiftOf(u: User): Shift? = db.shifts.lastOrNull { !it.closed && it.userId == u.id }
@@ -2656,14 +2660,40 @@ class Store(val dir: File = dataDir()) {
     /** كل مفاتيح المقاسات المستخدمة في المحل */
     fun specKeys(items: List<Item> = liveItems): List<String> = items.flatMap { it.specs.keys }.distinct().sorted()
     /** حفظ مقاسات وأسعار الفئات على صنف */
-    fun setItemSpecs(id: String, specs: Map<String, String>, tech: Double, contractor: Double): String? {
+    fun setItemSpecs(id: String, specs: Map<String, String>, tech: Double, contractor: Double, rollMeters: Int = 0): String? {
         if (db.items.none { it.id == id }) return "الصنف مش موجود"
+        if (rollMeters < 0) return "متر اللفة مينفعش يكون أقل من صفر"
         mutate { d0 -> d0.copy(items = d0.items.map {
             if (it.id != id) it else it.copy(specs = specs.filter { e -> e.key.isNotBlank() && e.value.isNotBlank() },
-                techPrice = tech.coerceAtLeast(0.0), contractorPrice = contractor.coerceAtLeast(0.0))
+                techPrice = tech.coerceAtLeast(0.0), contractorPrice = contractor.coerceAtLeast(0.0), rollSize = rollMeters)
         }) }
         return null
     }
+
+    // ---------- العربية كمخزن مستقل: تحميل ورجوع ----------
+    /** نقل بين المحل والمخزن والعربية. بيرجع رسالة خطأ أو null لو نجح */
+    fun vanTransfer(itemId: String, n: Int, from: String, to: String, by: User?, note: String = ""): String? {
+        if (n <= 0) return "اكتب الكمية"
+        if (from == to) return "المكان اللي رايح له هو نفسه اللي جاي منه"
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        val have = qtyAt(it0, from)
+        if (n > have) return "الكمية أكبر من اللي في " + placeName(from) + " (" + it0.stockText(have) + ")"
+        mutate { d ->
+            val (ls, nextL) = fifoMove(d.layers, d.nextLayer, itemId, n, it0.buyPrice)
+            d.copy(items = d.items.map {
+                if (it.id != itemId) it
+                else withQty(withQty(it, from, qtyAt(it, from) - n), to, qtyAt(it, to) + n)
+            }, layers = ls, nextLayer = nextL,
+                transfers = d.transfers + StockTransfer(d.transfers.size.toLong() + 1, nowStamp(), it0.id, it0.name, n, by?.name ?: "", 1, n, from, to))
+        }
+        return null
+    }
+    /** رصيد العربية لصنف */
+    fun vanQty(itemId: String): Int = db.items.firstOrNull { it.id == itemId }?.vqty ?: 0
+    /** قيمة بضاعة العربية بسعر التكلفة */
+    fun vanValue(): Double = Math.round(liveItems.sumOf { it.vqty * it.buyPrice } * 100.0) / 100.0
+    /** كل اللي اتحرك للعربية أو منها */
+    fun vanMoves(): List<StockTransfer> = db.transfers.filter { it.from == "van" || it.to == "van" }.sortedByDescending { it.id }
 
     // ---------- سجل السيريال المحلي: بيع وتركيب ورجوع ----------
     fun serialUnitsLive(): List<SerialUnit> = db.serialUnits.sortedByDescending { it.soldAt }

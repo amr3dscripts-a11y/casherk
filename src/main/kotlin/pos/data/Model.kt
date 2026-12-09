@@ -74,7 +74,9 @@ data class Item(
     val nicMg: Double = 0.0,                    // تركيز النيكوتين (فيب)
     val specs: Map<String, String> = emptyMap(), // مقاسات كخصائص: مقطع السلك، أمبير القاطع، قطر الماسورة، قاعدة اللمبة، الواط، اللون
     val techPrice: Double = 0.0,                // سعر الفني (0 = سعر البيع)
-    val contractorPrice: Double = 0.0           // سعر المقاول (0 = سعر البيع)
+    val contractorPrice: Double = 0.0,          // سعر المقاول (0 = سعر البيع)
+    val rollSize: Int = 0,                      // متر في اللفة (0 = مفيش لفة) — للأسلاك والمواسير
+    val vqty: Int = 0                           // رصيد العربية (مخزن مستقل للمندوب)
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */
@@ -419,6 +421,19 @@ fun fmtQ(q: Int, scale: Int): String {
  * كمية بالشكل اللي بيتقري في المحل: «54 جرام»، «750 مل»، «1.5 كيلو».
  * تحت الوحدة بنكتب الوحدة الصغيرة (جرام/مل/سم)، وفوق كده الكسر العشري — عشان مفيش «0.054» على الشاشة ولا على الورق.
  */
+/** رصيد باللفات: "٢ لفة و٣٠ متر" — للأصناف اللي بتتباع بالمتر وجاية لفة */
+fun rollText(q: Int, scale: Int, rollSize: Int): String {
+    if (rollSize <= 0 || scale <= 1 || q <= 0) return ""
+    val meters = q / scale
+    if (meters <= 0) return ""
+    val rolls = meters / rollSize
+    val rest = meters % rollSize
+    return when {
+        rolls > 0 && rest > 0 -> "$rolls لفة و$rest متر"
+        rolls > 0 -> "$rolls لفة"
+        else -> "$rest متر"
+    }
+}
 fun fmtQty(q: Int, scale: Int, unitWord: String): String {
     val (n, u) = qtyParts(q, scale, unitWord)
     return if (u.isEmpty()) n else "$n $u"

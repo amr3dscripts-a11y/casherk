@@ -143,10 +143,19 @@ fun KeyboardPanel(t: KbTarget) {
     }
 }
 
+/** جوه أي نافذة: اللوحة بتترسم جوه كارت النافذة نفسها، مش كنافذة تانية فوقها */
+val LocalKbInline = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** اللوحة نسخة مدمجة جوه النافذة — بتستدعيها النافذة نفسها تحت المحتوى */
+@Composable
+fun KeyboardInlineHost(t: KbTarget) { KeyboardPanel(t) }
+
 /** بتتحط جوه أي حقل: لما يكون هو النشط بتظهر لوحة المفاتيح تحت الشاشة (حتى جوه النوافذ). */
 @Composable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun KeyboardHost(t: KbTarget) {
+    // جوه نافذة: النافذة هي اللي بترسم اللوحة جوه كارتـها
+    if (LocalKbInline.current) return
     val win = LocalWindowInfo.current.containerSize
     val pos = remember {
         object : PopupPositionProvider {

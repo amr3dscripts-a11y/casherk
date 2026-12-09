@@ -312,8 +312,25 @@ private fun AutoDialog(
     ) {
         val winW = with(dens) { winPx.width.toDp() }
         val winH = with(dens) { winPx.height.toDp() }
-        Box(Modifier.width(winW).height(winH).background(Color(0x55000000)).pointerInput(Unit) { detectTapGestures { onDismissRequest() } }, contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(max = maxW).heightIn(max = maxH).pointerInput(Unit) { detectTapGestures { } }) { body(w) }
+        // لوحة الأرقام بتترسم جوه الكارت نفسه: ضغطة على رقم مابتقفلش النافذة ومابتعديش للشاشة اللي وراها.
+        // وضغطة بره الكارت وهي فاتحة بتقفل اللوحة بس — النافذة تفضل مفتوحة.
+        val kbOpen = Kb.active != null
+        Box(
+            Modifier.width(winW).height(winH).background(Color(0x55000000)).pointerInput(kbOpen) {
+                detectTapGestures { if (kbOpen) Kb.active = null else onDismissRequest() }
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            CompositionLocalProvider(LocalKbInline provides true) {
+                Column(Modifier.widthIn(max = maxW).heightIn(max = maxH)) {
+                    Box(Modifier.weight(1f, fill = false).pointerInput(Unit) { detectTapGestures { } }) { body(w) }
+                    val k = Kb.active
+                    if (k != null) {
+                        Spacer(Modifier.height(dp(8)))
+                        KeyboardInlineHost(k)
+                    }
+                }
+            }
         }
     }
 }

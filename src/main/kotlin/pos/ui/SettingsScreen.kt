@@ -471,7 +471,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             Text("تحديث البرنامج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("النسخة اللي عندك ${pos.update.Update.currentText()}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
-                modifier = Modifier.clickable { if (pos.BuildFlags.TEST) { ownerTaps++; if (ownerTaps >= 5) { ownerTaps = 0; ownerOpen = true } } })
+                // في نسخة الاختبار الدخول متاح دايمًا (تبديل نوع النشاط)، وفي الإصدار بيظهر بس لما الجهاز يبقى مقفول بسبب الساعة
+                modifier = Modifier.clickable { if (pos.BuildFlags.TEST || pos.licence.Licence.phase == pos.licence.LicPhase.CLOCK) { ownerTaps++; if (ownerTaps >= 5) { ownerTaps = 0; ownerOpen = true } } })
             if (ownerOpen) OwnerTypeSwitchDialog(store, toast) { ownerOpen = false }
             Spacer(Modifier.height(dp(8)))
             val tt = lastChecked?.let { String.format("%02d:%02d", it.hour, it.minute) }

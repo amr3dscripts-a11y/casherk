@@ -267,6 +267,13 @@ object Licence {
      */
     fun clearClockByOwner(nowSec: Long = System.currentTimeMillis() / 1000): Boolean {
         if (phase != LicPhase.CLOCK) return false
+        // سطر في السجل كل مرة: عشان يبان في المحل لو حصلت أكتر من مرة (ساعة الجهاز بايظة)
+        try {
+            File(dataDir(), "licence-log.txt").appendText(
+                java.time.LocalDateTime.now().toString() + "  clock block cleared by owner code; lastSeen was " +
+                    java.time.Instant.ofEpochSecond(maxOf(st.lastSeenLocal, shopSeen)).toString() + "\n"
+            )
+        } catch (_: Throwable) {}
         st = st.copy(lastSeenLocal = nowSec)
         shopSeen = nowSec
         save()

@@ -13,8 +13,20 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils", "liquids", "workorders"
+        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils", "liquids", "workorders",
+        // الأقسام اللي القايمة بتبنيها لكل الأنواع: العربية والتوصيل واستلام الموردين.
+        // كانت بره القايمة دي فالفلتر كان بيرميها، فالتلات شاشات مكانتش بتوصل من أي نوع.
+        "van", "delivery", "receive"
     )
+    /** كل مفتاح بتستخدمه القايمة في App.kt. اختبار في src/test بيتأكد إن كل واحد منهم موجود في all،
+     *  عشان أي قسم جديد مايتحذفش بالفلتر من غير ما حد ياخد باله. */
+    val usedByMenu: Set<String> = setOf(
+        "sale", "repairs", "serial", "preorders", "delivery", "coils", "liquids", "workorders",
+        "ps", "testing", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
+        "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "staff", "attendance",
+        "offers", "raise", "settings", "perms", "receive"
+    )
+
     /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس، و«البلايستيشن» لبلايستيشن كافيه بس. */
     val common: Set<String> = all.toSet() - setOf("testing", "ps", "serial")
 }
@@ -65,7 +77,7 @@ object BusinessTypes {
         if (noStock) return true
         // الوحدة حسب نوع النشاط: كافيه/مطاعم/بلايستيشن/موبايلات/قطع غيار = قطعة بس، والذهب قطعة (الجرام له حسابه لوحده).
         return when (effective(s)) {
-            "restaurant", "play", "mobile", "spare", "gold" -> true
+            "restaurant", "play", "mobile", "spare", "gold", "vape", "camera" -> true
             else -> false
         }
     }
@@ -76,7 +88,7 @@ object BusinessTypes {
     /** الوحدات المسموحة للنوع: الحلويات كيلو وقطعة بس (مفيش لتر ولا متر)، والباقي زي ما كان */
     fun unitsOf(s: Settings): Set<String> = when (effective(s)) {
         "sweets" -> setOf("piece", "kg")
-        "restaurant", "play", "mobile", "spare", "gold" -> setOf("piece")
+        "restaurant", "play", "mobile", "spare", "gold", "vape", "camera" -> setOf("piece")
         else -> setOf("piece", "kg", "l", "m")
     }
 

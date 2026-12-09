@@ -860,10 +860,23 @@ class Store(val dir: File = dataDir()) {
         return rows.size
     }
 
+    /** أصناف النوع الحالي: الصنف اللي اتعمل في نوع تاني مابيظهرش في شاشة البيع. الأصناف القديمة (نوعها فاضي) بتظهر في الكل. */
+    fun itemsForCurrentType(): List<Item> {
+        val t = BusinessTypes.effective(db.settings)
+        return liveItems.filter { it.type.isBlank() || it.type == t }
+    }
+    /** كام صنف مخفي عن النوع الحالي لأنه معمول في نوع تاني */
+    fun itemsOfOtherTypes(): Int {
+        val t = BusinessTypes.effective(db.settings)
+        return liveItems.count { it.type.isNotBlank() && it.type != t }
+    }
+
     fun upsertItem(item: Item) = mutate { d0 ->
-        val d = if (item.group.isNotBlank() && allGroups.none { it == item.group }) d0.copy(settings = d0.settings.copy(groups = allGroups + item.group)) else d0
-        val exists = d.items.any { it.id == item.id }
-        val items = if (exists) d.items.map { if (it.id == item.id) item else it } else d.items + item
+        // الصنف بيتختم بنوع النشاط اللي اتعمل فيه، فمابيختلطش مع نوع تاني
+        val it2 = if (item.type.isBlank()) item.copy(type = BusinessTypes.effective(d0.settings)) else item
+        val d = if (it2.group.isNotBlank() && allGroups.none { it == it2.group }) d0.copy(settings = d0.settings.copy(groups = allGroups + it2.group)) else d0
+        val exists = d.items.any { it.id == it2.id }
+        val items = if (exists) d.items.map { if (it.id == it2.id) it2 else it } else d.items + it2
         d.copy(items = items)
     }
 

@@ -184,16 +184,22 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
-        if (s.businessType != "mobile" && s.businessType != "restaurant") CardBox(Modifier.fillMaxWidth()) {
-            Text("أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(6)))
-            Text("للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-            Spacer(Modifier.height(dp(10)))
-            MethodRow("الأصناف بالوزن واللتر", if (s.looseItems) "شغالة" else "مقفولة", s.looseItems) { store.updateSettings { it.copy(looseItems = !it.looseItems) } }
+        // الوزن بيظهر بس في نوع بيسمح بوحدات غير القطعة، والتوصيل بيفضل متاح في كل الأنواع
+        val hasWeight = pos.data.BusinessTypes.unitsOf(s).size > 1
+        CardBox(Modifier.fillMaxWidth()) {
+            if (hasWeight) {
+                Text("أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                MethodRow("الأصناف بالوزن واللتر", if (s.looseItems) "شغالة" else "مقفولة", s.looseItems) { store.updateSettings { it.copy(looseItems = !it.looseItems) } }
+                Spacer(Modifier.height(dp(10)))
+            }
+            Text("التوصيل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             MethodRow("التوصيل", if (s.deliveryEnabled) "شغال" else "مقفول", s.deliveryEnabled) { store.updateSettings { it.copy(deliveryEnabled = !it.deliveryEnabled) } }
             if (s.deliveryEnabled) Text("لما يتفتح، بيظهر تاب «التوصيل» فيه طلبات التوصيل. رسوم التوصيل بند منفصل بيتكتب في كل طلب، وسعر المنطقة اقتراح بس.",
                 color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-            if (s.looseItems) {
+            if (hasWeight && s.looseItems) {
                 Spacer(Modifier.height(dp(12)))
                 Text("شكل باركود الميزان (13 رقم): البادئة، ثم كود الصنف، ثم القيمة. كود الصنف هو «الباركود» المسجل على الصنف.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))

@@ -80,7 +80,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     var tab by remember { mutableStateOf("") }
 
-    val items = store.liveItems
+    val items = store.itemsForCurrentType()
     // السوبر ماركت: الباركود والوزن قبل شبكة الأصناف
     val superMode = pos.data.BusinessTypes.effective(store.db.settings) == "super"
     val results = remember(query, items) { searchItems(items, query, 10) }
@@ -134,7 +134,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
             return true
         }
-        if (item.loose) { looseFor = item; return false }
+        if (item.loose) {
+            if (!store.db.settings.looseItems) { toast("النوع ده مش فيه بيع بالوزن"); return false }
+            looseFor = item; return false
+        }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
         if (item.matrix && item.variants.map { it.size }.distinct().size > 1) {
@@ -516,6 +519,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Spacer(Modifier.height(dp(6)))
                         Text(if (user.role == "manager") "روح على المخزون واضغط «+ صنف جديد» وابدأ سجّل أصنافك." else "المدير هيضيف الأصناف من شاشة المخزون.",
                             color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                        val other = store.itemsOfOtherTypes()
+                        if (other > 0) {
+                            Spacer(Modifier.height(dp(10)))
+                            Text("فيه $other صنف تبع نوع نشاط تاني، مش بيظهروا في البيع هنا. موجودين في المخزون.",
+                                color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
                     }
                 } else if (query.isBlank()) {
                     val groupsShown = store.allGroups.filter { g -> items.any { it.group == g } }
@@ -523,7 +532,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
                     Box(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(9))) {
-                            if (superMode && loose.isNotEmpty()) SaleChip("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" })
+                            if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty()) SaleChip("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" })
                             SaleChip("الأكثر مبيعًا", tab == "", { tab = "" })
                             groupsShown.forEach { g -> SaleChip(g, tab == g, { tab = g }) }
                             SaleChip("كل المجموعات", tab == "__all", { tab = "__all" })

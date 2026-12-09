@@ -79,6 +79,8 @@ data class Item(
     val vqty: Int = 0,                          // رصيد العربية (مخزن مستقل للمندوب)
     val altItemIds: List<String> = emptyList(), // بدايل الصنف: لو خلص يتباع مكانه
     val units: List<ItemUnit> = emptyList(),    // وحدات الصنف بمعامل التحويل (قطعة/علبة/كرتونة)
+    // نوع النشاط اللي الصنف اتعمل فيه. فاضي = صنف قديم (قبل التقسيم) وبيظهر في كل الأنواع
+    val type: String = "",
     val tierPrices: List<Double> = emptyList()  // أسعار شرائح الجملة (نص جملة/جملة/جملة خاصة) — 0 = سعر التجزئة
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"

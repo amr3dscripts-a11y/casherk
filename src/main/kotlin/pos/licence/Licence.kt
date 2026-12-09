@@ -90,6 +90,24 @@ object Licence {
     var phase by mutableStateOf(LicPhase.TRIAL)
         internal set
 
+    /** كتابة بداية السماح في بيانات المحل (0 = امسحها). قاعدة البيانات هي الأصل، وبتتظبط من App */
+    private var shopGraceSink: ((Long) -> Unit)? = null
+
+    /**
+     * أنكور الترخيص من بيانات المحل. بيتنادى قبل كل evaluate.
+     * لو قاعدة البيانات فيها بداية سماح أقدم، هي اللي تتاخد؛ ولو الملف أقدم، قاعدة البيانات تاخدها.
+     * كده مسح licence.json مايبدأش أسبوع سماح جديد، والتجربة ليها نهاية معروفة.
+     */
+    fun adoptShopActivation(shopActivated: Boolean, shopGrace: Long, sink: (Long) -> Unit) {
+        shopGraceSink = sink
+        if (shopActivated && !st.activatedOnce) { st = st.copy(activatedOnce = true); save(); markMarker() }
+        val mine = st.graceStart
+        when {
+            mine > 0 && (shopGrace == 0L || mine < shopGrace) -> try { sink(mine) } catch (_: Throwable) {}
+            shopGrace > 0 && (mine == 0L || shopGrace < mine) -> { st = st.copy(graceStart = shopGrace); save() }
+        }
+    }
+
     /** اللي بيتنادى لو المستخدم حاول يكتب في وضع القراءة فقط (عشان الشاشة تقول السبب) */
     var onBlocked: (() -> Unit)? = null
 
@@ -160,7 +178,11 @@ object Licence {
             st.activatedOnce -> {
                 // اتفعّل قبل كده والتوكن مش موجود/مش متحقق: مهلة تحقق، وبعدها قراءة فقط. مش «مفعلش ولا مرة».
                 val start = if (st.graceStart > 0) st.graceStart else nowSec
-                if (st.graceStart == 0L) { st = st.copy(graceStart = start); save() }
+                if (st.graceStart == 0L) {
+                    st = st.copy(graceStart = start); save()
+                    // بداية السماح بتتكتب في بيانات المحل كمان، عشان مسح ملف الترخيص مايعيدهاش
+                    try { shopGraceSink?.invoke(start) } catch (_: Throwable) {}
+                }
                 if (nowSec < start + st.graceDays * 86400L) LicPhase.GRACE else LicPhase.READ_ONLY
             }
             hasData -> LicPhase.TRIAL
@@ -234,6 +256,8 @@ object Licence {
             lastCheckAt = System.currentTimeMillis(), graceStart = 0L, requestId = ""
         )
         save()
+        // توكن جديد ساري = مفيش سماح. القبول ده هو المكان الوحيد اللي بيمسح الأنكور
+        try { shopGraceSink?.invoke(0L) } catch (_: Throwable) {}
         if (!st.activatedOnce) markActivated(alsoInShop)
         pendingId = ""
         evaluate(hasData = true)

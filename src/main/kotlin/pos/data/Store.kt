@@ -373,6 +373,32 @@ class Store(val dir: File = dataDir()) {
         ))
     }
 
+    /**
+     * بداية السماح محفوظة في بيانات المحل كمان: مسح licence.json مايبدأش أسبوع سماح جديد.
+     * بتتكتب مرة واحدة ومبتنزلش أبدًا (أقدم قيمة هي اللي تفضل)، وبتشتغل حتى والترخيص موقوف —
+     * عشان كده مش بتعدي على بوابة الكتابة العادية.
+     */
+    fun noteLicenceGraceStart(sec: Long) {
+        if (sec <= 0) return
+        val cur = db.settings.licenceGraceStart
+        if (cur in 1 until sec) return
+        synchronized(lock) {
+            val next = db.copy(settings = db.settings.copy(licenceGraceStart = sec))
+            db = next
+            save(next)
+        }
+    }
+
+    /** قبول توكن جديد بس هو اللي بيمسح الأنكور (الترخيص رجع ساري، مفيش سماح) */
+    fun clearLicenceGraceStart() {
+        if (db.settings.licenceGraceStart == 0L) return
+        synchronized(lock) {
+            val next = db.copy(settings = db.settings.copy(licenceGraceStart = 0L))
+            db = next
+            save(next)
+        }
+    }
+
     fun markLicenceActivated() {
         try {
             if (db.settings.licenceActivated) return

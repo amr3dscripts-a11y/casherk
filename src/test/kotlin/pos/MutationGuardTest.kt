@@ -82,7 +82,9 @@ class MutationGuardTest {
 
     /** أي دالة بتكتب تحت synchronized(lock) لازم تعدي على بوابة الترخيص، أو تحمل أنكور الترخيص (بداية/استرجاع) */
     @Test fun everyLockedWriteIsGuarded() {
-        val allow = setOf("mutate", "retryLoad", "markLicenceActivated")
+        // noteLicenceGraceStart/clearLicenceGraceStart هم أنكور الترخيص: لازم يشتغلوا والترخيص موقوف،
+        // وإلا مسح licence.json كل أسبوع يرجّع السماح من الأول
+        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart")
         val bad = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
             val writes = f.body.contains("synchronized(lock)") &&
                 (Regex("\\bdb = ").containsMatchIn(f.body) || f.body.contains("save("))
@@ -105,6 +107,23 @@ class MutationGuardTest {
             assertTrue(err != null && err.contains("الترخيص"), "الرفض مش بيقول السبب: $err")
             assertTrue(st.allGroups.size == before, "المجموعة اتضافت رغم إن الترخيص منتهي")
         } finally { Licence.phase = saved }
+    }
+
+    /** مسح licence.json والبيانات موجودة مايرجّعش التجربة من الأول: الأنكور في بيانات المحل */
+    @Test fun deletingTheLicenceFileCannotRestartTheTrial() {
+        val dir = Files.createTempDirectory("postest-lic").toFile()
+        val st = Store(dir)
+        val old = Licence.phase
+        try {
+            val eightDaysAgo = System.currentTimeMillis() / 1000 - 8 * 86400L
+            st.noteLicenceGraceStart(eightDaysAgo)
+            Licence.adoptShopActivation(true, st.db.settings.licenceGraceStart) { v ->
+                if (v <= 0) st.clearLicenceGraceStart() else st.noteLicenceGraceStart(v)
+            }
+            val p = Licence.evaluate(hasData = true)
+            assertTrue(p != LicPhase.TRIAL, "رجعت تجربة جديدة بعد مسح ملف الترخيص: $p")
+            assertTrue(p == LicPhase.READ_ONLY, "المفروض قراءة فقط بعد أسبوع السماح: $p")
+        } finally { Licence.phase = old }
     }
 
     /** قرص فاضي/مقفول: التعديل لازم يقول السبب، ومفيش «اتحفظ» ولا بيانات على القرص */

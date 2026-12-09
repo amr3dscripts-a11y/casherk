@@ -67,8 +67,16 @@ fun App(store: Store) {
     var showLic by remember { mutableStateOf(false) }
     val hasData = !store.needsSetup
     // أول ما المحل يتكريت (needsSetup بتقلب false) الحالة تتحدّث فورًا من SETUP لـ TRIAL من غير إعادة تشغيل
-    LaunchedEffect(store.needsSetup) { pos.licence.Licence.evaluate(hasData = !store.needsSetup) }
+    // أنكور الترخيص من بيانات المحل قبل أي حساب: التفعيل وبداية السماح
+    fun syncLicenceAnchor() = pos.licence.Licence.adoptShopActivation(
+        store.db.settings.licenceActivated, store.db.settings.licenceGraceStart
+    ) { v -> if (v <= 0) store.clearLicenceGraceStart() else store.noteLicenceGraceStart(v) }
+    LaunchedEffect(store.needsSetup) {
+        syncLicenceAnchor()
+        pos.licence.Licence.evaluate(hasData = !store.needsSetup)
+    }
     LaunchedEffect(Unit) {
+        syncLicenceAnchor()
         val p0 = pos.licence.Licence.evaluate(hasData = hasData)
         // أي محاولة تعديل والترخيص موقوف لازم تبان للكاشير بكلام مفهوم، مش تتجاهل بصمت
         pos.licence.Licence.onBlocked = { toast = "⚠ " + (store.writeBlockReason() ?: "الترخيص موقوف — مفيش أي تعديل بيتحفظ") }

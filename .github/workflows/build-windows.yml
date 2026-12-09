@@ -19,6 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: CI memory settings (build agent has 16 GB; gradle.properties is tuned for the shop PC)
+        shell: pwsh
+        run: |
+          $lines = Get-Content gradle.properties | Where-Object { $_ -notmatch '^\s*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs)\s*=' }
+          $lines += 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g'
+          $lines += 'kotlin.daemon.jvmargs=-Xmx6g'
+          Set-Content -Path gradle.properties -Value $lines -Encoding utf8
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

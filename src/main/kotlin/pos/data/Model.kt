@@ -781,6 +781,7 @@ data class Db(
     val repFloats: List<RepFloat> = emptyList(),
     val consignments: List<Consignment> = emptyList(),
     val delegateRoutes: List<DelegateRoute> = emptyList(),
+    val scrapBuys: List<ScrapBuy> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
     val purchases: List<Purchase> = emptyList(),
@@ -888,6 +889,14 @@ data class StockTransfer(val id: Long, val ts: String, val itemId: String, val i
 @Serializable
 data class VanOrder(val id: Long, val ts: String, val kind: String = "load", val from: String = "wh", val to: String = "van",
                     val byName: String = "", val note: String = "", val lines: List<VanOrderLine> = emptyList())
+
+/** شراء كسر من عميل: الوزن والعيار وسعر الجرام، والمبلغ بيروح مصروف على الدرج */
+@Serializable
+data class ScrapBuy(val id: Long, val ts: String, val sellerName: String = "", val sellerPhone: String = "",
+                    val sellerIdNo: String = "", val karat: Int = 21, val weightG: Double = 0.0,
+                    val gramPrice: Double = 0.0, val amount: Double = 0.0, val note: String = "",
+                    val byName: String = "", val workDay: String = "", val settledToSupplier: Boolean = false,
+                    val expenseId: Long = 0L)
 
 /** خط سير المندوب: أيام المرور والمناطق اللي بيغطيها */
 @Serializable

@@ -3187,6 +3187,36 @@ class Store(val dir: File = dataDir()) {
         .groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
         .mapValues { (_, v) -> Math.round(v.sumOf { it.total } * 100.0) / 100.0 }
 
+    // ---------- شراء كسر الذهب من العملاء ----------
+    /** شراء كسر: بيتسجل باسم البائع، والمبلغ بيخرج من الدرج كمصروف «شراء كسر» */
+    fun buyScrap(sellerName: String, sellerPhone: String, sellerIdNo: String, karat: Int, weightG: Double,
+                 gramPrice: Double, by: User?, note: String = "", paidFrom: String = Pay.CASH): String? {
+        if (sellerName.isBlank()) return "اكتب اسم البائع"
+        if (weightG <= 0) return "اكتب الوزن بالجرام"
+        if (gramPrice <= 0) return "اكتب سعر الجرام"
+        if (karat <= 0) return "اختار العيار"
+        val amount = Math.round(weightG * gramPrice * 100.0) / 100.0
+        val err = addExpense("شراء كسر", amount, "كسر عيار " + karat + " — " + sellerName.trim() + (if (note.isBlank()) "" else " · " + note), by, paidFrom, sellerName.trim())
+        if (err != null) return err
+        val expId = db.expenses.lastOrNull()?.id ?: 0L
+        mutate { d -> d.copy(scrapBuys = d.scrapBuys + ScrapBuy((d.scrapBuys.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(),
+            sellerName.trim(), sellerPhone.trim(), sellerIdNo.trim(), karat, weightG, gramPrice, amount, note.trim(), by?.name ?: "", workDay(), false, expId)) }
+        return null
+    }
+    fun scrapBuys(): List<ScrapBuy> = db.scrapBuys.sortedByDescending { it.id }
+    /** الكسر اللي لسه مااتسلمش للمورد: الوزن الكلي ولكل عيار */
+    fun scrapOpenWeight(): Double = Math.round(db.scrapBuys.filter { !it.settledToSupplier }.sumOf { it.weightG } * 1000.0) / 1000.0
+    fun scrapByKarat(): Map<Int, Double> = db.scrapBuys.filter { !it.settledToSupplier }
+        .groupBy { it.karat }.mapValues { (_, v) -> Math.round(v.sumOf { it.weightG } * 1000.0) / 1000.0 }
+    /** تسليم الكسر للمورد: بيعلّم السطور مسلّمة ويسجل الفرق في الوزن */
+    fun settleScrapToSupplier(supplier: String, deliveredWeight: Double, by: User?): String? {
+        val open = db.scrapBuys.filter { !it.settledToSupplier }
+        if (open.isEmpty()) return "مفيش كسر مفتوح"
+        if (deliveredWeight <= 0) return "اكتب الوزن اللي اتسلم"
+        mutate { d -> d.copy(scrapBuys = d.scrapBuys.map { if (it.settledToSupplier) it else it.copy(settledToSupplier = true) }) }
+        return null
+    }
+
     // ---------- خط سير المندوبين ----------
     fun dayName(d: java.time.DayOfWeek): String = when (d) {
         java.time.DayOfWeek.SATURDAY -> "السبت"; java.time.DayOfWeek.SUNDAY -> "الحد"

@@ -981,12 +981,13 @@ class Store(val dir: File = dataDir()) {
     /** أصناف النوع الحالي: الصنف اللي اتعمل في نوع تاني مابيظهرش في شاشة البيع. الأصناف القديمة (نوعها فاضي) بتظهر في الكل. */
     fun itemsForCurrentType(): List<Item> {
         val t = BusinessTypes.effective(db.settings)
-        return liveItems.filter { it.type.isBlank() || it.type == t }
+        // «عام» بيظهر في أي نشاط: لو الصنف متسجل عام مايتشالش من شاشة البيع لما المحل يكون نشاط معين
+        return liveItems.filter { it.type.isBlank() || it.type == t || it.type == "general" }
     }
     /** كام صنف مخفي عن النوع الحالي لأنه معمول في نوع تاني */
     fun itemsOfOtherTypes(): Int {
         val t = BusinessTypes.effective(db.settings)
-        return liveItems.count { it.type.isNotBlank() && it.type != t }
+        return liveItems.count { it.type.isNotBlank() && it.type != t && it.type != "general" }
     }
 
     fun upsertItem(item: Item) = mutate { d0 ->

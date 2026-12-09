@@ -689,13 +689,21 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 }
                 Spacer(Modifier.height(dp(14)))
                 lbl("نوع النشاط اللي الصنف بيظهر فيه")
-                BusinessTypes.all.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        row.forEach { t -> Chip(t.label, itemType == t.id, { itemType = t.id }, Modifier.weight(1f)) }
-                    }
-                    Spacer(Modifier.height(dp(8)))
+                // المحل نشاط واحد: الاختيار = نشاط المحل + «عام». مفيش قايمة بأنشطة تانية المحل مش بيعملها.
+                // لو الصنف قديم ومتسجل بنشاط تاني، بنعرضه بنفسه عشان يبان ويتنقل، مش يتشال من غير ما صاحبه يشوفه.
+                val shopType = BusinessTypes.of(BusinessTypes.effective(store.db.settings))
+                val typeChoices = buildList {
+                    add(shopType)
+                    if (shopType.id != "general") add(BusinessTypes.of("general"))
+                    if (itemType != shopType.id && itemType != "general") BusinessTypes.all.firstOrNull { it.id == itemType }?.let { add(it) }
                 }
-                Text("الصنف بيظهر في شاشة البيع بتاعة نوعه بس. غيّره من هنا لو اتعمل في النوع الغلط.",
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    typeChoices.forEach { t -> Chip(t.label, itemType == t.id, { itemType = t.id }, Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(dp(8)))
+                Text(
+                    if (itemType == "general") "«عام» = الصنف بيظهر في شاشة البيع في أي نشاط."
+                    else "الصنف بيتسجل على نشاط المحل: ${shopType.label}.",
                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 if (looseOn) {
                     Spacer(Modifier.height(dp(16)))

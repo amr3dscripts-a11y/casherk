@@ -48,6 +48,7 @@ fun VanScreen(store: Store, user: User?, toast: (String) -> Unit) {
             Chip("أوامر التحميل", tab == "orders", { tab = "orders" })
             Chip("العهد النقدية", tab == "floats", { tab = "floats" })
             Chip("الأمانات", tab == "consign", { tab = "consign" })
+            Chip("حركة العربية", tab == "moves", { tab = "moves" })
         }
         Spacer(Modifier.height(dp(8)))
 
@@ -108,6 +109,25 @@ fun VanScreen(store: Store, user: User?, toast: (String) -> Unit) {
                 store.repFloats().take(30).forEach { f ->
                     Text((if (f.kind == "out") "تسليم " else "رجوع ") + money(f.amount) + " ج.م · " + f.rep + " · " + fmtDate(f.ts.take(10)) + " " + fmtTime(f.ts) + " · " + f.byName + (if (f.note.isNotBlank()) " · " + f.note else ""),
                         color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.padding(vertical = dp(2)))
+                }
+            }
+        } else if (tab == "moves") {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val mv = store.vanMoves()
+                if (mv.isEmpty()) Text("مفيش حركة للعربية لسه. أول أمر تحميل هيظهر هنا.",
+                    color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.padding(dp(12)))
+                mv.take(200).forEach { m ->
+                    val it0 = store.liveItems.firstOrNull { it.id == m.itemId }
+                    Row(Modifier.fillMaxWidth().padding(bottom = dp(6)).clip(RoundedCornerShape(dp(10)))
+                            .background(Pal.white).border(BorderStroke(dp(1f), Pal.hair), RoundedCornerShape(dp(10)))
+                            .padding(horizontal = dp(12), vertical = dp(8)),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(m.itemName + " · " + (it0?.stockText(m.qty) ?: m.qty.toString()), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text(store.placeName(m.from) + " ← " + store.placeName(m.to) + " · " + fmtDate(m.ts.take(10)) + " " + fmtTime(m.ts) + " · " + m.byName.ifBlank { "—" },
+                                color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                    }
                 }
             }
         } else {

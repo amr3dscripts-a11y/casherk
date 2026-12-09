@@ -79,12 +79,14 @@ private fun PreorderCard(store: Store, p: Preorder, user: User, toast: (String) 
             Text("ملاحظة: " + p.note, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
         }
         Spacer(Modifier.height(dp(10)))
-        Text("الإجمالي " + money(p.total) + " ج.م · العربون " + money(p.deposit) + " ج.م · الباقي " + money(p.total - p.deposit) + " ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+        val rest = store.preorderRest(p)
+        Text("الإجمالي " + money(p.total) + " ج.م · العربون " + money(p.deposit) + " ج.م" + (if (p.collected > 0.004) " · اتحصّل " + money(p.collected) + " ج.م" else "") + " · " + (if (rest > 0.004) "متبقي " + money(rest) + " ج.م" else "خلص") + "", color = if (rest > 0.004) Pal.red else Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
         Spacer(Modifier.height(dp(10)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
             if (p.status == "new") Chip("تحت التنفيذ", false, { val e = store.setPreorderStatus(p.id, "working", user); toast(e ?: "الطلب بقى تحت التنفيذ") })
             if (p.status == "working") Chip("جاهز", false, { val e = store.setPreorderStatus(p.id, "ready", user); toast(e ?: "الطلب جاهز للاستلام") })
             if (p.status == "ready") Chip("اتسلم", false, onDeliver)
+            if (p.status == "delivered" && store.preorderRest(p) > 0.004) Chip("حصّل متبقي " + money(store.preorderRest(p)), false, onDeliver)
             Chip("توصيل", false, {
                 val d = store.addPreorderDelivery(p, 0.0, "", user)
                 val why = store.writeBlockReason() ?: store.writeFailed()
@@ -202,38 +204,59 @@ private fun CancelPreorderDialog(store: Store, id: Long, user: User, toast: (Str
         })
 }
 
-/** تسليم طلب مسبق: بيع الباقي فاتورة حقيقية (قيد في الدرج والتقرير في نفس اللحظة)، أو قفل الطلب لو الباقي صفر */
+/** تسليم/تحصيل طلب مسبق: تحصيل كامل أو جزئي بفاتورة حقيقية وقيد في الدرج والتقرير في نفس اللحظة.
+ *  المتبقي بيفضل ظاهر على الطلب، والطلب مايتقفلش كأنه خلص إلا لو التحصيل غطّى المبلغ أو الكاشير أكّد إن الباقي هيتحصّل بعدين. */
 @Composable
 private fun DeliverPreorderDialog(store: Store, id: Long, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    val p0 = store.db.preorders.firstOrNull { it.id == id }
+    if (p0 == null) { onClose(); return }
+    val rest0 = store.preorderRest(p0)
+    var amt by remember { mutableStateOf(if (rest0 % 1.0 == 0.0) rest0.toInt().toString() else rest0.toString()) }
     var method by remember { mutableStateOf(Pay.CASH) }
+    var later by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
-    val p = store.db.preorders.firstOrNull { it.id == id }
-    if (p == null) { onClose(); return }
-    val rest = Math.round((p.total - p.deposit).coerceAtLeast(0.0) * 100.0) / 100.0
-    WideAlertDialog(width = 720, maxHeight = 520,
+    val p = store.db.preorders.firstOrNull { it.id == id } ?: p0
+    val rest = store.preorderRest(p)
+    val amount = Math.round((amt.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+    val left = Math.round((rest - amount).coerceAtLeast(0.0) * 100.0) / 100.0
+    val canGo = amount > 0.004 && amount <= rest + 0.005 && (left <= 0.004 || later)
+    WideAlertDialog(width = 760, maxHeight = 560,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            PrimaryBtn(if (rest <= 0.004) "اقفل الطلب" else "حصّل " + money(rest) + " ج.م", {
-                val (inv, e) = store.collectPreorderBalance(id, method, user)
-                if (e != null) err = e
-                else {
-                    toast(if (rest <= 0.004) "الطلب اتقفل — الباقي صفر" else "اتحصّل " + money(rest) + " ج.م — فاتورة رقم " + inv)
-                    onClose()
+            PrimaryBtn(if (rest <= 0.004) "اقفل الطلب" else "حصّل " + money(amount) + " ج.م", {
+                if (rest <= 0.004) {
+                    val (_, e) = store.collectPreorderBalance(id, 0.0, method, user, true)
+                    if (e != null) err = e else { toast("الطلب اتقفل — مفيش متبقي"); onClose() }
+                } else {
+                    val (inv, e) = store.collectPreorderBalance(id, amount, method, user, later)
+                    if (e != null) err = e
+                    else {
+                        toast("اتحصّل " + money(amount) + " ج.م — فاتورة رقم " + inv + (if (left > 0.004) " · متبقي " + money(left) + " ج.م على الطلب" else ""))
+                        onClose()
+                    }
                 }
-            }, Modifier.width(dp(320)), height = 56)
+            }, Modifier.width(dp(340)), height = 56, enabled = rest <= 0.004 || canGo)
         },
         dismissButton = { TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("تسليم طلب مسبق رقم " + p.id, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 Text(p.customer + (if (p.phone.isNotBlank()) " · " + p.phone else "") + " · تسليم " + fmtDate(p.dueDate) + " " + p.dueTime, color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                Text("الإجمالي " + money(p.total) + " · العربون " + money(p.deposit) + " · الباقي " + money(rest) + " ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("الإجمالي " + money(p.total) + " · العربون " + money(p.deposit) + (if (p.collected > 0.004) " · اتحصّل قبل كده " + money(p.collected) else "") + " · المتبقي " + money(rest) + " ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                 if (rest <= 0.004) {
-                    Text("الباقي صفر — الطلب هيتقفل من غير أي حركة فلوس.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("مفيش متبقي — الطلب هيتقفل من غير أي حركة فلوس.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 } else {
-                    Text("طريقة تحصيل الباقي", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(amt, { v -> amt = v.filter { c -> c.isDigit() || c == '.' }.take(9); err = "" }, "المبلغ المتحصّل", Modifier.width(dp(260)), height = 56, keyboardNumbers = true)
+                        Text(if (left > 0.004) "متبقي بعد التحصيل " + money(left) + " ج.م" else "بيسدد المتبقي كله", color = if (left > 0.004) Pal.red else Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                    Text("طريقة التحصيل", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k; err = "" }) }
+                    }
+                    if (left > 0.004) {
+                        Chip("الباقي هيتحصّل بعدين — الطلب يتقفل", later, { later = !later; err = "" })
+                        Text("لو مااخترتش، الطلب بيفضل مفتوح والمتبقي ظاهر عليه لحد ما يتحصّل من نفس الشاشة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     }
                     Text("المبلغ هيتسجل في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالطلب.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }

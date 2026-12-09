@@ -3948,25 +3948,44 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(status = status, deliveredTs = if (status == "delivered") nowStamp() else it.deliveredTs) else it }) }
         return writeFailed()
     }
-    /** تحصيل باقي طلب مسبق عند التسليم: فاتورة بيع بالباقي، قيد في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالطلب.
-     *  لو الباقي صفر (اتدفع كله عربون) الطلب يتقفل من غير أي حركة فلوس. بيرجع (رقم الفاتورة أو 0، رسالة خطأ أو null). */
-    fun collectPreorderBalance(id: Long, method: String, by: User?): Pair<Long, String?> {
+    /** المتبقي على الطلب المسبق = الإجمالي − العربون − اللي اتحصّل بعد كده */
+    fun preorderRest(p: Preorder): Double =
+        Math.round((p.total - p.deposit - p.collected).coerceAtLeast(0.0) * 100.0) / 100.0
+
+    /** تحصيل مبلغ على طلب مسبق (كامل أو جزئي): فاتورة بيع حقيقية + قيد في الدرج والتقرير في نفس اللحظة.
+     *  لو فضل متبقي والكاشير ما أكّدش إنه هيتحصّل بعدين، العملية بترفض والمتبقي بيفضل ظاهر على الطلب.
+     *  بيرجع (رقم الفاتورة أو 0، رسالة خطأ أو null). */
+    fun collectPreorderBalance(id: Long, amount0: Double, method: String, by: User?, closeWithRemaining: Boolean = false): Pair<Long, String?> {
         beginWrite()?.let { return 0L to it }
         val p = db.preorders.firstOrNull { it.id == id } ?: return 0L to "الطلب مش موجود"
         if (p.status == "canceled") return 0L to "الطلب ملغي"
-        if (p.status == "delivered") return 0L to "الطلب اتسلم خلاص"
-        val rest = Math.round((p.total - p.deposit).coerceAtLeast(0.0) * 100.0) / 100.0
+        val rest = preorderRest(p)
         if (rest <= 0.004) {
+            if (p.status == "delivered") return 0L to "الطلب اتسلم خلاص ومفيش متبقي"
             setPreorderStatus(id, "delivered", by)?.let { return 0L to it }
             return 0L to null
         }
+        val amount = Math.round(amount0.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (amount <= 0.004) return 0L to "اكتب المبلغ اللي اتحصّل"
+        if (amount > rest + 0.005) return 0L to "المبلغ أكبر من المتبقي (" + rest + " ج.م)"
         if (method !in Pay.all) return 0L to "اختار طريقة الدفع"
+        val left = Math.round((rest - amount) * 100.0) / 100.0
+        if (left > 0.004 && !closeWithRemaining) return 0L to "فضل متبقي " + left + " ج.م — حصّله أو أكّد إنه هيتحصّل بعدين"
+        // تكلفة الطلب من أسعار شراء أصنافه — عشان الربح ميتضخمش
         val costTot = p.lines.sumOf { l -> (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.qty }
-        val line = SaleLine(itemId = "", name = "باقي طلب مسبق رقم " + p.id, price = rest, qty = 1, cost = Math.round(costTot * 100.0) / 100.0)
-        val inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) rest else 0.0)
+        val costShare = if (p.total > 0.004) Math.round(costTot * (amount / p.total) * 100.0) / 100.0 else 0.0
+        val line = SaleLine(itemId = "", name = "تحصيل طلب مسبق رقم " + p.id, price = amount, qty = 1, cost = costShare)
+        val inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) amount else 0.0)
         if (inv <= 0L) return 0L to (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني")
-        setPreorderStatus(id, "delivered", by)?.let { return inv to it }
-        mutate { d -> d.copy(preorders = d.preorders.map { if (it.id == id) it.copy(invoiceId = inv) else it }) }
+        val done = left <= 0.004 || closeWithRemaining
+        mutate { d -> d.copy(preorders = d.preorders.map {
+            if (it.id != id) it else it.copy(
+                collected = Math.round((it.collected + amount) * 100.0) / 100.0,
+                invoiceId = inv,
+                status = if (done) "delivered" else it.status,
+                deliveredTs = if (done) nowStamp() else it.deliveredTs
+            )
+        }) }
         return inv to writeFailed()
     }
 

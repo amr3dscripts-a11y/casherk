@@ -542,7 +542,8 @@ data class Preorder(
     val deposit: Double = 0.0, val depositMethod: String = Pay.CASH,
     val note: String = "", val status: String = "new",
     val byName: String = "", val byId: String = "", val ts: String = "",
-    val cancelReason: String = "", val deliveredTs: String = "", val invoiceId: Long = 0
+    val cancelReason: String = "", val deliveredTs: String = "", val invoiceId: Long = 0,
+    val collected: Double = 0.0    // إجمالي اللي اتحصّل على الطلب بعد العربون (فاتورة/كل مرة)
 )
 
 @Serializable

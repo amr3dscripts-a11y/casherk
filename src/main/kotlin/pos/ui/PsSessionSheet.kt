@@ -62,7 +62,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head)
         },
         text = {
-            Column(Modifier.width(dp(672)).heightIn(max = dp(620)).verticalScroll(rememberScrollState())) {
+            Column(Modifier.width(dp(672))) {
                 Text("أصناف على الجهاز: ${live.lines.sumOf { it.qty }} · بحساب ${money(linesTotal)} ج.م", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
                 // شريط الجلسة: الشريحة (بتتغير أثناء الجلسة)، الإيقاف المؤقت بسقفه، والماتشات
@@ -222,12 +222,12 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                         val txt = splitAmts[pm].orEmpty()
                         val amt = txt.toDoubleOrNull() ?: 0.0
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                            Text(Pay.label(pm), color = if (amt > 0.004) Pal.ink else Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)))
+                            Text(Pay.label(pm), color = if (amt > 0.004) Pal.ink else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(140)))
                             BigField(txt, { v ->
                                 val cleaned = v.filter { c -> c.isDigit() || c == '.' }.take(9)
                                 splitAmts = splitAmts + (pm to cleaned)
                                 settleErr = null
-                            }, "المبلغ", Modifier.width(dp(140)), 48, keyboardNumbers = true)
+                            }, "المبلغ", Modifier.width(dp(120)), 48, keyboardNumbers = true)
                             if (pm != Pay.CASH && amt > 0.004) {
                                 BigField(splitRefs[pm].orEmpty(), { v ->
                                     splitRefs = splitRefs + (pm to v.take(24)); settleErr = null
@@ -236,9 +236,16 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                         }
                         Spacer(Modifier.height(dp(5)))
                     }
+                    // سالب مش لغة كاشير: نقول ناقص / زيادة / مطابق بالكلمات
+                    val matched = Math.abs(remain) < 0.011
+                    val diffTxt = when {
+                        matched -> "مطابق"
+                        remain > 0 -> "ناقص " + money(remain) + " ج.م"
+                        else -> "زيادة " + money(-remain) + " ج.م — اترجّع للعميل"
+                    }
                     Text(
-                        "المقسوم " + money(splitSum) + " · الباقي " + money(remain) + " ج.م",
-                        color = if (Math.abs(remain) < 0.011) Pal.tealDeep else Pal.red,
+                        "المقسوم " + money(splitSum) + " · " + diffTxt,
+                        color = if (matched) Pal.tealDeep else Pal.red,
                         fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body
                     )
                     Spacer(Modifier.height(dp(8)))
@@ -310,8 +317,11 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                         }
                         val sum = Math.round(parts.sumOf { it.amount } * 100.0) / 100.0
                         if (parts.isEmpty()) settleErr = "التقسيم فاضي — اكتب مبلغ لكل طريقة"
-                        else if (Math.abs(sum - needNow) > 0.011) settleErr =
-                            "المقسوم " + money(sum) + " والمطلوب " + money(needNow) + " — الفرق " + money(Math.round((needNow - sum) * 100.0) / 100.0) + " ج.م"
+                        else if (Math.abs(sum - needNow) > 0.011) {
+                            val gap = Math.round((needNow - sum) * 100.0) / 100.0
+                            settleErr = "المقسوم " + money(sum) + " والمطلوب " + money(needNow) + " — " +
+                                if (gap > 0) "ناقص " + money(gap) + " ج.م" else "زيادة " + money(-gap) + " ج.م — اترجّع للعميل"
+                        }
                         else settleNow(parts, parts.maxByOrNull { it.amount }?.method ?: Pay.CASH)
                     }
                 }, Modifier.fillMaxWidth(), height = 58)

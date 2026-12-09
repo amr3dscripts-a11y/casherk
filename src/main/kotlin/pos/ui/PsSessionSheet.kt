@@ -222,12 +222,12 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                         val txt = splitAmts[pm].orEmpty()
                         val amt = txt.toDoubleOrNull() ?: 0.0
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                            Text(Pay.label(pm), color = if (amt > 0.004) Pal.ink else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(Pay.short(pm), color = if (amt > 0.004) Pal.ink else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, modifier = Modifier.width(dp(120)))
                             BigField(txt, { v ->
                                 val cleaned = v.filter { c -> c.isDigit() || c == '.' }.take(9)
                                 splitAmts = splitAmts + (pm to cleaned)
                                 settleErr = null
-                            }, "المبلغ", Modifier.width(dp(120)), 48, keyboardNumbers = true)
+                            }, "المبلغ", Modifier.width(dp(150)), 48, keyboardNumbers = true)
                             if (pm != Pay.CASH && amt > 0.004) {
                                 BigField(splitRefs[pm].orEmpty(), { v ->
                                     splitRefs = splitRefs + (pm to v.take(24)); settleErr = null

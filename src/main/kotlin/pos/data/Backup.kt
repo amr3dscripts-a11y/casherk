@@ -94,19 +94,21 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
         }
     } catch (_: Throwable) { Cfg() }
 
-    private fun saveCfg(c: Cfg) {
+    /** true = الإعدادات اتكتبت على القرص فعلًا (مش بس في الذاكرة) */
+    private fun saveCfg(c: Cfg): Boolean {
         cfg = c
-        try {
+        return try {
             val o = buildJsonObject {
                 put("clientId", c.clientId); put("clientSecret", enc(c.clientSecret)); put("refreshToken", enc(c.refreshToken))
                 put("email", c.email); put("lastOk", c.lastOk); put("lastError", c.lastError)
             }
             cfgFile.writeText(o.toString())
-        } catch (_: Throwable) {}
+            true
+        } catch (_: Throwable) { false }
     }
 
-    fun setClient(id: String, secret: String) = saveCfg(cfg.copy(clientId = id.trim(), clientSecret = secret.trim()))
-    fun signOut() = saveCfg(cfg.copy(refreshToken = "", email = ""))
+    fun setClient(id: String, secret: String): Boolean = saveCfg(cfg.copy(clientId = id.trim(), clientSecret = secret.trim()))
+    fun signOut(): Boolean = saveCfg(cfg.copy(refreshToken = "", email = ""))
 
     // ---------- تسجيل الدخول (loopback + PKCE) ----------
     private fun b64url(b: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(b)

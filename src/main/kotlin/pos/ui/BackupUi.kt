@@ -52,7 +52,9 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
             BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 54, password = true)
             Spacer(Modifier.height(dp(8)))
             GhostBtn("حفظ", {
-                if (id.isBlank() || secret.isBlank()) toast("اكتب الاتنين") else { b.setClient(id, secret); secret = ""; showClient = false; tick++; toast("اتحفظ") }
+                if (id.isBlank() || secret.isBlank()) toast("اكتب الاتنين")
+                else if (b.setClient(id, secret)) { secret = ""; showClient = false; tick++; toast("اتحفظ") }
+                else toast("مقدرتش أحفظ إعدادات جوجل على القرص — اتأكد من مساحة القرص وحاول تاني")
             }, Modifier.width(dp(160)), height = 50)
         } else if (!b.signedIn) {
             GhostBtn(if (working == "signin") "استنى... كمّل في المتصفح" else "ربط حساب جوجل", {

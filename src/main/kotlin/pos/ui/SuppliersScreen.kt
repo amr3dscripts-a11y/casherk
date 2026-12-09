@@ -495,7 +495,11 @@ private fun SupplierDialog(store: Store, s: Supplier?, onDismiss: () -> Unit, to
     )
     if (del && s != null) WideAlertDialog(width = 568, 
         onDismissRequest = { del = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(tip = "امسح", onClick = { store.deleteSupplier(s.id); toast("اتمسح: ${s.name}"); onDismiss() }) {
+        confirmButton = { TextButton(tip = "امسح", onClick = {
+            store.deleteSupplier(s.id)
+            val we = store.lastWriteError()
+            if (we != null) toast(we) else { toast("اتمسح: ${s.name}"); onDismiss() }
+        }) {
             Text("امسح", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
         dismissButton = { TextButton(tip = "إلغاء", onClick = { del = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("مسح «${s.name}»؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },

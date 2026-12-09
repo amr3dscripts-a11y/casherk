@@ -38,6 +38,13 @@ fun OwnerTypeSwitchDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
                     Text("نسخة اختبار: بيغيّر الشاشات اللي بتظهر بس، والبيانات كلها بتفضل زي ما هي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     BigField(code, { code = it.filter { c -> c.isDigit() }.take(8); err = "" }, "الكود", Modifier.width(dp(240)), height = 58, keyboardNumbers = true, password = true)
                     if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    // ساعة الجهاز لو طلعت للمستقبل واتظبطت، الحجب مايتفكش لوحده أوفلاين — الفك بكود المالك، ولساعة بس
+                    if (pos.licence.Licence.phase == pos.licence.LicPhase.CLOCK) {
+                        Text("الجهاز واقف قراءة فقط لأن ساعة الويندوز كانت قدام ورجعت. ظبط التاريخ من الويندوز، وبعدين:", color = Pal.red, fontSize = fs(16), fontFamily = Body)
+                        TextButton(tip = "فك حجب الساعة", onClick = {
+                            if (OwnerCode.check(code) && pos.licence.Licence.clearClockByOwner()) { err = ""; toast("اتفك حجب الساعة — ظبط تاريخ الجهاز"); onClose() } else err = "الكود غلط"
+                        }) { Text("فك حجب الساعة", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                    }
                 }
             })
         return

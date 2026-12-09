@@ -448,10 +448,17 @@ private fun SpotCheck(store: Store, user: User, place: String, toast: (String) -
                 }
                 Spacer(Modifier.height(dp(14)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                    if (diff == 0) PrimaryBtn("التالي", { store.spotFinish(item.id, counted, false, user, place); done++; next() }, Modifier.weight(1f), color = Pal.tealBtn)
+                    // لو الكتابة اترفضت (ترخيص/ملف/مساحة) مانعديش للصنف اللي بعده:
+                    // كده الجرد كان بيعدّي والصنف بيتسجل في الذاكرة بس.
+                    val commit: (Boolean) -> Unit = { adj ->
+                        store.spotFinish(item.id, counted, adj, user, place)
+                        val we = store.lastWriteError()
+                        if (we != null) toast(we) else { done++; if (adj) toast("اتعدّل المخزون واتسجل"); next() }
+                    }
+                    if (diff == 0) PrimaryBtn("التالي", { commit(false) }, Modifier.weight(1f), color = Pal.tealBtn)
                     else {
-                        PrimaryBtn("عدّل المخزون لـ ${item.stockText(counted)}", { store.spotFinish(item.id, counted, true, user, place); done++; toast("اتعدّل المخزون واتسجل"); next() }, Modifier.weight(1f), color = Pal.tealBtn)
-                        GhostBtn("سيبه زي ما هو", { store.spotFinish(item.id, counted, false, user, place); done++; next() }, Modifier.width(dp(220)))
+                        PrimaryBtn("عدّل المخزون لـ ${item.stockText(counted)}", { commit(true) }, Modifier.weight(1f), color = Pal.tealBtn)
+                        GhostBtn("سيبه زي ما هو", { commit(false) }, Modifier.width(dp(220)))
                     }
                 }
             }

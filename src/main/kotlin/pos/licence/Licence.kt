@@ -44,7 +44,8 @@ data class LicState(
     val activatedOnce: Boolean = false,  // اتوصلنا بتوكن سليم مرة واحدة على الأقل (بيتكتب في مكانين)
     val lastSeenLocal: Long = 0L,        // آخر تاريخ شافه البرنامج (ثانية): بيكشف رجوع ساعة الجهاز لورا
     val clockOffset: Long = 0L,          // فرق ساعة الجهاز عن السيرفر (iat) بعد آخر تحقق ناجح
-    val graceStart: Long = 0L            // بداية مهلة التحقق لو التوكن المحلي ضاع بعد التفعيل
+    val graceStart: Long = 0L,           // بداية مهلة التحقق لو التوكن المحلي ضاع بعد التفعيل
+    val trialStart: Long = 0L            // بداية التجربة (٣٠ يوم) — بتتكتب في الملف وفي بيانات المحل، والأقدم هو اللي يمشي
 )
 
 /** حالة الترخيص زي ما الشاشة بتعرضها */
@@ -75,6 +76,9 @@ data class LicPayload(
 )
 
 object Licence {
+    /** مدة التجربة قبل ما الجهاز اللي مافيهوش تفعيل يبقى قراءة فقط */
+    const val TRIAL_DAYS = 30
+
     // المفتاح العام المثبّت (ECDSA P-256). ممنوع يتغير إلا مع نشر مفتاح جديد على السيرفر.
     private const val KID = "casherk-licence-1"
     private const val PUB_X = "x_1MBAw3macG-9QeiQaRH8r56lxL3kvEep8SAS0RJkA"
@@ -98,21 +102,37 @@ object Licence {
     /** آخر تاريخ محفوظ في بيانات المحل + طريقة تحديثه (نسخة قاعدة البيانات بتعيش بعد مسح ملف الترخيص) */
     private var shopSeen: Long = 0L
     private var shopSeenSink: ((Long) -> Unit)? = null
+    /** بداية التجربة في بيانات المحل (بتعيش بعد مسح licence.json) */
+    private var shopTrial: Long = 0L
+    private var shopTrialSink: ((Long) -> Unit)? = null
+    /** التجربة خلصت؟ (عشان سبب القفل يبقى «التجربة خلصت» مش «الترخيص منتهي») */
+    private var trialOver = false
 
     /**
      * أنكور الترخيص من بيانات المحل. بيتنادى قبل كل evaluate.
      * لو قاعدة البيانات فيها بداية سماح أقدم، هي اللي تتاخد؛ ولو الملف أقدم، قاعدة البيانات تاخدها.
      * كده مسح licence.json مايبدأش أسبوع سماح جديد، والتجربة ليها نهاية معروفة.
      */
-    fun adoptShopActivation(shopActivated: Boolean, shopGrace: Long, seen: Long, sink: (Long) -> Unit, seenSink: (Long) -> Unit) {
+    fun adoptShopActivation(
+        shopActivated: Boolean, shopGrace: Long, seen: Long, sink: (Long) -> Unit, seenSink: (Long) -> Unit,
+        shopTrialStart: Long = 0L, trialSink: (Long) -> Unit = {}
+    ) {
         shopGraceSink = sink
         shopSeenSink = seenSink
+        shopTrialSink = trialSink
+        if (shopTrialStart > 0) shopTrial = if (shopTrial > 0) minOf(shopTrial, shopTrialStart) else shopTrialStart
         if (seen > shopSeen) shopSeen = seen
         if (shopActivated && !st.activatedOnce) { st = st.copy(activatedOnce = true); save(); markMarker() }
         val mine = st.graceStart
         when {
             mine > 0 && (shopGrace == 0L || mine < shopGrace) -> try { sink(mine) } catch (_: Throwable) {}
             shopGrace > 0 && (mine == 0L || shopGrace < mine) -> { st = st.copy(graceStart = shopGrace); save() }
+        }
+        // بداية التجربة: الأقدم هو اللي يمشي — مسح licence.json أو استرجاع نسخة قديمة مايبدأش ٣٠ يوم جداد
+        val myTrial = st.trialStart
+        when {
+            myTrial > 0 && (shopTrial == 0L || myTrial < shopTrial) -> { shopTrial = myTrial; try { shopTrialSink?.invoke(myTrial) } catch (_: Throwable) {} }
+            shopTrial > 0 && (myTrial == 0L || shopTrial < myTrial) -> { st = st.copy(trialStart = shopTrial); save() }
         }
     }
 
@@ -177,6 +197,8 @@ object Licence {
         // عشان تصليح ساعة الجهاز بالغلط مايقفلش محل شغال.
         val seenBefore = maxOf(st.lastSeenLocal, shopSeen)
         if (seenBefore > 0 && nowSec + 3600L < seenBefore) { phase = LicPhase.CLOCK; return LicPhase.CLOCK }
+        // التجربة بتتقاس بالساعة المعدّلة (نفس تعديل الـexp) مش بساعة الجهاز الخام
+        val adjNow = nowSec + st.clockOffset
         val exp = maxOf(st.expFloor, verifyToken(st.token)?.exp ?: 0L)
         val p: LicPhase = when {
             serverPhase == LicPhase.REVOKED -> LicPhase.REVOKED
@@ -197,9 +219,20 @@ object Licence {
                 }
                 if (nowSec < start + st.graceDays * 86400L) LicPhase.GRACE else LicPhase.READ_ONLY
             }
-            hasData -> LicPhase.TRIAL
+            hasData -> {
+                // أول تشغيل للبناء ده على جهاز فيه بيانات وماتفعّلش: التجربة بتبدأ من هنا
+                var start = maxOf(st.trialStart, shopTrial)
+                if (start <= 0L) {
+                    start = adjNow
+                    st = st.copy(trialStart = start); save()
+                    shopTrial = start
+                    try { shopTrialSink?.invoke(start) } catch (_: Throwable) {}
+                }
+                if (adjNow < start + TRIAL_DAYS * 86400L) LicPhase.TRIAL else LicPhase.READ_ONLY
+            }
             else -> LicPhase.SETUP
         }
+        trialOver = p == LicPhase.READ_ONLY && st.trialStart > 0 && exp <= 0L && !st.activatedOnce
         val was = phase
         phase = p
         // آخر تاريخ بيتحفظ كل ٥ دقايق أو لما الحالة تتغير — مش مع كل تكة
@@ -210,6 +243,36 @@ object Licence {
             if (nowSec - shopSeen >= 3600) { try { shopSeenSink?.invoke(nowSec) } catch (_: Throwable) {} }
         }
         return p
+    }
+
+    /** سبب القفل بكلام الكاشير — كل سبب معاه الخطوة اللي بعدها */
+    fun blockReason(): String = when {
+        phase == LicPhase.CLOCK ->
+            "ساعة الجهاز رجعت لورا، فالبرنامج في وضع القراءة لحد ما تتظبط. ظبط تاريخ ووقت الويندوز، أو اتصل بالدعم."
+        phase == LicPhase.READ_ONLY && trialOver ->
+            "التجربة خلصت — فعّل الترخيص من شاشة الترخيص."
+        phase == LicPhase.READ_ONLY ->
+            "البرنامج في وضع القراءة لأن الترخيص منتهي — مفيش أي تعديل بيتحفظ. جدّد الترخيص من شاشة الترخيص الأول."
+        phase == LicPhase.EXPIRED -> "الترخيص انتهى — جدّد من شاشة الترخيص."
+        phase == LicPhase.REVOKED -> "الترخيص ملغي — اتصل بالدعم عشان يتظبط."
+        phase == LicPhase.INVALID -> "ملف الترخيص مش سليم على الجهاز ده — فعّل من شاشة الترخيص تاني."
+        else -> "الترخيص موقوف — مفيش أي تعديل بيتحفظ"
+    }
+
+    /**
+     * فك حجب الساعة بكود المالك — حجب الساعة بس.
+     * ساعة الجهاز لو طلعت للمستقبل (CMOS بايظ) واتظبطت بعدها، كل فحص يبقى «رجوع لورا» والحجب مايتفكش لوحده،
+     * والمحل يقعد قراءة فقط للأبد من غير نت. الدالة دي بترجّع أنكور آخر تاريخ للوقت الحالي، وبعدها الحالة بتتحسب
+     * من الأول: ترخيص ملغي أو منتهي أو تجربة خلصت بيفضلوا مقفولين زي ما هما.
+     */
+    fun clearClockByOwner(nowSec: Long = System.currentTimeMillis() / 1000): Boolean {
+        if (phase != LicPhase.CLOCK) return false
+        st = st.copy(lastSeenLocal = nowSec)
+        shopSeen = nowSec
+        save()
+        try { shopSeenSink?.invoke(nowSec) } catch (_: Throwable) {}
+        evaluate(hasData = true, nowSec = nowSec)
+        return true
     }
 
     /** تحقق ناجح من السيرفر: بنظبط الفرق ونمسح حجب الساعة */
@@ -307,8 +370,8 @@ object Licence {
     fun clearError() { lastError = "" }
 
     /** للأختبارات: تصفير الحالة من غير لمس الملفات */
-    internal fun resetForTest(s: LicState, hasData: Boolean, nowSec: Long = System.currentTimeMillis() / 1000) {
-        st = s; shopSeen = 0
+    internal fun resetForTest(s: LicState, hasData: Boolean, nowSec: Long = System.currentTimeMillis() / 1000, shopTrialStart: Long = 0L) {
+        st = s; shopSeen = 0; shopTrial = shopTrialStart
         evaluate(hasData, nowSec = nowSec)
         // الاختبارات بتحسب بأوقات مختلفة، فأنكور الساعة ميتسجلش هنا (وإلا أول evaluate صغير يبقى CLOCK)
         st = st.copy(lastSeenLocal = s.lastSeenLocal)

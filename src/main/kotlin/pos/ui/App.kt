@@ -71,7 +71,9 @@ fun App(store: Store) {
     fun syncLicenceAnchor() = pos.licence.Licence.adoptShopActivation(
         store.db.settings.licenceActivated, store.db.settings.licenceGraceStart, store.db.settings.licenceSeen,
         { v -> if (v <= 0) store.clearLicenceGraceStart() else store.noteLicenceGraceStart(v) },
-        { v -> store.noteLicenceSeen(v) }
+        { v -> store.noteLicenceSeen(v) },
+        store.db.settings.licenceTrialStart,
+        { v -> store.noteLicenceTrialStart(v) }
     )
     LaunchedEffect(store.needsSetup) {
         syncLicenceAnchor()

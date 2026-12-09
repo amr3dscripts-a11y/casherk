@@ -369,10 +369,12 @@ class Store(val dir: File = dataDir()) {
         val a = old.settings
         val b = fresh.settings
         val grace = listOf(a.licenceGraceStart, b.licenceGraceStart).filter { it > 0 }.minOrNull() ?: 0L
+        val trial = listOf(a.licenceTrialStart, b.licenceTrialStart).filter { it > 0 }.minOrNull() ?: 0L
         return fresh.copy(settings = b.copy(
             licenceActivated = a.licenceActivated || b.licenceActivated,
             licenceGraceStart = grace,
-            licenceSeen = maxOf(a.licenceSeen, b.licenceSeen)
+            licenceSeen = maxOf(a.licenceSeen, b.licenceSeen),
+            licenceTrialStart = trial
         ))
     }
 
@@ -387,6 +389,18 @@ class Store(val dir: File = dataDir()) {
         if (cur in 1 until sec) return
         synchronized(lock) {
             val next = db.copy(settings = db.settings.copy(licenceGraceStart = sec))
+            db = next
+            save(next)
+        }
+    }
+
+    /** بداية التجربة في بيانات المحل: الأقدم هو اللي يمشي، ومسح licence.json مايبدأش ٣٠ يوم جداد */
+    fun noteLicenceTrialStart(sec: Long) {
+        if (sec <= 0) return
+        val cur = db.settings.licenceTrialStart
+        if (cur in 1 until sec) return
+        synchronized(lock) {
+            val next = db.copy(settings = db.settings.copy(licenceTrialStart = sec))
             db = next
             save(next)
         }
@@ -425,8 +439,7 @@ class Store(val dir: File = dataDir()) {
 
     /** سبب رفض الكتابة، أو null لو الكتابة مسموحة. أي عملية بتعدّل بيانات المحل لازم تسأل ده الأول. */
     fun writeBlockReason(): String? = when {
-        pos.licence.Licence.readOnly ->
-            "البرنامج في وضع القراءة لأن الترخيص منتهي — مفيش أي تعديل بيتحفظ. جدّد الترخيص من شاشة الترخيص الأول."
+        pos.licence.Licence.readOnly -> pos.licence.Licence.blockReason()
         loadFailed ->
             "ملف المحل مش مقروء، فالكتابة متوقفة عشان البيانات مابتتكتبش فوق بعض. اعمل نسخة احتياطية واتصل بالدعم."
         else -> null

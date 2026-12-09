@@ -332,6 +332,7 @@ data class Settings(
     val licenceActivated: Boolean = false,   // الجهاز اتفعّل مرة واحدة على الأقل (إضافة جديدة، النسخ القديمة بتتجاهلها)
     val licenceGraceStart: Long = 0,          // بداية أسبوع السماح بالثانية — نسخة في قاعدة البيانات عشان مسح licence.json مايبدأش سماح جديد
     val licenceSeen: Long = 0,                // آخر تاريخ شافه البرنامج بالثانية: بيكشف رجوع ساعة الجهاز لورا
+    val licenceTrialStart: Long = 0,          // بداية التجربة (٣٠ يوم) في قاعدة البيانات — مسح licence.json مايبدأش تجربة جديدة
     val businessType: String = "",        // "" = لسه ما اتختارش (بيتعامل كـ عام) | super | mobile | wholesale | general
     val servicePct: Double = 0.0,         // نسبة رسوم الخدمة للأكل في المطعم بس (0 = مفيش)
     val wifiRate: Double = 0.0,           // سعر ساعة الواي فاي (0 = الواي فاي مش متسعّر — مينفعش يتشغّل)

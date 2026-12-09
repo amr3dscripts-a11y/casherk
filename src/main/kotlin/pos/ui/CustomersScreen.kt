@@ -183,6 +183,8 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
                 val lim = limit.toDoubleOrNull() ?: 0.0
                 if (c == null) { val nc = store.newCustomer(name, phone, lim); store.setCustomerTier(nc.id, tier) }
                 else store.upsertCustomer(c.copy(name = name.trim(), phone = phone.trim(), limit = lim, tier = tier))
+                val we = store.lastWriteError()
+                if (we != null) { err = we; return@TextButton }
                 toast("اتحفظ: ${name.trim()}"); onDismiss()
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },

@@ -2204,6 +2204,27 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    /** الأصناف اللي بتتباع بالمتر */
+    fun meterItems(): List<Item> = liveItems.filter { it.unitType == "m" }.sortedBy { it.name }
+    /**
+     * هامش كل مجموعة (ماركة) في فترة: (المجموعة، المبيعات، التكلفة).
+     * التكلفة محسوبة بسعر الشراء الحالي للصنف، مش بتكلفة الطبقات وقت البيع.
+     */
+    fun brandMargin(fromIso: String, toIso: String): List<Triple<String, Double, Double>> {
+        val acc = mutableMapOf<String, Pair<Double, Double>>()
+        db.invoices.filter { it.status == "sale" && it.ts >= fromIso && it.ts <= toIso }.forEach { inv ->
+            inv.lines.forEach { l ->
+                val it0 = db.items.firstOrNull { it.id == l.itemId }
+                val g = it0?.group?.ifBlank { "من غير مجموعة" } ?: "من غير مجموعة"
+                val cost = (it0?.buyPrice ?: 0.0) * l.qty / l.scale.coerceAtLeast(1)
+                val cur = acc[g] ?: (0.0 to 0.0)
+                acc[g] = (cur.first + l.total) to (cur.second + cost)
+            }
+        }
+        return acc.map { (g, v) -> Triple(g, Math.round(v.first * 100.0) / 100.0, Math.round(v.second * 100.0) / 100.0) }
+            .sortedByDescending { it.second }
+    }
+
     /** فاقد اللفات: هالك متسجل بسبب «فاقد لفة» في فترة */
     fun rollLosses(fromIso: String, toIso: String): List<Waste> =
         db.wastes.filter { it.reason.contains("لفة") && it.ts >= fromIso && it.ts <= toIso }

@@ -154,6 +154,8 @@ private fun CoilSoldDialog(store: Store, coil: Coil, toast: (String) -> Unit, on
             TextButton(tip = "تسجيل", onClick = {
                 if (phone.isBlank() && name.isBlank()) { toast("اكتب تليفون العميل أو اسمه عشان نعرف ننبّهه"); return@TextButton }
                 store.recordCoilSale(coil.id, if (phone.isNotBlank()) phone.trim() else name.trim(), name.trim())
+                val e = store.lastWriteError()
+                if (e != null) { toast(e); return@TextButton }
                 toast("اتسجل بيع الكويل — هينبّهك للتغيير بعد " + coil.lifeDays + " يوم")
                 onClose()
             }) { Text("تسجيل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }

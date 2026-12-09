@@ -271,8 +271,8 @@ private fun AreaFeesDialog(store: Store, toast: (String) -> Unit, onClose: () ->
             TextButton(tip = "حفظ", onClick = {
                 store.db.settings.deliveryAreaFees.keys.toList().forEach { store.removeDeliveryAreaFee(it) }
                 rows.forEach { (a, f) -> if (a.isNotBlank()) store.setDeliveryAreaFee(a, f) }
-                toast("اتحفظت أسعار المناطق (اقتراح للكاشير)")
-                onClose()
+                val e = store.lastWriteError()
+                if (e != null) toast(e) else { toast("اتحفظت أسعار المناطق (اقتراح للكاشير)"); onClose() }
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },

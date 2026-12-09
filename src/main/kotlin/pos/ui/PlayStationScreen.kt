@@ -213,8 +213,8 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
             confirmButton = {
                 TextButton(tip = "حفظ", onClick = {
                     draft.forEach { store.psSaveDevice(it) }
-                    editing = false
-                    toast("اتحفظت الأجهزة والأسعار")
+                    val e = store.lastWriteError()
+                    if (e != null) toast(e) else { editing = false; toast("اتحفظت الأجهزة والأسعار") }
                 }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(tip = "قفل", onClick = { editing = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },

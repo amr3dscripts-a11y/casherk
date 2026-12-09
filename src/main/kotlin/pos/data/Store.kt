@@ -439,6 +439,10 @@ class Store(val dir: File = dataDir()) {
     private fun beginWrite(): String? { lastWriteOk = true; return writeBlockReason() }
 
     /** سبب فشل الكتابة بعد المحاولة، أو null لو اتحفظت فعلًا. بيمنع أي «اتحفظ» بعد حفظ فشل. */
+    /** سبب فشل آخر كتابة (ترخيص موقوف أو حفظ فشل)، أو null لو العملية اتكتبت فعلًا.
+     *  للواجهة اللي بتنادي عملية تعديل من غير ما تقرا نتيجتها. */
+    fun lastWriteError(): String? = writeBlockReason() ?: writeFailed()
+
     fun writeFailed(): String? = if (lastWriteOk) null
         else saveError.ifBlank { "الحفظ فشل والبيانات في الذاكرة بس. اتأكد من مساحة القرص، واعمل نسخة احتياطية قبل ما تقفل البرنامج." }
 

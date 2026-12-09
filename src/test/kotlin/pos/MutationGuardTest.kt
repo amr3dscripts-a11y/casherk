@@ -80,6 +80,31 @@ class MutationGuardTest {
         assertTrue(bad.isEmpty(), "نتيجة عملية حفظ اترمت من غير ما الكاشير يشوف السبب: " + bad.joinToString("، "))
     }
 
+    /** عملية تعديل بترجع Unit وبتتنادى كسطر لوحده وبعدها رسالة نجاح: لازم تتأكد من lastWriteError */
+    @Test fun unitMutationsWithSuccessToastAreChecked() {
+        val unitMuts = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
+            (f.body.contains("mutate {") || f.body.contains("mutate{")) &&
+                !Regex(""":\s*(String\?|Boolean|Long|Int|DeliveryOrder|WorkOrder|Pair)""").containsMatchIn(f.sig) &&
+                !f.sig.contains("= mutate")
+        }.map { it.name }.toSet()
+        val bad = ArrayList<String>()
+        File("src/main/kotlin/pos/ui").listFiles()?.filter { it.name.endsWith(".kt") }?.forEach { f ->
+            val lines = f.readLines()
+            lines.forEachIndexed { i, line ->
+                val m = Regex("""store\.([A-Za-z0-9_]+)\(""").find(line) ?: return@forEachIndexed
+                if (m.groupValues[1] !in unitMuts) return@forEachIndexed
+                val before = line.substringBefore("store.")
+                // نتيجتها بتتستخدم كوسيط لدالة تانية (toast(store.x())) = مقروءة، مش مترمية
+                if (before.trimEnd().endsWith("(")) return@forEachIndexed
+                if (Regex("""(=\s*|if\s*\(|else\s|\?\.|return\s|val\s|var\s|\.let|count|any)""").containsMatchIn(before)) return@forEachIndexed
+                val window = lines.subList(i, minOf(i + 3, lines.size)).joinToString(" ")
+                if (window.contains("toast(") && !window.contains("lastWriteError") && !window.contains("writeFailed"))
+                    bad += f.name + ":" + (i + 1)
+            }
+        }
+        assertTrue(bad.isEmpty(), "عملية تعديل بترجع Unit وبعدها رسالة نجاح من غير ما تتأكد إنها اتكتبت: " + bad.joinToString("، "))
+    }
+
     /** أي دالة بتكتب تحت synchronized(lock) لازم تعدي على بوابة الترخيص، أو تحمل أنكور الترخيص (بداية/استرجاع) */
     @Test fun everyLockedWriteIsGuarded() {
         // noteLicenceGraceStart/clearLicenceGraceStart هم أنكور الترخيص: لازم يشتغلوا والترخيص موقوف،

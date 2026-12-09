@@ -307,6 +307,21 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         }, "سقف الإيقاف المؤقت (دقيقة)", Modifier.weight(1f), 52, keyboardNumbers = true)
                         Text("الوقت الموقوف مش بيتحسب على العميل · 0 = مفيش إيقاف", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
                     }
+                    // قواعد فلوس الجلسة: أقل مدة، مضاعف المساء، والتقريب. صفر = زي السلوك القديم
+                    var minTxt by remember { mutableStateOf(store.db.settings.psMinMinutes.toString()) }
+                    var vipTxt by remember { mutableStateOf(store.db.settings.psVipMinMinutes.toString()) }
+                    var eveHourTxt by remember { mutableStateOf(if (store.db.settings.psEveningFromHour > 0) store.db.settings.psEveningFromHour.toString() else "") }
+                    var eveFacTxt by remember { mutableStateOf(if (store.db.settings.psEveningFactor > 0) money(store.db.settings.psEveningFactor) else "") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(minTxt, { v -> minTxt = v.filter { c -> c.isDigit() }.take(3); store.updateSettings { st -> st.copy(psMinMinutes = minTxt.toIntOrNull() ?: 0) } }, "أقل مدة (دقيقة)", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        BigField(vipTxt, { v -> vipTxt = v.filter { c -> c.isDigit() }.take(3); store.updateSettings { st -> st.copy(psVipMinMinutes = vipTxt.toIntOrNull() ?: 0) } }, "أقل مدة VIP", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        Text("0 = من غير حد أدنى", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(eveHourTxt, { v -> eveHourTxt = v.filter { c -> c.isDigit() }.take(2); store.updateSettings { st -> st.copy(psEveningFromHour = eveHourTxt.toIntOrNull() ?: 0) } }, "المساء يبدأ الساعة", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        BigField(eveFacTxt, { v -> eveFacTxt = v.filter { c -> c.isDigit() || c == '.' }.take(4); store.updateSettings { st -> st.copy(psEveningFactor = eveFacTxt.toDoubleOrNull() ?: 0.0) } }, "مضاعف المساء (1.25)", Modifier.weight(1f), 52, keyboardNumbers = true)
+                        Chip("تقريب لأقرب جنيه", store.db.settings.psRoundToPound, { store.updateSettings { st -> st.copy(psRoundToPound = !st.psRoundToPound) } }, Modifier.weight(1.2f), stretch = true)
+                    }
                     // قسم الأفلام: مقفول = كل حاجة الأفلام مستخبية (منصات وأسعار)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         Chip("قسم الأفلام شغال", store.db.settings.filmSection, { store.updateSettings { st -> st.copy(filmSection = !st.filmSection) } }, Modifier.weight(1f), stretch = true)

@@ -2176,15 +2176,15 @@ class Store(val dir: File = dataDir()) {
     fun psLinesTotal(s: PsSession): Double = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0
 
     /** قيمة الوقت على الجلسة: ساعات الباكدج متدفوعة في بند لوحده، فأي زيادة بعدها بسعر ساعة الجهاز */
-    fun psSessionTimeTotal(s: PsSession, minutes: Int): Double {
+    fun psSessionTimeTotal(s: PsSession, minutes: Int, until: String = nowStamp()): Double {
         val included = if (s.bundleHours > 0.0) (s.bundleHours * 60).toInt() else 0
-        val billable = (minutes - included).coerceAtLeast(0)
-        if (s.tierLog.isEmpty() || billable == 0) return psTimeTotal(s.ratePerHour, billable)
+        val billable = psBilledMinutes(s, (minutes - included).coerceAtLeast(0))
+        if (s.tierLog.isEmpty() || billable == 0) return psFinishTime(s, psTimeTotal(s.ratePerHour, billable), until)
         // تغيير الشريحة بيقسّم الوقت: كل جزء بسعر شريحته من لحظة التغيير.
         // الدقايق الموقوفة مش بتتحسب، فالأجزاء بتتقاس على الوقت اللي اتحسب فعلًا (billable)
         val start = runCatching { LocalDateTime.parse(s.startTs) }.getOrNull()
-        val end = runCatching { LocalDateTime.parse(nowStamp()) }.getOrNull()
-        if (start == null || end == null) return psTimeTotal(s.ratePerHour, billable)
+        val end = runCatching { LocalDateTime.parse(until) }.getOrNull()
+        if (start == null || end == null) return psFinishTime(s, psTimeTotal(s.ratePerHour, billable), until)
         val wall = ChronoUnit.MINUTES.between(start, end).toInt().coerceAtLeast(1)
         val changes = s.tierLog.filter { it.ts.isNotBlank() }.sortedBy { it.ts }
         var segTotal = 0.0
@@ -2200,7 +2200,44 @@ class Store(val dir: File = dataDir()) {
         }
         segTotal += rate * ChronoUnit.MINUTES.between(cursor, end).toInt().coerceAtLeast(0) / 60.0
         val scaled = segTotal * billable.toDouble() / wall.toDouble()
-        return Math.round(scaled * 100.0) / 100.0
+        return psFinishTime(s, Math.round(scaled * 100.0) / 100.0, until)
+    }
+
+    /** أقل مدة: بتتحسب على الجلسة العادية، وأجهزة VIP ليها رقمها. صفر = زي القديم */
+    fun psBilledMinutes(s: PsSession, minutes: Int): Int {
+        if (minutes <= 0) return 0
+        val dev = db.psDevices.firstOrNull { it.id == s.deviceId }
+        val vip = dev != null && dev.kind.trim().uppercase().contains("VIP")
+        val floor = if (vip) db.settings.psVipMinMinutes else db.settings.psMinMinutes
+        return if (floor > 0) minutes.coerceAtLeast(floor) else minutes
+    }
+
+    /**
+     * مضاعف المساء والتقريب: الجزء اللي بعد ساعة المساء بيتضرب في المضاعف،
+     * والتقريب لأقرب جنيه لو مفعّل. الاتنين مقفولين افتراضيًا فالحساب القديم مايتغيرش.
+     */
+    fun psFinishTime(s: PsSession, base: Double, until: String = nowStamp()): Double {
+        var v = base
+        val from = db.settings.psEveningFromHour
+        val f = db.settings.psEveningFactor
+        if (from in 1..23 && f > 1.0 && v > 0.0) {
+            val start = runCatching { LocalDateTime.parse(s.startTs) }.getOrNull()
+            val end = runCatching { LocalDateTime.parse(until) }.getOrNull()
+            if (start != null && end != null) {
+                val evenStart = start.toLocalDate().atTime(from, 0)
+                val totalMin = ChronoUnit.MINUTES.between(start, end).toDouble().coerceAtLeast(1.0)
+                val evenMin = if (end.isAfter(evenStart)) {
+                    val a = if (start.isAfter(evenStart)) start else evenStart
+                    ChronoUnit.MINUTES.between(a, end).toDouble().coerceAtLeast(0.0)
+                } else 0.0
+                if (evenMin > 0.0) {
+                    val share = (evenMin / totalMin).coerceIn(0.0, 1.0)
+                    v = v * (1.0 - share) + v * share * f
+                }
+            }
+        }
+        if (db.settings.psRoundToPound) v = Math.round(v).toDouble()
+        return Math.round(v * 100.0) / 100.0
     }
 
     /** الباكدجات الشغالة (بلايستيشن): بتظهر في نافذة بدء الجلسة كزرار واحد بسعرها */

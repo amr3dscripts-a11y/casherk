@@ -110,7 +110,8 @@ class MutationGuardTest {
     @Test fun everyLockedWriteIsGuarded() {
         // noteLicenceGraceStart/clearLicenceGraceStart هم أنكور الترخيص: لازم يشتغلوا والترخيص موقوف،
         // وإلا مسح licence.json كل أسبوع يرجّع السماح من الأول
-        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart", "noteLicenceSeen")
+        // noteLicenceTrialStart: أنكور التجربة — زيه زي أنكور السماح، لازم يشتغل حتى والترخيص موقوف
+        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart", "noteLicenceSeen", "noteLicenceTrialStart")
         val bad = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
             val writes = f.body.contains("synchronized(lock)") &&
                 (Regex("\\bdb = ").containsMatchIn(f.body) || f.body.contains("save("))

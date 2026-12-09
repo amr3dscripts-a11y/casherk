@@ -76,11 +76,14 @@ class LicenceTest {
         assertNull(Licence.verifyToken(sign(payload(2000000000L, "fp-12345678", "shop@example.com", kid = "old-key"), kp), kp.public))
     }
 
-    @Test fun `جهاز فيه بيانات ومفعلش ولا مرة شغال بالكامل للأبد`() {
-        Licence.resetForTest(LicState(), hasData = true)
+    @Test fun `جهاز فيه بيانات ومفعلش ولا مرة شغال ٣٠ يوم وبعدها قراءة فقط`() {
+        // القاعدة القديمة كانت «شغال للأبد»؛ أمرو غيّرها لتجربة ٣٠ يوم بأنكور ثابت
+        Licence.resetForTest(LicState(), hasData = true, nowSec = 1000L)
         assertEquals(LicPhase.TRIAL, Licence.evaluate(hasData = true, nowSec = 1000L))
-        assertEquals(LicPhase.TRIAL, Licence.evaluate(hasData = true, nowSec = 9_000_000_000L))
+        assertEquals(LicPhase.TRIAL, Licence.evaluate(hasData = true, nowSec = 1000L + 29 * 86400L))
         assertFalse(Licence.readOnly)
+        assertEquals(LicPhase.READ_ONLY, Licence.evaluate(hasData = true, nowSec = 1000L + 31 * 86400L))
+        assertTrue(Licence.readOnly)
     }
 
     @Test fun `جهاز جديد مفيش فيه بيانات شاشة تفعيل`() {

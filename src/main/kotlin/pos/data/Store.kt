@@ -358,7 +358,7 @@ class Store(val dir: File = dataDir()) {
             saveError = ""
             try { rotateBackups(File(dir, "backups").also { it.mkdirs() }, text) } catch (_: Throwable) {}
         } catch (t: Throwable) {
-            saveError = "⚠ الحفظ فشل (" + (t.message ?: t.javaClass.simpleName) + "). البيانات في الذاكرة بس! اتأكد من مساحة القرص وماتقفلش البرنامج."
+            saveError = "⚠ الحفظ فشل (" + (t.message ?: t.javaClass.simpleName) + "). البيانات في الذاكرة بس! اتأكد من مساحة القرص وماتقفلش البرنامج، ولو فضلت المشكلة قول للمدير."
         }
         try { onSaved?.invoke() } catch (_: Throwable) {}
     }
@@ -426,9 +426,9 @@ class Store(val dir: File = dataDir()) {
     /** سبب رفض الكتابة، أو null لو الكتابة مسموحة. أي عملية بتعدّل بيانات المحل لازم تسأل ده الأول. */
     fun writeBlockReason(): String? = when {
         pos.licence.Licence.readOnly ->
-            "البرنامج في وضع القراءة لأن الترخيص منتهي — مفيش أي تعديل بيتحفظ. جدّد الترخيص الأول."
+            "البرنامج في وضع القراءة لأن الترخيص منتهي — مفيش أي تعديل بيتحفظ. جدّد الترخيص من شاشة الترخيص الأول."
         loadFailed ->
-            "ملف المحل مش مقروء، فالكتابة متوقفة عشان البيانات مابتتكتبش فوق بعض. اتصل بالدعم."
+            "ملف المحل مش مقروء، فالكتابة متوقفة عشان البيانات مابتتكتبش فوق بعض. اعمل نسخة احتياطية واتصل بالدعم."
         else -> null
     }
 
@@ -444,7 +444,7 @@ class Store(val dir: File = dataDir()) {
     fun lastWriteError(): String? = writeBlockReason() ?: writeFailed()
 
     fun writeFailed(): String? = if (lastWriteOk) null
-        else saveError.ifBlank { "الحفظ فشل والبيانات في الذاكرة بس. اتأكد من مساحة القرص، واعمل نسخة احتياطية قبل ما تقفل البرنامج." }
+        else saveError.ifBlank { "الحفظ فشل والبيانات في الذاكرة بس. اتأكد من مساحة القرص، واعمل نسخة احتياطية قبل ما تقفل البرنامج. لو فضلت المشكلة قول للمدير." }
 
     /** true لو الكتابة حصلت فعلًا. false = العملية اترفضت (ترخيص منتهي أو ملف مش مقروء) ومفيش حاجة اتكتبت. */
     private fun mutate(f: (Db) -> Db): Boolean {
@@ -1397,7 +1397,7 @@ class Store(val dir: File = dataDir()) {
     fun sendOut(itemId: String, customerId: String, by: User?): String? = synchronized(lock) {
         beginWrite()?.let { return it }
         val i = db.items.firstOrNull { it.id == itemId && !it.archived } ?: return "الصنف مش موجود"
-        val c = customerById(customerId) ?: return "اختار المحل الأول"
+        val c = customerById(customerId) ?: return "اختار العميل الأول"
         if (!SpareParts.testable.contains(i.group)) return "القسم ده بيع نهائي من غير تجربة"
         if (availableQty(i) <= 0) return "مفيش رصيد متاح من الصنف ده"
         mutate { d -> d.copy(testings = d.testings + TestOut(d.nextTest, i.id, c.id, nowStamp(), wholeOf(i), by?.name ?: ""), nextTest = d.nextTest + 1) }
@@ -2240,7 +2240,7 @@ class Store(val dir: File = dataDir()) {
     private fun isEmp(u: User?) = u != null && u.role != "manager"
     fun receiveGoods(lines0: List<GoodsLine>, place: String, supplier: String, payMethod: String, by: User?, supplierId: String = "", creditUse0: Double = 0.0, exchangeId: Long = 0L, paidNow0: Double = -1.0, cafe: Boolean = false): String? {
         beginWrite()?.let { return it }
-        if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة"
+        if (!canReceive(by)) return "مفيش صلاحية لاستلام البضاعة — كلم المدير يستلم بدالك"
         val lines = if (isEmp(by)) lines0.map { l -> l.copy(cost = (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) } else lines0
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
         val real = lines.filter { it.units > 0 }
@@ -3903,7 +3903,7 @@ class Store(val dir: File = dataDir()) {
     /** مرتجع لمورد: المخزون بينقص فورًا. settle: cash (فلوس للدرج/تحويل) أو exchange (تبديل معلّق) أو credit (رصيد عند المورد) */
     fun returnToSupplier(sp: Supplier, lines: List<GoodsLine>, place: String, reason: String, settle: String, method: String, amount: Double, by: User?): String? {
         beginWrite()?.let { return it }
-        if (!canSupReturn(by)) return "مفيش صلاحية لمرتجع الموردين"
+        if (!canSupReturn(by)) return "مفيش صلاحية لمرتجع الموردين — كلم المدير يعمله"
         val real = lines.filter { it.units > 0 }
         if (real.isEmpty()) return "ضيف صنف وكمية"
         val need = real.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.units * it.unit } }

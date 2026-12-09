@@ -992,7 +992,7 @@ private fun LayersDialog(store: Store, user: User?, item: Item, onClose: () -> U
                         GhostBtn("حفظ", {
                             val v = (edits[l.id] ?: "").toDoubleOrNull()
                             if (v == null || v < 0) toast("اكتب سعر صحيح الأول")
-                            else if (store.setLayerCost(l.id, v, user)) { toast("اتحفظ سعر الطبقة"); edits = edits - l.id } else toast("مفيش صلاحية")
+                            else if (store.setLayerCost(l.id, v, user)) { toast("اتحفظ سعر الطبقة"); edits = edits - l.id } else toast("مفيش صلاحية تعديل سعر الطبقة — كلم المدير")
                         }, Modifier.width(dp(70)), height = 44)
                     }
                 }

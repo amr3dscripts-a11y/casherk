@@ -118,7 +118,7 @@ class LicenceTest {
         assertEquals(now, Licence.state.trialStart)
     }
 
-    @Test fun `مسح licence.json مايبدأش تجربة جديدة`() {
+    @Test fun `مسح ملف الترخيص مايبدأش تجربة جديدة`() {
         val now = 1_800_000_000L
         val start = now - 29 * 86400L
         Licence.resetForTest(LicState(), hasData = true, nowSec = now, shopTrialStart = start)
@@ -142,7 +142,7 @@ class LicenceTest {
         assertEquals(LicPhase.CLOCK, Licence.evaluate(hasData = true, nowSec = now - 3 * 86400L))
     }
 
-    @Test fun `جهاز جديد من غير بيانات: إعداد الأول وبعدين ٣٠ يوم`() {
+    @Test fun `جهاز جديد من غير بيانات بيوصل للإعداد وبعدين ٣٠ يوم`() {
         val now = 1_800_000_000L
         Licence.resetForTest(LicState(), hasData = false, nowSec = now)
         assertEquals(LicPhase.SETUP, Licence.phase)

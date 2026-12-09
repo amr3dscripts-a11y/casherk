@@ -1,6 +1,7 @@
 package pos.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
     var reason by remember { mutableStateOf("") }
     var confirmCancel by remember { mutableStateOf(false) }
     var addOpen by remember { mutableStateOf(false) }
+    var drinkQ by remember { mutableStateOf("") }
     // تحصيل الجلسة: طريقة الدفع، الخصم بالنسبة، والعميل لو الدفع آجل
     var payMethod by remember { mutableStateOf(Pay.CASH) }
     var discTxt by remember { mutableStateOf("") }
@@ -131,7 +133,48 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     }
                 }
                 Spacer(Modifier.height(dp(8)))
-                GhostBtn("أضف صنف كافيه على الجلسة", { addOpen = true }, Modifier.width(dp(300)), height = 50)
+                GhostBtn(if (addOpen) "اقفل قايمة الكافيه" else "أضف صنف كافيه على الجلسة", { addOpen = !addOpen }, Modifier.width(dp(320)), height = 50)
+                // قايمة الكافيه بتفتح جوه الشيت نفسه — مفيش نافذة فوق نافذة
+                if (addOpen) {
+                    Spacer(Modifier.height(dp(8)))
+                    val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
+                    val list = if (drinkQ.isBlank()) all else all.filter {
+                        it.name.contains(drinkQ.trim(), true) || it.barcode.contains(drinkQ.trim(), true)
+                    }
+                    BigField(drinkQ, { drinkQ = it }, "ابحث بالاسم أو الباركود", Modifier.fillMaxWidth(), 52)
+                    Spacer(Modifier.height(dp(6)))
+                    if (list.isEmpty()) {
+                        Text("مفيش صنف بالاسم أو الباركود ده", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    }
+                    ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(220))) {
+                        list.take(40).forEach { it0 ->
+                            val avail = it0.qty / it0.scale.coerceAtLeast(1)
+                            Row(
+                                Modifier.fillMaxWidth().height(dp(58))
+                                    .clip(RoundedCornerShape(dp(12))).background(Pal.chipBg)
+                                    .clickable {
+                                        val err = store.psAddItem(live.id, it0.id)
+                                        if (err != null) toast(err) else {
+                                            val had = live.lines.isNotEmpty()
+                                            Thread {
+                                                val warn = pos.print.Buffet.send(store, live, listOf(pos.print.Buffet.Line(it0.name, 1)), if (had) "add" else "new")
+                                                if (warn != null) toast(warn)
+                                            }.start()
+                                            toast("اتضاف ${it0.name} على ${live.deviceName}")
+                                        }
+                                    }
+                                    .padding(horizontal = dp(12)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(it0.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text(money(it0.salePrice) + " ج.م", color = Pal.accent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                Spacer(Modifier.width(dp(10)))
+                                Text(if (avail > 0) "متاح $avail" else "خلص", color = if (avail > 0) Pal.tealDeep else Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
+                            Spacer(Modifier.height(dp(5)))
+                        }
+                    }
+                }
                 // ---------- اقفل وحاسب: الوقت + الواي فاي + الأصناف في فاتورة واحدة ----------
                 Spacer(Modifier.height(dp(12)))
                 HLine()
@@ -164,7 +207,12 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 }
                 Spacer(Modifier.height(dp(8)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(discTxt, { discTxt = it.filter { c -> c.isDigit() || c == '.' }.take(5); settleErr = null }, "خصم %", Modifier.width(dp(150)), 50, keyboardNumbers = true)
+                    BigField(discTxt, { v ->
+                        val cleaned = v.filter { c -> c.isDigit() || c == '.' }.take(5)
+                        // الخصم نسبة من الإجمالي: أكتر من ١٠٠ ملهاش معنى، فبتترفض هنا وبتقول السبب
+                        if ((cleaned.toDoubleOrNull() ?: 0.0) > 100.0) settleErr = "الخصم نسبة من الإجمالي — أقصى حاجة ١٠٠%"
+                        else { discTxt = cleaned; settleErr = null }
+                    }, "خصم %", Modifier.width(dp(150)), 50, keyboardNumbers = true)
                     Text(
                         if (capPct > 0.0) "سقف الخصم " + money(capPct) + "%" else "مفيش سقف خصم محدد",
                         color = if (capPct > 0.0 && discPct > capPct + 0.001) Pal.red else Pal.ink2,
@@ -246,8 +294,4 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
             }
         }
     )
-
-    if (addOpen) {
-        DrinkPickerDialog(store, live, toast) { addOpen = false }
-    }
 }

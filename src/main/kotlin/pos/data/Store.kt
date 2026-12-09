@@ -2755,6 +2755,26 @@ class Store(val dir: File = dataDir()) {
         mutate { d0 -> d0.copy(serialUnits = d0.serialUnits.map { if (it.serial == u.serial) it.copy(installedAt = nowStamp(), installedWhere = where.trim(), workOrderNo = workOrderNo) else it }) }
         return null
     }
+    /** ضبط ضمان جهاز: الشهور من تاريخ التركيب (أو البيع، أو النهاردة) */
+    fun setSerialWarranty(serial: String, months: Int): String? {
+        val u = serialUnit(serial) ?: return "السيريال مش مسجل"
+        if (months < 0) return "الشهور مينفعش تكون أقل من صفر"
+        val base = u.installedAt.ifBlank { u.soldAt.ifBlank { nowStamp() } }.take(10)
+        val until = try {
+            if (months <= 0) "" else java.time.LocalDate.parse(base).plusMonths(months.toLong()).toString()
+        } catch (t: Throwable) { "" }
+        mutate { d -> d.copy(serialUnits = d.serialUnits.map { if (it.serial == u.serial) it.copy(warrantyMonths = months, warrantyUntil = until) else it }) }
+        return null
+    }
+    /** الضمان لسه ساري؟ */
+    fun serialWarrantyActive(serial: String): Boolean = serialUnit(serial)?.warrantyActive(today()) == true
+    /** ضمان جهاز بيخلص في أول N يوم */
+    fun warrantiesEnding(days: Int = 30): List<SerialUnit> {
+        val limit = try { java.time.LocalDate.now().plusDays(days.toLong()).toString() } catch (t: Throwable) { today() }
+        return db.serialUnits.filter { it.warrantyUntil.isNotBlank() && it.warrantyUntil >= today() && it.warrantyUntil <= limit }
+            .sortedBy { it.warrantyUntil }
+    }
+
     /** رجوع الجهاز من العميل */
     fun returnSerial(serial: String, note: String = ""): String? {
         val u = serialUnit(serial) ?: return "السيريال مش مسجل"

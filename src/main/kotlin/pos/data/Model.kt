@@ -332,6 +332,7 @@ data class Settings(
     val hasHall: Boolean = false,          // الحلويات: «فيه صالة» — بيفعّل الطاولات والطلبات المفتوحة زي المطعم (مقفول افتراضيًا)
     val deliveryEnabled: Boolean = false,  // التوصيل متفعّل للنشاط (ملابس وموبايلات: بيتفعّل من الإعدادات)
     val repCommissionPct: Double = 0.0,     // عمولة المندوب: نسبة من التحصيل (0 = مفيش عمولة)
+    val warrantyMonths: Int = 3,            // ضمان الشغل الافتراضي بالشهور (المدير يغيّره من الإعدادات)
     val deliveryAreaFees: Map<String, Double> = emptyMap(),  // سعر مقترح لكل منطقة — اقتراح بس، الكاشير بيغيّره أو يخليه صفر
     val deliveryApps: List<DeliveryApp> = emptyList(),       // تطبيقات التوصيل: أسماء ونسب يضيفها المدير
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
@@ -597,9 +598,12 @@ data class SerialUnit(
     val installedWhere: String = "",     // عنوان أو وصف المكان اللي اتركب فيه
     val workOrderNo: Long = 0,           // أمر التركيب اللي اتركب فيه
     val returnedAt: String = "",
-    val note: String = ""
+    val note: String = "",
+    val warrantyMonths: Int = 0,          // مدة الضمان بالشهور (0 = مفيش)
+    val warrantyUntil: String = ""        // آخر يوم في الضمان yyyy-MM-dd
 ) {
     val inStock: Boolean get() = soldAt.isBlank()
+    fun warrantyActive(today: String): Boolean = warrantyUntil.isNotBlank() && warrantyUntil >= today
     val installed: Boolean get() = installedAt.isNotBlank() && returnedAt.isBlank()
     val returned: Boolean get() = returnedAt.isNotBlank()
 }

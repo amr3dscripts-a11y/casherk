@@ -142,7 +142,8 @@ object Receipt {
             y += lh + (if (showName) 56 else 22)
         }
         if (showName) { centerText(shopName, y, f(40f, true)); y += 40 }
-        if (opts.sub) { centerText(sub, y, f(22f, false)); y += 24 }
+        // سطر تحت الاسم: تليفون المحل لو متسجل في الإعدادات، وإلا السطر الافتراضي
+        if (opts.sub) { centerText(if (opts.subText.isNotBlank()) opts.subText else sub, y, f(22f, false)); y += 24 }
         y += 10
         doubleRule(y); y += 38
 
@@ -211,8 +212,17 @@ object Receipt {
             leftText(money(line.total), y, totalFont)
             wrapName(line.fullLabel, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
             if (line.mods.isNotEmpty()) {
-                val mt = line.mods.joinToString("، ") { if (it.price > 0) it.name + " +" + money(it.price) else it.name }
-                rightText(mt, y, f(19f, false), maxW = nameW); y += 24
+                // كل إضافة على سطرها — السطر الواحد الطويل بيتقص بـ«…» والكاشير يخسر معلومة
+                line.mods.forEach { m ->
+                    val mt = if (m.price > 0) m.name + " +" + money(m.price) else m.name
+                    rightText(mt, y, f(19f, false), maxW = nameW); y += 24
+                }
+            }
+            // سعر الوحدة × الكمية = إجمالي السطر — الحساب يبان على الورقة زي ما العميل بيحسبه
+            if (line.scale <= 1 && line.qty > 1) {
+                val unitPrice = Math.round(line.total / line.qty * 100.0) / 100.0
+                rightText(money(unitPrice) + " × " + line.qty + " = " + money(line.total), y, priceFont, maxW = nameW)
+                y += 22
             }
             // سعر الوحدة يظهر للأصناف اللي بتتجزأ بس؛ القطعة عليها إجماليها
             if (line.scale > 1) {

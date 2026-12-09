@@ -2344,7 +2344,17 @@ class Store(val dir: File = dataDir()) {
             }
         }
         val sl = ArrayList<SaleLine>()
-        if (timeT > 0.004) sl.add(SaleLine("ps:time:" + s.id, "وقت " + psTierLabel(tier) + " · " + s.deviceName + " · " + m + " دقيقة", timeT, 1))
+        if (timeT > 0.004) {
+            // الجلسة على الفاتورة: من/إلى وسعر الساعة، عشان الورقة تشرح نفسها لو العميل سأل
+            val fromHm = s.startTs.substringAfter('T', "").take(5)
+            val toHm = nowStamp().substringAfter('T', "").take(5)
+            val rateH = psRateFor(dev0, tier)
+            val sessionNotes = buildList {
+                if (fromHm.isNotBlank() && toHm.isNotBlank()) add(ItemMod("من " + fromHm + " إلى " + toHm))
+                if (rateH > 0.004) add(ItemMod("سعر الساعة " + money(rateH) + " ج.م"))
+            }
+            sl.add(SaleLine("ps:time:" + s.id, "وقت " + psTierLabel(tier) + " · " + s.deviceName + " · " + m + " دقيقة", timeT, 1, mods = sessionNotes))
+        }
         if (wifiT > 0.004) sl.add(SaleLine("ps:wifi:" + s.id, "واي فاي · " + wm + " دقيقة", wifiT, 1))
         s.lines.forEach { l -> sl.add(SaleLine(l.itemId, l.name, l.price, l.qty)) }
         val inv = sell(sl, seller = by, method = method, paid = if (method == Pay.CASH) need else paid,

@@ -413,6 +413,9 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 Chip("58 مم", s.paperMm == 58, { store.updateSettings { it.copy(paperMm = 58) } })
             }
             Spacer(Modifier.height(dp(10)))
+            var shopPhone by remember { mutableStateOf(s.shopPhone) }
+            BigField(shopPhone, { v -> shopPhone = v.take(24); store.updateSettings { st -> st.copy(shopPhone = shopPhone) } }, "تليفون المحل اللي بيطبع تحت الاسم في الفاتورة (اختياري) — مثل: 01000000000", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+            Spacer(Modifier.height(dp(10)))
             Text("عناصر الفاتورة:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.height(dp(6)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {

@@ -312,6 +312,7 @@ data class SlowItem(
 @Serializable
 data class Settings(
     val shopName: String = AppInfo.NAME,
+    val shopPhone: String = "",              // تليفون المحل اللي بيطبع في هيدر الفاتورة (إضافة جديدة، الافتراضي فاضي)
     val uiScale: Float = 1f,
     val darkMode: Boolean = false,
     val lastDayClose: String = "",

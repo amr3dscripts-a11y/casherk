@@ -156,6 +156,17 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, t
                     RLine("بضاعة اتشترت", m(r.purchases), sub = "مش بتتخصم من الربح، التكلفة محسوبة فوق عند البيع")
                     if (r.purchasesCafe > 0.004) RLine("منها مشتريات كافيه", m(r.purchasesCafe), sub = "المشتريات الموسومة «كافيه» بس")
                 }
+                if (store.meterItems().isNotEmpty() || store.db.items.any { it.rollSize > 0 }) RCard("الكهرباء واللفات", Modifier.fillMaxWidth()) {
+                    val fromIso = from.toString()
+                    val toIso = to.toString() + " 23:59:59"
+                    val meters = store.meterItems()
+                    RLine("أصناف بتتباع بالمتر", meters.size.toString(), sub = "منها " + meters.count { it.rollSize > 0 } + " لفة")
+                    val losses = store.rollLosses(fromIso, toIso)
+                    RLine("فاقد اللفات", m(losses.sumOf { it.cost }), sub = losses.size.toString() + " قيد هالك")
+                    val margins = store.brandMargin(fromIso, toIso)
+                    if (margins.isEmpty()) Text("مفيش مبيعات في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    margins.take(6).forEach { (g, sales, cost) -> RLine(g, m(sales - cost), sub = "مبيعات " + m(sales) + " · تكلفة " + m(cost)) }
+                }
                 RCard("المصروفات", Modifier.fillMaxWidth()) {
                     if (r.expenses.isEmpty()) Text("مفيش مصروفات في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.expenses.forEach { (t, v) -> RLine(t, m(v)) }

@@ -702,9 +702,14 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 }
                 Spacer(Modifier.height(dp(8)))
                 Text(
-                    if (itemType == "general") "«عام» = الصنف بيظهر في شاشة البيع في أي نشاط."
-                    else "الصنف بيتسجل على نشاط المحل: ${shopType.label}.",
-                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    when {
+                        itemType == "general" -> "«عام» = الصنف بيظهر في شاشة البيع في أي نشاط."
+                        itemType != shopType.id -> "الصنف متسجل على نشاط تاني، فمش بيظهر في شاشة البيع هنا. دوس على «${shopType.label}» عشان يرجع يتباع."
+                        else -> "الصنف بيتسجل على نشاط المحل: ${shopType.label}."
+                    },
+                    color = if (itemType != shopType.id && itemType != "general") Pal.amber else Pal.ink2,
+                    fontSize = fs(14), fontWeight = if (itemType != shopType.id && itemType != "general") FontWeight.Bold else FontWeight.Normal,
+                    fontFamily = Body)
                 if (looseOn) {
                     Spacer(Modifier.height(dp(16)))
                     lbl("نوع الوحدة")

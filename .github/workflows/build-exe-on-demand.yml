@@ -60,12 +60,14 @@ jobs:
           if ("${{ inputs.testBuild }}" -eq "true") { "EXTRA=-PtestBuild=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
           else { "EXTRA=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
 
+      # الرقم لازم يفضل فوق آخر نسخة منشورة (1.0.81). run_number بيكبر لوحده،
+      # فبنضيف عليه ٨٠: أول بناء بعده بيبقى 1.0.89، وكل بناء بعده أعلى.
       - name: Run tests
         if: ${{ inputs.runTests }}
-        run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+        run: gradle test --no-daemon "-PappVersion=1.0.${{ 80 + github.run_number }}" $env:EXTRA
 
       - name: Build EXE installer
-        run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+        run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ 80 + github.run_number }}" $env:EXTRA
 
       # مساحة الـartifacts في الحساب محدودة (٥٠٠ ميجا) وبتقفل البناء كله لما تتملى،
       # فالفشل هنا مش فشل بناء: بنكمل ونعلّق الملف على draft release بدالها.
@@ -74,7 +76,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: OdyCash-exe-1.0.${{ github.run_number }}
+          name: OdyCash-exe-1.0.${{ 80 + github.run_number }}
           path: build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
           retention-days: 7
@@ -96,6 +98,19 @@ jobs:
           gh release upload $tag "$($exe.FullName)" --clobber
           Write-Host "Attached to draft release:"
           gh release view $tag --json url -q .url
+
+      # مساحة الـartifacts بترجع «نجاح» من غير ما تخزن حاجة، فالبوابة دي هي اللي بتضمن
+      # إن الملف موجود فعلًا على الـdraft release قبل ما نقول إن البناء خلص.
+      - name: Verify the installer is attached
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "build-${{ github.sha }}"
+          $names = gh release view $tag --json assets -q '.assets[].name'
+          if (-not $names) { Write-Error "No installer attached to draft release $tag — the build did not produce a file"; exit 1 }
+          Write-Host "Installer attached: $names"
+
 
       - name: Show jpackage logs on failure
         if: failure()

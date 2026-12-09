@@ -67,8 +67,38 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val belowCost = all.count { it.belowCost }
 
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
+    // أصناف مش من نوع المحل: بتتعرض هنا وبتتوقف عن البيع لحد ما تتظبط (مفيش تحويل صامت)
+    val foreign = pos.data.BizSchema.violations(store.db.settings, store.db.items)
+    var showForeign by remember { mutableStateOf(false) }
+    if (showForeign) WideAlertDialog(
+        width = 760, maxHeight = 620,
+        onDismissRequest = { showForeign = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { PrimaryBtn("قفل", { showForeign = false }, Modifier.width(dp(140)), height = 50) },
+        title = { Text("أصناف مش من نوع المحل (" + foreign.size + ")", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text("الأصناف دي بوحدة أو قسم مش من نشاط «" + pos.data.BusinessTypes.of(pos.data.BusinessTypes.effective(store.db.settings)).label + "». مابتتباعش لحد ما تتظبط — افتح الصنف وغيّر قسمه أو وحدته.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                foreign.take(60).forEach { it0 ->
+                    val why = pos.data.BizSchema.checkItem(store.db.settings, it0) ?: ""
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+                        Text(it0.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(200)), maxLines = 1)
+                        Text(why, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                }
+                if (foreign.size > 60) { Spacer(Modifier.height(dp(6))); Text("و" + (foreign.size - 60) + " كمان", color = Pal.ink2, fontSize = fs(15), fontFamily = Body) }
+            }
+        }
+    )
     val adj = user?.allows("stock.adjust") != false
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
+        if (foreign.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.red.copy(alpha = 0.10f)).padding(horizontal = dp(12), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                Text("⚠ " + foreign.size + " صنف مش من نوع المحل — مش هيتباع لحد ما يتظبط", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                GhostBtn("اعرضهم", { showForeign = true }, Modifier.width(dp(140)), height = 42)
+            }
+            Spacer(Modifier.height(dp(6)))
+        }
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)

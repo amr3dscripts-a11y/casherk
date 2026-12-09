@@ -991,6 +991,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun upsertItem(item: Item): String? {
+        beginWrite()?.let { return it }
         // الباب اللي بيتقفل: صنف بوحدة أو قسم أو نوع مش من نشاط المحل مايتحفظش، والسبب بيرجع للشاشة
         BizSchema.checkItem(db.settings, item, isNew = db.items.none { it.id == item.id })?.let { return it }
         mutate { d0 ->

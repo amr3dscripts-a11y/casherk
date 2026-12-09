@@ -40,6 +40,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var matrixFor by remember { mutableStateOf<Item?>(null) }
     var goldFor by remember { mutableStateOf<Item?>(null) }
     var specsFor by remember { mutableStateOf<Item?>(null) }
+    var scrapBuy by remember { mutableStateOf(false) }
     var recipeFor by remember { mutableStateOf<Item?>(null) }
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
 
@@ -69,6 +70,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val adj = user?.allows("stock.adjust") != false
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
+            if (store.db.settings.businessType == "gold") {
+                GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
+                Spacer(Modifier.width(dp(10)))
+            }
             if (store.canReceive(user)) { GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 48)
             Spacer(Modifier.width(dp(10))) }
             if (user?.allows("item.add") != false) {
@@ -198,6 +203,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
     goldFor?.let { item -> GoldDialog(store, item, onClose = { goldFor = null }, toast = toast) }
     specsFor?.let { item -> SpecsDialog(store, item, user, onClose = { specsFor = null }, toast = toast) }
+    if (scrapBuy) ScrapBuyDialog(store, user, onClose = { scrapBuy = false }, toast = toast)
     recipeFor?.let { item -> RecipeDialog(store, item, onClose = { recipeFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
@@ -1067,3 +1073,58 @@ private fun WasteDialog(store: Store, user: User?, item: Item, onClose: () -> Un
 private fun lowIn(t: String, loose: Boolean): Int? = if (loose) parseQ(t, 1000) else t.toIntOrNull()
 
 private fun item0Text(pieces: Int, pp: Int): String = Item(id = "", name = "", perPack = pp).stockText(pieces)
+
+/** شراء كسر من عميل: البائع والوزن والعيار، والمبلغ بيخرج من الدرج */
+@Composable
+private fun ScrapBuyDialog(store: Store, user: User?, onClose: () -> Unit, toast: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var idNo by remember { mutableStateOf("") }
+    var karat by remember { mutableStateOf("21") }
+    var weight by remember { mutableStateOf("") }
+    var manualGram by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val k = karat.toIntOrNull() ?: 0
+    val w = weight.toDoubleOrNull() ?: 0.0
+    val g24 = store.db.settings.goldPrice24
+    val autoGram = if (g24 > 0 && k > 0) store.goldGramPrice(k, g24) else 0.0
+    val gramPrice = manualGram.toDoubleOrNull() ?: autoGram
+    val amount = Math.round(w * gramPrice * 100.0) / 100.0
+    val open = store.scrapOpenWeight()
+    WideAlertDialog(width = 700,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "سجّل الشراء", onClick = {
+                val err = store.buyScrap(name, phone, idNo, k, w, gramPrice, user, note)
+                if (err != null) { toast(err); return@TextButton }
+                toast("اتسجل شراء كسر " + "%.3f".format(w) + " جرام عيار " + k + " بـ " + money(amount) + " ج.م")
+                onClose()
+            }) { Text("سجّل الشراء", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("شراء كسر ذهب", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(650)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("الكسر المفتوح اللي لسه مااتسلمش للمورد: " + "%.3f".format(open) + " جرام",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(name, { name = it.take(30) }, "اسم البائع", Modifier.weight(1f), height = 52)
+                    BigField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "تليفونه", Modifier.width(dp(180)), height = 52, keyboardNumbers = true)
+                }
+                BigField(idNo, { idNo = it.filter { c -> c.isDigit() }.take(20) }, "رقم البطاقة (اختياري)", Modifier.fillMaxWidth(), height = 52, keyboardNumbers = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    listOf(24, 22, 21, 18, 14).forEach { kk -> Chip("عيار " + kk, k == kk, { karat = kk.toString() }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(weight, { v -> weight = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "الوزن (جرام)", Modifier.weight(1f), height = 54, keyboardNumbers = true)
+                    BigField(manualGram, { v -> manualGram = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, if (autoGram > 0) "سعر الجرام (" + money(autoGram) + ")" else "سعر الجرام", Modifier.weight(1f), height = 54, keyboardNumbers = true)
+                }
+                Text("المبلغ: " + money(amount) + " ج.م" + (if (gramPrice <= 0) " — اكتب سعر الجرام" else ""),
+                    color = if (gramPrice > 0) Pal.ink else Pal.red, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                BigField(note, { note = it.take(60) }, "ملاحظة (اختياري)", Modifier.fillMaxWidth(), height = 50)
+                Text("المبلغ بيخرج من الدرج كمصروف «شراء كسر» بنفس بوابات الدرج.",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    )
+}

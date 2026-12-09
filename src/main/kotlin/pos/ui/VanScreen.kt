@@ -39,8 +39,10 @@ fun VanScreen(store: Store, user: User?, toast: (String) -> Unit) {
                 GhostBtn("تسليم عهدة", { making = "out" }, Modifier.width(dp(150)), height = 46)
                 Spacer(Modifier.width(dp(8)))
                 GhostBtn("رجوع عهدة", { making = "in" }, Modifier.width(dp(150)), height = 46)
-            } else {
+            } else if (tab == "consign") {
                 GhostBtn("تسليم أمانة", { making = "consign" }, Modifier.width(dp(150)), height = 46)
+            } else {
+                GhostBtn("خط سير مندوب", { making = "route" }, Modifier.width(dp(160)), height = 46)
             }
         }
         Spacer(Modifier.height(dp(8)))
@@ -49,6 +51,7 @@ fun VanScreen(store: Store, user: User?, toast: (String) -> Unit) {
             Chip("العهد النقدية", tab == "floats", { tab = "floats" })
             Chip("الأمانات", tab == "consign", { tab = "consign" })
             Chip("حركة العربية", tab == "moves", { tab = "moves" })
+            Chip("خط السير", tab == "routes", { tab = "routes" })
         }
         Spacer(Modifier.height(dp(8)))
 
@@ -130,6 +133,27 @@ fun VanScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     }
                 }
             }
+        } else if (tab == "routes") {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text("النهاردة " + store.todayDayName() + " — بيغطي: " +
+                    store.routesToday().joinToString("، ") { it.delegate + (if (it.areas.isNotEmpty()) " (" + it.areas.joinToString("، ") + ")" else "") }.ifBlank { "محدش" },
+                    color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.padding(bottom = dp(10)))
+                if (store.delegateRoutes().isEmpty()) Text("مفيش خطوط سير لسه. حدد لكل مندوب أيام مروره ومناطقه.",
+                    color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.padding(dp(12)))
+                store.delegateRoutes().forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = dp(7)).clip(RoundedCornerShape(dp(12)))
+                            .background(Pal.white).border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
+                            .padding(horizontal = dp(12), vertical = dp(10)),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.delegate, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("أيام: " + r.days.joinToString("، ") + (if (r.areas.isNotEmpty()) " · مناطق: " + r.areas.joinToString("، ") else "") +
+                                (if (r.note.isNotBlank()) " · " + r.note else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                        if (store.todayDayName() in r.days) Pill("النهاردة", Pal.tealDeep, Pal.sand)
+                    }
+                }
+            }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 if (store.consignments().isEmpty()) {
@@ -159,6 +183,7 @@ fun VanScreen(store: Store, user: User?, toast: (String) -> Unit) {
         when (k) {
             "load", "return" -> VanOrderDialog(store, user, k, onClose = { making = null }, toast = toast)
             "consign" -> ConsignDialog(store, user, onClose = { making = null }, toast = toast)
+            "route" -> RouteDialog(store, user, onClose = { making = null }, toast = toast)
             else -> FloatDialog(store, user, k, onClose = { making = null }, toast = toast)
         }
     }
@@ -391,6 +416,54 @@ private fun SettleConsignDialog(store: Store, user: User?, c: Consignment, onClo
                     }
                 }
                 BigField(cash, { cash = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, "الكاش اللي اتحصل", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+            }
+        }
+    )
+}
+
+/** خط سير مندوب: أيام المرور والمناطق */
+@Composable
+private fun RouteDialog(store: Store, user: User?, onClose: () -> Unit, toast: (String) -> Unit) {
+    val dayList = listOf("السبت", "الحد", "الاتنين", "الثلاث", "الأربع", "الخميس", "الجمعة")
+    var delegate by remember { mutableStateOf("") }
+    var days by remember { mutableStateOf<List<String>>(emptyList()) }
+    var areas by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val reps = (store.db.delegateRoutes.map { it.delegate } + store.db.deliveries.map { it.repName } + store.db.repFloats.map { it.rep })
+        .filter { it.isNotBlank() }.distinct().sorted()
+    fun load(name: String) {
+        val r = store.routeFor(name)
+        days = r?.days ?: emptyList()
+        areas = r?.areas?.joinToString("، ") ?: ""
+        note = r?.note ?: ""
+    }
+    WideAlertDialog(width = 660,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ خط السير", onClick = {
+                val err = store.setDelegateRoute(delegate, days, areas.split("،", ",").map { it.trim() }, note, user)
+                if (err != null) { toast(err); return@TextButton }
+                toast("اتحفظ خط سير " + delegate.trim())
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("خط سير مندوب", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(610)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                BigField(delegate, { delegate = it.take(30) }, "اسم المندوب", Modifier.fillMaxWidth(), height = 54)
+                if (reps.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                    reps.take(4).forEach { r -> Chip(r, delegate == r, { delegate = r; load(r) }) }
+                }
+                Text("أيام المرور", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                    dayList.take(4).forEach { d -> Chip(d, d in days, { days = if (d in days) days - d else days + d }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                    dayList.drop(4).forEach { d -> Chip(d, d in days, { days = if (d in days) days - d else days + d }) }
+                }
+                BigField(areas, { areas = it.take(90) }, "المناطق (بينهم فاصلة)", Modifier.fillMaxWidth(), height = 52)
+                BigField(note, { note = it.take(60) }, "ملاحظة (اختياري)", Modifier.fillMaxWidth(), height = 50)
             }
         }
     )

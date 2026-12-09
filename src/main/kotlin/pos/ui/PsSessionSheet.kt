@@ -164,7 +164,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 }
                 Spacer(Modifier.height(dp(8)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(discTxt, { discTxt = it.filter { c -> c.isDigit() || c == '.' }.take(5); settleErr = null }, "خصم %", Modifier.width(dp(150)), 50)
+                    BigField(discTxt, { discTxt = it.filter { c -> c.isDigit() || c == '.' }.take(5); settleErr = null }, "خصم %", Modifier.width(dp(150)), 50, keyboardNumbers = true)
                     Text(
                         if (capPct > 0.0) "سقف الخصم " + money(capPct) + "%" else "مفيش سقف خصم محدد",
                         color = if (capPct > 0.0 && discPct > capPct + 0.001) Pal.red else Pal.ink2,
@@ -173,7 +173,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 }
                 if (payMethod == Pay.CREDIT) {
                     Spacer(Modifier.height(dp(8)))
-                    BigField(custQ, { custQ = it.take(40); settleErr = null }, "دور على العميل بالاسم أو التليفون", Modifier.fillMaxWidth(), 50)
+                    BigField(custQ, { custQ = it.take(40); settleErr = null }, "دور على العميل بالاسم أو التليفون", Modifier.fillMaxWidth(), 50, keyboardNumbers = false)
                     val found = if (custQ.isBlank()) emptyList() else store.db.customers.filter {
                         it.name.contains(custQ.trim(), true) || it.phone.contains(custQ.trim())
                     }.take(4)

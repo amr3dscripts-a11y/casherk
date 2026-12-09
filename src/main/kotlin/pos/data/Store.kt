@@ -3025,7 +3025,9 @@ class Store(val dir: File = dataDir()) {
                 works = works, workWarrantyMonths = 12
             ), by
         )
-        setQuoteStatus(id, "accepted", by)
+        if (made.no <= 0) return null to (writeBlockReason() ?: writeFailed() ?: "أمر الشغل ماتعملش — حاول تاني")
+        val e = setQuoteStatus(id, "accepted", by)
+        if (e != null) return made to ("أمر الشغل اتسجل، بس عرض السعر ماتأكدش: " + e)
         return made to null
     }
 

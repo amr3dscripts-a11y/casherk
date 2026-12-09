@@ -266,8 +266,14 @@ private fun SplitDialog(store: Store, cart: MutableList<SaleLine>, table: Int, u
         if (chosen.isEmpty()) { err = if (mode == "items") "اختار صنف واحد على الأقل" else "مفيش أصناف على " + people.getOrElse(person) { "الشخص ده" }; return }
         val id = store.tableSplitByItems(table, chosen, user, method, chosenTotal, source = OrderSource.forTable(table))
         if (id == 0L) { err = "التقسيم ما اتمش — راجع الأصناف والكميات"; return }
+        val saveWarn = store.writeFailed()
         val rest = store.orderOf(table)?.lines ?: emptyList()
         cart.clear(); cart.addAll(rest)
+        if (saveWarn != null) {
+            // الفاتورة اتسجلت بس الطاولة ماتحدّثتش: لو الكاشير دفع تاني هيبقى تحصيل مزدوج
+            err = "⚠ فاتورة $id اتسجلت، بس الطاولة ماتحدّثتش: $saveWarn — ماتعيدش الدفع، ظبط الطاولة يدوي"
+            return
+        }
         toast(if (rest.isEmpty()) "فاتورة $id اتدفعت — الطاولة اتقفلت"
         else "فاتورة $id اتدفعت — فاضل " + money(rest.sumOf { it.total }) + " ج.م على الطاولة")
         if (rest.isEmpty()) { TableState.active = 0; TableState.onTables = true }

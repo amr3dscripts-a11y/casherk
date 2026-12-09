@@ -27,8 +27,16 @@ object BizTabs {
         "offers", "raise", "settings", "perms", "receive"
     )
 
-    /** اللي بيشتغل في كل الأنواع. «بيتجرب دلوقتي» لقطع الغيار بس، و«البلايستيشن» لبلايستيشن كافيه بس. */
-    val common: Set<String> = all.toSet() - setOf("testing", "ps", "serial")
+    /**
+     * اللي بيشتغل في كل الأنواع، مكتوب بالاسم مش «الكل ناقص كام».
+     * الأقسام الخاصة (تجربة القطع، البلايستيشن، السيريال، الصيانة، الطلبات المسبقة، الكويلات والسوائل،
+     * أوامر الشغل) كل نوع بيضيفها لنفسه، عشان نوع مايورّثش قسم مش بتاعه ويبان في قايمته.
+     */
+    val common: Set<String> = setOf(
+        "sale", "stock", "purchases", "stocktake", "deadstock", "orders", "suppliers", "expenses",
+        "customers", "day", "invoices", "shifts", "summary", "reports", "staff", "offers", "raise",
+        "settings", "perms", "attendance", "van", "delivery", "receive"
+    )
 }
 
 object SpareParts {

@@ -3119,6 +3119,34 @@ class Store(val dir: File = dataDir()) {
         .groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
         .mapValues { (_, v) -> Math.round(v.sumOf { it.total } * 100.0) / 100.0 }
 
+    // ---------- خط سير المندوبين ----------
+    fun dayName(d: java.time.DayOfWeek): String = when (d) {
+        java.time.DayOfWeek.SATURDAY -> "السبت"; java.time.DayOfWeek.SUNDAY -> "الحد"
+        java.time.DayOfWeek.MONDAY -> "الاتنين"; java.time.DayOfWeek.TUESDAY -> "الثلاث"
+        java.time.DayOfWeek.WEDNESDAY -> "الأربع"; java.time.DayOfWeek.THURSDAY -> "الخميس"
+        else -> "الجمعة"
+    }
+    fun todayDayName(): String = try { dayName(java.time.LocalDate.now().dayOfWeek) } catch (t: Throwable) { "" }
+    fun delegateRoutes(): List<DelegateRoute> = db.delegateRoutes.sortedBy { it.delegate }
+    fun routeFor(delegate: String): DelegateRoute? = db.delegateRoutes.firstOrNull { it.delegate == delegate.trim() }
+    /** حفظ خط سير مندوب: أيام ومناطق. لو مفيش أيام بيرجع رسالة */
+    fun setDelegateRoute(delegate: String, days: List<String>, areas: List<String>, note: String, by: User?): String? {
+        val d = delegate.trim()
+        if (d.isBlank()) return "اكتب اسم المندوب"
+        if (days.isEmpty()) return "اختار يوم مرور واحد على الأقل"
+        val row = DelegateRoute((db.delegateRoutes.maxOfOrNull { it.id } ?: 0L) + 1, d, days.distinct(), areas.filter { it.isNotBlank() }, note.trim(), true, by?.name ?: "", nowStamp())
+        mutate { dd ->
+            val exists = dd.delegateRoutes.any { it.delegate == d }
+            dd.copy(delegateRoutes = if (exists) dd.delegateRoutes.map { if (it.delegate == d) row.copy(id = it.id) else it } else dd.delegateRoutes + row)
+        }
+        return null
+    }
+    fun removeDelegateRoute(delegate: String) {
+        mutate { dd -> dd.copy(delegateRoutes = dd.delegateRoutes.filter { it.delegate != delegate.trim() }) }
+    }
+    /** مين بيغطي النهاردة */
+    fun routesToday(): List<DelegateRoute> = delegateRoutes().filter { it.active && todayDayName() in it.days }
+
     // ---------- أمانة: بضاعة مع مندوب أو فني بتتسوّى كاش ورجوع ----------
     data class ConsignReq(val itemId: String, val qty: Int)
     /** تسليم أمانة: البضاعة بتخرج من المخزون ومعاها تكلفتها، والمستند بيتسجل باسم اللي خدها */

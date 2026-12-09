@@ -778,6 +778,7 @@ data class Db(
     val vanOrders: List<VanOrder> = emptyList(),
     val repFloats: List<RepFloat> = emptyList(),
     val consignments: List<Consignment> = emptyList(),
+    val delegateRoutes: List<DelegateRoute> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
     val purchases: List<Purchase> = emptyList(),
@@ -885,6 +886,12 @@ data class StockTransfer(val id: Long, val ts: String, val itemId: String, val i
 @Serializable
 data class VanOrder(val id: Long, val ts: String, val kind: String = "load", val from: String = "wh", val to: String = "van",
                     val byName: String = "", val note: String = "", val lines: List<VanOrderLine> = emptyList())
+
+/** خط سير المندوب: أيام المرور والمناطق اللي بيغطيها */
+@Serializable
+data class DelegateRoute(val id: Long, val delegate: String = "", val days: List<String> = emptyList(),
+                         val areas: List<String> = emptyList(), val note: String = "", val active: Boolean = true,
+                         val byName: String = "", val ts: String = "")
 
 /** أمانة: بضاعة بتطلع مع مندوب أو فني للبيع، وبتتسوّى بكاش وبرجوع اللي ماتباعش */
 @Serializable

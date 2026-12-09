@@ -46,6 +46,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showInquiry by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
     var looseFor by remember { mutableStateOf<Item?>(null) }
+    var altFor by remember { mutableStateOf<Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDropId by remember { mutableStateOf(0L) }
     var receiving by remember { mutableStateOf(false) }
@@ -107,6 +108,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val res = store.reserved(id)
         val tail = if (res > 0) " (فيه ${it?.stockText(res) ?: res} محجوز في فواتير معلقة)" else ""
         toast((if (have <= 0) "⚠️ «$name» خلص من المخزون" else "⚠️ المتاح من «$name» ${it?.stockText(have) ?: have} بس") + tail)
+        if (have <= 0 && it != null) altFor = it
         return false
     }
 
@@ -342,6 +344,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     looseFor?.let { li ->
         LooseWeightDialog(li, stockOf(li.id), onAdd = { q -> addMilli(li, q); looseFor = null }, onDismiss = { looseFor = null }, toast = toast)
+    }
+    altFor?.let { base ->
+        AlternativesDialog(base, store.alternativesInStock(base.id), onAdd = { alt ->
+            altFor = null
+            if (alt.loose) looseFor = alt else addMilli(alt, 1)
+        }, onDismiss = { altFor = null })
     }
     if (showLow) {
         val lowItems = items.filter { it.low }
@@ -1772,4 +1780,34 @@ private fun VChip(text: String, on: Boolean, onClick: () -> Unit) {
             .clickable { onClick() }
             .padding(horizontal = dp(18), vertical = dp(12))
     ) { Text(text, color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body) }
+}
+
+/** بدايل الصنف لما يخلص: الكاشير بيشوف المتاح فعلًا ويضيفه بضغطة */
+@Composable
+private fun AlternativesDialog(base: Item, alts: List<Item>, onAdd: (Item) -> Unit, onDismiss: () -> Unit) {
+    WideAlertDialog(width = 640,
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق", fontSize = fs(19), fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("بدايل «" + base.name + "»", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(590)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("الصنف خلص. دي البدايل المتاحة في المحل دلوقتي:",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                if (alts.isEmpty()) {
+                    Text("مفيش بديل متاح دلوقتي. اتكلم مع المسؤول عن المخزون.",
+                        color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                alts.forEach { alt ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(3)), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(alt.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("باقي " + alt.stockText(alt.qty) + " · " + money(alt.salePrice) + " ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                        GhostBtn("ضيف", { onAdd(alt) }, Modifier.width(dp(90)), height = 44)
+                    }
+                }
+            }
+        }
+    )
 }

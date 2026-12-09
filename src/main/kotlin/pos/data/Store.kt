@@ -310,6 +310,9 @@ class Store(val dir: File = dataDir()) {
     fun rawJson(): String = json.encodeToString(Db.serializer(), db)
 
     /** استرجاع من نسخة: بنتأكد إنها سليمة، وبنحفظ نسخة من الحالي الأول. بيرجع null لو تمام */
+    // ملاحظة: النسخ الاحتياطية فيها بيانات المحل بس (مفيش licence.json ولا توكن جواها).
+    // لو اتضاف يومًا استرجاع لمجلد كامل، لازم التوكن الجاي منه يتحقق بـ Licence.verifyToken
+    // (توقيع + بصمة الجهاز + الإيميل) قبل ما يتقبل، عشان نسخة قديمة ماترجّعش ترخيص منتهي.
     fun restoreFrom(text: String): String? {
         val d = try { withLayers(withUsernames(json.decodeFromString(Db.serializer(), text))) } catch (t: Throwable) { return "النسخة دي تالفة" }
         try { if (file.exists()) file.copyTo(File(dir, "shop-before-restore-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
@@ -1440,7 +1443,7 @@ class Store(val dir: File = dataDir()) {
     fun setBusinessType(type: String, applyDefaults: Boolean): Boolean {
         if (db.settings.businessType.isNotBlank()) return false
         val t = BusinessTypes.of(type)
-        mutate { d ->
+        return mutate { d ->
             var st = d.settings.copy(businessType = t.id)
             if (applyDefaults) {
                 t.loose?.let { st = st.copy(looseItems = it) }
@@ -1450,7 +1453,6 @@ class Store(val dir: File = dataDir()) {
             }
             d.copy(settings = st)
         }
-        return true
     }
 
     /**
@@ -1459,8 +1461,7 @@ class Store(val dir: File = dataDir()) {
      */
     fun switchBusinessType(type: String): Boolean {
         if (BusinessTypes.all.none { it.id == type }) return false
-        mutate { d -> d.copy(settings = d.settings.copy(businessType = type)) }
-        return true
+        return mutate { d -> d.copy(settings = d.settings.copy(businessType = type)) }
     }
 
     // ---------------- بلايستيشن كافيه ----------------

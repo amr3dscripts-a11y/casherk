@@ -28,7 +28,10 @@ fun BusinessTypeChooser(store: Store, toast: (String) -> Unit, firstRun: Boolean
                     .border(BorderStroke(dp(if (on) 2.4f else 1.2f), if (on) Pal.tealDeep else Pal.hair), RoundedCornerShape(dp(12)))
                     .clickable {
                         if (store.db.settings.businessType == t.id) return@clickable
-                        if (firstRun && t.id == "general") { store.setBusinessType("general", false); toast("اتحفظ: عام"); onDone() } else pending = t
+                        if (firstRun && t.id == "general") {
+                            if (store.setBusinessType("general", false)) { toast("اتحفظ: عام"); onDone() }
+                            else toast(store.writeBlockReason() ?: store.writeFailed() ?: "نوع النشاط ماتحفظش — حاول تاني")
+                        } else pending = t
                     }.padding(horizontal = dp(16), vertical = dp(10))
             ) {
                 Text(t.label, color = if (on) Pal.tealDeep else Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)

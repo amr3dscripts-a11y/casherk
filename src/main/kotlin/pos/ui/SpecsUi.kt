@@ -28,6 +28,9 @@ fun SpecsDialog(store: Store, item: Item, user: User?, onClose: () -> Unit, toas
     var f6 by remember(live.id) { mutableStateOf(val0("اللون")) }
     var roll by remember(live.id) { mutableStateOf(if (live.rollSize > 0) live.rollSize.toString() else "") }
     var unitsTxt by remember(live.id) { mutableStateOf(live.units.joinToString("، ") { it.name + "=" + it.factor }) }
+    var t1 by remember(live.id) { mutableStateOf(if ((live.tierPrices.getOrNull(0) ?: 0.0) > 0) num0(live.tierPrices[0]) else "") }
+    var t2 by remember(live.id) { mutableStateOf(if ((live.tierPrices.getOrNull(1) ?: 0.0) > 0) num0(live.tierPrices[1]) else "") }
+    var t3 by remember(live.id) { mutableStateOf(if ((live.tierPrices.getOrNull(2) ?: 0.0) > 0) num0(live.tierPrices[2]) else "") }
     var alts by remember(live.id) {
         mutableStateOf(live.altItemIds.mapNotNull { id -> store.liveItems.firstOrNull { it.id == id }?.code?.ifBlank { null } ?: store.liveItems.firstOrNull { it.id == id }?.name }.joinToString("، "))
     }
@@ -48,6 +51,10 @@ fun SpecsDialog(store: Store, item: Item, user: User?, onClose: () -> Unit, toas
                     store.liveItems.firstOrNull { it.code.trim() == t || it.name.trim() == t || it.barcode.trim() == t }?.id
                 }
                 store.setItemAlternatives(live.id, ids)
+                store.setItemTierPrices(live.id, listOf(
+                    t1.replace(",", "").toDoubleOrNull() ?: 0.0,
+                    t2.replace(",", "").toDoubleOrNull() ?: 0.0,
+                    t3.replace(",", "").toDoubleOrNull() ?: 0.0))
                 if (user?.role == "manager") {
                     val us = unitsTxt.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }.mapNotNull { t ->
                         val n = t.substringBefore("=").trim()
@@ -86,6 +93,15 @@ fun SpecsDialog(store: Store, item: Item, user: User?, onClose: () -> Unit, toas
                     BigField(tech, { v -> tech = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر الفني", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
                     BigField(contr, { v -> contr = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر المقاول", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
                 }
+                val tn = store.tierNames()
+                Text("أسعار شرائح الجملة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    BigField(t1, { v -> t1 = v.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, tn[1], Modifier.weight(1f), height = 54, keyboardNumbers = true)
+                    BigField(t2, { v -> t2 = v.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, tn[2], Modifier.weight(1f), height = 54, keyboardNumbers = true)
+                    BigField(t3, { v -> t3 = v.filter { ch -> ch.isDigit() || ch == '.' }.take(8) }, tn[3], Modifier.weight(1f), height = 54, keyboardNumbers = true)
+                }
+                Text("سايب فاضي = بياخد سعر التجزئة (" + money(live.salePrice) + " ج.م).",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 if (user?.role == "manager") {
                     Text("الوحدات (للمدير)", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                     BigField(unitsTxt, { v -> unitsTxt = v.take(120) }, "قطعة=1، علبة=12، كرتونة=120", Modifier.width(dp(660)), height = 54)

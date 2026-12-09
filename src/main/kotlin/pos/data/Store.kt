@@ -3099,6 +3099,55 @@ class Store(val dir: File = dataDir()) {
         .groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
         .mapValues { (_, v) -> Math.round(v.sumOf { it.total } * 100.0) / 100.0 }
 
+    // ---------- عهدة نقدية للمندوب ----------
+    /** رصيد العهدة اللي مع المندوب */
+    fun repFloatBalance(rep: String): Double {
+        val r = rep.trim()
+        val out = db.repFloats.filter { it.rep == r && it.kind == "out" }.sumOf { it.amount }
+        val back = db.repFloats.filter { it.rep == r && it.kind == "in" }.sumOf { it.amount }
+        return Math.round((out - back) * 100.0) / 100.0
+    }
+    fun repFloats(rep: String? = null): List<RepFloat> =
+        db.repFloats.filter { rep == null || it.rep == rep.trim() }.sortedByDescending { it.id }
+    /** تسليم عهدة للمندوب: بتخرج من الدرج كمصروف «عهدة مندوب»، فبتخضع لنفس بوابات الدرج */
+    fun giveRepFloat(rep: String, amount: Double, by: User?, note: String = ""): String? {
+        val r = rep.trim()
+        if (r.isBlank()) return "اكتب اسم المندوب"
+        if (amount <= 0) return "اكتب المبلغ"
+        val err = addExpense("عهدة مندوب", amount, "عهدة لـ " + r + (if (note.isBlank()) "" else " · " + note), by, Pay.CASH, r)
+        if (err != null) return err
+        val expId = db.expenses.lastOrNull()?.id ?: 0L
+        mutate { d -> d.copy(repFloats = d.repFloats + RepFloat((d.repFloats.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), r, amount, "out", by?.name ?: "", note.trim(), expId)) }
+        return null
+    }
+    /** رجوع عهدة من المندوب: بتتحول إيداع في الدرج، وبتنقص من العهدة اللي معاه */
+    fun returnRepFloat(rep: String, amount: Double, by: User?, note: String = ""): String? {
+        val r = rep.trim()
+        if (r.isBlank()) return "اكتب اسم المندوب"
+        if (amount <= 0) return "اكتب المبلغ"
+        val have = repFloatBalance(r)
+        if (amount > have + 0.001) return "العهدة اللي مع " + r + " هي " + "%.2f".format(have) + " ج.م بس"
+        mutate { d ->
+            d.copy(drawerDeposits = d.drawerDeposits + DrawerDeposit(d.nextDrawerDeposit, nowStamp(), amount,
+                    "رجوع عهدة — " + r + (if (note.isBlank()) "" else " · " + note), by?.id ?: "", by?.name ?: "", workDay()),
+                nextDrawerDeposit = d.nextDrawerDeposit + 1,
+                repFloats = d.repFloats + RepFloat((d.repFloats.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), r, amount, "in", by?.name ?: "", note.trim(), 0L))
+        }
+        return null
+    }
+    /** عمولة المندوب على التحصيل في فترة (نسبة من الإعدادات) */
+    fun repCommission(rep: String, fromIso: String, toIso: String): Double {
+        val pct = db.settings.repCommissionPct
+        if (pct <= 0.0) return 0.0
+        val r = rep.trim()
+        val collected = db.deliveries.filter {
+            it.status == "delivered" && it.payment == "cod" &&
+                (if (it.repName.isBlank()) "من غير مندوب" else it.repName) == r &&
+                it.deliveredAt >= fromIso && it.deliveredAt <= toIso
+        }.sumOf { it.total }
+        return Math.round(collected * pct / 100.0 * 100.0) / 100.0
+    }
+
     /** تقفيل درج مندوب مع ورديته: بيسجل المبلغ وبيعلّم طلباته مقفولة. بيرجع رسالة للكاشير */
     fun settleRepCash(rep: String, by: User?): String {
         val orders = db.deliveries.filter {

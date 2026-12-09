@@ -331,6 +331,7 @@ data class Settings(
     val kitchenPrepMin: Int = 15,          // وقت التحضير المتوقع للطلب بالمطاعم (شاشة المطبخ بتنبه بعد كده)
     val hasHall: Boolean = false,          // الحلويات: «فيه صالة» — بيفعّل الطاولات والطلبات المفتوحة زي المطعم (مقفول افتراضيًا)
     val deliveryEnabled: Boolean = false,  // التوصيل متفعّل للنشاط (ملابس وموبايلات: بيتفعّل من الإعدادات)
+    val repCommissionPct: Double = 0.0,     // عمولة المندوب: نسبة من التحصيل (0 = مفيش عمولة)
     val deliveryAreaFees: Map<String, Double> = emptyMap(),  // سعر مقترح لكل منطقة — اقتراح بس، الكاشير بيغيّره أو يخليه صفر
     val deliveryApps: List<DeliveryApp> = emptyList(),       // تطبيقات التوصيل: أسماء ونسب يضيفها المدير
     val autoPrint: Boolean = true,        // طباعة تلقائية بعد البيع على الطابعة الافتراضية (الإعدادات للمدير بس، وتشتغل مع كل البائعين)
@@ -676,6 +677,12 @@ data class Coil(
     val lifeDays: Int = 14            // عمر الكويل التقريبي بالأيام (لتنبيه التغيير)
 )
 
+/** عهدة نقدية للمندوب: خرجت من الدرج أو رجعت له */
+@Serializable
+data class RepFloat(val id: Long, val ts: String, val rep: String, val amount: Double,
+                    val kind: String = "out",     // out = عهدة خرجت للمندوب | in = رجعت للدرج
+                    val byName: String = "", val note: String = "", val expenseId: Long = 0L)
+
 /** تسليم درج مندوب: المبلغ اللي كان معاه واتقفل */
 @Serializable
 data class RepSettlement(
@@ -765,6 +772,7 @@ data class Db(
     val adjustments: List<StockAdjust> = emptyList(),
     val transfers: List<StockTransfer> = emptyList(),
     val vanOrders: List<VanOrder> = emptyList(),
+    val repFloats: List<RepFloat> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
     val purchases: List<Purchase> = emptyList(),

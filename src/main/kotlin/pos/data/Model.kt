@@ -764,6 +764,7 @@ data class Db(
     val stocktake: StockCount? = null,
     val adjustments: List<StockAdjust> = emptyList(),
     val transfers: List<StockTransfer> = emptyList(),
+    val vanOrders: List<VanOrder> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
     val purchases: List<Purchase> = emptyList(),
@@ -866,6 +867,16 @@ data class StockAdjust(val id: Long, val ts: String, val itemId: String, val ite
 @Serializable
 data class StockTransfer(val id: Long, val ts: String, val itemId: String, val itemName: String, val qty: Int, val byName: String,
                          val unit: Int = 1, val units: Int = 0, val from: String = "wh", val to: String = "shop")
+
+/** أمر تحميل أو رجوع للعربية: مستند واحد بسطوره، بيتطبع ويتسجل باسم اللي عمله */
+@Serializable
+data class VanOrder(val id: Long, val ts: String, val kind: String = "load", val from: String = "wh", val to: String = "van",
+                    val byName: String = "", val note: String = "", val lines: List<VanOrderLine> = emptyList())
+
+/** سطر في أمر التحميل/الرجوع */
+@Serializable
+data class VanOrderLine(val itemId: String, val itemName: String, val qty: Int, val scale: Int = 1,
+                        val unitWord: String = "", val cost: Double = 0.0)
 
 /** مصروف: بيتخصم من كاش الدرج. النوع كلام حر. */
 @Serializable

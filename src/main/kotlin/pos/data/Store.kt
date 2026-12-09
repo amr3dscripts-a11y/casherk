@@ -2688,6 +2688,48 @@ class Store(val dir: File = dataDir()) {
         }
         return null
     }
+    data class VanLineReq(val itemId: String, val qty: Int)
+    /** ترحيل أمر تحميل أو رجوع: بيتحقق من كل السطور الأول، وبعدين بينفذ ويحفظ المستند مرة واحدة */
+    fun postVanOrder(kind: String, from: String, to: String, lines: List<VanLineReq>, by: User?, note: String = ""): Pair<String?, Long?> {
+        if (lines.isEmpty()) return "مفيش سطور في الأمر" to null
+        if (from == to) return "المكان اللي رايح له هو نفسه اللي جاي منه" to null
+        val d0 = db
+        val need = mutableMapOf<String, Int>()
+        lines.forEach { need[it.itemId] = (need[it.itemId] ?: 0) + it.qty }
+        need.forEach { (id, q) ->
+            if (q <= 0) return "فيه سطر بكمية صفر" to null
+            val it0 = d0.items.firstOrNull { it.id == id } ?: return "الصنف مش موجود" to null
+            if (q > qtyAt(it0, from)) return ("الكمية أكبر من اللي في " + placeName(from) + " — " + it0.name + ": " + it0.stockText(qtyAt(it0, from))) to null
+        }
+        val orderId = (d0.vanOrders.maxOfOrNull { it.id } ?: 0L) + 1
+        mutate { d ->
+            var ls = d.layers
+            var nextL = d.nextLayer
+            var items = d.items
+            var tId = d.transfers.size.toLong() + 1
+            val moves = mutableListOf<StockTransfer>()
+            val orderLines = mutableListOf<VanOrderLine>()
+            lines.filter { it.qty > 0 }.forEach { req ->
+                val it0 = items.firstOrNull { it.id == req.itemId }
+                if (it0 != null) {
+                    val (l2, n2) = fifoMove(ls, nextL, it0.id, req.qty, it0.buyPrice)
+                    ls = l2
+                    nextL = n2
+                    items = items.map { x -> if (x.id != it0.id) x else withQty(withQty(x, from, qtyAt(x, from) - req.qty), to, qtyAt(x, to) + req.qty) }
+                    moves += StockTransfer(tId++, nowStamp(), it0.id, it0.name, req.qty, by?.name ?: "", 1, req.qty, from, to)
+                    orderLines += VanOrderLine(it0.id, it0.name, req.qty, it0.scale, it0.unitWord, it0.buyPrice)
+                }
+            }
+            d.copy(items = items, layers = ls, nextLayer = nextL, transfers = d.transfers + moves,
+                vanOrders = d.vanOrders + VanOrder(orderId, nowStamp(), kind, from, to, by?.name ?: "", note, orderLines))
+        }
+        return null to orderId
+    }
+    fun vanOrder(id: Long): VanOrder? = db.vanOrders.firstOrNull { it.id == id }
+    fun vanOrders(): List<VanOrder> = db.vanOrders.sortedByDescending { it.id }
+    /** قيمة أمر التحميل بالتكلفة */
+    fun vanOrderValue(o: VanOrder): Double = Math.round(o.lines.sumOf { it.qty * it.cost / it.scale.coerceAtLeast(1) } * 100.0) / 100.0
+
     /** رصيد العربية لصنف */
     fun vanQty(itemId: String): Int = db.items.firstOrNull { it.id == itemId }?.vqty ?: 0
     /** قيمة بضاعة العربية بسعر التكلفة */

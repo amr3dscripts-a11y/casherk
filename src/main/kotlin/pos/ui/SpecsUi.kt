@@ -27,6 +27,9 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
     var f5 by remember(live.id) { mutableStateOf(val0("الواط")) }
     var f6 by remember(live.id) { mutableStateOf(val0("اللون")) }
     var roll by remember(live.id) { mutableStateOf(if (live.rollSize > 0) live.rollSize.toString() else "") }
+    var alts by remember(live.id) {
+        mutableStateOf(live.altItemIds.mapNotNull { id -> store.liveItems.firstOrNull { it.id == id }?.code?.ifBlank { null } ?: store.liveItems.firstOrNull { it.id == id }?.name }.joinToString("، "))
+    }
     var tech by remember(live.id) { mutableStateOf(num0(live.techPrice)) }
     var contr by remember(live.id) { mutableStateOf(num0(live.contractorPrice)) }
     val vals = listOf(f1, f2, f3, f4, f5, f6)
@@ -40,6 +43,10 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
                     tech.replace(",", "").toDoubleOrNull() ?: 0.0,
                     contr.replace(",", "").toDoubleOrNull() ?: 0.0,
                     roll.toIntOrNull() ?: 0)
+                val ids = alts.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }.mapNotNull { t ->
+                    store.liveItems.firstOrNull { it.code.trim() == t || it.name.trim() == t || it.barcode.trim() == t }?.id
+                }
+                store.setItemAlternatives(live.id, ids)
                 if (err != null) { toast(err); return@TextButton }
                 toast("اتحفظت المقاسات وأسعار الفئات")
                 onClose()
@@ -69,6 +76,10 @@ fun SpecsDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -
                     BigField(tech, { v -> tech = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر الفني", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
                     BigField(contr, { v -> contr = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "سعر المقاول", Modifier.width(dp(330)), height = 54, keyboardNumbers = true)
                 }
+                Text("البديل", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                BigField(alts, { v -> alts = v.take(120) }, "كود أو اسم البديل (بينهم فاصلة)", Modifier.width(dp(660)), height = 54)
+                Text("لو الصنف ده خلص، البديل بيظهر للكاشير يبيعه مكانه.",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 Text("اللفة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     BigField(roll, { v -> roll = v.filter { c -> c.isDigit() }.take(5) }, "متر في اللفة", Modifier.width(dp(220)), height = 54, keyboardNumbers = true)

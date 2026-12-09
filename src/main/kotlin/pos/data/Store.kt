@@ -992,7 +992,7 @@ class Store(val dir: File = dataDir()) {
 
     fun upsertItem(item: Item): String? {
         // الباب اللي بيتقفل: صنف بوحدة أو قسم أو نوع مش من نشاط المحل مايتحفظش، والسبب بيرجع للشاشة
-        BizSchema.checkItem(db.settings, item)?.let { return it }
+        BizSchema.checkItem(db.settings, item, isNew = db.items.none { it.id == item.id })?.let { return it }
         mutate { d0 ->
         // الصنف بيتختم بنوع النشاط اللي اتعمل فيه، فمابيختلطش مع نوع تاني
         val it2 = if (item.type.isBlank()) item.copy(type = BusinessTypes.effective(d0.settings)) else item
@@ -1500,6 +1500,7 @@ class Store(val dir: File = dataDir()) {
 
     /** نفس التحويل بس بيرجع السبب لو اترفض — الأصناف اللي من نشاط تاني بتمنع التحويل بدل ما تتسرّب */
     fun switchBusinessTypeWhy(type: String): String? {
+        beginWrite()?.let { return it }
         if (BusinessTypes.all.none { it.id == type }) return "نوع محل غير معروف"
         val target = db.settings.copy(businessType = type)
         val bad = BizSchema.violations(target, db.items)

@@ -83,11 +83,18 @@ object BizSchema {
         else -> u
     }
 
-    /** سبب رفض الصنف أو null لو مطابق لمخطط نشاطه */
-    fun checkItem(s: Settings, item: Item): String? {
+    /**
+     * سبب رفض الصنف أو null لو مطابق لمخطط نشاطه.
+     * `isNew` = صنف جديد بيتعمل دلوقتي: ساعتها ختم النشاط بيتفحص كمان.
+     * الصنف الموجود قبل كده بيتفحص على وحدته وقسمه بس، عشان تعديل صنف قديم مايتقفلش بسبب ختم قديم.
+     */
+    fun checkItem(s: Settings, item: Item, isNew: Boolean = false): String? {
+        // نوع المحل ما اتحددش = مفيش نشاط نعلن عليه قيود: الوزن واللتر بيفضلوا شغالين زي الأول.
+        // القيود بتشتغل أول ما النشاط يتحدد، واللي نوعه «عام» بياخد مخطط «عام» بحدوده.
+        if (s.businessType.isBlank()) return null
         val sch = of(s)
         val type = BusinessTypes.effective(s)
-        if (item.type.isNotBlank() && item.type != type) {
+        if (isNew && item.type.isNotBlank() && item.type != type) {
             return "الصنف ده متسجل على نشاط تاني («" + BusinessTypes.of(item.type).label + "») — ماينفعش يتحفظ في محل «" + BusinessTypes.of(type).label + "»"
         }
         val u = if (item.unitType.isBlank()) "piece" else item.unitType
@@ -101,7 +108,10 @@ object BizSchema {
         return null
     }
 
-    /** الأصناف الحالية المخالفة لمخطط النشاط */
+    /** الأصناف الحالية المخالفة لمخطط النشاط (وحدة أو قسم بس — ختم النشاط مش مخالفة) */
     fun violations(s: Settings, items: List<Item>): List<Item> =
         items.filter { !it.archived && checkItem(s, it) != null }
+
+    /** سبب المخالفة لصنف موجود، من غير فحص ختم النشاط (بيتستخدم في التقرير والتحويل) */
+    fun shapeWhy(s: Settings, item: Item): String? = checkItem(s, item, isNew = false)
 }

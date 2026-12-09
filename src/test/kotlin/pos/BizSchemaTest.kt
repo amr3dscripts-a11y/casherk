@@ -38,7 +38,7 @@ class BizSchemaTest {
         val s = store()
         s.setBusinessType("play", true)
         val tea = s.addItem("شاي", "مشروبات", 15.0, 5.0, "2026-01-01", 10, 2)
-        assertNotNull(BizSchema.checkItem(s.db.settings, tea.copy(type = "super")), "صنف مختوم على سوبر ماركت مايتحفظش في بلايستيشن")
+        assertNotNull(BizSchema.checkItem(s.db.settings, tea.copy(type = "super"), isNew = true), "صنف جديد مختوم على سوبر ماركت مايتحفظش في بلايستيشن")
     }
 
     @Test fun saveIsActuallyBlocked() {

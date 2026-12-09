@@ -3099,6 +3099,85 @@ class Store(val dir: File = dataDir()) {
         .groupBy { if (it.repName.isBlank()) "من غير مندوب" else it.repName }
         .mapValues { (_, v) -> Math.round(v.sumOf { it.total } * 100.0) / 100.0 }
 
+    // ---------- أمانة: بضاعة مع مندوب أو فني بتتسوّى كاش ورجوع ----------
+    data class ConsignReq(val itemId: String, val qty: Int)
+    /** تسليم أمانة: البضاعة بتخرج من المخزون ومعاها تكلفتها، والمستند بيتسجل باسم اللي خدها */
+    fun giveConsignment(holder: String, lines: List<ConsignReq>, by: User?, from: String = "shop", note: String = ""): Pair<String?, Long?> {
+        val h = holder.trim()
+        if (h.isBlank()) return "اكتب اسم اللي هياخد الأمانة" to null
+        if (lines.isEmpty()) return "مفيش سطور في الأمانة" to null
+        val need = mutableMapOf<String, Int>()
+        lines.forEach { need[it.itemId] = (need[it.itemId] ?: 0) + it.qty }
+        need.forEach { (id, q) ->
+            if (q <= 0) return "فيه سطر بكمية صفر" to null
+            val it0 = db.items.firstOrNull { it.id == id } ?: return "الصنف مش موجود" to null
+            if (q > qtyAt(it0, from)) return ("الكمية أكبر من اللي في " + placeName(from) + " — " + it0.name + ": " + it0.stockText(qtyAt(it0, from))) to null
+        }
+        val cid = (db.consignments.maxOfOrNull { it.id } ?: 0L) + 1
+        mutate { d ->
+            var items = d.items
+            var ls = d.layers
+            var nextL = d.nextLayer
+            val cl = mutableListOf<VanOrderLine>()
+            lines.filter { it.qty > 0 }.forEach { r ->
+                val it0 = items.firstOrNull { it.id == r.itemId }
+                if (it0 != null) {
+                    val (l2, n2) = fifoMove(ls, nextL, it0.id, r.qty, it0.buyPrice)
+                    ls = l2
+                    nextL = n2
+                    items = items.map { x -> if (x.id != it0.id) x else withQty(x, from, qtyAt(x, from) - r.qty) }
+                    cl += VanOrderLine(it0.id, it0.name, r.qty, it0.scale, it0.unitWord, it0.buyPrice)
+                }
+            }
+            d.copy(items = items, layers = ls, nextLayer = nextL,
+                consignments = d.consignments + Consignment(cid, nowStamp(), h, from, cl, false, "", emptyMap(), 0.0, by?.name ?: "", "", note.trim()))
+        }
+        return null to cid
+    }
+    fun consignment(id: Long): Consignment? = db.consignments.firstOrNull { it.id == id }
+    fun consignmentsOpen(): List<Consignment> = db.consignments.filter { !it.settled }.sortedByDescending { it.id }
+    fun consignments(): List<Consignment> = db.consignments.sortedByDescending { it.id }
+    /** اللي لسه مع المندوب من الأمانة (بالقطع) */
+    fun consignmentOutstanding(c: Consignment): Int =
+        c.lines.sumOf { it.qty } - c.returnedQty.values.sum()
+    /** قيمة الأمانة بسعر التكلفة */
+    fun consignmentValue(c: Consignment): Double =
+        Math.round(c.lines.sumOf { it.qty * it.cost / it.scale.coerceAtLeast(1) } * 100.0) / 100.0
+    /** تسوية أمانة: اللي رجع بيتحط تاني في المخزون بتكلفته، والكاش بيتحول إيداع في الدرج */
+    fun settleConsignment(id: Long, returned: Map<String, Int>, cash: Double, by: User?, note: String = ""): String? {
+        val c = consignment(id) ?: return "الأمانة مش موجودة"
+        if (c.settled) return "الأمانة دي متسوّاة خلاص"
+        val cashV = Math.round(cash * 100.0) / 100.0
+        if (cashV < 0) return "الكاش مينفعش يكون أقل من صفر"
+        val back = returned.filter { e -> e.value > 0 }
+        back.forEach { (iid, q) ->
+            val line = c.lines.firstOrNull { it.itemId == iid }
+            if (line == null) return "الصنف " + iid + " مش في الأمانة دي"
+            if (q > line.qty) return "الرجوع أكبر من اللي خده " + line.itemName
+        }
+        mutate { d ->
+            var items = d.items
+            var ls = d.layers
+            var nextL = d.nextLayer
+            back.forEach { (iid, q) ->
+                val it0 = items.firstOrNull { it.id == iid }
+                if (it0 != null) {
+                    items = items.map { x -> if (x.id != iid) x else withQty(x, c.from, qtyAt(x, c.from) + q) }
+                    ls = ls + CostLayer(nextL, iid, nowStamp(), q, q, c.lines.firstOrNull { it.itemId == iid }?.cost ?: it0.buyPrice, c.from)
+                    nextL += 1
+                }
+            }
+            d.copy(items = items, layers = ls, nextLayer = nextL,
+                drawerDeposits = if (cashV > 0) d.drawerDeposits + DrawerDeposit(d.nextDrawerDeposit, nowStamp(), cashV,
+                    "تحصيل أمانة — " + c.holder + (if (note.isBlank()) "" else " · " + note), by?.id ?: "", by?.name ?: "", workDay()) else d.drawerDeposits,
+                nextDrawerDeposit = if (cashV > 0) d.nextDrawerDeposit + 1 else d.nextDrawerDeposit,
+                consignments = d.consignments.map {
+                    if (it.id != id) it else it.copy(settled = true, settledAt = nowStamp(), returnedQty = back, cash = cashV, settledBy = by?.name ?: "")
+                })
+        }
+        return null
+    }
+
     // ---------- عهدة نقدية للمندوب ----------
     /** رصيد العهدة اللي مع المندوب */
     fun repFloatBalance(rep: String): Double {

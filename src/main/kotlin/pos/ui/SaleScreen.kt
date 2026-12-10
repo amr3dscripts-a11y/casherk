@@ -946,6 +946,9 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     val offer = if (removed) null else matched.firstOrNull()
     val discount = store.discountFor(offer, lines)
     val finalTotal = total - discount + service
+    // عربون حجز الطاولة: اتحصّل قبل كده، فبيتخصم من المطلوب — وإلا الكاشير هياخده من العميل تاني
+    val prepaidDep = if (TableState.active > 0 && TableState.bookingDeposit > 0.004)
+        Math.round(Math.min(TableState.bookingDeposit, finalTotal) * 100.0) / 100.0 else 0.0
     val belowCost = store.offerBelowCost(offer, lines)
     val eligible = if (offer != null) store.eligibleTotal(offer, lines) else 0.0
     val cash = Pay.isCash(method) && !splitOn
@@ -956,8 +959,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var scanRaw by remember { mutableStateOf("") }
     var useBal by remember { mutableStateOf(true) }
     val credAvail = if (customerId.isNotBlank()) store.custCredit(customerId) else 0.0
-    val balApplied = if (useBal && !keepChange && !credit && (cash || splitOn)) Math.round(Math.min(credAvail, finalTotal) * 100.0) / 100.0 else 0.0
-    val due = finalTotal - balApplied + if (dOn && cash) feeVal else 0.0
+    val balApplied = if (useBal && !keepChange && !credit && (cash || splitOn)) Math.round(Math.min(credAvail, (finalTotal - prepaidDep).coerceAtLeast(0.0)) * 100.0) / 100.0 else 0.0
+    val due = Math.round((finalTotal - prepaidDep - balApplied) * 100.0) / 100.0 + if (dOn && cash) feeVal else 0.0
     val defaultReceived = if (due % 1.0 == 0.0) due.toInt().toString() else due.toString()
     val received = receivedRaw ?: defaultReceived
     val lastComm = store.commDefault(method)
@@ -982,7 +985,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         val a = Math.round((partRaw[m]?.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
         if (a > 0.004) PayPart(m, a, if (Pay.isCash(m)) 0.0 else commOf(m)) else null
     }
-    val splitRem = Math.round((finalTotal - balApplied - splitParts.sumOf { it.amount }) * 100.0) / 100.0
+    val splitRem = Math.round((finalTotal - prepaidDep - balApplied - splitParts.sumOf { it.amount }) * 100.0) / 100.0
     val splitOwed = if (splitOn && splitRem > 0.004) splitRem else 0.0
     val splitOver = splitOn && splitRem < -0.004
     val needCust = if (splitOn) splitOwed > 0.004 else credit || (partial && askCredit == true)
@@ -1175,6 +1178,11 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     Text("رسوم الخدمة (" + (if (servicePct == Math.floor(servicePct)) servicePct.toInt().toString() else servicePct.toString()) + "%)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
                     Text("+${money(service)} ج.م", color = Pal.ink2, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                if (prepaidDep > 0.004) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text("عربون الحجز (مدفوع مقدمًا)", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.weight(1f))
+                    Text("−${money(prepaidDep)} ج.م", color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text(if (cash && dOn) "المطلوب (فاتورة + توصيل)" else "المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)

@@ -76,7 +76,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: OdyCash-exe-1.1.${{ github.run_number }}
+          name: Odycash-exe-1.1.${{ github.run_number }}
           path: build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
           retention-days: 7

@@ -5,7 +5,7 @@ package pos
  * لو الاسم اتغير، غيّر NAME و SUB هنا، وكمان packageName و menuGroup في build.gradle.kts.
  */
 object AppInfo {
-    const val NAME = "OdyCash"
+    const val NAME = "Odycash"
     const val SUB = "كاشير المحلات"
     const val VERSION = BuildVer.V
     // صفحة «عن البرنامج»: الدعم والجهة اللي بتقدم الخدمة

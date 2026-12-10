@@ -62,12 +62,12 @@ compose.desktop {
         mainClass = "pos.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
-            packageName = "OdyCash"
+            packageName = "Odycash"
             packageVersion = appVersion
-            description = "OdyCash - mobile shop cashier"
+            description = "Odycash - mobile shop cashier"
             modules("java.net.http", "jdk.httpserver", "java.sql", "java.naming", "jdk.unsupported", "java.logging", "java.xml", "jdk.localedata", "java.desktop")
             windows {
-                menuGroup = "OdyCash"
+                menuGroup = "Odycash"
                 shortcut = true
                 iconFile.set(project.file("src/main/resources/brand/ody.ico"))
                 perUserInstall = true

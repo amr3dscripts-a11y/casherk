@@ -179,7 +179,7 @@ object Update {
     /** تثبيت صامت تمامًا وإعادة تشغيل تلقائية: المثبّت بيشتغل من غير أي نافذة (VERYSILENT)، والبرنامج بيفتح تاني بعدها بنفسه */
     fun installAndExit(installer: File) {
         try {
-            // بعد التسمية OdyCash بقى في مجلد تاني: بنجرب الجديد الأول، وبعده القديم (محل لسه على 1.0.x)، وبعدهم الملف اللي شغال دلوقتي
+            // بعد التسمية Odycash بقى في مجلد تاني: بنجرب الجديد الأول، وبعده القديم (محل لسه على 1.0.x)، وبعدهم الملف اللي شغال دلوقتي
             val appExe = ProcessHandle.current().info().command().orElse((System.getenv("LOCALAPPDATA") ?: "") + "\\OdyCash\\OdyCash.exe")
             val bat = File(installer.parentFile, "run-update-${installer.nameWithoutExtension}.bat")
             val log = File(installer.parentFile, "update-log.txt")
@@ -192,7 +192,7 @@ object Update {
                     "start \"\" /wait \"${installer.absolutePath}\" /qn /norestart\r\n" +
                     "echo installer-exit %errorlevel% >> \"${log.absolutePath}\"\r\n" +
                     "timeout /t 3 /nobreak >nul\r\n" +
-                    "if exist \"$local\\OdyCash\\OdyCash.exe\" (start \"\" \"$local\\OdyCash\\OdyCash.exe\") else if exist \"$local\\Casherk\\Casherk.exe\" (start \"\" \"$local\\Casherk\\Casherk.exe\") else (start \"\" \"$appExe\")\r\n" +
+                    "if exist \"$local\\Odycash\\Odycash.exe\" (start \"\" \"$local\\Odycash\\Odycash.exe\") else if exist \"$local\\OdyCash\\OdyCash.exe\" (start \"\" \"$local\\OdyCash\\OdyCash.exe\") else if exist \"$local\\Casherk\\Casherk.exe\" (start \"\" \"$local\\Casherk\\Casherk.exe\") else (start \"\" \"$appExe\")\r\n" +
                     "echo relaunched >> \"${log.absolutePath}\"\r\n" +
                     "del \"%~f0\"\r\n"
             )

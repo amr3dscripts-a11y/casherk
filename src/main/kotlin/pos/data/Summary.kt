@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * ملخص للموبايل (للمدير بس، قراءة فقط): كاشيرك هو اللي بيحسب كل الأرقام.
+ * ملخص للموبايل (للمدير بس، قراءة فقط): اودي كاش هو اللي بيحسب كل الأرقام.
  * الملف: casherk-summary.json. المواصفات: schemaVersion 1، الفلوس جنيه (أرقام)، الكميات بالقطعة + perPack.
  */
 object Summary {

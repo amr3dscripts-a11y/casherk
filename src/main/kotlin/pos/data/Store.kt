@@ -92,13 +92,29 @@ fun money(n: Double): String {
 class Store(val dir: File = dataDir()) {
     companion object {
         /** رقم شكل البيانات الحالي. أي تغيير محتاج ترقية بياخد رقم أكبر، والترقية بتمشي للأمام بس */
-        const val SCHEMA_CURRENT = 2
+        const val SCHEMA_CURRENT = 3
     }
 
     /** خطوات الترقية: (من رقم → الخطوة اللي بتوصّل للرقم اللي بعده). بتتضاف في الآخر بس، ومفيش خطوة بتمسح بيانات */
     private val migrations: List<Pair<Int, (Db) -> Db>> = listOf(
-        1 to { d -> withLayers(d) }   // v2: طبقات التكلفة FIFO لكل صنف موجود (قبل كده كانت بتتعمل بـ flag لوحده)
+        1 to { d -> withLayers(d) },  // v2: طبقات التكلفة FIFO لكل صنف موجود (قبل كده كانت بتتعمل بـ flag لوحده)
+        2 to { d -> superGroups(d) }   // v3: أقسام السوبر ماركت بقت ١٨ قسم من ورقة السوق
     )
+
+    /**
+     * v3: أقسام السوبر ماركت الـ١٨ (ألبان وأجبان · بقالة جافة · ... · سجاير وكروت وخدمات).
+     * المحل اللي نوعه سوبر ماركت وأصنافه متسجلة بالأسماء القديمة بتتسمّى بالجديد، والاسم اللي مش في
+     * الخريطة بيفضل زي ما هو — مفيش صنف بيتغيّر قسمه بغير ما نعرف، ومفيش بيانات بتتمسح.
+     */
+    private fun superGroups(d: Db): Db {
+        if (BusinessTypes.effective(d.settings) != "super") return d
+        val map = mapOf("بقالة" to "بقالة جافة", "ألبان وجبن" to "ألبان وأجبان", "حلويات وسناكس" to "سناكس وبسكويت")
+        if (d.items.none { it.group in map } && d.settings.groups.none { it in map }) return d
+        return d.copy(
+            items = d.items.map { if (it.group in map) it.copy(group = map.getValue(it.group)) else it },
+            settings = d.settings.copy(groups = d.settings.groups.map { map[it] ?: it }.distinct())
+        )
+    }
 
     private val file = File(dir, "shop.json")
 

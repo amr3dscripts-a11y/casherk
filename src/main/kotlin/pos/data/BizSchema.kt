@@ -34,7 +34,7 @@ object BizSchema {
 
     /** المخطط الافتراضي — نسخة مطابقة للملف، عشان البرنامج مايقفش لو الملف اتشال أو اتكسر */
     private val fallback: Map<String, BizTypeSchema> = mapOf(
-        "super" to BizTypeSchema(listOf("piece", "kg", "l"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أخرى"), listOf("common")),
+        "super" to BizTypeSchema(listOf("piece", "kg", "l"), listOf("ألبان وأجبان", "بقالة جافة", "زيوت وسمن", "مشروبات", "شاي وقهوة", "مخبوزات", "لحوم ودواجن", "أسماك", "خضار وفاكهة", "ديلي", "مجمدات", "سناكس وبسكويت", "حلويات ومكسرات", "منظفات", "عناية شخصية", "مستلزمات منزل وورقيات", "أدوات ومطبخ", "سجاير وكروت وخدمات", "أخرى"), listOf("common")),
         "wholesale" to BizTypeSchema(listOf("piece"), listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية", "أخرى"), listOf("common")),
         "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serial")),
         "spare" to BizTypeSchema(listOf("piece"), listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى"), listOf("common", "testing", "serial")),

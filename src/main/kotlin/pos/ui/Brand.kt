@@ -6,13 +6,13 @@ import androidx.compose.ui.Modifier
 import pos.AppInfo
 
 /**
- * شعار البرنامج نفسه (OdyCash) — ملفات جوه البرنامج، مش من بيانات المحل،
+ * شعار البرنامج نفسه (Odycash) — ملفات جوه البرنامج، مش من بيانات المحل،
  * فمابيتغيرش ولا بيتمسح لو المحل غيّر شعاره.
  */
 object Brand {
     private val cache = HashMap<String, String>()
     fun clearCache() = cache.clear()
-    /** base64 للشعار: mark = العلامة لوحدها، full = الشعار مع كلمة OdyCash */
+    /** base64 للشعار: mark = العلامة لوحدها، full = الشعار مع كلمة Odycash */
     fun b64(kind: String = "mark"): String {
         // المفتاح لازم يشيل الوضع كمان: من غيره النسخة الفاتحة بتتحفظ أول مرة وبترجع في الداكن
         val key = kind + ":" + ThemeState.dark

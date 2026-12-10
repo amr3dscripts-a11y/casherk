@@ -304,7 +304,7 @@ object Receipt {
         y += 52 + 22
         if (bw > 0) centerText(inv.id.toString(), y, f(17f, false))
         y += 30
-        centerText("الاستبدال أو الإرجاع خلال 14 يوم بفاتورة الشراء", y, f(19f, false)); y += 26
+        centerText("الاستبدال أو الإرجاع خلال ${opts.returnDays} يوم بفاتورة الشراء", y, f(19f, false)); y += 26
         y += 6
         doubleRule(y); y += 30
         }

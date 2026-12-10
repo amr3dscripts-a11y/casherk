@@ -17,7 +17,8 @@ data class PrintOpts(
     val payMethod: Boolean = true,
     val footer: Boolean = true,
     val footerText: String = "",
-    val subText: String = ""       // سطر تحت اسم المحل: تليفون المحل من الإعدادات
+    val subText: String = "",      // سطر تحت اسم المحل: تليفون المحل من الإعدادات
+    val returnDays: Int = 14       // مدة المرتجع اللي تتطبع على الإيصال (نفس إعداد شاشة المرتجع)
 ) {
     /** عرض الصورة بالنقط — الورق مقاسه بالمم والطابعة 203 نقطة/بوصة */
     val widthPx: Int get() = if (paperMm <= 58) WIDTH_58 else Receipt.WIDTH_PX
@@ -39,7 +40,8 @@ data class PrintOpts(
             payMethod = s.printPayMethod,
             footer = s.printFooter,
             footerText = s.printFooterText,
-            subText = s.shopPhone
+            subText = s.shopPhone,
+            returnDays = s.returnDays
         )
     }
 }

@@ -144,6 +144,39 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                     color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }
+        run {
+            val chg = store.changeReport()
+            if (chg.isNotEmpty() || isManager) {
+                Spacer(Modifier.height(dp(14)))
+                CardBox(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("الفكة المسجلة النهاردة", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Spacer(Modifier.weight(1f))
+                        Text("السقف التحذيري ${money(store.changeWarnCap())} ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    Spacer(Modifier.height(dp(8)))
+                    if (chg.isEmpty()) {
+                        Text("مفيش فكة مسجلة النهاردة.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                            chg.forEach { row ->
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(dp(12))).background(if (row.over) Pal.amberSoft else Pal.sand).padding(horizontal = dp(12), vertical = dp(10))) {
+                                    Text(row.sellerName, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text("${money(row.total)} ج.م", color = if (row.over) Pal.red else Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                    Text("${row.count} فاتورة فيها فكة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                                    if (row.over) Text("فوق السقف — راجعها", color = Pal.red, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
+                            }
+                        }
+                    }
+                    if (isManager) {
+                        Spacer(Modifier.height(dp(10)))
+                        var capTxt by remember { mutableStateOf(store.changeWarnCap().let { if (it == Math.floor(it)) it.toInt().toString() else it.toString() }) }
+                        BigField(capTxt, { v -> capTxt = v.filter { c -> c.isDigit() || c == '.' }.take(7); store.updateSettings { st -> st.copy(changeWarnCap = (capTxt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100000.0)) } }, "سقف تحذيري للفكة (ج.م)", Modifier.width(dp(260)), height = 50, keyboardNumbers = true)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(dp(18)))
         Row(Modifier.weight(1f)) {
             CardBox(Modifier.weight(1f).fillMaxHeight()) {

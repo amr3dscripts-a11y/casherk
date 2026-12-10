@@ -3214,6 +3214,11 @@ class Store(val dir: File = dataDir()) {
     }
     /** العميل ١٨ سنة أو أكتر؟ (لو سنة الميلاد مش معروفة بنرجع false والكاشير لازم يتأكد بالكود) */
     fun ageOk(birthYear: Int, todayIso: String = today()): Boolean = ageFromYear(birthYear, todayIso) >= 18
+    /** سبب منع البيع في الفيب لو السن مش متأكد منه (رسالة تظهر للكاشير) */
+    fun ageGateProblem(ageCheckedBy: String): String? =
+        if (ageGateRequired() && ageCheckedBy.isBlank())
+            "البيع في الفيب ١٨ سنة وطالع: لازم تأكيد إن العميل ١٨ سنة أو أكتر قبل الفاتورة."
+        else null
 
     // ---------- مقاسات كخصائص وأسعار الفئات (كهرباء وغيرها) ----------
     /** سعر الصنف حسب فئة العميل: زبون عادي / فني / مقاول */
@@ -4631,12 +4636,14 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0,
-                        stockOverrideBy: String = "", stockOverrideReason: String = ""): Long {
+                        stockOverrideBy: String = "", stockOverrideReason: String = "", ageCheckedBy: String = ""): Long {
         if (lines.isEmpty()) return 0
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {
             if (stockSaleProblem(lines) != null) return 0
         }
+        // بوابة السن في الفيب: مفيش بيع من غير تأكيد إن العميل ١٨ سنة أو أكتر، ومفيش استثناء
+        if (ageGateRequired() && ageCheckedBy.isBlank()) return 0
         // ترخيص منتهي أو ملف مش مقروء = مفيش فاتورة، والكاشير بيشوف رسالة الفشل
         if (beginWrite() != null) { writeBlocked = true; try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}; return 0 }
         val svc = Math.round(service.coerceAtLeast(0.0) * 100.0) / 100.0
@@ -4730,6 +4737,7 @@ class Store(val dir: File = dataDir()) {
                     payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     stockOverrideBy = stockOverrideBy.trim(), stockOverrideReason = stockOverrideReason.trim(),
+                    ageCheckedBy = ageCheckedBy.trim(),
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
                     workDay = workDay(), prepaid = preIn,

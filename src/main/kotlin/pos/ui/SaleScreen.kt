@@ -42,6 +42,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var vSize by remember { mutableStateOf("") }
     var vColor by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
+    var ageAsk by remember { mutableStateOf(false) }   // فيب: حوار تأكيد السن قبل الدفع
+    var ageOk by remember { mutableStateOf(false) }    // العميل ١٨ سنة أو أكتر اتأكد في الفاتورة دي
+    // التأكيد بيتشال أول ما السلة تفضى: كل فاتورة ليها تأكيدها
+    androidx.compose.runtime.LaunchedEffect(cart.isEmpty()) { if (cart.isEmpty()) ageOk = false }
     var showReturn by remember { mutableStateOf(false) }
     var showInquiry by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
@@ -190,7 +194,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (!dialogOpen) {
             when (k) {
                 Key.F1 -> { searchFocus.requestFocus(); return true }
-                Key.F2 -> { if (cart.isNotEmpty()) showPay = true; return true }
+                Key.F2 -> { if (cart.isNotEmpty()) { if (store.ageGateRequired() && !ageOk) ageAsk = true else showPay = true }; return true }
                 Key.F3 -> {
                     if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
                     return true
@@ -484,7 +488,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Spacer(Modifier.height(dp(4)))
                 TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc)
                 Spacer(Modifier.height(dp(6)))
-                PayTotalBtn(total - discountNow + svc, cart.isNotEmpty()) { if (cart.isNotEmpty()) showPay = true }
+                PayTotalBtn(total - discountNow + svc, cart.isNotEmpty()) { if (cart.isNotEmpty()) { if (store.ageGateRequired() && !ageOk) ageAsk = true else showPay = true } }
                 Spacer(Modifier.height(dp(8)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
@@ -694,6 +698,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         )
     }
 
+    if (ageAsk) {
+        WideAlertDialog(
+            width = 508,
+            onDismissRequest = { ageAsk = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "العميل ١٨ سنة أو أكتر", onClick = { ageOk = true; ageAsk = false; showPay = true }) { Text("العميل ١٨ سنة أو أكتر", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { ageAsk = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("تأكيد السن مطلوب", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = { Text("البيع في الفيب ١٨ سنة وطالع. أكّد إن العميل ١٨ سنة أو أكتر قبل ما تكمّل الفاتورة. مفيش بيع من غير التأكيد ده.", fontSize = fs(17), fontFamily = Body) }
+        )
+    }
+
     if (showPay) {
         PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff, onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
@@ -705,11 +722,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount + svc
-            val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy,
+            val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy, ageCheckedBy = if (ageOk) user.name else "",
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
             if (id == 0L) {
                 showPay = false
-                toast(store.writeBlockReason() ?: store.writeFailed() ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
+                toast(store.writeBlockReason() ?: store.writeFailed() ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
                 return@PayDialog
             }
             // حفظ فشل = مفيش «تمت الفاتورة»: الكاشير لازم يعرف إنها في الذاكرة بس
@@ -742,11 +759,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 toast("⚠️ المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
                 return@PayDialog
             }
-            val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy,
+            val id = store.sell(cart.toList(), seller = user, offer = offer, method = Pay.CASH, customerId = customerId, overrideBy = overrideBy, ageCheckedBy = if (ageOk) user.name else "",
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
             if (id == 0L) {
                 showPay = false
-                toast(store.writeBlockReason() ?: store.writeFailed() ?: "البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة.")
+                toast(store.writeBlockReason() ?: store.writeFailed() ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة.")
                 return@PayDialog
             }
             val notSaved = store.writeFailed()

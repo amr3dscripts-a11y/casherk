@@ -1410,7 +1410,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
 
 @Composable
 internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, onDismiss: () -> Unit, onDone: (String) -> Unit) {
-    val cutoff = java.time.LocalDate.now().minusDays(14).toString()
+    val cutoff = java.time.LocalDate.now().minusDays(store.returnDays().toLong()).toString()
     val recent = store.db.invoices.filter { it.status == "sale" && it.ts.take(10) >= cutoff && !store.fullyReturned(it) }.sortedByDescending { it.id }
     var sel by remember { mutableStateOf<Invoice?>(preselect) }
     var pickQ by remember { mutableStateOf("") }

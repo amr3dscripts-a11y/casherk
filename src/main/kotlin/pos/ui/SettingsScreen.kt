@@ -146,6 +146,17 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
+            Text("مدة المرتجع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("عدد الأيام اللي العميل يقدر يرجع فيها البضاعة بفاتورة الشراء. الرقم ده بيظهر على الإيصال وفي شاشة المرتجع — رقم واحد للاتنين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            var rd by remember { mutableStateOf(store.returnDays().toString()) }
+            BigField(rd, { v -> rd = v.filter { it.isDigit() }.take(3); rd.toIntOrNull()?.let { d -> if (d in 1..365) store.updateSettings { st -> st.copy(returnDays = d) } } }, "عدد الأيام", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+            Spacer(Modifier.height(dp(10)))
+            Text("دلوقتي: ${store.returnDays()} يوم", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text("ساعة قفل اليوم", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("الساعة اللي بعدها اليوم بيتقفل: أي فاتورة بعدها بتتحسب على اليوم اللي بعده. الافتراضي ٥ الصبح للبلايستيشن والكافيه، و١٢ بالليل لغيره — وتقدر تغيّرها من هنا (من ٠ لـ ٢٣).", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

@@ -2502,6 +2502,9 @@ class Store(val dir: File = dataDir()) {
         return if (BusinessTypes.effective(db.settings) in setOf("play", "restaurant")) 5 else 0
     }
 
+    /** مدة المرتجع بالأيام (إعداد واحد للإيصال وشاشة المرتجع) */
+    fun returnDays(): Int = db.settings.returnDays.coerceIn(1, 365)
+
     /** يوم العمل: قبل ساعة قفل اليوم لسه على يوم أمس، والوردية المفتوحة بتمسك يومها */
     fun workDay(): String {
         anyOpenShift()?.let { return it.startTs.take(10) }

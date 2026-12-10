@@ -59,15 +59,22 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
     // السطور المتحركة اللي المدير اختار يطبّقها بالفرق المعدّل (المعدود − الحركة) بدل القيمة المطلقة
     val adjusted = remember(c.uuid) { mutableStateMapOf<String, Int>() }
     val applyCount = matched.count { included[it.l.lineId] == true && (it.diff != 0 || adjusted.containsKey(it.l.lineId)) }
+    var mgrPin by remember { mutableStateOf("") }   // موافقة المدير لو اللي بيطبّق مش مدير
     val ageH = try { java.time.Duration.between(java.time.LocalDateTime.parse(c.createdAt.take(19)), java.time.LocalDateTime.now()).toHours() } catch (_: Throwable) { -1L }
     WideAlertDialog(width = 668, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             TextButton(tip = "تطبيق المحدد على المخزون", onClick = {
                 val map = matched.filter { included[it.l.lineId] == true }.associate { it.l.lineId to (adjusted[it.l.lineId] ?: it.cnt) }
-                val n = store.applyMobileCount(c.uuid, user, map)
-                onClose()
-                toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت")
+                val approver = if (user.role == "manager") user else store.userByCode(mgrPin)
+                val prob = store.mobileCountApplyProblem(c.uuid, map, emptyMap(), approver, approver?.name ?: "")
+                if (prob != null) {
+                    toast(prob)
+                } else {
+                    val n = store.applyMobileCount(c.uuid, approver, map, approvedBy = approver?.name ?: "")
+                    onClose()
+                    toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت") 
+                }
             }) { Text("تطبيق المحدد ($applyCount)", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         dismissButton = {
@@ -82,6 +89,10 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
             ScrollCol(Modifier.width(dp(620)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}" + (if (ageH >= 24) " · من ${ageH / 24} يوم" else if (ageH >= 1) " · من $ageH ساعة" else ""),
                     color = if (ageH >= 6) Pal.amber else Pal.ink2, fontSize = fs(15), fontWeight = if (ageH >= 6) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+                if (user.role != "manager" && applyCount > 0) {
+                    Text("تطبيق فروق جرد من الموبايل محتاج كود المدير:", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    BigField(mgrPin, { v -> mgrPin = v.filter { it.isDigit() }.take(8) }, "كود المدير", Modifier.width(dp(220)), height = 48, keyboardNumbers = true)
+                }
                 if (movedCount > 0) Text("تنبيه: $movedCount صنف اتحرك (بيع/نقل/استلام) بعد ما الجرد اتعمل — سطورهم مش محددة، راجعهم كويس قبل ما تحدد.", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 matched.forEach { r ->
                     val itm = r.item!!

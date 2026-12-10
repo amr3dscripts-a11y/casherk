@@ -137,7 +137,8 @@ data class SaleLine(
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
     val label: String get() = if (isPack) "$name (علبة)" else name
-    val total: Double get() = (price + mods.sumOf { it.price }) * qty / scale
+    // قاعدة تقريب واحدة: كل سطر بيتقرّب لقرشين قبل الجمع، وإجمالي الفاتورة = مجموع الأسطر المقرّبة
+    val total: Double get() = Math.round((price + mods.sumOf { it.price }) * qty / scale * 100.0) / 100.0
     /** مفتاح السطر في السلة: نفس الصنف بنفس الوحدة وبنفس الإضافات = سطر واحد */
     /** المقاس واللون كنص للطباعة: «M / أحمر» */
     val variantText: String get() = listOf(size, color).filter { it.isNotBlank() }.joinToString(" / ")

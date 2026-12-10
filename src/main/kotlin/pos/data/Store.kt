@@ -779,6 +779,38 @@ class Store(val dir: File = dataDir()) {
         return null to ""
     }
 
+    /** آخر موظف سجل دخول على الجهاز — للانصراف التلقائي وقت إغلاق البرنامج */
+    private var lastLoginUserId: String = ""
+
+    /** حضور تلقائي: أول ما الموظف يسجل دخول بحسابه (قاعدة أمر: الحضور مش محتاج كود تاني) */
+    fun attAutoIn(user: User): String? {
+        lastLoginUserId = user.id
+        if (attOpenOf(user.id) != null) return null
+        mutate { d ->
+            d.copy(attendance = d.attendance + Attendance(
+                id = d.nextAtt, userId = user.id, userName = user.name, date = today(),
+                inTs = nowStamp(), byName = "تسجيل دخول", note = "تلقائي مع الدخول"
+            ), nextAtt = d.nextAtt + 1)
+        }
+        return writeFailed()
+    }
+
+    /** انصراف تلقائي: عند خروج الموظف من حسابه أو قفل ورديته */
+    fun attAutoOut(user: User): String? {
+        val open = attOpenOf(user.id) ?: return null
+        mutate { d ->
+            d.copy(attendance = d.attendance.map {
+                if (it.id == open.id) it.copy(outTs = nowStamp(), byName = "تسجيل خروج") else it
+            })
+        }
+        return writeFailed()
+    }
+
+    /** انصراف آخر موظف دخل على الجهاز (وقت ما البرنامج يتقفل) */
+    fun attAutoOutCurrent() {
+        db.users.firstOrNull { it.id == lastLoginUserId }?.let { attAutoOut(it) }
+    }
+
     /** تسجيل اليوم المفتوح لموظف (لو موجود) */
     fun attOpenOf(userId: String): Attendance? =
         db.attendance.lastOrNull { it.userId == userId && it.open }
@@ -2569,6 +2601,8 @@ class Store(val dir: File = dataDir()) {
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
             closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
+        // قفل الوردية = انصراف: الحضور بيتقفل مع الوردية
+        attAutoOut(u)
         return done
     }
     /**

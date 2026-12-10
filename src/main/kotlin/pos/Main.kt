@@ -40,7 +40,7 @@ private fun run(wake: MutableState<Int>) = application {
     var askClose by remember { mutableStateOf(false) }
     Window(
         // الخروج ممنوع وفيه وردية مفتوحة لموظف: لازم عدّ الدرج وقفل الوردية الأول (المدير مش بيتقفل عليه)
-        onCloseRequest = { if (store.hasOpenEmployeeShift()) askClose = true else exitApplication() },
+        onCloseRequest = { if (store.hasOpenEmployeeShift()) askClose = true else { store.attAutoOutCurrent(); exitApplication() } },
         title = "${AppInfo.NAME} — ${AppInfo.SUB}",
         icon = androidx.compose.ui.res.painterResource(if (pos.ui.ThemeState.dark) "brand/ody_mark_dark.png" else "brand/ody_mark.png"),
         state = rememberWindowState(width = startSize().first, height = startSize().second)

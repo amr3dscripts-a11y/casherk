@@ -119,7 +119,7 @@ fun App(store: Store) {
                 Column(Modifier.fillMaxSize().background(Pal.sand)) {
                     pos.licence.LicenceBanner(licPhase) { showLic = true }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (store.needsSetup) FirstRunSetup(store) else LoginScreen(store) { userId = it.id }
+                        if (store.needsSetup) FirstRunSetup(store) else LoginScreen(store) { u -> store.attAutoIn(u); userId = u.id }
                         Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
                     }
                 }
@@ -134,7 +134,7 @@ fun App(store: Store) {
                 pos.licence.LicenceBanner(pos.licence.Licence.phase) { showLic = true }
                 Box(Modifier.weight(1f)) {
                     key(uid) {
-                        AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { userId = null })
+                        AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { store.db.users.firstOrNull { it.id == uid }?.let { u -> store.attAutoOut(u) }; userId = null })
                     }
                 }
             }
@@ -168,7 +168,11 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
 @Composable
 private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
     // محل بلايستيشن: القاعة هي الصفحة الرئيسية، مش البيع
-    var tab by remember { mutableStateOf(if (pos.data.BusinessTypes.effective(store.db.settings) == "play") "ps" else "sale") }
+    // المدير بيدخل على سجل الحضور لما يكون فيه حركة النهاردة (قاعدة أمر: الحضور تلقائي والمدير بيشوفه أول ما يدخل)
+    var tab by remember { mutableStateOf(
+        if (store.db.users.firstOrNull { it.id == userId }?.role == "manager" && store.attOfDay().isNotEmpty()) "attendance"
+        else if (pos.data.BusinessTypes.effective(store.db.settings) == "play") "ps" else "sale"
+    ) }
     val user = store.db.users.firstOrNull { it.id == userId }
     if (user == null) { LaunchedEffect(Unit) { onLogout() }; return }
     val cart = remember { mutableStateListOf<SaleLine>() }

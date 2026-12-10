@@ -42,12 +42,12 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
-        ScreenHeader("الحضور", "الموظف بيكتب كوده فيسجّل حضوره أو انصرافه — كل حركة باسم صاحبها ووقتها") {
+        ScreenHeader("الحضور", "الحضور بيتسجل تلقائي مع دخول كل موظف بحسابه، والانصراف عند خروجه أو قفل الوردية — والمدير يشوف السجل") {
             if (isManager) GhostBtn("تسجيل يدوي", { manual = true }, Modifier.width(dp(190)), height = 54)
         }
         Spacer(Modifier.height(dp(14)))
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-            PunchCard(store, user, Modifier.width(dp(452)).fillMaxHeight(), toast)
+            AutoAttCard(store, user, tick, Modifier.width(dp(452)).fillMaxHeight(), toast)
             CardBox(Modifier.weight(1f).fillMaxHeight(), pad = 14) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("النهاردة · $today", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
@@ -86,6 +86,35 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 
     if (manual) ManualAttDialog(store, user, onClose = { manual = false }, toast = toast)
+}
+
+/** كارت الموظف: حضوره النهاردة بيتسجل لوحده مع الدخول، وده بيوريه حالته ويقدر يعدّل بإيده لو احتاج */
+@Composable
+private fun AutoAttCard(store: Store, user: User, tick: Long, modifier: Modifier, toast: (String) -> Unit) {
+    val open = store.attOpenOf(user.id)
+    val mine = store.attOfDay().filter { it.userId == user.id }
+    val mins = mine.sumOf { store.attMinutes(it) }
+    CardBox(modifier, pad = 16) {
+        Text("حضورك", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Spacer(Modifier.height(dp(6)))
+        Text("الحضور بيتسجل تلقائي أول ما تسجل دخول بحسابك، والانصراف عند خروجك أو قفل الوردية.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(16)))
+        if (open != null) {
+            Pill("مسجل حضور من ${open.inTs.substringAfter('T').take(5)}", Pal.tealDeep, Pal.tealSoft)
+            Spacer(Modifier.height(dp(12)))
+            Text("${mins / 60} ساعة ${mins % 60} دقيقة النهاردة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(16)))
+            GhostBtn("تسجيل انصراف دلوقتي", { toast(store.attAutoOut(user) ?: "اتسجل انصرافك") }, Modifier.fillMaxWidth(), height = 54)
+        } else {
+            Pill("مش مسجل حضور", Pal.red, Pal.amberSoft)
+            Spacer(Modifier.height(dp(12)))
+            Text("${mins / 60} ساعة ${mins % 60} دقيقة النهاردة", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(16)))
+            PrimaryBtn("تسجيل حضور دلوقتي", { toast(store.attAutoIn(user) ?: "اتسجل حضورك") }, Modifier.fillMaxWidth(), height = 54)
+        }
+        Spacer(Modifier.height(dp(14)))
+        Text("الحركة اليدوية للمدير بس، وبتتسجل بسببها — عشان السجل مايتلعبش فيه.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+    }
 }
 
 /** نافذة التسجيل بكود الموظف: كود كبير + كيبورد أرقام + تأكيد، وبعدها حركة واحدة واضحة */

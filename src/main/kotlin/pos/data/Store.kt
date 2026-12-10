@@ -1586,10 +1586,18 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** ثواني الجلسة من أول ما بدأت — للعدّاد اللي بيعرض ساعات:دقايق:ثواني */
+    /** أعلى لحظة شافها البرنامج على الجلسة (في الذاكرة) — لو الكاشير رجّع ساعة الجهاز الوقت ما بينقصش */
+    private val psSeen = java.util.HashMap<Long, String>()
+    private fun psMark(s: PsSession, until: String): String {
+        val top = Clock.later(Clock.later(until, s.maxSeenTs), psSeen[s.id] ?: "")
+        psSeen[s.id] = top
+        return top
+    }
+
     fun psSeconds(s: PsSession, until: String = Clock.stamp()): Int = try {
         if (s.startTs.isBlank()) 0 else {
             val a = LocalDateTime.parse(s.startTs)
-            val b = LocalDateTime.parse(Clock.later(until, s.maxSeenTs))
+            val b = LocalDateTime.parse(psMark(s, until))
             val raw = ChronoUnit.SECONDS.between(a, b).toLong().coerceAtLeast(0)
             val pauseNow = if (s.pausedAt.isBlank()) 0L else try {
                 ChronoUnit.SECONDS.between(LocalDateTime.parse(s.pausedAt), b).toLong().coerceAtLeast(0)
@@ -1775,7 +1783,7 @@ class Store(val dir: File = dataDir()) {
     fun psMinutes(s: PsSession, until: String = Clock.stamp()): Int = try {
         val a = LocalDateTime.parse(s.startTs)
         // حماية من رجوع ساعة الجهاز: بنحسب على الأكبر بين الساعة الحالية وآخر لحظة مسجلة للجلسة
-        val b = LocalDateTime.parse(Clock.later(until, s.maxSeenTs))
+        val b = LocalDateTime.parse(psMark(s, until))
         val raw = ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
         // الوقت الموقوف مش بيتحسب على العميل
         (raw - s.pausedTotalMin - psPausedNow(s, until)).coerceAtLeast(0)

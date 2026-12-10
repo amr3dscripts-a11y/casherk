@@ -2537,12 +2537,28 @@ class Store(val dir: File = dataDir()) {
     }
     fun closeShift(u: User, counted: Double, closer: User? = null, note: String = ""): Shift? {
         val sh = openShiftOf(u) ?: return null
+        // فرق في الدرج من غير سبب مكتوب = مرفوض (قاعدة أمر): الفرق يتسجل بسبب مش يتخفى
+        if (shiftCloseProblem(u, counted, note) != null) return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
             closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
         return done
+    }
+    /**
+     * قاعدة أمر: قفلة وردية عليها فرق مايعتمدش من غير سبب مكتوب.
+     * بيرجع رسالة المشكلة أو null لو القفلة مسموحة.
+     */
+    fun shiftCloseProblem(u: User, counted: Double, note: String): String? {
+        val sh = openShiftOf(u) ?: return null
+        val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
+        val v = Math.round((counted - f.expected) * 100.0) / 100.0
+        if (Math.abs(v) <= 0.004) return null
+        if (note.trim().length < 4) {
+            return "الدرج فيه " + (if (v < 0) "عجز " else "زيادة ") + money(Math.abs(v)) + " ج.م — اكتب سبب الفرق قبل ما تقفل الوردية"
+        }
+        return null
     }
     fun canReceive(u: User?): Boolean = u == null || u.role == "manager" || u.canReceive
     fun canSupReturn(u: User?): Boolean = u == null || u.role == "manager" || u.canSupReturn

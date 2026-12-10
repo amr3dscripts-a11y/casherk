@@ -100,7 +100,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
         val tot = open.sumOf { it.total }
         WideAlertDialog(width = 568, 
             onDismissRequest = { askOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) result = store.closeShift(user, c, note = note) }) {
+            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note); if (pr != null) toast(pr) else result = store.closeShift(user, c, note = note) } }) {
                 Text("اقفل برضه", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
             dismissButton = { TextButton(onClick = { askOpen = false; onCancel() }) { Text("رجوع للطاولات", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text(if (open.size == 1) "فيه طاولة مفتوحة" else "فيه ${open.size} طاولات مفتوحة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -122,6 +122,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     val c = counted.toDoubleOrNull()
                     val open = store.db.tableOrders
                     if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.")
+                    else if (store.shiftCloseProblem(user, c, note) != null) toast(store.shiftCloseProblem(user, c, note) ?: "")
                     else if (open.isNotEmpty() && !askOpen) askOpen = true      // مش بنقفل من غير ما نقوله
                     else result = store.closeShift(user, c, note = note)
                 }
@@ -136,7 +137,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 if (r == null) {
                     // المتوقع وأرقام الكاش مخفيين لحد ما الموظف يعدّ ويكتب، عشان محدش يكتب الرقم المتوقع من غير عدّ
                     BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته في الدرج", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
-                    BigField(note, { v -> note = v.take(120) }, "ملحوظة (اختياري)", Modifier.fillMaxWidth(), height = 52)
+                    BigField(note, { v -> note = v.take(120) }, "سبب الفرق — إلزامي لو فيه عجز أو زيادة", Modifier.fillMaxWidth(), height = 52)
                 } else {
                     (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                     HLine()

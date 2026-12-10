@@ -2601,8 +2601,7 @@ class Store(val dir: File = dataDir()) {
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
             closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
-        // قفل الوردية = انصراف: الحضور بيتقفل مع الوردية
-        attAutoOut(u)
+        // قاعدة أمر: قفل الوردية مايقفلش الحضور — الانصراف بس عند تسجيل الخروج أو إغلاق البرنامج
         return done
     }
     /**

@@ -144,6 +144,17 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 BigField(kp, { v -> kp = v.filter { it.isDigit() }.take(3); store.updateSettings { st -> st.copy(kitchenPrepMin = (kp.toIntOrNull() ?: 15).coerceIn(1, 240)) } }, "دقيقة", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
             }
         }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("ساعة قفل اليوم", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("الساعة اللي بعدها اليوم بيتقفل: أي فاتورة بعدها بتتحسب على اليوم اللي بعده. الافتراضي ٥ الصبح للبلايستيشن والكافيه، و١٢ بالليل لغيره — وتقدر تغيّرها من هنا (من ٠ لـ ٢٣).", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            var dh by remember { mutableStateOf(if (s.dayCloseHour in 0..23) s.dayCloseHour.toString() else "") }
+            BigField(dh, { v -> dh = v.filter { it.isDigit() }.take(2); dh.toIntOrNull()?.let { h -> if (h in 0..23) store.updateSettings { st -> st.copy(dayCloseHour = h) } } }, "الساعة (٠–٢٣)", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+            Spacer(Modifier.height(dp(10)))
+            Text("اليوم بيتقفل الساعة ${store.closeHour()}:٠٠ — سيب الخانة فاضية للافتراضي.", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
         if (s.businessType == "sweets") {
             Spacer(Modifier.height(dp(14)))
             CardBox(Modifier.fillMaxWidth()) {

@@ -363,14 +363,23 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
 
     if (review) {
         val rows = scope.mapNotNull { i -> sc.entries[i.id]?.let { e -> Triple(i, e, store.countDiff(e)) } }.filter { it.third != 0 }
+        // سبب مكتوب لكل فرق + موافقة مدير لو اللي بيعتمد مش مدير (قاعدة المخزن نفسها بترفض من غيرهم)
+        var reasons by remember { mutableStateOf(mapOf<String, String>()) }
+        var mgrPin by remember { mutableStateOf("") }
         val notCounted = scope.size - done
         WideAlertDialog(width = 608, 
             onDismissRequest = { review = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "تأكيد وتعديل المخزون", onClick = {
-                    val n = store.confirmCount(user)
-                    review = false
-                    toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل التعديل")
+                    val approver = if (user.role == "manager") user else store.userByCode(mgrPin)
+                    val prob = store.countApplyProblem(approver, reasons, approver?.name ?: "")
+                    if (prob != null) {
+                        toast(prob)
+                    } else {
+                        val n = store.confirmCount(approver, reasons, approver?.name ?: "")
+                        review = false
+                        toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل السبب والموافقة")
+                    }
                 }) { Text("تأكيد وتعديل المخزون", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(tip = "رجوع للعد", onClick = { review = false }) { Text("رجوع للعد", fontSize = fs(18), fontFamily = Body) } },
@@ -383,9 +392,17 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
                             Column(Modifier.weight(1f)) {
                                 Text(i.name, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 Text((sc.startQty[i.id]?.let { st -> "عند البداية ${i.stockText(st)}" + (if (st > e.sysAtCount) " · اتباع أثناء الجرد ${i.stockText(st - e.sysAtCount)}" else if (st < e.sysAtCount) " · اتزاد أثناء الجرد ${i.stockText(e.sysAtCount - st)}" else "") + " · " } ?: "") + "المتوقع ${i.stockText(e.sysAtCount)} · الفعلي ${i.stockText(e.counted)}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                                Spacer(Modifier.height(dp(6)))
+                                BigField(reasons[i.id] ?: "", { v -> reasons = reasons + (i.id to v.take(120)) }, "سبب الفرق (مطلوب)", Modifier.fillMaxWidth(), height = 46)
                             }
                             Text(if (d > 0) "+$d" else "$d", color = if (d > 0) Pal.tealDeep else Pal.red, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
                         }
+                    }
+                    if (user.role != "manager" && rows.isNotEmpty()) {
+                        Spacer(Modifier.height(dp(6)))
+                        Text("اعتماد جرد فيه فرق محتاج كود المدير:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        BigField(mgrPin, { v -> mgrPin = v.filter { it.isDigit() }.take(8) }, "كود المدير", Modifier.width(dp(220)), height = 50, keyboardNumbers = true)
                     }
                     if (notCounted > 0) Text("$notCounted صنف لسه ماتعدّوش، مش هيتغيروا.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("اللي اتباع بعد العدّ محسوب: الفرق بيتضاف على الكمية الحالية.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)

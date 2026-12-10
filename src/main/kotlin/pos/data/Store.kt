@@ -1586,10 +1586,10 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** ثواني الجلسة من أول ما بدأت — للعدّاد اللي بيعرض ساعات:دقايق:ثواني */
-    fun psSeconds(s: PsSession, until: String = nowStamp()): Int = try {
+    fun psSeconds(s: PsSession, until: String = Clock.stamp()): Int = try {
         if (s.startTs.isBlank()) 0 else {
             val a = LocalDateTime.parse(s.startTs)
-            val b = LocalDateTime.parse(until)
+            val b = LocalDateTime.parse(Clock.later(until, s.maxSeenTs))
             val raw = ChronoUnit.SECONDS.between(a, b).toLong().coerceAtLeast(0)
             val pauseNow = if (s.pausedAt.isBlank()) 0L else try {
                 ChronoUnit.SECONDS.between(LocalDateTime.parse(s.pausedAt), b).toLong().coerceAtLeast(0)
@@ -1772,9 +1772,10 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
-    fun psMinutes(s: PsSession, until: String = nowStamp()): Int = try {
+    fun psMinutes(s: PsSession, until: String = Clock.stamp()): Int = try {
         val a = LocalDateTime.parse(s.startTs)
-        val b = LocalDateTime.parse(until)
+        // حماية من رجوع ساعة الجهاز: بنحسب على الأكبر بين الساعة الحالية وآخر لحظة مسجلة للجلسة
+        val b = LocalDateTime.parse(Clock.later(until, s.maxSeenTs))
         val raw = ChronoUnit.MINUTES.between(a, b).toInt().coerceAtLeast(0)
         // الوقت الموقوف مش بيتحسب على العميل
         (raw - s.pausedTotalMin - psPausedNow(s, until)).coerceAtLeast(0)
@@ -2451,7 +2452,23 @@ class Store(val dir: File = dataDir()) {
      * محل بيقفل ١ بالليل: الفواتير من ٥ عصر لـ ١ صبح كلها في يوم عمل واحد (يوم ١٧:٠٠).
      * مفيش وردية مفتوحة = النهارده.
      */
-    fun workDay(): String = anyOpenShift()?.startTs?.take(10) ?: today()
+    /**
+     * ساعة قفل اليوم: -1 = افتراضي حسب النشاط (٥ الصبح للبلايستيشن والكافيه، ٠ لغيره)،
+     * والمدير يقدر يحددها من الإعدادات (٠ ل٢٣).
+     */
+    fun closeHour(): Int {
+        val set = db.settings.dayCloseHour
+        if (set in 0..23) return set
+        return if (BusinessTypes.effective(db.settings) in setOf("play", "restaurant")) 5 else 0
+    }
+
+    /** يوم العمل: قبل ساعة قفل اليوم لسه على يوم أمس، والوردية المفتوحة بتمسك يومها */
+    fun workDay(): String {
+        anyOpenShift()?.let { return it.startTs.take(10) }
+        val h = closeHour()
+        val now = Clock.now()
+        return if (h > 0 && now.hour < h) now.toLocalDate().minusDays(1).toString() else now.toLocalDate().toString()
+    }
 
     /**
      * يوم التقرير: نفس يوم العمل، وبعد ما الورديات تقفل (المحل قفل ١ بالليل مثلًا) بيفضل يوم آخر وردية
@@ -2459,9 +2476,9 @@ class Store(val dir: File = dataDir()) {
      */
     fun reportDay(): String {
         anyOpenShift()?.let { return it.startTs.take(10) }
-        val last = db.shifts.lastOrNull { it.closed && it.endTs.isNotBlank() } ?: return today()
+        val last = db.shifts.lastOrNull { it.closed && it.endTs.isNotBlank() } ?: return workDay()
         val d = last.startTs.take(10)
-        return if (last.endTs.take(10) == today() && db.settings.lastDayClose != d) d else today()
+        return if (last.endTs.take(10) == today() && db.settings.lastDayClose != d) d else workDay()
     }
 
     /** يوم الحركة في التقرير: يوم العمل اللي اتسجل وقتها، وإلا تاريخها (البيانات القديمة زي ما هي) */
@@ -2857,7 +2874,10 @@ class Store(val dir: File = dataDir()) {
      * تطبيق جرد موبايل: بيخلي رصيد كل صنف متضمن = عدّه الفعلي (الفروقات اتراجعت قدام المدير).
      * apply: lineId → الكمية النهائية بالوحدة الأساسية؛ اللي مش فيها مش بيتغير. بتتنفذ مرة واحدة بس (idempotent).
      */
-    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>, byName: String = "", rejected: List<String> = emptyList()): Int {
+    fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>, byName: String = "", rejected: List<String> = emptyList(),
+                         reasons: Map<String, String> = emptyMap(), approvedBy: String = ""): Int {
+        // نفس قاعدة اعتماد الجرد: فرق من غير سبب مكتوب مايتطبقش، وغير المدير محتاج موافقة
+        if (mobileCountApplyProblem(uuid, apply, reasons, by, approvedBy) != null) return 0
         var n = 0
         mutate { d ->
             val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
@@ -2875,7 +2895,9 @@ class Store(val dir: File = dataDir()) {
                     // as-of: الرصيد الجديد = عدّ وقت الجرد + صافي حركة الصنف في المكان بعد وقت العدّ (countedAt فاضي = سلوك قديم: الرقم المطلق)
                     val nq = (apply[l.lineId] ?: cur) + netMovesSince(item.id, c.place, l.countedAt)
                     if (nq == cur) item else {
-                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: byName, d.nextCount, c.place))
+                        val why = (reasons[item.id] ?: "").trim().ifBlank { l.note.trim() }
+                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: byName, d.nextCount, c.place,
+                            why, approvedBy.trim()))
                         val rc = fifoReconcile(layers, nextL, item.id, c.place, cur, nq, item.buyPrice)
                         layers = rc.first; nextL = rc.second
                         withQty(item, c.place, nq)
@@ -2908,8 +2930,50 @@ class Store(val dir: File = dataDir()) {
     }.also { countsDirty = true }
     /** الفرق = العدّ الفعلي - اللي كان في النظام وقت العد */
     fun countDiff(e: CountEntry): Int = e.counted - e.sysAtCount
+
+    /**
+     * قاعدة أمر: اعتماد جرد فيه فرق مايعتمدش من غير سبب مكتوب لكل صنف مختلف،
+     * ولو اللي بيعتمد مش مدير لازم موافقة مدير بكوده.
+     * rows = (معرّف الصنف، الفرق، اسم الصنف). بيرجع رسالة المشكلة أو null لو الاعتماد مسموح.
+     */
+    private fun countReasonProblem(rows: List<Triple<String, Int, String>>, reasons: Map<String, String>, by: User?, approvedBy: String): String? {
+        val diffs = rows.filter { it.second != 0 }
+        if (diffs.isEmpty()) return null
+        val miss = diffs.firstOrNull { (reasons[it.first] ?: "").trim().length < 3 }
+        if (miss != null) {
+            val d = miss.second
+            return "«" + miss.third + "» " + (if (d > 0) "زيادة " else "نقص ") + Math.abs(d) + " — اكتب سبب الفرق قبل الاعتماد"
+        }
+        if (by != null && by.role != "manager" && approvedBy.isBlank()) return "اعتماد جرد فيه فرق محتاج كود المدير"
+        return null
+    }
+
+    /** نفس القاعدة على ورقة الجرد المحلية الشغالة */
+    fun countApplyProblem(by: User?, reasons: Map<String, String> = emptyMap(), approvedBy: String = ""): String? {
+        val sc = db.stocktake ?: return null
+        val rows = sc.entries.map { (id, e) -> Triple(id, countDiff(e), db.items.firstOrNull { it.id == id }?.name ?: "صنف") }
+        return countReasonProblem(rows, reasons, by, approvedBy)
+    }
+
+    /** نفس القاعدة على ورقة جرد جاية من الموبايل: السبب اللي المدير كتبه، وإلا ملاحظة السطر الجاية من الموبايل */
+    fun mobileCountApplyProblem(uuid: String, apply: Map<String, Int>, reasons: Map<String, String> = emptyMap(), by: User? = null, approvedBy: String = ""): String? {
+        val c = db.mobileCounts.firstOrNull { it.uuid == uuid } ?: return null
+        if (c.status != "submitted") return null
+        val rows = ArrayList<Triple<String, Int, String>>()
+        val why = HashMap<String, String>(reasons)
+        c.lines.filter { apply.containsKey(it.lineId) }.forEach { l ->
+            val it0 = matchCountLine(l) ?: return@forEach
+            val cur = qtyAt(it0, c.place)
+            val nq = (apply[l.lineId] ?: cur) + netMovesSince(it0.id, c.place, l.countedAt)
+            rows.add(Triple(it0.id, nq - cur, it0.name))
+            if ((why[it0.id] ?: "").isBlank() && l.note.isNotBlank()) why[it0.id] = l.note
+        }
+        return countReasonProblem(rows, why, by, approvedBy)
+    }
     /** تأكيد الجرد: بنزوّد/ننقّص الفرق على الكمية الحالية، فالمبيعات اللي حصلت بعد العدّ تفضل محسوبة */
-    fun confirmCount(by: User?): Int {
+    fun confirmCount(by: User?, reasons: Map<String, String> = emptyMap(), approvedBy: String = ""): Int {
+        // الحاجز في المخزن نفسه: مفيش اعتماد جرد بفرق من غير سبب مكتوب، وغير المدير محتاج موافقة
+        if (countApplyProblem(by, reasons, approvedBy) != null) return 0
         var n = 0
         mutate { d ->
             val sc = d.stocktake ?: return@mutate d
@@ -2923,7 +2987,8 @@ class Store(val dir: File = dataDir()) {
                     if (diff == 0) item else {
                         val cur = qtyAt(item, sc.place)
                         val nq = cur + diff
-                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: "", sc.id, sc.place))
+                        adj.add(StockAdjust(d.adjustments.size.toLong() + adj.size + 1, nowStamp(), item.id, item.name, cur, nq, by?.name ?: "", sc.id, sc.place,
+                            (reasons[item.id] ?: "").trim(), approvedBy.trim()))
                         val rc = fifoReconcile(layers, nextL, item.id, sc.place, cur, nq, item.buyPrice)
                         layers = rc.first; nextL = rc.second
                         withQty(item, sc.place, nq)
@@ -4546,8 +4611,32 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- بيع ----------
-    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0): Long {
+    /**
+     * قاعدة أمر: مفيش بيع بمخزون سالب.
+     * بيرجع رسالة المشكلة لأول صنف مش متاح (بالمخزون الفعلي مش المحجوز)، أو null لو كله متاح.
+     */
+    fun stockSaleProblem(lines: List<SaleLine>): String? {
+        val need = LinkedHashMap<String, Int>()
+        lines.forEach { l ->
+            val it0 = db.items.firstOrNull { it.id == l.itemId } ?: return@forEach
+            if (it0.noStock) return@forEach
+            need[l.itemId] = (need[l.itemId] ?: 0) + l.pieces
+        }
+        need.forEach { (id, n) ->
+            val it0 = db.items.firstOrNull { it.id == id } ?: return@forEach
+            val have = qtyAt(it0, "shop")
+            if (n > have) return "«" + it0.name + "» في المخزون " + it0.stockText(have.coerceAtLeast(0)) + " والمطلوب " + it0.stockText(n)
+        }
+        return null
+    }
+
+    fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0,
+                        stockOverrideBy: String = "", stockOverrideReason: String = ""): Long {
         if (lines.isEmpty()) return 0
+        // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
+        if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {
+            if (stockSaleProblem(lines) != null) return 0
+        }
         // ترخيص منتهي أو ملف مش مقروء = مفيش فاتورة، والكاشير بيشوف رسالة الفشل
         if (beginWrite() != null) { writeBlocked = true; try { pos.licence.Licence.onBlocked?.invoke() } catch (_: Throwable) {}; return 0 }
         val svc = Math.round(service.coerceAtLeast(0.0) * 100.0) / 100.0
@@ -4640,6 +4729,7 @@ class Store(val dir: File = dataDir()) {
                     sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount, service = svc, table = table, source = source.trim(),
                     payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
+                    stockOverrideBy = stockOverrideBy.trim(), stockOverrideReason = stockOverrideReason.trim(),
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
                     workDay = workDay(), prepaid = preIn,

@@ -170,6 +170,8 @@ data class Invoice(
     val customerId: String = "",     // لو الدفع آجل
     val customerName: String = "",
     val overrideBy: String = "",     // مدير سمح بتعدّي حد الآجل بكوده
+    val stockOverrideBy: String = "",     // مدير سمح بالبيع بمخزون سالب بكوده
+    val stockOverrideReason: String = "", // سبب الاستثناء — إلزامي مع الموافقة
     val delivery: Boolean = false,   // فاتورة توصيل
     val deliveryFee: Double = 0.0,   // سعر التوصيل: بيروح للمندوب، مش من مبيعات المحل ولا من الدرج
     val deliveryPhone: String = "",  // رقم العميل
@@ -387,7 +389,8 @@ data class Settings(
     val printFooter: Boolean = true,          // طباعة التذييل (الشكر + الباركود + سياسة الاستبدال)
     val printFooterText: String = "",         // سطر زيادة من المحل في التذييل (فاضي = مفيش)
     val repairSlipMsg: String = "",          // رسالة اختيارية على إيصال الصيانة (فاضي = مفيش)
-    val labelMm: Int = 40                     // عرض ليبل الباركود بالمم
+    val labelMm: Int = 40,                    // عرض ليبل الباركود بالمم
+    val dayCloseHour: Int = -1                // ساعة قفل اليوم: -1 = افتراضي حسب النشاط (٥ الصبح للبلايستيشن والكافيه، ٠ لغيره)
 )
 
 /** مشتريات: بضاعة استلمها المدير بنفسه. الدفع بيتسجل مصروف مربوط بيها (عشان الدرج يفضل مظبوط) */
@@ -904,7 +907,9 @@ data class StockCount(val id: Long, val startedTs: String, val byName: String, v
 /** سجل تعديل المخزون بعد الجرد */
 @Serializable
 data class StockAdjust(val id: Long, val ts: String, val itemId: String, val itemName: String, val oldQty: Int, val newQty: Int,
-                       val byName: String, val countId: Long, val place: String = "shop")
+                       val byName: String, val countId: Long, val place: String = "shop",
+                       val reason: String = "",      // سبب الفرق — إلزامي لو فيه فرق (قاعدة أمر)
+                       val approvedBy: String = "")  // المدير اللي وافق بكوده لو اللي اعتمد مش مدير
 
 /** نقل بضاعة من المخزن للمحل */
 @Serializable
@@ -1320,7 +1325,9 @@ data class PsSession(
     val bundleName: String = "",
     val bundleHours: Double = 0.0,
     // جلسة مجهّزة ومستنية البدء: الجهاز والعميل اتحددوا بس العدّاد لسه مابيمشيش (startTs فاضي)
-    val pending: Boolean = false
+    val pending: Boolean = false,
+    // آخر لحظة شافها البرنامج على الجلسة دي: حماية من رجوع ساعة الجهاز (الوقت بيمشي لقدام بس)
+    val maxSeenTs: String = ""
 )
 
 /**

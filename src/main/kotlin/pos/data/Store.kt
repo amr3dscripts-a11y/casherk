@@ -2502,6 +2502,25 @@ class Store(val dir: File = dataDir()) {
         return if (BusinessTypes.effective(db.settings) in setOf("play", "restaurant")) 5 else 0
     }
 
+    /** سقف تحذيري للفكة المسجلة لكل كاشير (المدير بيعدّله من الإعدادات) */
+    fun changeWarnCap(): Double = db.settings.changeWarnCap.coerceAtLeast(0.0)
+
+    /** صف تقرير الفكة: كاشير واحد في يوم واحد */
+    data class ChangeRow(val sellerId: String, val sellerName: String, val total: Double, val count: Int, val over: Boolean)
+
+    /**
+     * تقرير الفكة المسجلة: مجموع الفكة اللي رجعت للعملاء كاش لكل كاشير في اليوم.
+     * ده باب خلفي محتمل للرصيد، فبيظهر للمدير يوميًا مع سقف تحذيري.
+     */
+    fun changeReport(day: String = workDay()): List<ChangeRow> {
+        val cap = changeWarnCap()
+        val mine = db.invoices.filter { it.status == "sale" && it.changeGiven > 0.004 && (it.workDay.ifBlank { it.ts.take(10) }) == day }
+        return mine.groupBy { it.sellerId.ifBlank { it.sellerName } }.map { (k, list) ->
+            val sum = Math.round(list.sumOf { it.changeGiven } * 100.0) / 100.0
+            ChangeRow(k, list.last().sellerName.ifBlank { "—" }, sum, list.size, cap > 0 && sum > cap)
+        }.sortedByDescending { it.total }
+    }
+
     /** مدة المرتجع بالأيام (إعداد واحد للإيصال وشاشة المرتجع) */
     fun returnDays(): Int = db.settings.returnDays.coerceIn(1, 365)
 
@@ -4680,7 +4699,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0,
-                        stockOverrideBy: String = "", stockOverrideReason: String = "", ageCheckedBy: String = ""): Long {
+                        stockOverrideBy: String = "", stockOverrideReason: String = "", ageCheckedBy: String = "", changeGiven: Double = -1.0): Long {
         if (lines.isEmpty()) return 0
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {
@@ -4782,6 +4801,11 @@ class Store(val dir: File = dataDir()) {
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     stockOverrideBy = stockOverrideBy.trim(), stockOverrideReason = stockOverrideReason.trim(),
                     ageCheckedBy = ageCheckedBy.trim(),
+                    changeGiven = if (changeGiven >= 0) changeGiven else {
+                        val cashIn = if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else if (Pay.isCash(mEff)) paid else 0.0
+                        val dueNow = total - (if (credit) 0.0 else minOf(owedIn, total)) - preIn + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)
+                        (cashIn - dueNow).coerceAtLeast(0.0)
+                    },
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
                     workDay = workDay(), prepaid = preIn,

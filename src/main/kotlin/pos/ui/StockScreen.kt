@@ -45,6 +45,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var recipeFor by remember { mutableStateOf<Item?>(null) }
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
     var expiryOpen by remember { mutableStateOf(false) }
+    var gramOpen by remember { mutableStateOf(false) }
+    var gwKarat by remember { mutableStateOf("21") }
+    var gwWeight by remember { mutableStateOf("") }
+    var gwReason by remember { mutableStateOf("") }
 
     val all = store.liveItems
     val shown = if (query.isBlank()) all else run {
@@ -100,6 +104,68 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
         }
     )
+    // رصيد الجرامات لكل عيار مقابل الجرد + تسجيل هالك الجرامات
+    val gramRows = store.goldGramBalance()
+    if (gramOpen) WideAlertDialog(
+        width = 900, maxHeight = 660,
+        onDismissRequest = { gramOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { PrimaryBtn("قفل", { gramOpen = false }, Modifier.width(dp(140)), height = 50) },
+        title = { Text("رصيد الجرامات بالعيار", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (gramRows.isEmpty()) Text("مفيش قطع ذهب مسجل لها عيار ووزن. افتح القطعة واكتب عيارها ووزنها الأول.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                else {
+                    Text("وزن القطع اللي في المحل من النظام، والكسر اللي في المحل، وهالك الجرامات المسجل، واللي اتعده في الجرد الشغال (لو فيه جرد فاتح) والفرق. الجرامات = وزن القطعة × الكمية.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(4))) {
+                        listOf("عيار" to 90, "في المحل (جم)" to 150, "كسر المحل" to 140, "هالك مسجل" to 140, "المعدود في الجرد" to 170, "الفرق" to 130).forEach { (t, w) ->
+                            Text(t, color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(w)))
+                        }
+                    }
+                    gramRows.forEach { r ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
+                            Text("عيار " + r.karat, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)))
+                            Text("%.3f".format(r.stockG), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(150)))
+                            Text(if (r.scrapG > 0) "%.3f".format(r.scrapG) else "—", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(if (r.wasteG > 0) "%.3f".format(r.wasteG) else "—", color = if (r.wasteG > 0) Pal.amber else Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(if (r.counted) "%.3f".format(r.countedG) else "مفيش جرد فاتح", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(170)))
+                            Text(if (!r.counted) "—" else if (r.diffG == 0.0) "مطابق" else (if (r.diffG < 0) "ناقص %.3f".format(-r.diffG) else "زيادة %.3f".format(r.diffG)),
+                                color = if (!r.counted) Pal.ink2 else if (r.diffG == 0.0) Pal.tealDeep else Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(dp(12)))
+                Text("تسجيل هالك جرامات", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    listOf(24, 22, 21, 18, 14, 12, 10, 9).forEach { kk -> Chip("عيار " + kk, gwKarat == kk.toString(), { gwKarat = kk.toString() }) }
+                }
+                Spacer(Modifier.height(dp(8)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(gwWeight, { v -> gwWeight = v.filter { c -> c.isDigit() || c == '.' }.take(8) }, "الوزن (جرام)", Modifier.width(dp(200)), height = 54, keyboardNumbers = true)
+                    BigField(gwReason, { gwReason = it }, "سبب الهالك (إلزامي)", Modifier.weight(1f), height = 54)
+                    PrimaryBtn("سجّل الهالك", {
+                        val w = gwWeight.toDoubleOrNull() ?: 0.0
+                        val err = store.recordGoldWaste(gwKarat.toIntOrNull() ?: 0, w, gwReason, user)
+                        if (err != null) toast(err) else { toast("اتسجل هالك " + "%.3f".format(w) + " جرام عيار " + gwKarat); gwWeight = ""; gwReason = "" }
+                    }, Modifier.width(dp(190)), height = 54)
+                }
+                Spacer(Modifier.height(dp(10)))
+                val gwList = store.goldWastes().take(12)
+                if (gwList.isNotEmpty()) {
+                    Text("آخر الهالك المسجل", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    gwList.forEach { w ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(3))) {
+                            Text("عيار " + w.karat, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)))
+                            Text("%.3f".format(w.weightG) + " جم", color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                            Text(w.reason, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text(w.byName + " · " + w.ts.take(16), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(240)))
+                        }
+                    }
+                }
+            }
+        }
+    )
     // أصناف مش من نوع المحل: بتتعرض هنا وبتتوقف عن البيع لحد ما تتظبط (مفيش تحويل صامت)
     val foreign = pos.data.BizSchema.violations(store.db.settings, store.db.items)
     var showForeign by remember { mutableStateOf(false) }
@@ -135,6 +201,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
+                Spacer(Modifier.width(dp(10)))
+                GhostBtn("رصيد الجرامات", { gramOpen = true }, Modifier.width(dp(180)), height = 48)
                 Spacer(Modifier.width(dp(10)))
             }
             if (expRows.isNotEmpty()) {

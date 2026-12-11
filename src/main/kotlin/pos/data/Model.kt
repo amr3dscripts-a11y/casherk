@@ -267,6 +267,7 @@ object Perm {
         "session.cancel" to "إلغاء جلسة بلايستيشن",
         "session.discount" to "خصم على جلسة بلايستيشن",
         "gold.price" to "تعديل سعر جرام الذهب",
+        "gold.waste" to "تسجيل هالك الذهب بالجرام",
         "price.tier" to "تغيير شريحة سعر العميل (فني/مقاول)",
         "cheque" to "الدفع بشيك",
         "serial.report" to "سجل السيريال والضمان",
@@ -517,6 +518,23 @@ fun parseQ(t: String, scale: Int): Int? {
 @Serializable
 data class Waste(val id: Long, val ts: String, val date: String, val itemId: String, val itemName: String,
                  val qty: Int, val scale: Int, val unitWord: String, val reason: String, val cost: Double, val byName: String = "")
+
+/**
+ * هالك الذهب بالجرام: الجرام اللي ضاع أو اتكسر في الورشة، لكل عيار ولوحده، بسبب مكتوب ومين سجله.
+ * ده سجل مستقل عن كميات القطع: القطعة اللي بتتلف بتتسجل هالك صنف (بتنقص من المخزون)،
+ * والجرام الضايع من غير قطعة (تراب، قص، ضياع) بيتسجل هنا عشان رصيد الجرامات يفضل مفهوم.
+ */
+@Serializable
+data class GoldWaste(val id: Long, val ts: String, val workDay: String = "", val karat: Int = 0,
+                     val weightG: Double = 0.0, val reason: String = "", val byName: String = "")
+
+/** سطر في تقرير رصيد الجرامات: عيار واحد، والأرقام كلها بالجرام */
+@Serializable
+data class GoldKaratRow(val karat: Int, val stockG: Double, val scrapG: Double, val wasteG: Double,
+                        val countedG: Double = 0.0, val counted: Boolean = false) {
+    /** الفرق بين اللي اتعده في الجرد واللي النظام شايفه — بالسالب يعني ناقص */
+    val diffG: Double get() = if (counted) Math.round((countedG - stockG) * 1000.0) / 1000.0 else 0.0
+}
 
 /** لفة سلك (كهرباء): طولها وكم اتحص منها وكم هالك. الأرقام بالسنتيمتر زي مخزون المتر في البرنامج. */
 @Serializable
@@ -879,6 +897,7 @@ data class Db(
     val psBookings: List<PsBooking> = emptyList(),
     val nextPsBooking: Long = 1,
     val wastes: List<Waste> = emptyList(),
+    val goldWastes: List<GoldWaste> = emptyList(),   // هالك الذهب بالجرام لكل عيار (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val rolls: List<Roll> = emptyList(),   // لفات الكهربا (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextRoll: Long = 1,
     val nextCount: Long = 1,

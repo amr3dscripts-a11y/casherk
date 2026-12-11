@@ -4498,6 +4498,52 @@ class Store(val dir: File = dataDir()) {
             sellerName.trim(), sellerPhone.trim(), sellerIdNo.trim(), karat, weightG, gramPrice, amount, note.trim(), by?.name ?: "", workDay(), false, expId)) }
         return writeFailed()
     }
+    // ---------- هالك الذهب بالجرام ورصيد الجرامات لكل عيار ----------
+    fun goldWastes(): List<GoldWaste> = db.goldWastes.sortedByDescending { it.id }
+
+    /** تسجيل هالك ذهب بالجرام: العيار والوزن والسبب إلزاميين، والصلاحية مطلوبة */
+    fun recordGoldWaste(karat: Int, weightG: Double, reason: String, by: User?): String? {
+        beginWrite()?.let { return it }
+        karatProblem(karat)?.let { return it }
+        if (badNum(weightG)) return "وزن الهالك مش رقم صحيح"
+        weightProblem(weightG, "وزن الهالك")?.let { return it }
+        if (weightG <= 0) return "اكتب وزن الهالك بالجرام"
+        if (reason.isBlank()) return "اكتب سبب الهالك — مفيش هالك من غير سبب مكتوب"
+        if (by != null && !by.allows("gold.waste")) return "تسجيل هالك الذهب مش مسموحلك — كلم المدير"
+        mutate { d -> d.copy(goldWastes = d.goldWastes + GoldWaste((d.goldWastes.maxOfOrNull { it.id } ?: 0L) + 1,
+            nowStamp(), workDay(), karat, weightG, reason.trim(), by?.name ?: "")) }
+        return writeFailed()
+    }
+
+    /** إجمالي هالك الجرامات لعيار (أو للكل لو 0) */
+    fun goldWasteGrams(karat: Int = 0): Double = Math.round(db.goldWastes.filter { karat <= 0 || it.karat == karat }
+        .sumOf { it.weightG } * 1000.0) / 1000.0
+
+    /**
+     * رصيد الجرامات لكل عيار مقابل الجرد:
+     * وزن القطع اللي النظام شايفها في المحل، وكسر المحل اللي لسه مااتسلمش، وهالك الجرامات المسجل،
+     * واللي اتعده فعلًا في ورقة الجرد الشغالة (لو فيه جرد شغال) والفرق.
+     * الجرامات بتتحسب من وزن القطعة × الكمية، فبتفضل صح مهما كانت وحدة الصنف.
+     */
+    fun goldGramBalance(): List<GoldKaratRow> {
+        val sc = db.stocktake
+        val karats = sortedSetOf<Int>()
+        val stock = HashMap<Int, Double>()
+        val counted = HashMap<Int, Double>()
+        val hasCount = HashMap<Int, Boolean>()
+        liveItems.filter { it.isGold }.forEach { i ->
+            val k = i.karat; karats.add(k)
+            stock[k] = (stock[k] ?: 0.0) + qtyAt(i, "shop").toDouble() / i.scale * i.weightG
+            val e = sc?.entries?.get(i.id)
+            if (e != null) { counted[k] = (counted[k] ?: 0.0) + e.counted.toDouble() / i.scale * i.weightG; hasCount[k] = true }
+        }
+        val scrap = scrapByKarat(); karats.addAll(scrap.keys)
+        val waste = db.goldWastes.groupBy { it.karat }.mapValues { (_, v) -> v.sumOf { it.weightG } }; karats.addAll(waste.keys)
+        fun r3(v: Double) = Math.round(v * 1000.0) / 1000.0
+        return karats.map { k -> GoldKaratRow(k, r3(stock[k] ?: 0.0), r3(scrap[k] ?: 0.0), r3(waste[k] ?: 0.0),
+            r3(counted[k] ?: 0.0), hasCount[k] == true) }
+    }
+
     fun scrapBuys(): List<ScrapBuy> = db.scrapBuys.sortedByDescending { it.id }
     /** الكسر اللي لسه مااتسلمش للمورد: الوزن الكلي ولكل عيار */
     fun scrapOpenWeight(): Double = Math.round(db.scrapBuys.filter { !it.settledToSupplier }.sumOf { it.weightG } * 1000.0) / 1000.0

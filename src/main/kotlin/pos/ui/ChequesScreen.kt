@@ -110,7 +110,7 @@ fun ChequeReceiveDialog(store: Store, user: User, toast: (String) -> Unit, onClo
     var no by remember { mutableStateOf("") }
     var bank by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf(if (presetAmount > 0.004) money(presetAmount) else "") }
-    var due by remember { mutableStateOf(today()) }
+    var due by remember { mutableStateOf(java.time.LocalDate.parse(today()).plusDays(30).toString()) }
     var cust by remember { mutableStateOf(presetCustomer) }
     var q by remember { mutableStateOf("") }
     val customers = store.db.customers.filter { q.isBlank() || it.name.contains(q.trim(), true) || it.phone.contains(q.trim()) }.take(12)
@@ -143,11 +143,14 @@ fun ChequeReceiveDialog(store: Store, user: User, toast: (String) -> Unit, onClo
                 }
                 Spacer(Modifier.height(dp(8)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    BigField(no, { v -> no = v.take(20) }, "رقم الشيك", Modifier.width(dp(220)), 54)
-                    BigField(bank, { v -> bank = v.take(24) }, "البنك", Modifier.width(dp(200)), 54)
-                    BigField(amount, { v -> amount = v.filter { ch -> ch.isDigit() || ch == '.' } }, "المبلغ", Modifier.width(dp(150)), 54, keyboardNumbers = true)
-                    BigField(due, { v -> due = v.take(10) }, "الاستحقاق yyyy-mm-dd", Modifier.width(dp(180)), 54)
+                    BigField(no, { v -> no = v.take(20) }, "رقم الشيك", Modifier.width(dp(240)), 54)
+                    BigField(bank, { v -> bank = v.take(24) }, "البنك", Modifier.width(dp(220)), 54)
+                    BigField(amount, { v -> amount = v.filter { ch -> ch.isDigit() || ch == '.' } }, "المبلغ", Modifier.width(dp(170)), 54, keyboardNumbers = true)
                 }
+                Spacer(Modifier.height(dp(10)))
+                Text("تاريخ الاستحقاق (سنة-شهر-يوم)", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(4)))
+                BigField(due, { v -> due = v.take(10) }, "الاستحقاق yyyy-mm-dd", Modifier.fillMaxWidth(), 58)
             }
         }
     )

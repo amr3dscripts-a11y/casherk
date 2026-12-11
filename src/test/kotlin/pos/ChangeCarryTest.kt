@@ -61,13 +61,13 @@ class ChangeCarryTest {
         val inv = s.sell(listOf(SaleLine(it0.id, it0.name, 33.35, 1)), m, null, Pay.CASH, 50.0, changeGiven = 0.0)
         assertTrue(inv > 0)
         val before = s.drawerNow()
-        assertEquals(50.0, before)
+        assertEquals(33.35, before)                  // الدرج لسه بيحسب إجمالي الفاتورة
         assertNull(s.carryChange(inv, 16.65, "pending", "", m))
         val row = s.pendingChangeCarries().first { it.invoiceId == inv }
         assertEquals("pending", row.kind)
         assertTrue(!row.settled)
         assertEquals(16.65, s.changeCarrySummary().pending)
-        assertEquals(before, s.drawerNow())          // الفلوس لسه في الدرج
+        assertEquals(50.0, s.drawerNow())            // الفكة المعلّقة بقت فلوس في الدرج، مش حق المحل
         assertEquals(1, s.changeCarrySummary().pendingCount)
     }
 

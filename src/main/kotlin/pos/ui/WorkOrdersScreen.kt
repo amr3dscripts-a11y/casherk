@@ -294,7 +294,9 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
                             Column(Modifier.weight(1f)) {
                                 Text(c.customerName + (if (c.phone.isNotBlank()) " · " + c.phone else ""),
                                     color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                Text("بيتجدد " + fmtDate(c.renewDate) + " · " + c.months + " شهر · " + money(c.price) + " ج.م",
+                                Text("بيتجدد " + fmtDate(c.renewDate) + " · " + c.months + " شهر · " + money(c.price) + " ج.م" +
+                                    (if (c.invoiceId > 0L) " · فاتورة " + c.invoiceId else " · من غير فلوس") +
+                                    (if (c.lastRenewedTs.isNotBlank()) " · اتجدد " + fmtDate(c.lastRenewedTs.take(10)) + " — " + c.lastRenewedByName else ""),
                                     color = if (c.renewDate <= java.time.LocalDate.now().plusDays(30).toString()) Pal.amber else Pal.ink2,
                                     fontSize = fs(16), fontFamily = Body)
                             }

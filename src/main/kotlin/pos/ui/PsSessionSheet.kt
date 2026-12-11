@@ -67,7 +67,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
         onDismissRequest = onClose,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(tip = "قفل", onClick = onClose) {
+            TextButton(tip = "إغلاق", onClick = onClose) {
                 Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },

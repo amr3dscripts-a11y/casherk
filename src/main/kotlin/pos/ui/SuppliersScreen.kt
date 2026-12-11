@@ -276,7 +276,7 @@ private fun StatementDialog(store: Store, s: Supplier, onDismiss: () -> Unit) {
     val pays = store.db.supPayments.filter { it.supplierId == s.id }.sortedByDescending { it.id }
     WideAlertDialog(width = 608, 
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) } },
+        confirmButton = { TextButton(tip = "إغلاق", onClick = onDismiss) { Text("إغلاق", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) } },
         title = { Text("كشف حساب ${s.name}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {

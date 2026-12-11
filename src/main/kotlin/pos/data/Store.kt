@@ -1928,7 +1928,7 @@ class Store(val dir: File = dataDir()) {
         if (bad.isNotEmpty()) {
             val names = bad.take(5).joinToString("، ") { it.name + " (" + it.group + (if (it.unitType != "piece") " · " + BizSchema.unitAr(it.unitType) else "") + ")" }
             return "مش هينفع تحوّل لـ«" + BusinessTypes.of(type).label + "»: فيه " + bad.size + " صنف مش من النشاط ده — " + names +
-                (if (bad.size > 5) " وغيرهم" else "") + ". ظبطهم الأول (انقلهم لقسم «أخرى» أو غيّر الوحدة)."
+                (if (bad.size > 5) " وغيرهم" else "") + ". ظبطهم الأول (غيّر وحدة الصنف — الأقسام مفتوحة)."
         }
         return if (mutate { d -> d.copy(settings = d.settings.copy(businessType = type)) }) writeFailed() else null
     }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -122,6 +124,7 @@ fun App(store: Store) {
                         if (store.needsSetup) FirstRunSetup(store) else LoginScreen(store) { u -> store.attAutoIn(u); userId = u.id }
                         Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
                     }
+                    DialogScrim()
                 }
             }
         }
@@ -138,6 +141,8 @@ fun App(store: Store) {
                     }
                 }
             }
+            // ستارة واحدة تحت أي ديالوج: بترسم في النافذة الرئيسية فوق الشريط وكل الشاشة، والكارت فوقها
+            DialogScrim()
             if (showLic) {
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000))) {
                     pos.licence.LicenceSetupScreen(store) { showLic = false }
@@ -948,5 +953,15 @@ private fun PreviewStrip(store: Store, toast: (String) -> Unit) {
             Text("هتمسح كل الفواتير والأصناف والعملاء والورديات اللي في نسخة المعاينة، والبرنامج هيبدأ من الأول ببيانات تجربة جديدة. مفيش رجوع بعد المسح.",
                 color = Pal.ink, fontSize = fs(17), fontFamily = Body)
         }
+    )
+}
+
+/** ستارة التعتيم الوحيدة تحت أي ديالوج. الكارت نفسه بيرسم في نافذته فوقها، والشريط تحتها. */
+@Composable
+private fun DialogScrim() {
+    if (DialogLayer.depth <= 0) return
+    Box(
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x7A000000))
+            .pointerInput(Unit) { detectTapGestures { } }
     )
 }

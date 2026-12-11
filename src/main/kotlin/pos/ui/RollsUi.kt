@@ -32,7 +32,7 @@ fun RollsDialog(store: Store, item: Item, user: User?, onClose: () -> Unit, toas
         width = 760,
         onDismissRequest = onClose,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(live.name + " · لفات", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.fillMaxWidth()) {

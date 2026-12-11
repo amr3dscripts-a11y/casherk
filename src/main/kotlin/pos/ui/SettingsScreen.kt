@@ -942,7 +942,7 @@ fun ImportReportDialog(store: Store, r: pos.data.ImportResult, onClose: () -> Un
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
         title = { Text(if (refused) "الاستيراد اترفض" else "تقرير استيراد " + (titles[r.section] ?: r.section), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, color = if (refused) Pal.red else Pal.ink) },
         text = {

@@ -14,7 +14,9 @@ import kotlinx.serialization.json.Json
 data class BizTypeSchema(
     val units: List<String> = listOf("piece"),
     val groups: List<String> = listOf("أخرى"),
-    val tabs: List<String> = listOf("common")
+    val tabs: List<String> = listOf("common"),
+    // حقول شاشة الصنف: sizes / colors / mods / madeInShop / packs / models
+    val fields: List<String> = emptyList()
 )
 
 @Serializable
@@ -26,7 +28,8 @@ data class BizSchemaFile(
 data class BizRule(
     val units: Set<String>,
     val groups: List<String>,
-    val tabs: Set<String>
+    val tabs: Set<String>,
+    val fields: Set<String> = emptySet()
 )
 
 object BizSchema {
@@ -73,13 +76,16 @@ object BizSchema {
         val tabs = add.flatMap { k ->
             if (k == "common") BizTabs.common else setOf(k)
         }.toSet() - del
-        return BizRule(t.units.toSet(), t.groups, tabs)
+        return BizRule(t.units.toSet(), t.groups, tabs, t.fields.toSet())
     }
 
     fun of(s: Settings): BizRule = of(BusinessTypes.effective(s))
     fun unitsOf(s: Settings): Set<String> = of(s).units
     fun groupsOf(s: Settings): List<String> = of(s).groups
     fun tabsOf(s: Settings): Set<String> = of(s).tabs
+
+    /** حقول شاشة الصنف المسموحة للنشاط ده — المقاسات مش لكل نشاط، والإضافات بتاعة المطعم والكافيه. */
+    fun fieldsOf(s: Settings): Set<String> = of(s).fields
 
     fun unitAr(u: String): String = when (u) {
         "piece" -> "قطعة"
@@ -92,7 +98,7 @@ object BizSchema {
     /**
      * سبب رفض الصنف أو null لو مطابق لمخطط نشاطه.
      * `isNew` = صنف جديد بيتعمل دلوقتي: ساعتها ختم النشاط بيتفحص كمان.
-     * الصنف الموجود قبل كده بيتفحص على وحدته وقسمه بس، عشان تعديل صنف قديم مايتقفلش بسبب ختم قديم.
+     * الصنف الموجود قبل كده بيتفحص على وحدته بس، عشان تعديل صنف قديم مايتقفلش بسبب ختم قديم.
      */
     fun checkItem(s: Settings, item: Item, isNew: Boolean = false): String? {
         // نوع المحل ما اتحددش = مفيش نشاط نعلن عليه قيود: الوزن واللتر بيفضلوا شغالين زي الأول.
@@ -107,14 +113,12 @@ object BizSchema {
         if (u !in sch.units) {
             return "الوحدة «" + unitAr(u) + "» مش من نشاط «" + BusinessTypes.of(type).label + "» — المسموح: " + sch.units.joinToString("، ") { unitAr(it) }
         }
-        val g = item.group.trim().ifBlank { "أخرى" }
-        if (g !in sch.groups) {
-            return "القسم «" + g + "» مش من أقسام «" + BusinessTypes.of(type).label + "» — الأقسام: " + sch.groups.joinToString("، ")
-        }
+        // الأقسام اقتراحات مش قايمة مقفولة: صاحب المحل بيضيف قسمه («سكريتات» في محل موبايلات قسم حقيقي)،
+        // والممنوع هو الصنف اللي أصله من نشاط تاني أو وحدة مش من النشاط — مش اسم القسم.
         return null
     }
 
-    /** الأصناف الحالية المخالفة لمخطط النشاط (وحدة أو قسم بس — ختم النشاط مش مخالفة) */
+    /** الأصناف الحالية المخالفة لمخطط النشاط (وحدة مش من النشاط بس — القسم والختم مش مخالفة) */
     fun violations(s: Settings, items: List<Item>): List<Item> =
         items.filter { !it.archived && checkItem(s, it) != null }
 

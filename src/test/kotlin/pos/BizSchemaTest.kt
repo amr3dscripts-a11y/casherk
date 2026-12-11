@@ -25,11 +25,12 @@ class BizSchemaTest {
         assertNotNull(BizSchema.checkItem(s.db.settings, tea.copy(unitType = "m")), "المتر في بلايستيشن لازم يترفض")
     }
 
-    @Test fun playShopRefusesForeignGroup() {
+    /** القسم مش قايمة مقفولة (قرار أستاذ عمرو ١١ ديسمبر): المحل بيضيف قسمه، والمنع على الوحدة والنشاط بس */
+    @Test fun groupsStayOpenForTheShop() {
         val s = store()
         s.setBusinessType("play", true)
         val tea = s.addItem("شاي", "مشروبات", 15.0, 5.0, "2026-01-01", 10, 2)
-        assertNotNull(BizSchema.checkItem(s.db.settings, tea.copy(group = "هدوم")), "قسم هدوم في بلايستيشن لازم يترفض")
+        assertNull(BizSchema.checkItem(s.db.settings, tea.copy(group = "هدوم")), "قسم من برّه القايمة مايتقفلش")
         assertNull(BizSchema.checkItem(s.db.settings, tea.copy(group = "سناكس")), "سناكس قسم مسموح")
         assertNull(BizSchema.checkItem(s.db.settings, tea.copy(group = "أخرى")), "أخرى موجودة في كل نشاط")
     }
@@ -76,7 +77,9 @@ class BizSchemaTest {
         assertTrue("أحذية" in BizSchema.groupsOf(cl))
         assertTrue("بقالة" !in BizSchema.groupsOf(cl))
         assertNull(BizSchema.checkItem(cl, Item(id = "c1", name = "تيشيرت", group = "رجالي", unitType = "piece"), isNew = true))
-        assertNotNull(BizSchema.checkItem(cl, Item(id = "c2", name = "تيشيرت", group = "بقالة", unitType = "piece"), isNew = true))
+        // القسم مفتوح (قرار أستاذ عمرو): «بقالة» في محل هدوم قسم بيضيفه صاحب المحل ومش ممنوع
+        assertNull(BizSchema.checkItem(cl, Item(id = "c2", name = "تيشيرت", group = "بقالة", unitType = "piece"), isNew = true))
+        assertNotNull(BizSchema.checkItem(cl, Item(id = "c3", name = "تيشيرت", group = "رجالي", unitType = "kg"), isNew = true))
         // الكهربا: متر وقطعة، من غير كيلو ولا لتر
         val el = s.db.settings.copy(businessType = "electric")
         assertEquals(setOf("piece", "m"), BizSchema.unitsOf(el))

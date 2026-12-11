@@ -325,7 +325,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     clothesTicketFor = 0L
                 }, Modifier.width(dp(240)), height = 52)
             },
-            dismissButton = { TextButton(onClick = { clothesTicketFor = 0L }) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+            dismissButton = { TextButton(onClick = { clothesTicketFor = 0L }) { Text("إغلاق", fontSize = fs(19), fontFamily = Body) } },
             title = { Text("تيكيت الملابس — فاتورة " + ltr("#" + clothesTicketFor), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(700)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -952,7 +952,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             containerColor = Pal.white,
             titleContentColor = Pal.ink,
             textContentColor = Pal.ink,
-            confirmButton = { TextButton(tip = "قفل", onClick = { showHeld = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+            confirmButton = { TextButton(tip = "إغلاق", onClick = { showHeld = false }) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("فواتير معلقة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 Column(Modifier.width(dp(460))) {
@@ -1632,7 +1632,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            if (inv == null) TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) }
+            if (inv == null) TextButton(tip = "إغلاق", onClick = onDismiss) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) }
             else {
                 val needReason = !isManager && !failed
                 val needPin = needReason && refund + priorRefunds > retLimit
@@ -1870,7 +1870,7 @@ private fun AccountInquiryDialog(store: Store, onDismiss: () -> Unit, toast: (St
                 }.start()
             }) { Text("اطبع التقرير", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onDismiss) { Text("إغلاق", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("استعلام عن حساب عميل", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(600)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -2036,7 +2036,7 @@ private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
                 }.start()
             }) { Text(if (busy) "بتبعت…" else "جرّب طباعة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onDismiss) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("الطابعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(560))) {

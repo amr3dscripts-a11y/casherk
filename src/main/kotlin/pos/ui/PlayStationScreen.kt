@@ -286,7 +286,7 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                     if (e != null) toast(e) else { editing = false; toast("اتحفظت الأجهزة والأسعار") }
                 }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
-            dismissButton = { TextButton(tip = "قفل", onClick = { editing = false }) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+            dismissButton = { TextButton(tip = "إغلاق", onClick = { editing = false }) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("الأجهزة والأسعار", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 // بلوكين كاملين بالظبط (كل بلوك ~194) عشان مايبانش بلوك مقطوع في النص
@@ -440,7 +440,7 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
         width = 700, maxHeight = 820,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
-        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("بيع من البار — من غير جهاز", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(650)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -554,7 +554,7 @@ internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String)
         maxHeight = 720,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
-        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("أضف مشروب — ${session.deviceName}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -838,7 +838,7 @@ private fun AssetsDialog(store: Store, user: User, onClose: () -> Unit, toast: (
     WideAlertDialog(
         width = 568,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        confirmButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         dismissButton = {},
         title = { Text("الأصول والصيانة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
@@ -1068,7 +1068,7 @@ private fun DartSwapLogDialog(store: Store, onClose: () -> Unit) {
         width = 668,
         maxHeight = 520,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        confirmButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         dismissButton = {},
         title = { Text("سجل تبديل الدراعات", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
@@ -1114,7 +1114,7 @@ private fun PlatformsDialog(store: Store, toast: (String) -> Unit, onClose: () -
                 toast(store.lastWriteError() ?: ("اتحفظت المنصات · حمل الشهر ${money(store.platformsMonthly())} ج.م"))
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
-        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("منصات الأفلام", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -1178,7 +1178,7 @@ private fun BookingsDialog(store: Store, user: User, toast: (String) -> Unit, ca
         maxHeight = 720,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {},
-        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("الحجز", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520)).heightIn(max = dp(540)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(8))) {

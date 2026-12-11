@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "مخطط الأنشطة: وحدات وأقسام وشاشات كل نشاط. الملف ده هو المصدر — تعديله بيغيّر البرنامج من غير أي كود. الوحدات: piece / kg / l / m. الشاشات: common = شاشات كل الأنشطة، وأي اسم تاني بيتضاف فوقها.",
+  "note": "مخطط الأنشطة: وحدات وأقسام وشاشات كل نشاط. الملف ده هو المصدر — تعديله بيغيّر البرنامج من غير أي كود. الوحدات: piece / kg / l / m. الشاشات: common = شاشات كل الأنشطة، وأي اسم تاني بيتضاف فوقها. الحقول: sizes = مصفوفة المقاسات والألوان، colors = الألوان مع المقاسات، mods = إضافات على الصنف، madeInShop = معمول في المحل، packs = علب وكراتين، models = يركب على موديلات (قطع غيار). أي نشاط مالوش حقل مايتعرضش له في شاشة الصنف.",
   "types": {
     "super": {
       "units": [
@@ -31,6 +31,10 @@
       ],
       "tabs": [
         "common"
+      ],
+      "fields": [
+        "packs",
+        "madeInShop"
       ]
     },
     "wholesale": {
@@ -47,7 +51,8 @@
       ],
       "tabs": [
         "common"
-      ]
+      ],
+      "fields": []
     },
     "mobile": {
       "units": [
@@ -66,7 +71,8 @@
         "common",
         "repairs",
         "serial"
-      ]
+      ],
+      "fields": []
     },
     "spare": {
       "units": [
@@ -87,6 +93,9 @@
         "common",
         "testing",
         "serial"
+      ],
+      "fields": [
+        "models"
       ]
     },
     "restaurant": {
@@ -103,6 +112,10 @@
       ],
       "tabs": [
         "common"
+      ],
+      "fields": [
+        "mods",
+        "madeInShop"
       ]
     },
     "play": {
@@ -117,6 +130,10 @@
       "tabs": [
         "common",
         "ps"
+      ],
+      "fields": [
+        "mods",
+        "madeInShop"
       ]
     },
     "sweets": {
@@ -136,6 +153,11 @@
       "tabs": [
         "common",
         "preorders"
+      ],
+      "fields": [
+        "packs",
+        "mods",
+        "madeInShop"
       ]
     },
     "gold": {
@@ -154,7 +176,8 @@
       ],
       "tabs": [
         "common"
-      ]
+      ],
+      "fields": []
     },
     "vape": {
       "units": [
@@ -173,7 +196,8 @@
         "common",
         "coils",
         "liquids"
-      ]
+      ],
+      "fields": []
     },
     "clothes": {
       "units": [
@@ -191,6 +215,10 @@
       "tabs": [
         "common",
         "exchange"
+      ],
+      "fields": [
+        "sizes",
+        "colors"
       ]
     },
     "electric": {
@@ -209,7 +237,8 @@
       ],
       "tabs": [
         "common"
-      ]
+      ],
+      "fields": []
     },
     "camera": {
       "units": [
@@ -229,7 +258,8 @@
         "common",
         "serial",
         "workorders"
-      ]
+      ],
+      "fields": []
     },
     "general": {
       "units": [
@@ -248,6 +278,9 @@
       "tabs": [
         "common",
         "-offers"
+      ],
+      "fields": [
+        "madeInShop"
       ]
     }
   }

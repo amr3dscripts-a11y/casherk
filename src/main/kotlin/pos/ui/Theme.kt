@@ -292,6 +292,12 @@ fun ChoiceCard(label: String, hint: String, selected: Boolean, onClick: () -> Un
     }
 }
 
+/** عدّاد الديالوجات المفتوحة: النافذة الرئيسية بترسم ستارة تعتيم واحدة لما يكون فيه ديالوج مفتوح،
+ *  والكارت بيفضل في نافذته فوقها. كده شريط التجربة وكل الشاشة تحت الستارة، والكارت فوقها. */
+object DialogLayer {
+    var depth by mutableStateOf(0)
+}
+
 /** إطار النوافذ: طبقة فوق الشاشة بعرض المحتوى (بحد أقصى عرض الشاشة) وطول المحتوى (بحد أقصى طول الشاشة) */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -306,6 +312,10 @@ private fun AutoDialog(
     val maxW = with(dens) { winPx.width.toDp() } - dp(24)
     val maxH = with(dens) { winPx.height.toDp() } - dp(24)
     val w = minOf(dp(width), maxW)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        DialogLayer.depth += 1
+        onDispose { DialogLayer.depth = (DialogLayer.depth - 1).coerceAtLeast(0) }
+    }
     androidx.compose.ui.window.Popup(
         alignment = Alignment.Center,
         onDismissRequest = onDismissRequest,
@@ -316,8 +326,10 @@ private fun AutoDialog(
         // لوحة الأرقام بتترسم جوه الكارت نفسه: ضغطة على رقم مابتقفلش النافذة ومابتعديش للشاشة اللي وراها.
         // وضغطة بره الكارت وهي فاتحة بتقفل اللوحة بس — النافذة تفضل مفتوحة.
         val kbOpen = Kb.active != null
+        // الستارة نفسها بترسم في النافذة الرئيسية (DialogLayer) عشان تغطي شريط التجربة كمان؛
+        // هنا بس مساحة شفافة بتستقبل الضغط بره الكارت.
         Box(
-            Modifier.width(winW).height(winH).background(Color(0x55000000)).pointerInput(kbOpen) {
+            Modifier.width(winW).height(winH).pointerInput(kbOpen) {
                 detectTapGestures { outsideCardTap(kbOpen, { Kb.active = null }, onDismissRequest) }
             },
             contentAlignment = Alignment.Center

@@ -202,18 +202,16 @@ object ExcelImport {
                 skipped++; return@forEachIndexed
             }
             val ut = unitOf(r["الوحدة"])
-            // المخطط: صف بوحدة أو قسم من نشاط تاني مايتسجلش، وبيتقال للمدير في تقرير الاستيراد
+            // المخطط: صف بوحدة من نشاط تاني مايتسجلش، وبيتقال للمدير في تقرير الاستيراد.
+            // القسم مش قايمة مقفولة: أي قسم بيدخل زي ما هو، والقسم الغريب عن النشاط بيتقال كملاحظة بس.
             val rowGroup = r["المجموعة"]?.trim().takeUnless { it.isNullOrBlank() } ?: "أخرى"
             val schemaWhy = run {
                 val sch = BizSchema.of(db.settings)
                 val tLabel = BusinessTypes.of(BusinessTypes.effective(db.settings)).label
-                when {
-                    ut !in sch.units -> "الوحدة «" + BizSchema.unitAr(ut) + "» مش من نشاط «" + tLabel + "» — المسموح: " + sch.units.joinToString("، ") { BizSchema.unitAr(it) }
-                    rowGroup !in sch.groups -> "القسم «" + rowGroup + "» مش من أقسام «" + tLabel + "» — الصف ده اتخطى"
-                    else -> null
-                }
+                if (ut !in sch.units) "الوحدة «" + BizSchema.unitAr(ut) + "» مش من نشاط «" + tLabel + "» — المسموح: " + sch.units.joinToString("، ") { BizSchema.unitAr(it) } else null
             }
             if (schemaWhy != null) { issues += ImportIssue(rowNo, schemaWhy); skipped++; return@forEachIndexed }
+            if (rowGroup !in BizSchema.of(db.settings).groups) issues += ImportIssue(rowNo, "قسم جديد «" + rowGroup + "» اتسجل زي ما هو — الأقسام الجاهزة للنشاط: " + BizSchema.of(db.settings).groups.joinToString("، "))
             val sc = scaleOf(ut)
             toAdd += Item(
                 id = java.util.UUID.randomUUID().toString().substring(0, 8),

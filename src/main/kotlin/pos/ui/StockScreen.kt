@@ -28,6 +28,8 @@ import pos.data.*
 @Composable
 fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val hasVan = store.db.items.any { it.vqty > 0 }
+    // زراير المقاسات والألوان بتظهر للنشاط اللي بيلبس/بيقاس بس (من مخطط النشاط)
+    val sizesRowAllowed = BusinessTypes.hasField(store.db.settings, "sizes")
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Item?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -79,7 +81,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     if (expiryOpen) WideAlertDialog(
         width = 820, maxHeight = 640,
         onDismissRequest = { expiryOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { PrimaryBtn("قفل", { expiryOpen = false }, Modifier.width(dp(140)), height = 50) },
+        confirmButton = { PrimaryBtn("تمام", { expiryOpen = false }, Modifier.width(dp(140)), height = 50) },
         title = { Text("تقرير الصلاحيات" + (if (expGone > 0) " — $expGone منتهي" else ""), fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.fillMaxWidth()) {
@@ -109,7 +111,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     if (gramOpen) WideAlertDialog(
         width = 900, maxHeight = 660,
         onDismissRequest = { gramOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { PrimaryBtn("قفل", { gramOpen = false }, Modifier.width(dp(140)), height = 50) },
+        confirmButton = { PrimaryBtn("تمام", { gramOpen = false }, Modifier.width(dp(140)), height = 50) },
         title = { Text("رصيد الجرامات بالعيار", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.fillMaxWidth()) {
@@ -166,17 +168,17 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
         }
     )
-    // أصناف مش من نوع المحل: بتتعرض هنا وبتتوقف عن البيع لحد ما تتظبط (مفيش تحويل صامت)
+    // أصناف محتاجة مراجعة: وحدة من نشاط تاني (مش القسم — الأقسام مفتوحة لصاحب المحل)
     val foreign = pos.data.BizSchema.violations(store.db.settings, store.db.items)
     var showForeign by remember { mutableStateOf(false) }
     if (showForeign) WideAlertDialog(
         width = 760, maxHeight = 620,
         onDismissRequest = { showForeign = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { PrimaryBtn("قفل", { showForeign = false }, Modifier.width(dp(140)), height = 50) },
-        title = { Text("أصناف مش من نوع المحل (" + foreign.size + ")", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        confirmButton = { PrimaryBtn("تمام", { showForeign = false }, Modifier.width(dp(140)), height = 50) },
+        title = { Text("أصناف محتاجة مراجعة (" + foreign.size + ")", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                Text("الأصناف دي بوحدة أو قسم مش من نشاط «" + pos.data.BusinessTypes.of(pos.data.BusinessTypes.effective(store.db.settings)).label + "». مابتتباعش لحد ما تتظبط — افتح الصنف وغيّر قسمه أو وحدته.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("الأصناف دي وحدتها مش من نشاط «" + pos.data.BusinessTypes.of(pos.data.BusinessTypes.effective(store.db.settings)).label + "» (مثلًا كيلو في محل موبايلات). مابتتباعش لحد ما تتظبط — افتح الصنف وغيّر وحدته. الأقسام مفتوحة: أي قسم بتضيفه بيتسجل زي ما هو.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.height(dp(8)))
                 foreign.take(60).forEach { it0 ->
                     val why = pos.data.BizSchema.checkItem(store.db.settings, it0) ?: ""
@@ -193,7 +195,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         if (foreign.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.red.copy(alpha = 0.10f)).padding(horizontal = dp(12), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ " + foreign.size + " صنف مش من نوع المحل — مش هيتباع لحد ما يتظبط", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                Text("⚠ " + foreign.size + " صنف وحدته من نشاط تاني — محتاج مراجعة قبل ما يتباع", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                 GhostBtn("اعرضهم", { showForeign = true }, Modifier.width(dp(140)), height = 42)
             }
             Spacer(Modifier.height(dp(6)))
@@ -308,7 +310,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Spacer(Modifier.width(dp(8)))
                             GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
-                            GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40)
+                            // المقاسات والألوان للنشاط اللي بيلبس/بيقاس بس — مش لكل محل
+                            if (sizesRowAllowed) GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40)
                             if (item.unitType == "m") {
                                 Spacer(Modifier.width(dp(8)))
                                 GhostBtn("لفات", { rollsFor = item }, Modifier.width(dp(84)), height = 40)
@@ -333,7 +336,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                                     }.start()
                                 }, Modifier.width(dp(84)), height = 40)
                             }
-                            GhostBtn("خصائص", { specsFor = item }, Modifier.width(dp(84)), height = 40)
+                            if (sizesRowAllowed) GhostBtn("خصائص", { specsFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             if (store.db.settings.businessType == "gold") {
                                 GhostBtn(if (item.isGold) "عيار " + item.karat else "ذهب", { goldFor = item }, Modifier.width(dp(84)), height = 40)
@@ -670,10 +673,13 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var more by remember { mutableStateOf(false) }
     var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
-    val spare = BusinessTypes.isSpare(store.db.settings)
-    // «بيتباع علب / كراتين» إعداد سوبر ماركت بس — بيتخفي في باقي الأنواع (كافيه، موبايلات، ذهب، إلخ)
-    // العلب متاحة للسوبر وللحلويات (علب وهدايا)
-    val packsAllowed = BusinessTypes.effective(store.db.settings) in setOf("super", "sweets")
+    // حقول الصنف بتيجي من مخطط النشاط (biz-schema.json) — مفيش قايمة عامة في الكود:
+    // الموبايلات مالهاش مقاسات هدوم، والمطعم مالهوش «يركب على موديلات»، والهدوم مالهاش إضافات كافيه.
+    val spare = BusinessTypes.hasField(store.db.settings, "models")
+    val packsAllowed = BusinessTypes.hasField(store.db.settings, "packs")
+    val sizesAllowed = BusinessTypes.hasField(store.db.settings, "sizes")
+    val modsAllowed = BusinessTypes.hasField(store.db.settings, "mods")
+    val madeInShopAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
     // إضافات الصنف: «سكر زيادة، حليب: 5، بدون بصل» — الاسم وبعده سعرها بعد نقطتين (من غير سعر = مجانًا)
     var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + money(it.price) else it.name } ?: "") }
@@ -896,54 +902,58 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         BigField(perPack, { perPack = it.filter { c -> c.isDigit() } }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                     }
                 }
-                Spacer(Modifier.height(dp(16)))
-                lbl("المقاسات")
-                val sizeLabel = if (sizeCount <= 0) "بدون مقاسات" else if (sizeCount == 1) "مقاس واحد" else "$sizeCount مقاسات"
-                Row(
-                    Modifier.width(dp(260)).height(dp(54)).clip(RoundedCornerShape(dp(12)))
-                        .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
-                        .clickable { sizeMenu = !sizeMenu }.padding(horizontal = dp(14)),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(sizeLabel, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Text(if (sizeMenu) "▲" else "▼", color = Pal.ink, fontSize = fs(15), fontFamily = Body)
-                }
-                if (sizeMenu) Column(
-                    Modifier.width(dp(260)).padding(top = dp(4)).clip(RoundedCornerShape(dp(12)))
-                        .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
-                ) {
-                    listOf(0, 1, 2, 3, 4, 5, 6).forEach { n ->
-                        Text(
-                            if (n == 0) "بدون مقاسات" else if (n == 1) "مقاس واحد" else "$n مقاسات",
-                            color = if (n == sizeCount) Pal.tealDeep else Pal.ink, fontSize = fs(18),
-                            fontWeight = if (n == sizeCount) FontWeight.Bold else FontWeight.Normal, fontFamily = Body,
-                            modifier = Modifier.fillMaxWidth().clickable { sizeCount = n; sizeMenu = false }.padding(horizontal = dp(14), vertical = dp(10))
-                        )
+                if (sizesAllowed) {
+                    Spacer(Modifier.height(dp(16)))
+                    lbl("المقاسات")
+                    val sizeLabel = if (sizeCount <= 0) "بدون مقاسات" else if (sizeCount == 1) "مقاس واحد" else "$sizeCount مقاسات"
+                    Row(
+                        Modifier.width(dp(260)).height(dp(54)).clip(RoundedCornerShape(dp(12)))
+                            .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                            .clickable { sizeMenu = !sizeMenu }.padding(horizontal = dp(14)),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(sizeLabel, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(if (sizeMenu) "▲" else "▼", color = Pal.ink, fontSize = fs(15), fontFamily = Body)
                     }
-                }
-                if (sizeCount == 1) Text("مقاس واحد = مفيش اختيار مقاس في البيع، بيتبيع بسعر الصنف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                if (sizeCount >= 2 && !sizeMenu) {
-                    Spacer(Modifier.height(dp(10)))
-                    Text("أسماء المقاسات (تقدر تعدّلها)", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.height(dp(6)))
-                    (0 until sizeCount).toList().chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            row.forEach { i ->
-                                BigField(sizeNameAt(i), { v -> sizeNames = (0 until maxOf(sizeCount, sizeNames.size)).map { j -> if (j == i) v else sizeNameAt(j) } },
-                                    sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }, Modifier.width(dp(160)), height = 50, textSize = 18)
-                            }
+                    if (sizeMenu) Column(
+                        Modifier.width(dp(260)).padding(top = dp(4)).clip(RoundedCornerShape(dp(12)))
+                            .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                    ) {
+                        listOf(0, 1, 2, 3, 4, 5, 6).forEach { n ->
+                            Text(
+                                if (n == 0) "بدون مقاسات" else if (n == 1) "مقاس واحد" else "$n مقاسات",
+                                color = if (n == sizeCount) Pal.tealDeep else Pal.ink, fontSize = fs(18),
+                                fontWeight = if (n == sizeCount) FontWeight.Bold else FontWeight.Normal, fontFamily = Body,
+                                modifier = Modifier.fillMaxWidth().clickable { sizeCount = n; sizeMenu = false }.padding(horizontal = dp(14), vertical = dp(10))
+                            )
                         }
-                        Spacer(Modifier.height(dp(6)))
                     }
-                    Text("سعر كل مقاس بيتحدد من زرار «مقاسات» في سطر الصنف في المخزون.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    if (sizeCount == 1) Text("مقاس واحد = مفيش اختيار مقاس في البيع، بيتبيع بسعر الصنف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    if (sizeCount >= 2 && !sizeMenu) {
+                        Spacer(Modifier.height(dp(10)))
+                        Text("أسماء المقاسات (تقدر تعدّلها)", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        (0 until sizeCount).toList().chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                row.forEach { i ->
+                                    BigField(sizeNameAt(i), { v -> sizeNames = (0 until maxOf(sizeCount, sizeNames.size)).map { j -> if (j == i) v else sizeNameAt(j) } },
+                                        sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }, Modifier.width(dp(160)), height = 50, textSize = 18)
+                                }
+                            }
+                            Spacer(Modifier.height(dp(6)))
+                        }
+                        Text("سعر كل مقاس بيتحدد من زرار «مقاسات» في سطر الصنف في المخزون.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
                 }
-                Spacer(Modifier.height(dp(16)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Checkbox(checked = noStockOn
-, onCheckedChange = { on -> noStockOn = on; if (on) { buy = ""; qty = "0"; lowAt = "0" } }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
-                    Column {
-                        Text("معمول في المحل — مش بيتخصم من المخزون", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("زي الشاي والقهوة والكركديه: بيتبيع بسعره وبيظهر في التقارير، ومش بينقص من المخزون.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                if (madeInShopAllowed || noStockOn) {
+                    Spacer(Modifier.height(dp(16)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = noStockOn
+    , onCheckedChange = { on -> noStockOn = on; if (on) { buy = ""; qty = "0"; lowAt = "0" } }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                        Column {
+                            Text("معمول في المحل — مش بيتخصم من المخزون", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("زي الشاي والقهوة والكركديه: بيتبيع بسعره وبيظهر في التقارير، ومش بينقص من المخزون.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        }
                     }
                 }
                 // معمول في المحل: مفيش سعر شراء أصلاً — البضاعة الخام هي اللي بتتشرى وتتفكك، والصنف بيتصنع منها
@@ -1019,22 +1029,24 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         }
                         Text("سكان العلبة في البيع بيضيف علبة بسعر العلبة، وسكان القطعة بيضيف قطعة.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }
-                    Spacer(Modifier.height(dp(14)))
-                    lbl("إضافات على الصنف (اختياري)")
-                    BigField(modsTxt, { modsTxt = it }, "سكر زيادة، حليب: 5، بدون بصل", Modifier.fillMaxWidth(), height = 58)
-                    Text("بفاصلة بين كل إضافة، والسعر بعد نقطتين (من غير سعر = مجانًا). بتظهر للكاشير وقت البيع وتتطبع على الفاتورة وبرقية المطبخ.",
-                        color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
-                    val mp = parseMods()
-                    if (mp.isNotEmpty()) {
-                        Spacer(Modifier.height(dp(8)))
-                        Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
-                            mp.chunked(3).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                    row.forEach { m -> Chip(m.name + (if (m.price > 0) " +" + money(m.price) else ""), false, { }) }
+                if (modsAllowed) {
+                        Spacer(Modifier.height(dp(14)))
+                        lbl("إضافات على الصنف (اختياري)")
+                        BigField(modsTxt, { modsTxt = it }, "سكر زيادة، حليب: 5، بدون بصل", Modifier.fillMaxWidth(), height = 58)
+                        Text("بفاصلة بين كل إضافة، والسعر بعد نقطتين (من غير سعر = مجانًا). بتظهر للكاشير وقت البيع وتتطبع على الفاتورة وبرقية المطبخ.",
+                            color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        val mp = parseMods()
+                        if (mp.isNotEmpty()) {
+                            Spacer(Modifier.height(dp(8)))
+                            Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                                mp.chunked(3).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                        row.forEach { m -> Chip(m.name + (if (m.price > 0) " +" + money(m.price) else ""), false, { }) }
+                                    }
                                 }
                             }
                         }
-                    }
+                }
                     Spacer(Modifier.height(dp(14)))
                     lbl("تاريخ الشراء")
                     BigField(fmtDate(buyDate), { buyDate = toIsoDate(it) }, "28-11-2026", Modifier.fillMaxWidth(), height = 58)
@@ -1130,7 +1142,7 @@ fun LabelDialog(store: Store, name: String, price: Double, code: String, onClose
                 Text("طباعة الملصق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
-        dismissButton = { TextButton(tip = "قفل", onClick = onClose) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("ملصق الباركود", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

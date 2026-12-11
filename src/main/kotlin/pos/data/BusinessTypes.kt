@@ -100,4 +100,8 @@ object BusinessTypes {
     /** الوحدات المسموحة للنوع: الحلويات كيلو وقطعة بس (مفيش لتر ولا متر)، والباقي زي ما كان */
     fun unitsOf(s: Settings): Set<String> = BizSchema.unitsOf(s)
 
+    /** حقول شاشة الصنف للنوع ده (من المخطط). المقاسات والألوان للهدوم بس — الموبايلات مايتعرضش لها مقاسات. */
+    fun fieldsOf(s: Settings): Set<String> = BizSchema.fieldsOf(s)
+    fun hasField(s: Settings, f: String): Boolean = f in fieldsOf(s)
+
 }

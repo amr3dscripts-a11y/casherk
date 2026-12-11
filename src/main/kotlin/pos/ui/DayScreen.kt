@@ -332,7 +332,7 @@ private fun CashLogDialog(store: Store, onDismiss: () -> Unit) {
     val outSum = moves.filter { it.amount < 0 }.sumOf { -it.amount }
     WideAlertDialog(width = 1000,
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("سجل الكاش — " + dateAr(), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(940)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -384,7 +384,7 @@ private fun PendingChangeDialog(store: Store, user: User, toast: (String) -> Uni
     val total = rows.sumOf { it.amount }
     WideAlertDialog(width = 900,
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("الفكة المعلّقة (${rows.size})", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(840)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -423,7 +423,7 @@ private fun ClothesTicketsDialog(store: Store, onDismiss: () -> Unit) {
     val warn = cc.diffTickets > 0 || cc.invoicesWithoutTicket > 0
     WideAlertDialog(width = 980,
         onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("تيكيتات الملابس — " + dateAr(), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(920)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -516,7 +516,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
-        confirmButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        confirmButton = { TextButton(tip = "إغلاق", onClick = onDismiss) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("سجل عمليات الدفع", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(580))) {
@@ -592,7 +592,7 @@ internal fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, to
                 Text("طباعة", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep)
             }
         },
-        dismissButton = { TextButton(tip = "قفل", onClick = onDismiss) { Text("قفل", fontSize = fs(18), fontFamily = Body) } },
+        dismissButton = { TextButton(tip = "إغلاق", onClick = onDismiss) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("الفاتورة المطبوعة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Box(Modifier.width(dp(350)).heightIn(max = dp(560)).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {

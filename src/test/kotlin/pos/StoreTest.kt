@@ -872,18 +872,12 @@ class StoreTest {
         s.addCashTake(30.0, "سحب", m)
         s.paySupplierExpense(s.db.suppliers.first { it.id == "s1" }, 50.0, "", Pay.CASH, m)
         val before = shopSnapshot(s)
-        // التحويل لنشاط مش من نوع الأصناف بيترفض بالسبب، ومابيغيّرش حاجة
+        // القسم مش قايمة مقفولة (قرار أستاذ عمرو): صنف «بقالة» في محل بلايستيشن مايمنعش التحويل،
+        // والتحويل بيغيّر الشاشات بس والبيانات زي ما هي
         val why = s.switchBusinessTypeWhy("play")
-        assertNotNull(why, "تحويل لبلايستيشن وفيه صنف «بقالة» لازم يترفض")
-        assertTrue(why!!.contains("شاي"), "السبب لازم يسمّي الصنف: $why")
-        assertEquals("super", s.db.settings.businessType)
+        assertNull(why, "قسم من برّه النشاط مايقفلش التحويل: $why")
+        assertEquals("play", s.db.settings.businessType, "التحويل ما اتمشيش")
         assertEquals(before, shopSnapshot(s))
-        // بعد ما الصنف يتحوّل لقسم مسموح في النشاط الجديد، التحويل بيمشي والبيانات زي ما هي
-        val sh = s.db.items.first { it.id == item.id }
-        assertNull(s.upsertItem(sh.copy(group = "أخرى")))
-        val before2 = shopSnapshot(s)
-        assertTrue(s.switchBusinessType("play"))
-        assertEquals(before2, shopSnapshot(s))
         assertFalse(s.switchBusinessType("nope"))         // نوع مش موجود = مفيش تغيير
         assertEquals("play", s.db.settings.businessType)
     }

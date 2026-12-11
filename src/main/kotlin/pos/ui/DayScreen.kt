@@ -38,6 +38,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
     var receiptInv by remember { mutableStateOf<Invoice?>(null) }
     var showLog by remember { mutableStateOf(false) }
     var showCashTake by remember { mutableStateOf(false) }
+    var showClothes by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
@@ -87,6 +88,25 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                 }
                 Spacer(Modifier.height(dp(14)))
             }
+        }
+        // تقفيل يوم الملابس: التيكيتات وفروق أسعارها والمرتجعات والرصيد — بيبان لما يكون فيه ملابس في اليوم
+        val cc = store.clothesDayClose()
+        if (cc.tickets > 0 || cc.invoicesWithoutTicket > 0 || cc.returns > 0) {
+            CardBox(Modifier.fillMaxWidth(), color = if (cc.diffTickets > 0 || cc.invoicesWithoutTicket > 0) Pal.amberSoft else Pal.white,
+                border = if (cc.diffTickets > 0 || cc.invoicesWithoutTicket > 0) Pal.amber else Pal.hair) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("تقفيل يوم الملابس", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("${cc.tickets} تيكيت · ${cc.pieces} قطعة · ${money(cc.total)} ج.م" +
+                            (if (cc.diffTickets > 0) " · ⚠ ${cc.diffTickets} تيكيت بسعر مختلف عن النظام بفرق ${money(cc.diffTotal)} ج.م" else " · كل التيكيتات بسعر النظام") +
+                            (if (cc.returns > 0) " · مرتجع ${cc.returns} بقيمة ${money(cc.returnedValue)} ج.م (استبدال ${cc.exchanges} · رصيد ${money(cc.creditGiven)})" else " · مفيش مرتجعات") +
+                            (if (cc.invoicesWithoutTicket > 0) " · ⚠ ${cc.invoicesWithoutTicket} فاتورة بمقاسات من غير تيكيت" else ""),
+                            color = if (cc.diffTickets > 0 || cc.invoicesWithoutTicket > 0) Pal.red else Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    }
+                    GhostBtn("التيكيتات (${cc.tickets})", { showClothes = true }, Modifier.width(dp(200)), height = 50)
+                }
+            }
+            Spacer(Modifier.height(dp(14)))
         }
         val methodTotals = store.methodTotals()
         // الدرج بيتحسب بالمقبوض كاش ناقص اللي اتردّ كاش فعلًا (حتى لو الفاتورة كانت تحويل)

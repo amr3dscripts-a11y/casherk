@@ -138,6 +138,9 @@ class Store(val dir: File = dataDir()) {
         private set
     /** رسالة فشل حفظ ظاهرة للمستخدم (فاضية = تمام) */
     var saveError: String by mutableStateOf("")
+    /** من فين رجّعنا البيانات لو الملف الأساسي كان تالف (فاضي = الملف الأساسي سليم) */
+    var recoveredFrom: String by mutableStateOf("")
+        private set
     /** اتحط true لو آخر محاولة تعديل اترفضت — الشاشة بتعرض بانر أحمر بسببه */
     var writeBlocked: Boolean by mutableStateOf(false)
         private set
@@ -181,11 +184,37 @@ class Store(val dir: File = dataDir()) {
         return cur
     }
 
+    /**
+     * استرجاع من الملف المؤقت أو آخر نسخة سليمة: بيفضل أحسن من محل فاضي.
+     * بيرجع null لو مفيش أي نسخة سليمة تقرأ.
+     */
+    private fun recoverFromFallback(): Db? {
+        val candidates = ArrayList<File>()
+        candidates += File(dir, "shop.tmp")
+        candidates += File(dir, "shop.prev.json")
+        candidates += localBackups().take(20)
+        for (c in candidates) {
+            try {
+                if (!c.isFile) continue
+                val d = json.decodeFromString(Db.serializer(), c.readText())
+                if (file.exists()) try { file.copyTo(File(dir, "shop-broken-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
+                recoveredFrom = c.name
+                loadFailed = false
+                val fixed = migrateIfNeeded(d)
+                save(fixed)      // نرجّع الملف الأساسي سليم على طول
+                return fixed
+            } catch (_: Throwable) {}
+        }
+        return null
+    }
+
     private fun load(): Db {
         // 3 محاولات: ممكن الملف مقفول لحظيًا (أنتي فيروس مثلًا)
         repeat(3) {
             try {
-                val raw = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText()) else seed()
+                val raw = if (file.exists()) json.decodeFromString(Db.serializer(), file.readText())
+                          else if (File(dir, "shop.tmp").isFile || File(dir, "shop.prev.json").isFile || localBackups().isNotEmpty()) recoverFromFallback() ?: seed()
+                          else seed()
                 loadFailed = false
                 val d = migrateIfNeeded(raw)   // ترقية الشكل للأمام (ونسخة احتياطية قبلها لو فيه خطوة)
                 // صنف معمول في المحل مالوش سعر شراء ولا تنبيه كمية — تصفير أي رقم قديم اتسجل قبل كده
@@ -205,6 +234,9 @@ class Store(val dir: File = dataDir()) {
                 try { Thread.sleep(250) } catch (_: Throwable) {}
             }
         }
+        // الملف الأساسي تالف (قفل/كهربا وسط الكتابة): نجرب الملف المؤقت بعدين آخر نسخة سليمة،
+        // قبل ما نفتح محل فاضي — الفاضي معناه إن البياع يفتكر إن الشغل كله ضاع.
+        recoverFromFallback()?.let { return it }
         loadFailed = true
         try { file.copyTo(File(dir, "shop-broken-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
         return seed()
@@ -407,11 +439,15 @@ class Store(val dir: File = dataDir()) {
             val text = json.encodeToString(Db.serializer(), next)
             val tmp = File(dir, "shop.tmp")
             writeDurable(tmp, text)
+            // آخر حالة سليمة قبل الاستبدال: لو الملف الأساسي اتلف بعد كده، دي أقرب نسخة للاسترجاع
+            if (file.exists()) try { writeDurable(File(dir, "shop.prev.json"), file.readText()) } catch (_: Throwable) {}
             try {
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (t: Throwable) {
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
+            // الاسم الجديد نفسه لازم ينزل على القرص، وإلا قطع الكهربا بعد اللحظة دي ممكن يرجّع الاسم القديم
+            try { java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) } } catch (_: Throwable) {}
             saveError = ""
             try { rotateBackups(File(dir, "backups").also { it.mkdirs() }, text) } catch (_: Throwable) {}
         } catch (t: Throwable) {

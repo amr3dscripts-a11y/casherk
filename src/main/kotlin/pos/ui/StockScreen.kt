@@ -44,6 +44,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var scrapBuy by remember { mutableStateOf(false) }
     var recipeFor by remember { mutableStateOf<Item?>(null) }
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
+    var expiryOpen by remember { mutableStateOf(false) }
 
     val all = store.liveItems
     val shown = if (query.isBlank()) all else run {
@@ -68,6 +69,37 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val belowCost = all.count { it.belowCost }
 
     if (receiving) ReceiveGoodsDialog(store, user, onClose = { receiving = false }, toast = toast)
+    // تقرير الصلاحيات: المنتهي الأول، وبعده اللي فاضل له ٦٠ يوم — بالكمية المتبقية وفاضل كام يوم
+    val expRows = store.expiryRows(60)
+    val expGone = expRows.count { it.daysLeft < 0 }
+    if (expiryOpen) WideAlertDialog(
+        width = 820, maxHeight = 640,
+        onDismissRequest = { expiryOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { PrimaryBtn("قفل", { expiryOpen = false }, Modifier.width(dp(140)), height = 50) },
+        title = { Text("تقرير الصلاحيات" + (if (expGone > 0) " — $expGone منتهي" else ""), fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                if (expRows.isEmpty()) Text("مفيش دفعات مسجل لها صلاحية. الصلاحية بتتكتب وقت استلام البضاعة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                else {
+                    Text("مرتب بالأقرب: اللي فاتت صلاحيته الأول، وبعده اللي فاضل له ٦٠ يوم أو أقل. البيع بيخصم من الأقرب صلاحية الأول (FEFO).", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    expRows.take(80).forEach { r ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(240)), maxLines = 1)
+                            Text(pos.data.fmtQ(r.qtyLeft, r.scale) + " " + r.unitWord, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(r.expiry, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(130)))
+                            Text(
+                                if (r.daysLeft < 0) "فاتت صلاحيته من ${-r.daysLeft} يوم" else "فاضل ${r.daysLeft} يوم",
+                                color = if (r.daysLeft < 0) Pal.red else if (r.daysLeft <= 14) Pal.amber else Pal.tealDeep,
+                                fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    if (expRows.size > 80) { Spacer(Modifier.height(dp(6))); Text("و" + (expRows.size - 80) + " كمان", color = Pal.ink2, fontSize = fs(15), fontFamily = Body) }
+                }
+            }
+        }
+    )
     // أصناف مش من نوع المحل: بتتعرض هنا وبتتوقف عن البيع لحد ما تتظبط (مفيش تحويل صامت)
     val foreign = pos.data.BizSchema.violations(store.db.settings, store.db.items)
     var showForeign by remember { mutableStateOf(false) }
@@ -103,6 +135,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
+                Spacer(Modifier.width(dp(10)))
+            }
+            if (expRows.isNotEmpty()) {
+                GhostBtn(if (expGone > 0) "الصلاحيات ($expGone منتهي)" else "الصلاحيات (${expRows.size})", { expiryOpen = true }, Modifier.width(dp(if (expGone > 0) 230 else 180)), height = 48)
                 Spacer(Modifier.width(dp(10)))
             }
             if (store.canReceive(user)) { GhostBtn("استلام بضاعة", { receiving = true }, Modifier.width(dp(190)), height = 48)

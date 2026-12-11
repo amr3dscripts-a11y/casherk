@@ -209,6 +209,26 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                                 Spacer(Modifier.width(dp(8)))
                                 GhostBtn("لفات", { rollsFor = item }, Modifier.width(dp(84)), height = 40)
                             }
+                            // تيكيت الملابس: تيكيت لكل خانة فيها رصيد (مقاس/لون بسعرها وباركودها)
+                            if (item.variants.isNotEmpty()) {
+                                Spacer(Modifier.width(dp(8)))
+                                GhostBtn("تيكيت", {
+                                    val cells = store.db.items.firstOrNull { it.id == item.id }?.variants?.filter { it.qty > 0 } ?: emptyList()
+                                    if (cells.isEmpty()) toast("مفيش خانات فيها رصيد")
+                                    else Thread {
+                                        var done = 0; var lastErr: String? = null
+                                        cells.take(20).forEach { v ->
+                                            val img = pos.print.ClothesTicket.ticket(
+                                                item.name, v.size, v.color, if (v.price > 0) v.price else item.salePrice,
+                                                if (v.barcode.isNotBlank()) v.barcode else item.barcode,
+                                                store.db.settings.shopName, pos.data.nowStamp())
+                                            val e = pos.print.Printers.print(img, store.db.settings)
+                                            if (e == null) done++ else lastErr = e
+                                        }
+                                        toast(lastErr ?: "اتطبع $done تيكيت")
+                                    }.start()
+                                }, Modifier.width(dp(84)), height = 40)
+                            }
                             GhostBtn("خصائص", { specsFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             if (store.db.settings.businessType == "gold") {

@@ -1486,8 +1486,127 @@ class Store(val dir: File = dataDir()) {
         }
         return writeFailed()
     }
+    // ---------- الشيكات: مش كاش، ورصيد العميل ماينقصش غير عند التحصيل ----------
+    fun cheques(): List<Cheque> = db.cheques.sortedByDescending { it.id }
+    fun chequeById(id: Long): Cheque? = db.cheques.firstOrNull { it.id == id }
+    fun chequeStateLabel(state: String): String = when (state) {
+        "received" -> "تحت التحصيل"
+        "collected" -> "محصّل"
+        "bounced" -> "مرتجع"
+        "replaced" -> "اتبدل"
+        else -> state
+    }
+    /** اللي لسه تحت التحصيل: مش كاش ومش في الدرج */
+    fun chequesPendingTotal(): Double = Math.round(db.cheques.filter { it.state == "received" }
+        .sumOf { (it.amount - it.collectedAmount).coerceAtLeast(0.0) } * 100.0) / 100.0
+    fun chequesOverdue(today: String = today()): List<Cheque> =
+        db.cheques.filter { it.state == "received" && it.dueDate.isNotBlank() && it.dueDate < today }
+
+    private fun chequePermitted(by: User?) =
+        by != null && (by.role == "manager" || by.allows("collect") || by.allows("cheque") || by.allows("customers"))
+
+    /** استلام شيك: بيتسجل وخلاص. مفيش فلوس في الدرج ورصيد العميل زي ما هو */
+    fun chequeReceive(no: String, customerId: String, bank: String, amount: Double, dueDate: String,
+                      by: User?, invoiceId: Long = 0L): Pair<Long, String?> {
+        beginWrite()?.let { return 0L to it }
+        if (!chequePermitted(by)) return 0L to "استلام شيك محتاج صلاحية الشيكات أو التحصيل"
+        val me = by!!
+        val c = customerById(customerId) ?: return 0L to "اختار العميل صاحب الشيك"
+        if (no.isBlank()) return 0L to "اكتب رقم الشيك"
+        val amt = Math.round(amount * 100.0) / 100.0
+        if (amt <= 0.004) return 0L to "مبلغ الشيك لازم يكون أكبر من صفر"
+        if (dueDate.isBlank()) return 0L to "اكتب تاريخ استحقاق الشيك"
+        var id = 0L
+        mutate { d ->
+            id = d.nextCheque
+            d.copy(cheques = d.cheques + Cheque(id = id, no = no.trim(), customerId = c.id, customerName = c.name,
+                bank = bank.trim(), amount = amt, dueDate = dueDate, receivedAt = nowStamp(), receivedBy = me.name,
+                invoiceId = invoiceId,
+                log = listOf(ChequeMove(nowStamp(), "receive", amt, "استلام شيك من " + c.name, me.name))),
+                nextCheque = id + 1)
+        }
+        writeFailed()?.let { return 0L to it }
+        return id to null
+    }
+
+    /** تحصيل الشيك (كلي أو جزئي): هنا بس رصيد العميل ينقص والفلوس تدخل الدرج */
+    fun chequeCollect(id: Long, amount: Double, by: User?, at: String = today()): String? {
+        beginWrite()?.let { return it }
+        if (!chequePermitted(by)) return "تحصيل الشيك محتاج صلاحية التحصيل"
+        val me = by!!
+        val ch = chequeById(id) ?: return "الشيك مش موجود"
+        if (ch.state != "received") return "الشيك ده " + chequeStateLabel(ch.state) + " — مفيش تحصيل عليه"
+        if (ch.dueDate.isNotBlank() && at < ch.dueDate) return "الشيك مستحق في " + ch.dueDate + " — مايتحصلش قبل تاريخه"
+        val left = Math.round((ch.amount - ch.collectedAmount) * 100.0) / 100.0
+        val take = Math.round(minOf(amount, left).coerceAtLeast(0.0) * 100.0) / 100.0
+        if (take <= 0.004) return "اكتب مبلغ التحصيل"
+        mutate { d ->
+            val c = d.cheques.firstOrNull { it.id == id } ?: return@mutate d
+            val nv = Math.round((c.collectedAmount + take) * 100.0) / 100.0
+            d.copy(nextCollection = d.nextCollection + 1,
+                collections = d.collections + DebtPayment(d.nextCollection, c.customerId, c.customerName, nowStamp(), at,
+                    take, Pay.CASH, me.name, "collect", "شيك " + c.no, c.invoiceId, workDay()),
+                cheques = d.cheques.map { x -> if (x.id != id) x else x.copy(
+                    collectedAmount = nv, collectedAt = nowStamp(),
+                    state = if (nv >= c.amount - 0.004) "collected" else "received",
+                    log = x.log + ChequeMove(nowStamp(), "collect", take, "تحصيل شيك " + c.no, me.name)) })
+        }
+        return writeFailed()
+    }
+
+    /** ارتجاع الشيك: يرجع على رصيد العميل، والفلوس اللي كانت اتحصّلت تخرج من الدرج، والرسوم بند لوحده */
+    fun chequeBounce(id: Long, reason: String, fee: Double, by: User?): String? {
+        beginWrite()?.let { return it }
+        if (!chequePermitted(by)) return "ارتجاع الشيك محتاج صلاحية التحصيل"
+        val me = by!!
+        if (reason.isBlank()) return "اكتب سبب الارتجاع"
+        val ch = chequeById(id) ?: return "الشيك مش موجود"
+        if (ch.state == "bounced") return "الشيك مرتجع خلاص"
+        if (ch.state == "replaced") return "الشيك ده اتبدل بشيك تاني"
+        val back = ch.collectedAmount
+        val f = Math.round(fee.coerceAtLeast(0.0) * 100.0) / 100.0
+        mutate { d ->
+            val n = d.nextCollection
+            val add = ArrayList<DebtPayment>()
+            if (back > 0.004) add += DebtPayment(n, ch.customerId, ch.customerName, nowStamp(), today(), -back, Pay.CASH,
+                me.name, "bounce", "ارتجاع شيك " + ch.no + ": " + reason, ch.invoiceId, workDay())
+            // الرسوم مش فلوس خرجت من الدرج: بند على العميل بس (method مش كاش عشان ماتخصمش من الخزنة)
+            if (f > 0.004) add += DebtPayment(n + add.size, ch.customerId, ch.customerName, nowStamp(), today(), -f, "fee",
+                me.name, "bouncefee", "رسوم ارتجاع شيك " + ch.no, ch.invoiceId, workDay())
+            d.copy(nextCollection = n + add.size, collections = d.collections + add,
+                cheques = d.cheques.map { x -> if (x.id != id) x else x.copy(state = "bounced",
+                    bounceReason = reason, bounceFee = f,
+                    log = x.log + ChequeMove(nowStamp(), "bounce", back, "ارتجاع: " + reason, me.name)) })
+        }
+        return writeFailed()
+    }
+
+    /** شيك بديل: القديم بيتقفل «اتبدل» والجديد بيمسك نفس المبلغ */
+    fun chequeReplace(id: Long, no: String, dueDate: String, by: User?): Pair<Long, String?> {
+        beginWrite()?.let { return 0L to it }
+        if (!chequePermitted(by)) return 0L to "تبديل الشيك محتاج صلاحية التحصيل"
+        val me = by!!
+        val ch = chequeById(id) ?: return 0L to "الشيك مش موجود"
+        if (ch.state != "received") return 0L to "الشيك ده " + chequeStateLabel(ch.state) + " — مينفعش يتبدل"
+        if (no.isBlank()) return 0L to "اكتب رقم الشيك الجديد"
+        if (dueDate.isBlank()) return 0L to "اكتب تاريخ استحقاق الشيك الجديد"
+        var nid = 0L
+        mutate { d ->
+            nid = d.nextCheque
+            val old = d.cheques.firstOrNull { it.id == id } ?: return@mutate d
+            val fresh = old.copy(id = nid, no = no.trim(), dueDate = dueDate, receivedAt = nowStamp(),
+                receivedBy = me.name, state = "received", collectedAmount = 0.0, collectedAt = "",
+                replacementOf = old.id, log = listOf(ChequeMove(nowStamp(), "receive", old.amount, "شيك بديل عن " + old.no, me.name)))
+            d.copy(nextCheque = nid + 1,
+                cheques = d.cheques.map { x -> if (x.id != id) x else x.copy(state = "replaced", replacedBy = nid,
+                    log = x.log + ChequeMove(nowStamp(), "replace", 0.0, "اتبدل بالشيك " + no.trim(), me.name)) } + fresh)
+        }
+        writeFailed()?.let { return 0L to it }
+        return nid to null
+    }
+
     fun creditSalesOf(date: String = reportDay()): List<Invoice> = salesOf(date).filter { it.onCredit > 0.004 }
-    fun collectionsOf(date: String = reportDay()): List<DebtPayment> = db.collections.filter { dayKey(it.workDay, it.date) == date && it.kind != "applied" && it.kind != "returncredit" }
+    fun collectionsOf(date: String = reportDay()): List<DebtPayment> = db.collections.filter { dayKey(it.workDay, it.date) == date && it.kind != "applied" && it.kind != "returncredit" && it.kind != "bouncefee" }
     fun collectedVia(method: String, date: String = reportDay()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
     fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.onCredit > 0.004 && it.status == "sale" }.sortedByDescending { it.id }
 

@@ -844,6 +844,9 @@ data class Db(
     val nextSerialReport: Long = 1,
     val collections: List<DebtPayment> = emptyList(),
     val nextCollection: Long = 1,
+    // الشيكات: إضافة جديدة، النسخ القديمة بتفتح فاضية
+    val cheques: List<Cheque> = emptyList(),
+    val nextCheque: Long = 1,
     val stocktake: StockCount? = null,
     val adjustments: List<StockAdjust> = emptyList(),
     val transfers: List<StockTransfer> = emptyList(),
@@ -943,6 +946,37 @@ data class Customer(val id: String, val name: String, val phone: String = "", va
 @Serializable
 data class DebtPayment(val id: Long, val customerId: String, val customerName: String, val ts: String, val date: String,
                       val amount: Double, val method: String = "cash", val by: String = "", val kind: String = "collect", val note: String = "", val invoiceId: Long = 0, val workDay: String = "")   // kind: collect تحصيل | advance دفعة مقدمة | change باقي محتفظ بيه رصيد
+
+/** خطوة في حياة الشيك: مين عملها وامتى وبكام */
+@Serializable
+data class ChequeMove(val ts: String = "", val action: String = "", val amount: Double = 0.0, val note: String = "", val by: String = "")
+
+/**
+ * شيك مستلم من عميل. الشيك مش كاش: رصيد العميل ماينقصش غير عند التحصيل،
+ * والدرج مايتأثرش غير لما الفلوس تتحصّل فعلًا.
+ * الحالات: received (مستلم/تحت التحصيل) | collected (محصّل) | bounced (مرتجع) | replaced (اتبدل)
+ */
+@Serializable
+data class Cheque(
+    val id: Long = 0,
+    val no: String = "",
+    val customerId: String = "",
+    val customerName: String = "",
+    val bank: String = "",
+    val amount: Double = 0.0,
+    val dueDate: String = "",          // yyyy-MM-dd
+    val receivedAt: String = "",
+    val receivedBy: String = "",
+    val state: String = "received",
+    val collectedAmount: Double = 0.0, // تحصيل جزئي بيتراكم هنا
+    val collectedAt: String = "",
+    val bounceReason: String = "",
+    val bounceFee: Double = 0.0,
+    val replacedBy: Long = 0,
+    val replacementOf: Long = 0,
+    val invoiceId: Long = 0,
+    val log: List<ChequeMove> = emptyList()
+)
 
 /** جرد شغال: لكل صنف اللي اتعد فعلًا واللي كان في النظام وقت العد */
 @Serializable

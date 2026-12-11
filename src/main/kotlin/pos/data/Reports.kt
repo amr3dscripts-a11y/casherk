@@ -32,7 +32,7 @@ fun Store.reportFor(from: LocalDate, to: LocalDate): Report {
     fun cost(l: SaleLine) = lineCost(l)
     val sales = d.invoices.filter { it.status == "sale" && inR(it.ts) }
     val rets = d.returns.filter { inR(it.ts.ifBlank { it.date }) }
-    val salesTotal = sales.sumOf { it.total }
+    val salesTotal = sales.sumOf { it.total - it.taxAdded }
     val retTotal = rets.sumOf { it.amount }
     val cogs = sales.sumOf { inv -> inv.lines.sumOf { cost(it) } } - rets.sumOf { r -> r.lines.sumOf { cost(it) } }
     val purchases = d.purchases.filter { inR(it.date.ifBlank { it.ts }) }.sumOf { it.total }

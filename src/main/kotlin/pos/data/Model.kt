@@ -190,7 +190,8 @@ data class Invoice(
     val workDay: String = "",   // يوم العمل اللي الحركة اتسجلت فيه (بيبدأ من الوردية المفتوحة). فاضي = بيانات قديمة، بنحسبها بتاريخها
     val ageCheckedBy: String = "",  // فيب: اسم اللي أكد إن العميل ١٨ سنة أو أكتر (البيع بيتقفل من غيره)
     val changeGiven: Double = 0.0,  // الفكة اللي رجعت للعميل كاش في الفاتورة دي (تقرير الفكة لكل كاشير)
-    val tax: Double = 0.0           // قيمة الضريبة في الفاتورة (شامل أو غير شامل حسب الإعداد)
+    val tax: Double = 0.0,          // قيمة الضريبة في الفاتورة (شامل أو غير شامل حسب الإعداد)
+    val taxAdded: Double = 0.0      // الضريبة اللي اتزادت فوق الأسعار (غير شاملة بس) — مش إيراد، بتتشال من الأرباح
 ) {
     /** اللي اتدفع بالطريقة دي (بعد التقسيم) */
     fun viaMethod(m: String): Double = if (parts.isEmpty()) (if (payMethod == m) paidNow else 0.0) else parts.filter { it.method == m }.sumOf { it.amount }

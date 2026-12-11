@@ -419,7 +419,8 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
 private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
     var lines by remember { mutableStateOf(emptyList<SaleLine>()) }
-    val total = Math.round(lines.sumOf { it.price * it.qty } * 100.0) / 100.0
+    val sub = Math.round(lines.sumOf { it.price * it.qty } * 100.0) / 100.0
+    val total = Math.round((sub + store.taxOnAmountAdd(sub)) * 100.0) / 100.0
     val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
     val list = if (q.isBlank()) all else all.filter { it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true) }
     // المقاس جزء من السطر: شاي سنجل وشاي دبل سطرين مختلفين بسعرين
@@ -618,7 +619,8 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
     val pending = session != null && session.pending
     val mins = if (busy) store.psMinutes(session!!) else 0
     val paused = busy && session!!.pausedAt.isNotBlank()
-    val total = if (busy) store.psSessionTimeTotal(session!!, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
+    val rawTotal = if (busy) store.psSessionTimeTotal(session!!, mins) + store.psLinesTotal(session) + store.psWifiTotal(session) else 0.0
+    val total = Math.round((rawTotal + store.taxOnAmountAdd(rawTotal)) * 100.0) / 100.0
     val left = if (busy) store.psMinutesLeft(session!!, dev) else null
     val over = left != null && left <= 0
     val near = left != null && left > 0 && left <= PS_WARN_MIN

@@ -191,7 +191,8 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 val capPct = store.db.settings.psDiscountCapPct
                 val discPct = (discTxt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
                 val discNow = Math.round(grossNow * discPct / 100.0 * 100.0) / 100.0
-                val needNow = Math.round((grossNow - discNow) * 100.0) / 100.0
+                val needBase = Math.round((grossNow - discNow) * 100.0) / 100.0
+                val needNow = Math.round((needBase + store.taxOnAmountAdd(needBase)) * 100.0) / 100.0
                 Text(
                     "الحساب: وقت " + minsNow + " د = " + money(timeNow) + " ج.م" +
                         (if (wifiNow > 0.004) " · واي فاي " + money(wifiNow) else "") +

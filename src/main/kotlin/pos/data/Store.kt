@@ -2436,7 +2436,8 @@ class Store(val dir: File = dataDir()) {
         val pct = discountPct.coerceIn(0.0, 100.0)
         if (cap > 0.0 && pct > cap + 0.001) return 0L to "الخصم ${money(pct)}% أكبر من السقف المسموح (${money(cap)}%)"
         val disc = Math.round(gross * pct / 100.0 * 100.0) / 100.0
-        val need = Math.round((gross - disc) * 100.0) / 100.0
+        val needBase = Math.round((gross - disc) * 100.0) / 100.0
+        val need = Math.round((needBase + taxOnAmountAdd(needBase)) * 100.0) / 100.0
         val owedEff = if (method == Pay.CREDIT) need else Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0
         if (owedEff > 0.004 && customerById(customerId) == null) return 0L to "الدفع آجل محتاج عميل مسجّل — اختار العميل"
         // حماية رقم التحويل: نفس الرقم مايتحصلش بيه مرتين — الفلوس بتتسجل مرة واحدة والغلط بيتقال على الشاشة
@@ -2524,6 +2525,17 @@ class Store(val dir: File = dataDir()) {
     /** الجزء اللي بيتزاد على الإجمالي: صفر لو الضريبة شاملة (جوه السعر)، أو قيمة الضريبة لو غير شاملة */
     fun taxAdd(lines: List<SaleLine>, discount: Double, service: Double): Double =
         if (db.settings.taxInclusive) 0.0 else taxOf(lines, discount, service)
+
+    /** الضريبة على مبلغ جاهز (جلسة بلايستيشن أو بار): نفس النسبة ونفس التقريب */
+    fun taxOnAmount(amount: Double): Double {
+        val pct = taxPct()
+        if (pct <= 0.0 || amount <= 0.0) return 0.0
+        val v = if (db.settings.taxInclusive) amount * pct / (100.0 + pct) else amount * pct / 100.0
+        return Math.round(v * 100.0) / 100.0
+    }
+
+    /** اللي بيتزاد على مبلغ جاهز: صفر لو شاملة */
+    fun taxOnAmountAdd(amount: Double): Double = if (db.settings.taxInclusive) 0.0 else taxOnAmount(amount)
 
     /** سقف تحذيري للفكة المسجلة لكل كاشير (المدير بيعدّله من الإعدادات) */
     fun changeWarnCap(): Double = db.settings.changeWarnCap.coerceAtLeast(0.0)
@@ -4741,7 +4753,9 @@ class Store(val dir: File = dataDir()) {
         }
         // حماية: مفيش بيع كاش بمبلغ أقل من الفاتورة (الفرق بيبقى آجل، مش كاش ناقص)
         val md = Math.round(manualDiscount.coerceAtLeast(0.0) * 100.0) / 100.0
-        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) - md + svc
+        // الضريبة (لو مفعّلة وغير شاملة) جزء من المطلوب من العميل، فالدفع المقسّم والآجل بيتقاسوا على الإجمالي بعدها
+        val taxNeed = taxAdd(lines, discountFor(offer, lines) + md, svc)
+        val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) - md + svc + taxNeed
         val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0, it.ref.trim()) }
         val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
         // مدفوع قبل الفاتورة (عربون حجز طاولة): الفلوس اتسجلت في الدرج وقت الحجز، فبتقلل المطلوب دلوقتي ومش بتتحسب تاني
@@ -4826,7 +4840,7 @@ class Store(val dir: File = dataDir()) {
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     stockOverrideBy = stockOverrideBy.trim(), stockOverrideReason = stockOverrideReason.trim(),
                     ageCheckedBy = ageCheckedBy.trim(),
-                    tax = taxAmt,
+                    tax = taxAmt, taxAdded = if (db.settings.taxInclusive) 0.0 else taxAmt,
                     changeGiven = if (changeGiven >= 0) changeGiven else {
                         val cashIn = if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else if (Pay.isCash(mEff)) paid else 0.0
                         val dueNow = total - (if (credit) 0.0 else minOf(owedIn, total)) - preIn + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)
@@ -5056,7 +5070,7 @@ class Store(val dir: File = dataDir()) {
     fun fullyReturned(inv: Invoice): Boolean = inv.lines.all { returnablePieces(inv, it) <= 0 }
     /** قيمة المرتجع بنصيبه من الخصم */
     fun returnValue(inv: Invoice, picks: List<SaleLine>): Double {
-        val gross = inv.total + inv.discount - inv.service
+        val gross = inv.total - inv.taxAdded + inv.discount - inv.service
         val ratio = if (gross > 0) inv.total / gross else 1.0
         return Math.round(picks.sumOf { it.total } * ratio * 100.0) / 100.0
     }
@@ -5157,7 +5171,7 @@ class Store(val dir: File = dataDir()) {
     /** الربح التقديري = إجمالي الفاتورة (بعد الخصم وقبل الرسوم) − تكلفة سطورها.
      *  مجموع السطور مش إجمالي الفاتورة: أي خصم على الفاتورة كان بيخلي الربح أكبر من المبيعات. */
     fun profitOf(date: String = reportDay()): Double {
-        val p = salesOf(date).sumOf { inv -> inv.total - inv.lines.sumOf { l -> lineCost(l) } } -
+        val p = salesOf(date).sumOf { inv -> inv.total - inv.taxAdded - inv.lines.sumOf { l -> lineCost(l) } } -
             returnRecs(date).sumOf { r -> r.amount - r.lines.sumOf { l -> lineCost(l) } }
         return Math.round(p * 100.0) / 100.0
     }

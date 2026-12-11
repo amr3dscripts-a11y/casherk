@@ -92,8 +92,8 @@ class StoreTest {
         val dl = s.expenseHistory(openExp.id).first()
         assertEquals("delete", dl.action)
         assertEquals(m.name, dl.managerName)
-        // الوردية قفلت
-        s.closeShift(m, 50.0)
+        // الوردية قفلت (بسبب مكتوب للفرق لو فيه)
+        s.closeShift(m, 50.0, note = "فرق الدرج وقت القفل")
         assertNotNull(s.deleteExpense(closedExp.id, m))                    // المسح مرفوض حتى للمدير
         assertTrue(s.db.expenses.any { it.id == closedExp.id })
         assertNotNull(s.reverseExpense(closedExp.id, "", m))               // السبب إلزامي
@@ -187,7 +187,7 @@ class StoreTest {
         val s = newStore(); manager(s); val e = employee(s)
         assertNull(s.startShift(e, 0.0))
         val item = s.addItem("شاحن", "شواحن", 100.0, 60.0, "2026-01-01", 0, 1)
-        s.receiveGoods(listOf(GoodsLine(item.id, 20, 1, 60.0)), "shop", "", Pay.CASH, s.db.users.first { it.role == "manager" })
+        s.receiveGoods(listOf(GoodsLine(item.id, 20, 1, 60.0)), "shop", "", Pay.OUTSIDE, s.db.users.first { it.role == "manager" })
         val id = s.sell(listOf(SaleLine(item.id, item.name, 100.0, 10)), e, null, Pay.CASH, 1000.0)
         assertTrue(id > 0)
         // أول مرتجع 300 تحت الحد 500
@@ -206,7 +206,7 @@ class StoreTest {
         val err = s.startShift(e, 500.0)
         assertNotNull(err)                                                       // وردية المدير لسه مفتوحة
         assertNull(s.openShiftOf(e))                                             // ومابتتفتحش
-        assertNotNull(s.closeShift(m, 600.0))
+        assertNotNull(s.closeShift(m, 600.0, note = "فرق ١٠٠ ج.م في الدرج"))
         assertNull(s.startShift(e, 550.0))
         val sh = s.openShiftOf(e)
         assertNotNull(sh)
@@ -237,7 +237,7 @@ class StoreTest {
         assertEquals(item.id, s.matchCountLine(MobileCountLine(lineId = "y", name = "كفر", barcode = "555"))?.id)
         val c = MobileCount(uuid = "c1", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l1", name = "كفر", barcode = "555", countedQty = 7.0)))
         s.importMobileCount(c)
-        val n = s.applyMobileCount("c1", m, mapOf("l1" to 7))
+        val n = s.applyMobileCount("c1", m, mapOf("l1" to 7), reasons = mapOf(item.id to "جرد فعلي في المحل"))
         assertEquals(1, n)
         assertEquals(7, s.db.items.first { it.id == item.id }.qty)
         assertEquals("applied", s.db.mobileCounts.first { it.uuid == "c1" }.status)
@@ -259,7 +259,7 @@ class StoreTest {
         }
         val map = CountMap.applyMapOf(applyJson)
         assertEquals(mapOf("l1" to 4), map)
-        val n = s.applyMobileCount("c9", null, map, byName = "أحمد")
+        val n = s.applyMobileCount("c9", null, map, byName = "أحمد", reasons = mapOf(item.id to "جرد فعلي في المحل"), approvedBy = "مدير")
         assertEquals(1, n)
         val done = s.db.mobileCounts.first { it.uuid == "c9" }
         assertEquals("applied", done.status)
@@ -279,7 +279,7 @@ class StoreTest {
         assertEquals(listOf("l-frac", "l-neg").sorted(), CountMap.rejectedOf(rejJson).sorted())
         val c3 = MobileCount(uuid = "c-rej", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l-ok", name = "كفر", barcode = "555", countedQty = 7.0)))
         s.importMobileCount(c3)
-        assertEquals(1, s.applyMobileCount("c-rej", null, CountMap.applyMapOf(rejJson), rejected = CountMap.rejectedOf(rejJson)))
+        assertEquals(1, s.applyMobileCount("c-rej", null, CountMap.applyMapOf(rejJson), rejected = CountMap.rejectedOf(rejJson), reasons = mapOf(item.id to "جرد فعلي في المحل")))
         val rej = s.db.mobileCounts.first { x -> x.uuid == "c-rej" }
         assertEquals(listOf("l-frac", "l-neg").sorted(), rej.resRejected.sorted())
         assertEquals(listOf("l-frac", "l-neg").sorted(), ((CountMap.toJson(rej, null)["result"] as kotlinx.serialization.json.JsonObject)["rejectedLines"] as kotlinx.serialization.json.JsonArray).map { it.toString().trim('"') }.sorted())
@@ -632,7 +632,7 @@ class StoreTest {
         // countedAt فاضي = الرقم المطلق (السلوك القديم)
         val c2 = MobileCount(uuid = "c-abs", createdAt = nowStamp(), place = "shop", lines = listOf(MobileCountLine(lineId = "l2", name = "كفر", barcode = "555", countedQty = 100.0)))
         s.importMobileCount(c2)
-        assertEquals(1, s.applyMobileCount("c-abs", m, mapOf("l2" to 100)))
+        assertEquals(1, s.applyMobileCount("c-abs", m, mapOf("l2" to 100), reasons = mapOf(it.id to "جرد فعلي في المحل")))
         assertEquals(100, s.db.items.first { i -> i.id == it.id }.qty)
     }
 
@@ -928,7 +928,7 @@ class StoreTest {
         assertTrue(s2.sell(listOf(SaleLine(item.id, item.name, 20.0, 2)), m, null, Pay.CASH, 40.0) > 0)   // ٤٠ كاش
         assertNull(s2.collect("c1", 50.0, Pay.CASH, m))                                                     // تحصيل ٥٠ كاش
         s2.addExpense("بوفيه", 15.0, "عشاء", m)                                                           // مصروف ١٥ من الدرج
-        s2.closeShift(m, 0.0)
+        s2.closeShift(m, 0.0, note = "عدّ الدرج آخر اليوم")
         // الوردية اتقفلت ومعندناش وردية مفتوحة — التقرير لسه على يوم الوردية
         assertNull(s2.anyOpenShift())
         assertEquals(wd, s2.reportDay())

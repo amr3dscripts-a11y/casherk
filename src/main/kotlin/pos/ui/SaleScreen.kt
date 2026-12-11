@@ -1468,7 +1468,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                             }
                         }
                     }
-                } else if (credit) {
+                } else if (credit || method == "cheque") {
                     CustBlock(finalTotal)
                 } else {
                     Spacer(Modifier.height(dp(12)))

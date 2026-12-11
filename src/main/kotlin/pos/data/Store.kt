@@ -1468,8 +1468,12 @@ class Store(val dir: File = dataDir()) {
         db.invoices.filter { it.customerId == customerId && it.status == "sale" && it.onCredit > 0.004 }.sortedByDescending { it.id }
             .map { it to invoiceDue(it) }.filter { it.second > 0.004 }
     /** تحصيل. لو invoiceId اتحدد: اللي لحد دين الفاتورة بيتسجل «تحصيل فاتورة»، والزيادة عليها بتتسجل «زيادة تحصيل فاتورة» (رصيد للعميل) على نفس الفاتورة. من غير فاتورة: زي ما كان. */
+    /** أي رقم مش منطقي (NaN/إنفينيتي/أكبر من مليار) مرفوض برسالة، مش بيتحفظ */
+    fun badNum(v: Double): Boolean = v.isNaN() || v.isInfinite() || v > 1_000_000_000.0 || v < -1_000_000_000.0
+
     fun collect(customerId: String, amount: Double, method: String, by: User?, invoiceId: Long = 0L): String? {
         beginWrite()?.let { return it }
+        if (badNum(amount)) return "المبلغ مش منطقي — راجع الرقم"
         if (by == null || !(by.allows("customers") || by.allows("collect"))) return "مش مسموحلك تستلم دفعات من عملاء الآجل"
         val c = customerById(customerId) ?: return "العميل مش موجود"
         if (amount <= 0) return "اكتب مبلغ"
@@ -1513,6 +1517,7 @@ class Store(val dir: File = dataDir()) {
         val me = by!!
         val c = customerById(customerId) ?: return 0L to "اختار العميل صاحب الشيك"
         if (no.isBlank()) return 0L to "اكتب رقم الشيك"
+        if (badNum(amount)) return 0L to "مبلغ الشيك مش منطقي — راجع الرقم"
         val amt = Math.round(amount * 100.0) / 100.0
         if (amt <= 0.004) return 0L to "مبلغ الشيك لازم يكون أكبر من صفر"
         if (dueDate.isBlank()) return 0L to "اكتب تاريخ استحقاق الشيك"
@@ -1537,6 +1542,7 @@ class Store(val dir: File = dataDir()) {
         val ch = chequeById(id) ?: return "الشيك مش موجود"
         if (ch.state != "received") return "الشيك ده " + chequeStateLabel(ch.state) + " — مفيش تحصيل عليه"
         if (ch.dueDate.isNotBlank() && at < ch.dueDate) return "الشيك مستحق في " + ch.dueDate + " — مايتحصلش قبل تاريخه"
+        if (badNum(amount)) return "مبلغ التحصيل مش منطقي — راجع الرقم"
         val left = Math.round((ch.amount - ch.collectedAmount) * 100.0) / 100.0
         val take = Math.round(minOf(amount, left).coerceAtLeast(0.0) * 100.0) / 100.0
         if (take <= 0.004) return "اكتب مبلغ التحصيل"
@@ -5168,6 +5174,9 @@ class Store(val dir: File = dataDir()) {
     fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0,
                         stockOverrideBy: String = "", stockOverrideReason: String = "", ageCheckedBy: String = "", changeGiven: Double = -1.0): Long {
         if (lines.isEmpty()) return 0
+        // أي رقم مش منطقي في السطور (سعر/كمية) بيرفض الفاتورة كلها، ومفيش حفظ لأرقام مستحيلة
+        if (lines.any { badNum(it.price) || badNum(it.qty.toDouble()) }) return 0
+        if (badNum(paid) || badNum(owed) || badNum(manualDiscount) || badNum(service)) return 0
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
         if (minCutProblem(lines) != null) return 0
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {

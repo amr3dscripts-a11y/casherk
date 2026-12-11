@@ -1326,7 +1326,13 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** تفاصيل القطعة: العيار والوزن والمصنعية، والسعر بيتحسب منها على طول */
-    fun setItemGold(itemId: String, karat: Int, weightG: Double, makingPerG: Double, makingFixed: Double = 0.0) = mutate { d ->
+    fun setItemGold(itemId: String, karat: Int, weightG: Double, makingPerG: Double, makingFixed: Double = 0.0): String? {
+        beginWrite()?.let { return it }
+        karatProblem(karat)?.let { return it }
+        weightProblem(weightG)?.let { return it }
+        if (badNum(makingPerG) || makingPerG < 0) return "المصنعية للجرام سالبة أو مش منطقية"
+        if (badNum(makingFixed) || makingFixed < 0) return "المصنعية الثابتة سالبة أو مش منطقية"
+        mutate { d ->
         d.copy(items = d.items.map { i ->
             if (i.id != itemId) i else {
                 val n = i.copy(
@@ -1338,6 +1344,8 @@ class Store(val dir: File = dataDir()) {
                 n.copy(salePrice = if (n.isGold) goldPriceOf(n, d.settings.goldPrice24) else n.salePrice)
             }
         })
+        }
+        return writeFailed()
     }
 
     fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false): Item {
@@ -1498,6 +1506,36 @@ class Store(val dir: File = dataDir()) {
     /** تحصيل. لو invoiceId اتحدد: اللي لحد دين الفاتورة بيتسجل «تحصيل فاتورة»، والزيادة عليها بتتسجل «زيادة تحصيل فاتورة» (رصيد للعميل) على نفس الفاتورة. من غير فاتورة: زي ما كان. */
     /** أي رقم مش منطقي (NaN/إنفينيتي/أكبر من مليار) مرفوض برسالة، مش بيتحفظ */
     fun badNum(v: Double): Boolean = v.isNaN() || v.isInfinite() || v > 1_000_000_000.0 || v < -1_000_000_000.0
+
+    // ---------- حدود الأرقام: كل واحدة ليها رسالة بتظهر للمستخدم ----------
+    /** العيارات المعروفة في الذهب */
+    val goldKarats = listOf(24, 22, 21, 18, 14, 12, 10, 9)
+
+    fun weightProblem(weightG: Double, what: String = "الوزن"): String? = when {
+        badNum(weightG) -> "$what مش منطقي — راجع الرقم"
+        weightG < 0 -> "$what سالب — مايكونش أقل من صفر"
+        weightG > 100_000 -> "$what أكبر من المعقول — راجع الرقم"
+        else -> null
+    }
+
+    fun karatProblem(karat: Int): String? =
+        if (karat !in goldKarats) "العيار $karat مش عيار معروف — العيارات: " + goldKarats.joinToString(" / ") else null
+
+    /** تاريخ: لازم سنة-شهر-يوم، مش قبل ٢٠٠٠، ومش في المستقبل (إلا لو التاريخ مستقبلي بطبيعته زي استحقاق الشيك) */
+    fun dateProblem(d: String, allowFuture: Boolean = false, what: String = "التاريخ"): String? {
+        if (d.isBlank()) return null
+        val t = try { java.time.LocalDate.parse(d.take(10)) } catch (_: Throwable) { return "$what «$d» مش تاريخ صح (سنة-شهر-يوم)" }
+        if (t.isBefore(java.time.LocalDate.of(2000, 1, 1))) return "$what $d قديم جدًا — راجع الرقم"
+        if (!allowFuture && t.isAfter(java.time.LocalDate.now().plusDays(1))) return "$what $d في المستقبل — راجع الرقم"
+        return null
+    }
+
+    /** مدة جلسة البلايستيشن بالدقايق */
+    fun psMinutesProblem(minutes: Int): String? = when {
+        minutes < 0 -> "مدة الجلسة سالبة — راجع الدقايق"
+        minutes > 24 * 60 -> "مدة الجلسة أطول من ٢٤ ساعة — راجع الدقايق"
+        else -> null
+    }
 
     /**
      * سبب رفض أرقام الفاتورة، بنص يظهر للكاشير (مش رفض صامت):
@@ -2700,6 +2738,7 @@ class Store(val dir: File = dataDir()) {
 
     /** قفل الجلسة وحساب الوقت */
     fun psClose(sessionId: Long, minutes: Int): PsSession? {
+        if (psMinutesProblem(minutes) != null) return null
         var closed: PsSession? = null
         mutate { d ->
             d.copy(psSessions = d.psSessions.map { s ->
@@ -4415,9 +4454,10 @@ class Store(val dir: File = dataDir()) {
                  gramPrice: Double, by: User?, note: String = "", paidFrom: String = Pay.CASH): String? {
         beginWrite()?.let { return it }
         if (sellerName.isBlank()) return "اكتب اسم البائع"
+        weightProblem(weightG, "وزن الكسر")?.let { return it }
         if (weightG <= 0) return "اكتب الوزن بالجرام"
-        if (gramPrice <= 0) return "اكتب سعر الجرام"
-        if (karat <= 0) return "اختار العيار"
+        if (badNum(gramPrice) || gramPrice <= 0) return "اكتب سعر الجرام"
+        karatProblem(karat)?.let { return it }
         val amount = Math.round(weightG * gramPrice * 100.0) / 100.0
         val err = addExpense("شراء كسر", amount, "كسر عيار " + karat + " — " + sellerName.trim() + (if (note.isBlank()) "" else " · " + note), by, paidFrom, sellerName.trim())
         if (err != null) return err

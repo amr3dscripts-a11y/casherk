@@ -356,8 +356,10 @@ private fun GoldDialog(store: Store, item: Item, onClose: () -> Unit, toast: (St
             TextButton(tip = "حفظ", onClick = {
                 if (k <= 0) { toast("اختار العيار الأول"); return@TextButton }
                 if (w <= 0) { toast("اكتب وزن القطعة بالجرام"); return@TextButton }
-                store.setItemGold(live.id, k, w, mp, mf)
-                toast(store.lastWriteError() ?: ("اتحفظت القطعة، وسعرها " + money(price) + " ج.م"))
+                // العيار والوزن والمصنعية كلهم عليهم حدود برسالة واضحة
+                val gErr = store.karatProblem(k) ?: store.weightProblem(w, "وزن القطعة") ?: store.setItemGold(live.id, k, w, mp, mf)
+                if (gErr != null) { toast(gErr); return@TextButton }
+                toast("اتحفظت القطعة، وسعرها " + money(price) + " ج.م")
                 onClose()
             }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },

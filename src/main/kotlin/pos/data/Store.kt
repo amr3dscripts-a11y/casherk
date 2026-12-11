@@ -228,9 +228,12 @@ class Store(val dir: File = dataDir()) {
         if (qty <= 0) return layers to fallback
         var need = qty
         var sum = 0.0
-        // الخصم من الأقدم تاريخًا (ثم الأقدم إنشاء)، مش بترتيب القايمة
+        // FEFO: اللي له صلاحية أقرب بيتخصم الأول، وبعده اللي ملهوش صلاحية بالأقدم تاريخًا (ثم الأقدم إنشاء)
         val order = layers.indices.filter { val l = layers[it]; l.itemId == itemId && l.place == place && l.qtyLeft > 0 }
-            .sortedWith(compareBy({ normTs(layers[it].ts) }, { layers[it].id }))
+            .sortedWith(compareBy(
+                { if (layers[it].expiry.isBlank()) "9999-12-31" else layers[it].expiry.take(10) },
+                { normTs(layers[it].ts) },
+                { layers[it].id }))
         val used = HashMap<Int, Int>()
         for (i in order) {
             if (need <= 0) break
@@ -3074,8 +3077,9 @@ class Store(val dir: File = dataDir()) {
                 val pcs = l.units * l.unit
                 val wh = if (l.whUnits <= 0 && place == "wh") pcs else (l.whUnits * l.unit).coerceIn(0, pcs)
                 val perUnit = if (l.cost > 0) Math.round(l.cost / l.unit * 1000000.0) / 1000000.0 else (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)
-                if (pcs - wh > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), pcs - wh, pcs - wh, perUnit, "shop"); nextL++ }
-                if (wh > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), wh, wh, perUnit, "wh"); nextL++ }
+                val exp0 = l.expiry.trim()
+                if (pcs - wh > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), pcs - wh, pcs - wh, perUnit, "shop", exp0); nextL++ }
+                if (wh > 0) { layers = layers + CostLayer(nextL, l.itemId, nowStamp(), wh, wh, perUnit, "wh", exp0); nextL++ }
             }
             val newBuy = if (isEmp(by)) emptyMap() else real.filter { it.cost > 0 }.associate { it.itemId to it.cost / it.unit }
             val newItems = d.items.map { i ->

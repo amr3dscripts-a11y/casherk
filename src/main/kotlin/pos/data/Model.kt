@@ -437,7 +437,9 @@ data class CostLayer(
     val qtyInit: Int,
     val qtyLeft: Int,
     val cost: Double,
-    val place: String = "shop"   // shop | wh
+    val place: String = "shop",   // shop | wh
+    // تاريخ الصلاحية للطبقة (دفعة الشراء). فاضي = مفيش صلاحية، وبتتخصم بعد اللي له صلاحية
+    val expiry: String = ""
 )
 
 @Serializable
@@ -456,7 +458,8 @@ data class SupCredit(val id: Long, val date: String, val supplierId: String, val
 
 /** سطر استلام بضاعة مباشر: units = عدد (علب أو قطع)، unit = قطع في الوحدة، cost = سعر الوحدة */
 data class GoodsLine(val itemId: String, val units: Int, val unit: Int = 1, val cost: Double = 0.0, val scale: Int = 1,
-                     val whUnits: Int = 0) {   // جزء الكمية اللي رايح للمخزن (بوحدة السطر)؛ الباقي للمحل — 0 = كله محل
+                     val whUnits: Int = 0,
+                     val expiry: String = "") {   // صلاحية الدفعة (سنة-شهر-يوم) — FEFO بيمشي عليها   // جزء الكمية اللي رايح للمخزن (بوحدة السطر)؛ الباقي للمحل — 0 = كله محل
     val total: Double get() = cost * units / scale
 }
 

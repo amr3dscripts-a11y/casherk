@@ -4827,9 +4827,23 @@ class Store(val dir: File = dataDir()) {
                     else item.copy(qty = item.qty - n - w, variants = vs, soldCount = item.soldCount + n)
                 }
             }
+            // الكهربا: البيع بالمتر بيقص من اللفة الأقل متبقيًا الأول (تقليل الأطراف)، فيفضل متبقي اللفات = المخزون
+            var rolls2 = d.rolls
+            lines.filter { it.scale > 1 && (d.items.firstOrNull { x -> x.id == it.itemId }?.unitType == "m") }.forEach { l ->
+                var need = l.pieces
+                val order = rolls2.filter { it.itemId == l.itemId && it.isOpen }.sortedBy { it.remainingCm }.map { it.id }
+                order.forEach { rid ->
+                    if (need > 0) {
+                        val r = rolls2.firstOrNull { it.id == rid } ?: return@forEach
+                        val take = minOf(r.remainingCm, need)
+                        if (take > 0) { need -= take; rolls2 = rolls2.map { if (it.id == rid) it.copy(usedCm = it.usedCm + take) else it } }
+                    }
+                }
+            }
             val balApplied = if (credit) 0.0 else minOf(balUse, owedIn, total)   // الرصيد بيتخصم تلقائي لأنه جوه owed: صافي الحساب (balanceOf) بيقل بنفس المبلغ
             d.copy(
                 layers = layers,
+                rolls = rolls2,
                 wastes = d.wastes + autoW,
                 nextInvoice = id + 1,
                 nextTxn = d.nextTxn + (if (sp.isNotEmpty()) sp.size else 1),
@@ -5166,6 +5180,53 @@ class Store(val dir: File = dataDir()) {
                     amount = -refundEff, commission = 0.0, total = -refundEff, seller = by?.name ?: inv.sellerName, lines = 1, workDay = workDay()))
         }
         return writeFailed()
+    }
+
+    // ---------- لفات الكهربا (سلك بالمتر) ----------
+    fun rollsOf(itemId: String): List<Roll> = db.rolls.filter { it.itemId == itemId }.sortedBy { it.id }
+    fun openRolls(itemId: String): List<Roll> = rollsOf(itemId).filter { it.isOpen }
+    /** إجمالي المتبقي في اللفات المفتوحة (سنتيمتر) */
+    fun rollsRemainingCm(itemId: String): Int = openRolls(itemId).sumOf { it.remainingCm }
+    /** الفرق بين مخزون الصنف ومجموع اللفات: صفر = مطابق، موجب = أمتار في المخزون مش متسجلة على لفة */
+    fun rollMismatchCm(itemId: String): Int {
+        val it0 = db.items.firstOrNull { it.id == itemId } ?: return 0
+        return it0.qty - rollsRemainingCm(itemId)
+    }
+
+    /** لفة جديدة: بتسجل طولها، والمخزون نفسه بيتزود من الاستلام/الشراء زي العادة */
+    fun addRoll(itemId: String, meters: Double, label: String = "", by: User? = null): String? {
+        beginWrite()?.let { return it }
+        if (db.items.none { it.id == itemId }) return "الصنف مش موجود"
+        val cm = Math.round(meters.coerceAtLeast(0.0) * 100.0).toInt()
+        if (cm <= 0) return "اكتب طول اللفة بالمتر"
+        mutate { d ->
+            val id = d.rolls.maxOfOrNull { it.id } ?: 0L
+            d.copy(rolls = d.rolls + Roll(id + 1, itemId, label.trim(), cm, 0, 0, false, nowStamp(), by?.name ?: ""))
+        }
+        return writeFailed()
+    }
+
+    /** هالك قص من لفة (أطراف): بينزل من اللفة ومن المخزون، وبيتسجل هالك باسم اللي سجّله */
+    fun rollWaste(rollId: Long, meters: Double, reason: String, by: User?): String? {
+        beginWrite()?.let { return it }
+        val r = db.rolls.firstOrNull { it.id == rollId } ?: return "اللفة مش موجودة"
+        if (!r.isOpen) return "اللفة دي مقفولة"
+        val cm = Math.round(meters.coerceAtLeast(0.0) * 100.0).toInt()
+        if (cm <= 0) return "اكتب الأمتار"
+        if (cm > r.remainingCm) return "أكبر من المتبقي في اللفة (" + r.remainingText + ")"
+        var err: String? = null
+        mutate { d ->
+            val item = d.items.firstOrNull { it.id == r.itemId }
+            if (item == null) { err = "الصنف مش موجود"; return@mutate d }
+            val w = d.wastes + Waste((d.wastes.maxOfOrNull { it.id } ?: 0L) + 1, nowStamp(), today(), item.id, item.name, cm, item.scale, item.unitWord,
+                if (reason.isBlank()) "هالك قص" else reason.trim(), Math.round(item.buyPrice * cm / item.scale * 100.0) / 100.0, by?.name ?: "")
+            d.copy(
+                rolls = d.rolls.map { if (it.id == rollId) it.copy(wasteCm = it.wasteCm + cm) else it },
+                items = d.items.map { if (it.id == item.id) it.copy(qty = (it.qty - cm).coerceAtLeast(0)) else it },
+                wastes = w
+            )
+        }
+        return err ?: writeFailed()
     }
 
     /** كام يوم عدّوا من تاريخ (نص ISO) للنهاردة — مدة الاستبدال */

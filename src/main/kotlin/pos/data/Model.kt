@@ -499,6 +499,25 @@ fun parseQ(t: String, scale: Int): Int? {
 data class Waste(val id: Long, val ts: String, val date: String, val itemId: String, val itemName: String,
                  val qty: Int, val scale: Int, val unitWord: String, val reason: String, val cost: Double, val byName: String = "")
 
+/** لفة سلك (كهرباء): طولها وكم اتحص منها وكم هالك. الأرقام بالسنتيمتر زي مخزون المتر في البرنامج. */
+@Serializable
+data class Roll(
+    val id: Long = 0,
+    val itemId: String = "",
+    val label: String = "",       // رقم اللفة أو مكانها على الرف
+    val totalCm: Int = 0,         // طول اللفة كامل
+    val usedCm: Int = 0,          // اتحص منها
+    val wasteCm: Int = 0,         // هالك قص (أطراف)
+    val closed: Boolean = false,  // خلصت واتقفلت
+    val ts: String = "",
+    val byName: String = ""
+) {
+    val remainingCm: Int get() = (totalCm - usedCm - wasteCm).coerceAtLeast(0)
+    val isOpen: Boolean get() = !closed && remainingCm > 0
+    /** المتبقي بالمتر كنص */
+    val remainingText: String get() = fmtQ(remainingCm, 100) + " م"
+}
+
 /** مرتجع (كلي أو جزئي) على فاتورة */
 @Serializable
 data class ReturnRec(
@@ -834,6 +853,8 @@ data class Db(
     val psBookings: List<PsBooking> = emptyList(),
     val nextPsBooking: Long = 1,
     val wastes: List<Waste> = emptyList(),
+    val rolls: List<Roll> = emptyList(),   // لفات الكهربا (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val nextRoll: Long = 1,
     val nextCount: Long = 1,
     val mobileCounts: List<MobileCount> = emptyList(),   // جرد وصل من الموبايل مستني مراجعة المدير
     val deletedCounts: List<String> = emptyList(),   // أوراق جرد اتمسحت من السجل: منع رجوعها أو تنفيذ اعتماد متأخر ليها

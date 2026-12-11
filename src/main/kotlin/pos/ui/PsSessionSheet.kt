@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.Pay
 import pos.data.PayPart
+import pos.data.PersonSplit
 import pos.data.PsSession
 import pos.data.Store
 import pos.data.User
@@ -26,6 +27,9 @@ import pos.data.money
  * تفاصيل جلسة البلايستيشن: أصنافها اللي على الجهاز، حذف صنف، وإلغاء الجلسة بسبب إجباري.
  * كل حذف/إلغاء بيطلع ورقة بوفيه بنفس رقم الروم عشان البوفيه مايجهزش حاجة ملغية.
  */
+/** نصيب فرد في حساب جلسة مقسومة */
+private data class PsShareRow(val person: Int, val method: String, val amount: String)
+
 @Composable
 fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String) -> Unit, onClose: () -> Unit) {
     val live = store.db.psSessions.firstOrNull { it.id == session.id } ?: session
@@ -43,6 +47,10 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
     var splitOn by remember { mutableStateOf(false) }
     var splitAmts by remember { mutableStateOf(mapOf<String, String>()) }
     var splitRefs by remember { mutableStateOf(mapOf<String, String>()) }
+    // تقسيم الحساب على أفراد: الجلسة تتقسم بالتساوي، وكل فرد يدفع بطريقته
+    var byPersons by remember { mutableStateOf(false) }
+    var pCount by remember { mutableStateOf("2") }
+    val pShares = remember { mutableStateListOf<PsShareRow>() }
     val dev = store.db.psDevices.firstOrNull { it.id == live.deviceId }
     val linesTotal = live.lines.sumOf { it.price * it.qty }
     val canCancel = user.role == "manager" || user.allows("refund")
@@ -212,9 +220,52 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     }
                 }
                 Spacer(Modifier.height(dp(8)))
-                GhostBtn(if (splitOn) "دفع مقسوم: شغال — رجّع لطريقة واحدة" else "دفع مقسوم (أكتر من طريقة)", {
-                    splitOn = !splitOn; settleErr = null
-                }, Modifier.fillMaxWidth(), height = 46)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    GhostBtn(if (splitOn) "مقسوم بطريقة: شغال" else "دفع مقسوم (طريقة لكل جزء)", {
+                        splitOn = !splitOn; byPersons = false; settleErr = null
+                    }, Modifier.weight(1f), height = 46)
+                    GhostBtn(if (byPersons) "تقسيم على أفراد: شغال" else "تقسيم على أفراد", {
+                        byPersons = !byPersons; splitOn = false; settleErr = null
+                        if (byPersons && pShares.isEmpty()) {
+                            val n = pCount.toIntOrNull() ?: 2
+                            PersonSplit.shares(needNow, n).forEachIndexed { i, a ->
+                                pShares += PsShareRow(i + 1, Pay.CASH, if (a % 1.0 == 0.0) a.toInt().toString() else a.toString())
+                            }
+                        }
+                    }, Modifier.weight(1f), height = 46)
+                }
+                if (byPersons) {
+                    val pSum = Math.round(pShares.sumOf { it.amount.toDoubleOrNull() ?: 0.0 } * 100.0) / 100.0
+                    val pGap = Math.round((needNow - pSum) * 100.0) / 100.0
+                    Spacer(Modifier.height(dp(6)))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(pCount, { v -> pCount = v.filter { c -> c.isDigit() }.take(2) }, "عدد الأفراد", Modifier.width(dp(150)), 48, keyboardNumbers = true)
+                        GhostBtn("قسّم بالتساوي", {
+                            val n = pCount.toIntOrNull() ?: 0
+                            if (n > 0) {
+                                pShares.clear()
+                                PersonSplit.shares(needNow, n).forEachIndexed { i, a ->
+                                    pShares += PsShareRow(i + 1, Pay.CASH, if (a % 1.0 == 0.0) a.toInt().toString() else a.toString())
+                                }
+                                settleErr = null
+                            }
+                        }, Modifier.width(dp(170)), height = 48)
+                        Text(if (kotlin.math.abs(pGap) < 0.005) "المجموع مطابق ✓" else (if (pGap > 0) "فاضل " else "زيادة ") + money(kotlin.math.abs(pGap)) + " ج.م",
+                            color = if (kotlin.math.abs(pGap) < 0.005) Pal.tealDeep else Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                    pShares.forEachIndexed { idx, r ->
+                        val row = r
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(2)), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            Text("فرد ${row.person}", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(75)))
+                            GhostBtn(Pay.short(row.method), {
+                                val i = listOf(Pay.CASH, Pay.VODAFONE, Pay.INSTAPAY, Pay.VISA).indexOf(row.method)
+                                val next = listOf(Pay.CASH, Pay.VODAFONE, Pay.INSTAPAY, Pay.VISA)[(if (i < 0) 0 else (i + 1) % 4)]
+                                pShares[idx] = row.copy(method = next); settleErr = null
+                            }, Modifier.width(dp(140)), height = 46)
+                            BigField(row.amount, { v -> pShares[idx] = row.copy(amount = v.filter { c -> c.isDigit() || c == '.' }.take(9)); settleErr = null }, "المبلغ", Modifier.width(dp(140)), 46, keyboardNumbers = true)
+                        }
+                    }
+                }
                 if (splitOn) {
                     val splitSum = Math.round(splitAmts.values.sumOf { it.toDoubleOrNull() ?: 0.0 } * 100.0) / 100.0
                     val remain = Math.round((needNow - splitSum) * 100.0) / 100.0
@@ -310,7 +361,19 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     }
                 }
                 PrimaryBtn("اقفل وحاسب " + money(needNow) + " ج.م", {
-                    if (!splitOn) settleNow(emptyList(), payMethod)
+                    if (byPersons) {
+                        val parts = pShares.mapNotNull { r ->
+                            val a = Math.round((r.amount.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+                            if (a > 0.004) PayPart(r.method, a, 0.0, "", r.person) else null
+                        }
+                        val sum = Math.round(parts.sumOf { it.amount } * 100.0) / 100.0
+                        if (parts.isEmpty()) settleErr = "مفيش أنصبة — اكتب عدد الأفراد ودوس «قسّم بالتساوي»"
+                        else if (Math.abs(sum - needNow) > 0.011) {
+                            val gap = Math.round((needNow - sum) * 100.0) / 100.0
+                            settleErr = "الأنصبة " + money(sum) + " والمطلوب " + money(needNow) + " — " + if (gap > 0) "ناقص " + money(gap) + " ج.م" else "زيادة " + money(-gap) + " ج.م"
+                        } else settleNow(parts, parts.maxByOrNull { it.amount }?.method ?: Pay.CASH)
+                    }
+                    else if (!splitOn) settleNow(emptyList(), payMethod)
                     else {
                         val parts = splitAmts.entries.mapNotNull { en ->
                             val a = Math.round((en.value.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0

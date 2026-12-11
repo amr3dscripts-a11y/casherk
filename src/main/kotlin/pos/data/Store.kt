@@ -1668,14 +1668,14 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** المشروب بينزل من المخزون مرة واحدة وقت ما يتحط على الجلسة، والقفل مش بيخصم تاني */
-    fun psAddLine(sessionId: Long, item: Item, qty: Int = 1) {
+    fun psAddLine(sessionId: Long, item: Item, qty: Int = 1, player: Int = 0) {
         if (qty <= 0) return
         mutate { d ->
             val s0 = d.psSessions.firstOrNull { it.id == sessionId }
             if (s0 == null || !s0.open) return@mutate d
-            val ex = s0.lines.firstOrNull { it.itemId == item.id }
-            val lines = if (ex == null) s0.lines + PsLine(item.id, item.name, qty, item.salePrice)
-            else s0.lines.map { if (it.itemId == item.id) it.copy(qty = it.qty + qty) else it }
+            val ex = s0.lines.firstOrNull { it.itemId == item.id && it.player == player }
+            val lines = if (ex == null) s0.lines + PsLine(item.id, item.name, qty, item.salePrice, player)
+            else s0.lines.map { if (it.itemId == item.id && it.player == player) it.copy(qty = it.qty + qty) else it }
             d.copy(
                 psSessions = d.psSessions.map { s -> if (s.id != sessionId) s else s.copy(lines = lines) },
                 items = d.items.map { i ->
@@ -1686,14 +1686,15 @@ class Store(val dir: File = dataDir()) {
         }
     }
 
-    /** إضافة صنف (مشروب) على جلسة مفتوحة مع التحقق من المخزون. بيرجع رسالة لو مش ممكن */
-    fun psAddItem(sessionId: Long, itemId: String): String? {
+    /** إضافة صنف (مشروب) على جلسة مفتوحة مع التحقق من المخزون. بيرجع رسالة لو مش ممكن.
+     *  player = رقم اللاعب اللي طلبه (0 = على الجلسة كلها) — عشان تسويته لوحده لما يقوم. */
+    fun psAddItem(sessionId: Long, itemId: String, player: Int = 0): String? {
         val s0 = db.psSessions.firstOrNull { it.id == sessionId } ?: return "الجلسة مش موجودة"
         if (!s0.open) return "الجلسة مقفولة"
         val it0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
         // الصنف المعمول في المحل مفيش له مخزون أصلاً — بيتضاف عادي
         if (!it0.noStock && it0.qty < it0.scale.coerceAtLeast(1)) return "«${it0.name}» خلص من المخزون — مش هينفع يتضاف"
-        psAddLine(sessionId, it0)
+        psAddLine(sessionId, it0, player = player)
         return null
     }
 
@@ -2293,6 +2294,125 @@ class Store(val dir: File = dataDir()) {
     fun maintOf(assetId: Long): List<MaintRec> = db.maintRecs.filter { it.assetId == assetId }.sortedByDescending { it.ts }
 
 
+    // ---------- اللاعبين على الجلسة (ملتي): عدد، وأصناف لكل لاعب، وتسوية لاعب في النص ----------
+    /** عدد اللاعبين على الجلسة (الجلسات القديمة = لاعب واحد) */
+    fun psPlayers(s: PsSession): Int = if (s.players <= 0) 1 else s.players
+
+    /** اللي اتحصّل خلاص من لاعبين قاموا في النص */
+    fun psSettledTotal(s: PsSession): Double = Math.round(s.settlements.sumOf { it.amount } * 100.0) / 100.0
+    fun psSettledTime(s: PsSession): Double = Math.round(s.settlements.sumOf { it.timeShare } * 100.0) / 100.0
+
+    /** فترات الجلسة: كل فترة بعدد لاعبينها وسعر شريحتها، واللاعبين الموجودين فيها */
+    data class PsSeg(val from: LocalDateTime, val to: LocalDateTime, val players: Int, val rate: Double, val present: Set<Int>, val weight: Double)
+
+    fun psSegments(s: PsSession, until: String = nowStamp()): List<PsSeg> {
+        val start = runCatching { LocalDateTime.parse(s.startTs) }.getOrNull() ?: return emptyList()
+        val end = runCatching { LocalDateTime.parse(until) }.getOrNull() ?: return emptyList()
+        if (!end.isAfter(start)) return emptyList()
+        // حدود الفترات: تغيير الشريحة وتغيير عدد اللاعبين
+        val marks = ArrayList<LocalDateTime>()
+        marks += start
+        s.tierLog.mapNotNull { runCatching { LocalDateTime.parse(it.ts) }.getOrNull() }.filter { it.isAfter(start) && it.isBefore(end) }.forEach { marks += it }
+        s.playerLog.mapNotNull { runCatching { LocalDateTime.parse(it.ts) }.getOrNull() }.filter { it.isAfter(start) && it.isBefore(end) }.forEach { marks += it }
+        marks += end
+        val bounds = marks.distinct().sorted()
+        val segs = ArrayList<PsSeg>()
+        var rate = s.tierLog.sortedBy { it.ts }.firstOrNull()?.fromRate ?: s.ratePerHour
+        var count = psPlayers(s)
+        var present = (1..count).toMutableSet()
+        var cursor = start
+        // نطبّق التغييرات اللي حصلت قبل البداية الفعلية (نادرًا) بالترتيب الزمني مع كل حد
+        val changes = (s.tierLog.map { it.ts to it.rate } + s.playerLog.map { it.ts to it.outPlayer })
+            .filter { it.first.isNotBlank() }.sortedBy { it.first }
+        var ci = 0
+        for (i in 0 until bounds.size - 1) {
+            val a = bounds[i]; val b = bounds[i + 1]
+            // التغييرات اللي وقعت عند اللحظة a
+            while (ci < changes.size) {
+                val (ts, _) = changes[ci]
+                val t = runCatching { LocalDateTime.parse(ts) }.getOrNull() ?: break
+                if (t.isAfter(a)) break
+                s.tierLog.firstOrNull { it.ts == ts }?.let { rate = it.rate }
+                s.playerLog.firstOrNull { it.ts == ts }?.let { ch ->
+                    if (ch.outPlayer > 0) present.remove(ch.outPlayer)
+                    if (ch.to > ch.from) present.add(present.maxOrNull()?.plus(1) ?: 1)
+                    count = ch.to
+                }
+                ci++
+            }
+            val mins = java.time.Duration.between(a, b).toMinutes().toDouble().coerceAtLeast(0.0)
+            if (mins <= 0.0) continue
+            val w = rate * mins / 60.0 / count.coerceAtLeast(1)
+            segs += PsSeg(a, b, count, rate, present.toSet(), w)
+            cursor = b
+        }
+        return segs
+    }
+
+    /**
+     * نصيب لاعب من وقت الجلسة: كل فترة بعدد لاعبينها تتقاسم عليهم، ونصيبه = مجموع فتراته.
+     * الإجمالي المرجع هو نفس حساب الجلسة (أقل مدة، مضاعف المساء، تقريب)، فالأنصبة بتجمع للإجمالي.
+     */
+    fun psPlayerShare(s: PsSession, player: Int, until: String = nowStamp()): Double {
+        val segs = psSegments(s, until)
+        val totalW = segs.sumOf { it.rate * java.time.Duration.between(it.from, it.to).toMinutes().toDouble().coerceAtLeast(0.0) / 60.0 }
+        val mine = segs.filter { player in it.present }.sumOf { it.weight }
+        val t = psSessionTimeTotal(s, psMinutes(s, until), until)
+        if (totalW <= 0.0 || mine <= 0.0) return 0.0
+        return Math.round(t * mine / totalW * 100.0) / 100.0
+    }
+
+    /** عدد اللاعبين: المدير أو اللي عنده صلاحية الأسعار. بيتسجل بلحظته عشان الحساب يتقسم فترات */
+    fun psSetPlayers(sessionId: Long, players: Int, user: String): String? {
+        beginWrite()?.let { return it }
+        val s = db.psSessions.firstOrNull { it.id == sessionId && it.open } ?: return "الجلسة مش موجودة أو مقفولة"
+        if (players < 1 || players > 8) return "عدد اللاعبين من ١ لـ٨"
+        val from = psPlayers(s)
+        if (players == from) return null
+        val ch = PsPlayerChange(nowStamp(), from, players, 0, user)
+        mutate { d -> d.copy(psSessions = d.psSessions.map { if (it.id != sessionId) it else it.copy(players = players, playerLog = it.playerLog + ch) }) }
+        return writeFailed()
+    }
+
+    /**
+     * تسوية لاعب قام في نص الجلسة: نصيبه من الوقت + أصنافه هو، في فاتورة منفصلة،
+     * والجلسة بتكمل للباقي والعدّاد مايقفش، والعدد بينزل واحد.
+     */
+    fun psSettlePlayer(sessionId: Long, player: Int, method: String, by: User?, until: String = nowStamp()): Pair<Long, String?> {
+        val s = db.psSessions.firstOrNull { it.id == sessionId } ?: return 0L to "الجلسة مش موجودة"
+        if (!s.open) return 0L to "الجلسة مقفولة"
+        if (psPlayers(s) <= 1) return 0L to "لو فاضل لاعب واحد اقفل الجلسة بالحساب العادي"
+        if (player < 1 || player > psPlayers(s)) return 0L to "مفيش لاعب رقم " + player
+        if (s.settlements.any { it.player == player }) return 0L to "اللاعب " + player + " اتحسب خلاص"
+        val share = psPlayerShare(s, player, until)
+        val his = s.lines.filter { it.player == player }
+        val linesT = Math.round(his.sumOf { it.price * it.qty } * 100.0) / 100.0
+        if (share <= 0.004 && linesT <= 0.004) return 0L to "مفيش حاجة على اللاعب ده لسه"
+        val base = Math.round((share + linesT) * 100.0) / 100.0
+        val need = Math.round((base + taxOnAmountAdd(base)) * 100.0) / 100.0
+        val sl = ArrayList<SaleLine>()
+        if (share > 0.004) sl += SaleLine("ps:player:" + s.id + ":" + player, "وقت لاعب " + player + " · " + s.deviceName, share, 1)
+        his.forEach { l -> sl += SaleLine(l.itemId, l.name, l.price, l.qty) }
+        val inv = sell(sl, seller = by, method = method, paid = if (Pay.isCash(method)) need else 0.0,
+            stockAlreadyOut = true, source = "playstation")
+        if (inv == 0L) return 0L to "الفاتورة ما اتعملتش — راجع طريقة الدفع"
+        mutate { d ->
+            d.copy(psSessions = d.psSessions.map { x ->
+                if (x.id != sessionId) x else x.copy(
+                    lines = x.lines.filter { it.player != player },
+                    players = psPlayers(x) - 1,
+                    playerLog = x.playerLog + PsPlayerChange(until, psPlayers(x), psPlayers(x) - 1, player, by?.name ?: ""),
+                    settlements = x.settlements + PsPlayerSettle(
+                        id = (x.settlements.maxOfOrNull { it.id } ?: 0L) + 1, player = player, ts = until,
+                        minutes = psMinutes(x, until), timeShare = share, linesTotal = linesT, amount = need,
+                        method = method, by = by?.name ?: "", invoiceId = inv)
+                )
+            })
+        }
+        writeFailed()?.let { return inv to it }
+        return inv to null
+    }
+
     fun psTimeTotal(ratePerHour: Double, minutes: Int): Double = Math.round(ratePerHour * minutes / 60.0 * 100.0) / 100.0
     fun psLinesTotal(s: PsSession): Double = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0
 
@@ -2441,7 +2561,8 @@ class Store(val dir: File = dataDir()) {
         if (psRateFor(dev0, tier) <= 0.0) return 0L to "سعر ${psTierLabel(tier)} مش متحدد — حدده من «الأجهزة والأسعار» الأول"
         if (method !in Pay.all && method != Pay.CREDIT) return 0L to "طريقة دفع غير معروفة"
         val m = psMinutes(s)
-        val timeT = Math.round(psSessionTimeTotal(s, m) * 100.0) / 100.0
+        // اللي اتحصّل من لاعبين قاموا في النص بيتخصم، عشان مايتحصّلش مرتين
+        val timeT = Math.round((psSessionTimeTotal(s, m) - psSettledTime(s)).coerceAtLeast(0.0) * 100.0) / 100.0
         val wm = psWifiMinutes(s)
         val wifiT = Math.round(psWifiTotal(s) * 100.0) / 100.0
         val linesT = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0

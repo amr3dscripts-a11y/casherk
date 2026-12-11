@@ -1348,9 +1348,22 @@ data class SerialReport(
 
 /** سطر مشروب/سناك على الجلسة */
 @Serializable
-data class PsLine(val itemId: String = "", val name: String = "", val qty: Int = 1, val price: Double = 0.0)
+data class PsLine(val itemId: String = "", val name: String = "", val qty: Int = 1, val price: Double = 0.0,
+                  val player: Int = 0)   // رقم اللاعب اللي طلب البند (0 = على الجلسة كلها)
 
-/** تغيير شريحة أثناء الجلسة: من إيه لإيه، السعر القديم والجديد، ومين عملها وامتى */
+/** تغيير عدد اللاعبين في نص الجلسة: العدد قبل وبعد، ومين اللي قام (0 = زيادة لاعب) */
+@Serializable
+data class PsPlayerChange(val ts: String = "", val from: Int = 1, val to: Int = 1, val outPlayer: Int = 0, val by: String = "")
+
+/** تسوية لاعب قام في نص الجلسة: نصيبه من الوقت وأصنافه، والفاتورة اللي اتحصّل عليها */
+@Serializable
+data class PsPlayerSettle(
+    val id: Long = 0, val player: Int = 1, val ts: String = "", val minutes: Int = 0,
+    val timeShare: Double = 0.0, val linesTotal: Double = 0.0, val amount: Double = 0.0,
+    val method: String = "cash", val by: String = "", val invoiceId: Long = 0
+)
+
+/** تغيير شريحة أثناء الجلسة: من إيه لإليه، السعر القديم والجديد، ومين عملها وامتى */
 @Serializable
 data class PsTierChange(
     val ts: String = "",
@@ -1398,6 +1411,10 @@ data class PsSession(
     val wifiMinutes: Int = 0,        // الدقايق المتراكمة من الفتحات اللي اتقفلت
     val wifiTotal: Double = 0.0,     // قيمة الواي فاي عند القفل
     // الدراعات اللي على الجلسة (باركودات) — الدراع أصل بيتتبع بالباركود، مش اسم على الجلسة
+    // عدد اللاعبين على الجهاز (ملتي 2 لـ4)، وتغيير العدد مسجل بلحظته عشان كل فترة تتقاسم على عددها
+    val players: Int = 0,             // 0 = جلسة قديمة (لاعب واحد)
+    val playerLog: List<PsPlayerChange> = emptyList(),
+    val settlements: List<PsPlayerSettle> = emptyList(),   // تسويات لاعبين اتحسبوا في نص الجلسة
     val darts: List<String> = emptyList(),
     // وضع الجلسة: play = لعب، film = فيلم. وفي وضع الفيلم بنسجل المنصة اللي اتفرج عليها
     val mode: String = "play",

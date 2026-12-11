@@ -12,6 +12,10 @@ on:
         description: 'شغّل الاختبارات قبل البناء'
         type: boolean
         default: true
+      previewBuild:
+        description: 'نسخة معاينة (عنوان النافذة وشريط بيقولوا معاينة — مش للاستخدام في المحل)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # عشان نقدر نعلّق الـexe على draft release لما مساحة الـartifacts تخلص
@@ -57,8 +61,10 @@ jobs:
         id: flags
         shell: pwsh
         run: |
-          if ("${{ inputs.testBuild }}" -eq "true") { "EXTRA=-PtestBuild=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
-          else { "EXTRA=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          $extra = ""
+          if ("${{ inputs.testBuild }}" -eq "true") { $extra = "-PtestBuild=true" }
+          if ("${{ inputs.previewBuild }}" -eq "true") { $extra = "$extra -PpreviewBuild=true".Trim() }
+          "EXTRA=$extra" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # الرقم لازم يفضل فوق آخر نسخة منشورة (1.0.81). run_number بيكبر لوحده،
       # فبنرفع الرقم التاني: أول بناء بعده بيبقى 1.1.9 (أعلى من 1.0.81)، وكل بناء بعده بيزيد.

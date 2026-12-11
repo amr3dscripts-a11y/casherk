@@ -553,6 +553,17 @@ class Store(val dir: File = dataDir()) {
         )
     }
 
+    /**
+     * نسخة المعاينة بس: مسح شامل والبدء من الأول.
+     * بيرجّع إعدادات المصنع مع الاحتفاظ بحالة الترخيص (عشان التجربة ماترجعش من الصفر كل مرة).
+     */
+    fun wipeForPreview(): Boolean = mutate { d ->
+        Db(settings = Settings(
+            licenceTrialStart = d.settings.licenceTrialStart,
+            licenceSeen = d.settings.licenceSeen
+        ))
+    }
+
     fun usernameTaken(username: String, exceptUserId: String = ""): Boolean =
         db.users.any { it.username.trim().lowercase() == username.trim().lowercase() && it.id != exceptUserId }
 

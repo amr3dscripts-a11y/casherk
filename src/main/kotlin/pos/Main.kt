@@ -37,6 +37,8 @@ private fun startSize(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.u
 
 private fun run(wake: MutableState<Int>) = application {
     val store = remember { Store().also { it.backup.startAuto() } }
+    // نسخة المعاينة: بيانات تجربة جاهزة أول ما تفتح (مش للاستخدام في المحل)
+    remember { if (pos.BuildFlags.PREVIEW) pos.Preview.seed(store); 0 }
     var askClose by remember { mutableStateOf(false) }
     Window(
         // الخروج ممنوع وفيه وردية مفتوحة لموظف: لازم عدّ الدرج وقفل الوردية الأول (المدير مش بيتقفل عليه)

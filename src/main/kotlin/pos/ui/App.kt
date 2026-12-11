@@ -250,6 +250,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 }
                 .background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
                 TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true }, compact = tab == "ps")
+                if (pos.BuildFlags.PREVIEW) PreviewStrip(store) { toast = it }
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 // محل جديد خالص: ٣ خطوات لحد أول بيعة (رصيد أول المدة بجملة، الطباعة، أول فاتورة)
                 // وبعد أول فاتورة: ملخص «شغلك جاهز» مرة واحدة — عشان يشوف إن الدورة كملت (مخزون ← بيع ← درج)
@@ -906,4 +907,36 @@ private fun MenuOverlay(
             }
         }
     }
+}
+
+/** شريط نسخة المعاينة: بيقول صريح إنها معاينة ومش للاستخدام في المحل، وفيه «امسح البيانات وابدأ من الأول» */
+@Composable
+private fun PreviewStrip(store: Store, toast: (String) -> Unit) {
+    var ask by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(Pal.amber).padding(horizontal = dp(14), vertical = dp(8)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "نسخة معاينة — البيانات اللي هنا تجربة، ومش للاستخدام في المحل. الدخول: ${pos.Preview.USER} / ${pos.Preview.PIN}",
+            color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
+            modifier = Modifier.weight(1f)
+        )
+        GhostBtn("امسح البيانات وابدأ من الأول", { ask = true }, Modifier.width(dp(270)), height = 44)
+    }
+    if (ask) WideAlertDialog(
+        onDismissRequest = { ask = false },
+        confirmButton = {
+            TextButton(onClick = {
+                ask = false
+                if (pos.Preview.reset(store)) toast("اتمسحت البيانات — رجعنا لأول يوم ببيانات تجربة") else toast("مقدرناش نمسح البيانات")
+            }) { Text("امسح وابدأ من الأول", color = Pal.red, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("مسح البيانات", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Text("هتمسح كل الفواتير والأصناف والعملاء والورديات اللي في نسخة المعاينة، والبرنامج هيبدأ من الأول ببيانات تجربة جديدة. مفيش رجوع بعد المسح.",
+                color = Pal.ink, fontSize = fs(17), fontFamily = Body)
+        }
+    )
 }

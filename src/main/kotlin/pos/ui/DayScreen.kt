@@ -130,7 +130,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
         }
         val methodTotals = store.methodTotals()
         // الدرج بيتحسب بالمقبوض كاش ناقص اللي اتردّ كاش فعلًا (حتى لو الفاتورة كانت تحويل)
-        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH) - cs.settled
+        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH) + cs.pending - cs.settled
         val transferTotal = methodTotals.filterNot { Pay.isCash(it.method) }.sumOf { it.total } +
             Pay.all.filterNot { Pay.isCash(it) }.sumOf { store.returnedOrig(it) - store.refundsVia(it) }
         val commTotal = store.commissionOf()

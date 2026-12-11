@@ -3002,9 +3002,10 @@ class Store(val dir: File = dataDir()) {
         val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH && it.reversalOf == 0L }.sumOf { it.amount }
         val takes = db.cashTakes.filter { inW(it.ts) }.sumOf { it.amount }
         val deposits = db.drawerDeposits.filter { inW(it.ts) }.sumOf { it.amount }
-        // تسليم فكة معلّقة: الفلوس كانت في الدرج وطلعت للعميل، فبتقلل المتوقع
+        // ترحيل الباقي: الفكة المعلّقة فلوس في الدرج ومش حق المحل، فبتزود المتوقع لحد ما تتسلّم
+        val carryIn = db.changeCarries.filter { it.kind == "pending" && inW(it.ts) }.sumOf { it.amount }
         val carryOut = db.changeCarries.filter { it.kind == "pending" && it.settled && inW(it.settledTs) }.sumOf { it.amount }
-        val expected = openFloat + cashSales - refunds + coll - exp - takes + deposits - carryOut
+        val expected = Math.round((openFloat + cashSales - refunds + coll - exp - takes + deposits + carryIn - carryOut) * 100.0) / 100.0
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
         return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl, cashTakes = takes, cashDeposits = deposits)
     }

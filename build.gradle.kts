@@ -23,6 +23,8 @@ dependencies {
 // نسخة الاختبار: gradle -PtestBuild=true. فيها مفتاح تغيير نوع النشاط بكود المالك.
 // نسخة العميل (بدون الخاصية) مابتوبنهاش الملفات دي خالص، فمفيش كود ولا كود مالك جوه الملف النهائي.
 val testBuild: Boolean = (findProperty("testBuild") as String?) == "true"
+// نسخة المعاينة: gradle -PpreviewBuild=true. عنوان النافذة وشريط فوق بيقولوا إنها معاينة مش للاستخدام في المحل.
+val previewBuild: Boolean = (findProperty("previewBuild") as String?) == "true"
 
 kotlin {
     jvmToolchain(17)
@@ -36,14 +38,16 @@ val genVersion = tasks.register("genVersion") {
     val outFlags = layout.buildDirectory.file("gen/pos/BuildFlags.kt")
     val v = appVersion
     val tb = testBuild
+    val pb = previewBuild
     inputs.property("v", v)
     inputs.property("tb", tb)
+    inputs.property("pb", pb)
     outputs.files(out, outFlags)
     doLast {
         val f = out.get().asFile
         f.parentFile.mkdirs()
         f.writeText("package pos\n\nobject BuildVer { const val V = \"$v\" }\n")
-        outFlags.get().asFile.writeText("package pos\n\n/** نسخة اختبار (بتتبني بـ -PtestBuild=true) ولا نسخة عميل */\nobject BuildFlags { const val TEST = $tb }\n")
+        outFlags.get().asFile.writeText("package pos\n\n/** نسخة اختبار (بتتبني بـ -PtestBuild=true) ولا نسخة عميل */\nobject BuildFlags { const val TEST = $tb\n    const val PREVIEW = $pb }\n")
     }
 }
 tasks.matching { it.name.startsWith("compileKotlin") }.configureEach { dependsOn(genVersion) }

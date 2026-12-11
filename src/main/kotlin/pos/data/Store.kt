@@ -827,6 +827,7 @@ class Store(val dir: File = dataDir()) {
     fun attAutoIn(user: User): String? {
         lastLoginUserId = user.id
         if (attOpenOf(user.id) != null) return null
+        beginWrite()?.let { return it }
         mutate { d ->
             d.copy(attendance = d.attendance + Attendance(
                 id = d.nextAtt, userId = user.id, userName = user.name, date = today(),
@@ -839,6 +840,7 @@ class Store(val dir: File = dataDir()) {
     /** انصراف تلقائي: عند خروج الموظف من حسابه أو قفل ورديته */
     fun attAutoOut(user: User): String? {
         val open = attOpenOf(user.id) ?: return null
+        beginWrite()?.let { return it }
         mutate { d ->
             d.copy(attendance = d.attendance.map {
                 if (it.id == open.id) it.copy(outTs = nowStamp(), byName = "تسجيل خروج") else it

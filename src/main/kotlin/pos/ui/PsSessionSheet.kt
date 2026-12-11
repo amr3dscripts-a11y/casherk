@@ -43,6 +43,11 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
     var custQ by remember { mutableStateOf("") }
     var custId by remember { mutableStateOf("") }
     var settleErr by remember { mutableStateOf<String?>(null) }
+    // تسوية لاعب في النص: اختيار اللاعب وطريقته (اختياري بالكامل — الجلسة العادية مش محتاجاه)
+    var spOpen by remember { mutableStateOf(false) }
+    var spPlayer by remember { mutableStateOf(0) }
+    var spMethod by remember { mutableStateOf(Pay.CASH) }
+    var spErr by remember { mutableStateOf<String?>(null) }
     // تقسيم الدفع: كل طريقة بمبلغها ورقم التحويل بتاعها
     var splitOn by remember { mutableStateOf(false) }
     var splitAmts by remember { mutableStateOf(mapOf<String, String>()) }
@@ -102,6 +107,67 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                         color = if (pausedNow) Pal.amber else Pal.ink2, fontSize = fs(15), fontFamily = Body,
                         modifier = Modifier.weight(1f), maxLines = 2
                     )
+                }
+                // عدد اللاعبين على الجهاز (ملتي): كل لاعب ليه نصيبه، واللي بيمشي بيتسوّى لوحده والجلسة تكمل
+                val pls = store.psPlayers(live)
+                Spacer(Modifier.height(dp(8)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    Text("لاعبين", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    GhostBtn("−", {
+                        val e = store.psSetPlayers(live.id, pls - 1, user.name)
+                        toast(e ?: ("بقوا " + (pls - 1) + " لاعب — النصيب بيتحسب على العدد الجديد"))
+                    }, Modifier.width(dp(60)), height = 46)
+                    Text("$pls", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.width(dp(34)))
+                    GhostBtn("+", {
+                        val e = store.psSetPlayers(live.id, pls + 1, user.name)
+                        toast(e ?: ("بقوا " + (pls + 1) + " لاعب — النصيب بيتقسم عليهم من دلوقتي"))
+                    }, Modifier.width(dp(60)), height = 46)
+                    GhostBtn("حساب لاعب بيمشي", {
+                        spPlayer = (1..pls).firstOrNull { p -> live.settlements.none { it.player == p } } ?: 1
+                        spErr = null; spOpen = true
+                    }, Modifier.width(dp(200)), height = 46)
+                    Text(if (live.settlements.isEmpty()) "مفيش تسويات" else "اتسوّى: " + live.settlements.joinToString("، ") { "لاعب " + it.player + " بـ " + money(it.amount) + " ج.م" },
+                        color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 2)
+                }
+                if (spOpen) {
+                    // نصيب اللاعب بيتحسب من نفس دوال الجلسة (فترات + عدد لاعبين + أصنافه هو)
+                    val shareOf = { p: Int -> store.psPlayerShare(live, p) }
+                    val hisLines = live.lines.filter { it.player == spPlayer }.sumOf { it.price * it.qty }
+                    val amt = Math.round((shareOf(spPlayer) + hisLines) * 100.0) / 100.0
+                    CardBox(Modifier.fillMaxWidth(), pad = 8) {
+                        Text("حساب لاعب بيمشي — الجلسة هتكمل للباقي والعدّاد مايقفش", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                            (1..pls).forEach { p ->
+                                val done = live.settlements.any { it.player == p }
+                                Chip("لاعب $p" + (if (done) " ✓" else ""), spPlayer == p && !done, {
+                                    if (!done) { spPlayer = p; spErr = null }
+                                }, Modifier.weight(1f), stretch = true)
+                            }
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                        Text("نصيبه من الوقت " + money(shareOf(spPlayer)) + " ج.م" + (if (hisLines > 0.004) " · أصنافه " + money(hisLines) + " ج.م" else "") + " · الإجمالي " + money(amt) + " ج.م",
+                            color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                            listOf(Pay.CASH, Pay.VODAFONE, Pay.INSTAPAY, Pay.VISA).forEach { pm ->
+                                Chip(Pay.short(pm), spMethod == pm, { spMethod = pm; spErr = null }, Modifier.weight(1f), stretch = true)
+                            }
+                        }
+                        spErr?.let { Spacer(Modifier.height(dp(4))); Text(it, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                        Spacer(Modifier.height(dp(8)))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            PrimaryBtn("حاسب اللاعب " + money(amt) + " ج.م", {
+                                val (inv, err) = store.psSettlePlayer(live.id, spPlayer, spMethod, user)
+                                if (err != null) spErr = err else {
+                                    spOpen = false
+                                    toast("لاعب $spPlayer اتحاسب · فاتورة " + inv + " · الجلسة مكملة للباقي")
+                                }
+                            }, Modifier.weight(1f), height = 50)
+                            GhostBtn("رجوع", { spOpen = false; spErr = null }, Modifier.width(dp(120)), height = 50)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(8)))
                 }
                 if (live.targetMinutes > 0 || live.targetAmount > 0) {
                     Spacer(Modifier.height(dp(6)))

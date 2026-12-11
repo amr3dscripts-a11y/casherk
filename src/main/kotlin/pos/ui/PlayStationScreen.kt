@@ -542,6 +542,9 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
 @Composable
 internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String) -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
+    // مين طلب الصنف: الجلسة كلها، أو لاعب معين (0 = الجلسة). بيحدد نصيبه لو حاسب لوحده
+    var dPlayer by remember { mutableStateOf(0) }
+    val playersNow = store.psPlayers(session)
     val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
     val list = if (q.isBlank()) all else all.filter {
         it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true)
@@ -555,6 +558,14 @@ internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String)
         title = { Text("أضف مشروب — ${session.deviceName}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (playersNow > 1) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                        Chip("الجلسة", dPlayer == 0, { dPlayer = 0 }, Modifier.weight(1f), stretch = true)
+                        (1..playersNow).forEach { p ->
+                            Chip("لاعب $p", dPlayer == p, { dPlayer = p }, Modifier.weight(1f), stretch = true)
+                        }
+                    }
+                }
                 BigField(q, { q = it }, "ابحث بالاسم أو الباركود", Modifier.fillMaxWidth(), 60, textSize = 20)
                 if (list.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(dp(180)), contentAlignment = Alignment.Center) {
@@ -569,7 +580,7 @@ internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String)
                                     .clip(RoundedCornerShape(dp(14))).background(Pal.chipBg)
                                     .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
                                     .clickable {
-                                        val err = store.psAddItem(session.id, it0.id)
+                                        val err = store.psAddItem(session.id, it0.id, dPlayer)
                                         if (err != null) toast(err) else {
                                             // ورقة البوفيه: طلب جديد لو الجلسة كانت فاضية، وزيادة لو فيها حاجة
                                             val had = session.lines.isNotEmpty()

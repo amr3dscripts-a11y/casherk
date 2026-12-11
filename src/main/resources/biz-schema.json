@@ -246,7 +246,8 @@
         "أخرى"
       ],
       "tabs": [
-        "common"
+        "common",
+        "-offers"
       ]
     }
   }

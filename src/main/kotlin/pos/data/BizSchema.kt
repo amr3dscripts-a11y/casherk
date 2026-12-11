@@ -46,7 +46,7 @@ object BizSchema {
         "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders")),
         "clothes" to BizTypeSchema(listOf("piece"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common", "exchange")),
         "electric" to BizTypeSchema(listOf("piece", "m"), listOf("أسلاك وكابلات", "مفاتيح وبريزات", "لمبات وإضاءة", "قواطع ولوحات", "أدوات", "تركيبات", "أخرى"), listOf("common")),
-        "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أدوات منزلية", "أخرى"), listOf("common"))
+        "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أدوات منزلية", "أخرى"), listOf("common", "-offers"))
     )
 
     /** الملف المقروء مرة واحدة. المصدر الحقيقي هو الملف، والافتراضي شبكة أمان بس. */
@@ -66,9 +66,13 @@ object BizSchema {
 
     fun of(type: String): BizRule {
         val t = file[type] ?: file["general"] ?: BizTypeSchema()
-        val tabs = t.tabs.flatMap { k ->
+        // «common» = الشاشات المشتركة، وأي اسم بشَرطة قبله (-offers) معناه «النشاط ده مش واخدها».
+        // كده الملف يقدر يستثني شاشة مشتركة من نشاط واحد من غير if في الكود.
+        val add = t.tabs.filterNot { it.startsWith("-") }
+        val del = t.tabs.filter { it.startsWith("-") }.map { it.removePrefix("-") }.toSet()
+        val tabs = add.flatMap { k ->
             if (k == "common") BizTabs.common else setOf(k)
-        }.toSet()
+        }.toSet() - del
         return BizRule(t.units.toSet(), t.groups, tabs)
     }
 

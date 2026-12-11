@@ -2302,6 +2302,13 @@ class Store(val dir: File = dataDir()) {
     fun psSettledTotal(s: PsSession): Double = Math.round(s.settlements.sumOf { it.amount } * 100.0) / 100.0
     fun psSettledTime(s: PsSession): Double = Math.round(s.settlements.sumOf { it.timeShare } * 100.0) / 100.0
 
+    /**
+     * وقت الجلسة المطلوب بعد خصم اللي اتحصّل من لاعبين قاموا في النص.
+     * الشيت وطريقة القفل لازم يقروا من هنا، عشان الرقم اللي الكاشير بيحصّله هو نفسه اللي بيدخل الفاتورة.
+     */
+    fun psRemainingTime(s: PsSession, minutes: Int): Double =
+        Math.round((psSessionTimeTotal(s, minutes) - psSettledTime(s)).coerceAtLeast(0.0) * 100.0) / 100.0
+
     /** فترات الجلسة: كل فترة بعدد لاعبينها وسعر شريحتها، واللاعبين الموجودين فيها */
     data class PsSeg(val from: LocalDateTime, val to: LocalDateTime, val players: Int, val rate: Double, val present: Set<Int>, val weight: Double)
 
@@ -2562,7 +2569,7 @@ class Store(val dir: File = dataDir()) {
         if (method !in Pay.all && method != Pay.CREDIT) return 0L to "طريقة دفع غير معروفة"
         val m = psMinutes(s)
         // اللي اتحصّل من لاعبين قاموا في النص بيتخصم، عشان مايتحصّلش مرتين
-        val timeT = Math.round((psSessionTimeTotal(s, m) - psSettledTime(s)).coerceAtLeast(0.0) * 100.0) / 100.0
+        val timeT = psRemainingTime(s, m)
         val wm = psWifiMinutes(s)
         val wifiT = Math.round(psWifiTotal(s) * 100.0) / 100.0
         val linesT = Math.round(s.lines.sumOf { it.price * it.qty } * 100.0) / 100.0

@@ -259,7 +259,9 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 HLine()
                 Spacer(Modifier.height(dp(10)))
                 val minsNow = store.psMinutes(live)
-                val timeNow = store.psSessionTimeTotal(live, minsNow)
+                // اللي اتحصّل من لاعبين قاموا في النص بيتخصم هنا كمان، مش في القفل بس
+                val settledNow = store.psSettledTime(live)
+                val timeNow = store.psRemainingTime(live, minsNow)
                 val wifiNow = store.psWifiTotal(live)
                 val grossNow = Math.round((timeNow + wifiNow + linesTotal) * 100.0) / 100.0
                 val capPct = store.db.settings.psDiscountCapPct
@@ -269,6 +271,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 val needNow = Math.round((needBase + store.taxOnAmountAdd(needBase)) * 100.0) / 100.0
                 Text(
                     "الحساب: وقت " + minsNow + " د = " + money(timeNow) + " ج.م" +
+                        (if (settledNow > 0.004) " (بعد خصم " + money(settledNow) + " ج.م اتحصّلوا من لاعبين مشيوا)" else "") +
                         (if (wifiNow > 0.004) " · واي فاي " + money(wifiNow) else "") +
                         (if (linesTotal > 0.004) " · أصناف " + money(linesTotal) else ""),
                     color = Pal.ink2, fontSize = fs(16), fontFamily = Body

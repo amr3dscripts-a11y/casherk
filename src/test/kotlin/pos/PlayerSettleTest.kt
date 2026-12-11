@@ -97,4 +97,28 @@ class PlayerSettleTest {
         assertEquals(0.0, s2.psSettledTime(sess2), "مفيش تسويات في الجلسة العادية")
         assertNotNull(s2.psSettlePlayer(id2, 1, Pay.CASH, m2).second, "مايتعملش تسوية لاعب في جلسة لاعب واحد")
     }
+
+    // ٤) الرقم اللي الشيت بيوريه للكاشير = الرقم اللي الفاتورة النهائية بتحصّله بالظبط
+    @Test fun sheetAndCloseReadTheSameNumber() {
+        val s = store(); val m = manager(s)
+        s.startShift(m, 1000.0)
+        s.psSaveDevice(PsDevice(id = 1, name = "جهاز 1", kind = "PS5", singleRate = 40.0, multiRate = 60.0))
+        val id = s.psStart(s.psDevices().first(), multi = true, user = m.name, tier = "multi")
+        assertNull(s.psSetPlayers(id, 4, m.name))
+        val sess0 = s.db.psSessions.first { it.id == id }
+        val at = LocalDateTime.parse(sess0.startTs).plusMinutes(30).toString()
+        assertNull(s.psSettlePlayer(id, 1, Pay.CASH, m, at).second)
+        val sess = s.db.psSessions.first { it.id == id }
+        // بعد ما لاعب مشي: المطلوب في الشيت = وقت الجلسة ناقص اللي اتحصّل (مش الوقت كامل)
+        val full = s.psSessionTimeTotal(sess, 30)
+        val remaining = s.psRemainingTime(sess, 30)
+        assertEquals(22.5, remaining, "٤ لاعبين نص ساعة = ٣٠، اتحصّل ٧.٥ من لاعب، الباقي ٢٢.٥")
+        assertEquals(Math.round((full - s.psSettledTime(sess)) * 100.0) / 100.0, remaining,
+            "الشيت والقفل بيقروا نفس الرقم")
+        val (inv, err) = s.psSettle(id, Pay.CASH, by = m)
+        assertNull(err, "الإغلاق المفروض يتم: $err")
+        val finalInv = s.db.invoices.first { it.id == inv }
+        val onBill = Math.round(finalInv.lines.filter { it.itemId.startsWith("ps:time") }.sumOf { it.total } * 100.0) / 100.0
+        assertEquals(remaining, onBill, "الفاتورة النهائية = نفس رقم الشيت بالقرش")
+    }
 }

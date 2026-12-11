@@ -2502,6 +2502,29 @@ class Store(val dir: File = dataDir()) {
         return if (BusinessTypes.effective(db.settings) in setOf("play", "restaurant")) 5 else 0
     }
 
+    // ---------- الضريبة (اختيارية) ----------
+    /** نسبة الضريبة الشغالة: مقفولة = صفر، والفيب معفى دايمًا، والمدير بيفعّلها ويحدد النسبة */
+    fun taxPct(): Double {
+        val s = db.settings
+        if (!s.taxEnabled) return 0.0
+        if (BusinessTypes.effective(s) == "vape") return 0.0
+        return s.taxPct.coerceIn(0.0, 100.0)
+    }
+
+    /** الضريبة على فاتورة. الترتيب: أصناف ← خصم ← خدمة ← ضريبة. الإرجاع بالقرشين. */
+    fun taxOf(lines: List<SaleLine>, discount: Double, service: Double): Double {
+        val pct = taxPct()
+        if (pct <= 0.0 || lines.isEmpty()) return 0.0
+        val gross = lines.sumOf { it.total }
+        val base = (gross - discount.coerceAtMost(gross) + service).coerceAtLeast(0.0)
+        val v = if (db.settings.taxInclusive) base * pct / (100.0 + pct) else base * pct / 100.0
+        return Math.round(v * 100.0) / 100.0
+    }
+
+    /** الجزء اللي بيتزاد على الإجمالي: صفر لو الضريبة شاملة (جوه السعر)، أو قيمة الضريبة لو غير شاملة */
+    fun taxAdd(lines: List<SaleLine>, discount: Double, service: Double): Double =
+        if (db.settings.taxInclusive) 0.0 else taxOf(lines, discount, service)
+
     /** سقف تحذيري للفكة المسجلة لكل كاشير (المدير بيعدّله من الإعدادات) */
     fun changeWarnCap(): Double = db.settings.changeWarnCap.coerceAtLeast(0.0)
 
@@ -4764,7 +4787,9 @@ class Store(val dir: File = dataDir()) {
             }
             val gross = lines.sumOf { it.total }
             val discount = (discountFor(offer, lines) + md).coerceAtMost(gross)
-            val total = gross - discount + svc
+            // الترتيب: أصناف ← خصم ← خدمة ← ضريبة ← إجمالي (التوصيل بيتسجل لوحده وبيتحصل مع الفاتورة)
+            val taxAmt = taxOf(lines, discount, svc)
+            val total = gross - discount + svc + (if (db.settings.taxInclusive) 0.0 else taxAmt)
             val mEff = if (sp.isNotEmpty()) sp.maxByOrNull { it.amount }!!.method else method
             val credit = mEff == Pay.CREDIT
             val cust = if (customerId.isNotBlank()) d.customers.firstOrNull { it.id == customerId } else null
@@ -4801,6 +4826,7 @@ class Store(val dir: File = dataDir()) {
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     stockOverrideBy = stockOverrideBy.trim(), stockOverrideReason = stockOverrideReason.trim(),
                     ageCheckedBy = ageCheckedBy.trim(),
+                    tax = taxAmt,
                     changeGiven = if (changeGiven >= 0) changeGiven else {
                         val cashIn = if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else if (Pay.isCash(mEff)) paid else 0.0
                         val dueNow = total - (if (credit) 0.0 else minOf(owedIn, total)) - preIn + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)

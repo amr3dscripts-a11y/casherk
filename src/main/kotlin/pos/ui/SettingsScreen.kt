@@ -146,6 +146,26 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
+            Text("الضريبة (اختيارية)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("مقفولة افتراضيًا. لو فعّلتها بتتحسب بعد الخصم والخدمة: أصناف ← خصم ← خدمة ← ضريبة ← إجمالي. «شاملة» = جوه السعر، «غير شاملة» = بتتضاف على الإجمالي. الفيب معفى دايمًا، ومفيش أي إرسال لأي جهة.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            MethodRow("الضريبة", if (s.taxEnabled) "شغالة" else "مقفولة", s.taxEnabled) { store.updateSettings { it.copy(taxEnabled = !it.taxEnabled) } }
+            if (s.taxEnabled) {
+                Spacer(Modifier.height(dp(10)))
+                var tp by remember { mutableStateOf(if (s.taxPct > 0) (if (s.taxPct == Math.floor(s.taxPct)) s.taxPct.toInt().toString() else s.taxPct.toString()) else "") }
+                BigField(tp, { v -> tp = v.filter { c -> c.isDigit() || c == '.' }.take(5); store.updateSettings { st -> st.copy(taxPct = (tp.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) } }, "النسبة %", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+                Spacer(Modifier.height(dp(10)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("شاملة (جوه السعر)", s.taxInclusive, { store.updateSettings { it.copy(taxInclusive = true) } })
+                    Chip("غير شاملة (تتضاف)", !s.taxInclusive, { store.updateSettings { it.copy(taxInclusive = false) } })
+                }
+                Spacer(Modifier.height(dp(10)))
+                Text("النسبة الحالية: ${if (s.taxPct > 0) s.taxPct.toString() else "٠"}% · ${if (s.taxInclusive) "شاملة" else "غير شاملة"}", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text("مدة المرتجع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("عدد الأيام اللي العميل يقدر يرجع فيها البضاعة بفاتورة الشراء. الرقم ده بيظهر على الإيصال وفي شاشة المرتجع — رقم واحد للاتنين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

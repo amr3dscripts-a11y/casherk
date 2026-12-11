@@ -239,7 +239,7 @@ object Receipt {
         dashed(y); y += 32
 
         // ---------- الإجماليات ----------
-        val gross = inv.total + inv.discount - inv.service
+        val gross = inv.lines.sumOf { it.total }   // مجموع الأسطر المقرّبة (مستقل عن الضريبة)
         if (inv.discount > 0 || inv.service > 0.004) {
             rightText("الإجمالي", y, f(24f, false)); leftText(money(gross), y, f(24f, false)); y += 30
         }
@@ -251,6 +251,10 @@ object Receipt {
             val pct = if (gross > 0) Math.round(inv.service / gross * 10000.0) / 100.0 else 0.0
             val pt = if (pct == Math.floor(pct)) pct.toInt().toString() else pct.toString()
             rightText("رسوم الخدمة ($pt%)", y, f(24f, false), maxW = 380); leftText("+${money(inv.service)}", y, f(24f, false)); y += 30
+        }
+        if (inv.tax > 0.004) {
+            rightText(if (opts.taxInclusive) "منها ضريبة" else "ضريبة", y, f(24f, false), maxW = 380)
+            leftText((if (opts.taxInclusive) "" else "+") + money(inv.tax), y, f(24f, false)); y += 30
         }
         y += 6
         // مربع المطلوب بإطار مزدوج

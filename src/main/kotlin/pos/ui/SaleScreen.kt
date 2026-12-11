@@ -102,6 +102,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     val matchedOffers = store.matchingOffers(cart.toList())
     val autoOffer = if (discountOff) null else matchedOffers.firstOrNull()
     val discountNow = store.discountFor(autoOffer, cart.toList())
+    val taxNow = store.taxOf(cart.toList(), discountNow, svc)          // الضريبة (اختيارية، والفيب معفى)
+    val taxAddNow = store.taxAdd(cart.toList(), discountNow, svc)      // اللي بيتزاد على الإجمالي (صفر لو شاملة)
 
     fun stockOf(id: String): Int = store.available(id)
     fun inCart(id: String): Int = cart.filter { it.itemId == id }.sumOf { it.pieces }
@@ -499,9 +501,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                 }
                 Spacer(Modifier.height(dp(4)))
-                TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc)
+                TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow)
                 Spacer(Modifier.height(dp(6)))
-                PayTotalBtn(total - discountNow + svc, cart.isNotEmpty()) {
+                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty()) {
                     if (cart.isNotEmpty()) {
                         when {
                             store.ageGateRequired() && !ageOk -> ageAsk = true
@@ -778,7 +780,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
-            val finalTotal = total - discount + svc
+            val finalTotal = total - discount + svc + store.taxAdd(linesNow, discount, svc)
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy, ageCheckedBy = if (ageOk) user.name else "", stockOverrideBy = if (stockOk) stockBy else "", stockOverrideReason = if (stockOk) stockReason else "",
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
             if (id == 0L) {
@@ -1019,7 +1021,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var removed by remember { mutableStateOf(discountOff) }
     val offer = if (removed) null else matched.firstOrNull()
     val discount = store.discountFor(offer, lines)
-    val finalTotal = total - discount + service
+    val finalTotal = total - discount + service + store.taxAdd(lines, discount, service)
     // عربون حجز الطاولة: اتحصّل قبل كده، فبيتخصم من المطلوب — وإلا الكاشير هياخده من العميل تاني
     val prepaidDep = if (TableState.active > 0 && TableState.bookingDeposit > 0.004)
         Math.round(Math.min(TableState.bookingDeposit, finalTotal) * 100.0) / 100.0 else 0.0

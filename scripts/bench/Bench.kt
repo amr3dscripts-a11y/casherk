@@ -15,7 +15,7 @@ fun main(args: Array<String>) {
     val main = File(dir, "shop.json")
     val root = Json.parseToJsonElement(main.readText()).jsonObject
     val template = root["invoices"]!!.jsonArray.first()
-    val N = 50000
+    val N = (args.getOrNull(1) ?: "50000").toInt()
     val big = ArrayList<JsonElement>(N)
     val start = System.currentTimeMillis()
     for (i in 1..N) {

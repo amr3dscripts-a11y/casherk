@@ -543,9 +543,9 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 if (showLogo || bm != "name") Spacer(Modifier.width(dp(if (compact) 8 else 12)))
                 Column {
                     Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    if (!compact) Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
+                    if (!compact) Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
                 }
-            } else Text("نسخة " + AppInfo.VERSION, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
+            } else Text("نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark, compact)
             Spacer(Modifier.width(dp(if (compact) 10 else 16)))

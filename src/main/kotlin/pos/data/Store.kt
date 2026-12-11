@@ -1284,10 +1284,17 @@ class Store(val dir: File = dataDir()) {
         else Math.round((i.weightG * goldGramPrice(i.karat, price24) + i.makingPerG * i.weightG + i.makingFixed) * 100.0) / 100.0
 
     /** تحديث سعر جرام ٢٤ وإعادة تسعير كل قطع الذهب بسعر اليوم — سعر الجرام بيتغير كل يوم في السوق */
-    fun setGoldPrice24(price: Double) = mutate { d ->
-        val p = Math.round(price.coerceAtLeast(0.0) * 100.0) / 100.0
-        d.copy(settings = d.settings.copy(goldPrice24 = p),
-            items = d.items.map { i -> if (!i.isGold) i else i.copy(salePrice = goldPriceOf(i, p)) })
+    fun setGoldPrice24(price: Double, by: User? = null): String? {
+        // سعر الجرام بيعيد تسعير كل قطع الذهب، فمحتاج صلاحية لوحده (P1-11)
+        if (by != null && by.role != "manager" && !by.allows("gold.price"))
+            return "تعديل سعر الجرام محتاج صلاحية «تعديل سعر جرام الذهب» من المدير"
+        beginWrite()?.let { return it }
+        mutate { d ->
+            val p = Math.round(price.coerceAtLeast(0.0) * 100.0) / 100.0
+            d.copy(settings = d.settings.copy(goldPrice24 = p),
+                items = d.items.map { i -> if (!i.isGold) i else i.copy(salePrice = goldPriceOf(i, p)) })
+        }
+        return writeFailed()
     }
 
     /** تفاصيل القطعة: العيار والوزن والمصنعية، والسعر بيتحسب منها على طول */

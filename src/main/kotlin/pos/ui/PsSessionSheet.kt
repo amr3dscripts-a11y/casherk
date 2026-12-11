@@ -58,7 +58,8 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
     val pShares = remember { mutableStateListOf<PsShareRow>() }
     val dev = store.db.psDevices.firstOrNull { it.id == live.deviceId }
     val linesTotal = live.lines.sumOf { it.price * it.qty }
-    val canCancel = user.role == "manager" || user.allows("refund")
+    val canCancel = user.role == "manager" || user.allows("session.cancel")
+    val canDiscount = user.role == "manager" || user.allows("session.discount")
 
     WideAlertDialog(
         width = 720,
@@ -265,7 +266,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 val wifiNow = store.psWifiTotal(live)
                 val grossNow = Math.round((timeNow + wifiNow + linesTotal) * 100.0) / 100.0
                 val capPct = store.db.settings.psDiscountCapPct
-                val discPct = (discTxt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
+                val discPct = if (canDiscount) (discTxt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0) else 0.0
                 val discNow = Math.round(grossNow * discPct / 100.0 * 100.0) / 100.0
                 val needBase = Math.round((grossNow - discNow) * 100.0) / 100.0
                 val needNow = Math.round((needBase + store.taxOnAmountAdd(needBase)) * 100.0) / 100.0
@@ -372,12 +373,13 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                     Spacer(Modifier.height(dp(8)))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(discTxt, { v ->
+                    if (canDiscount) BigField(discTxt, { v ->
                         val cleaned = v.filter { c -> c.isDigit() || c == '.' }.take(5)
                         // الخصم نسبة من الإجمالي: أكتر من ١٠٠ ملهاش معنى، فبتترفض هنا وبتقول السبب
                         if ((cleaned.toDoubleOrNull() ?: 0.0) > 100.0) settleErr = "الخصم نسبة من الإجمالي — أقصى حاجة ١٠٠%"
                         else { discTxt = cleaned; settleErr = null }
                     }, "خصم %", Modifier.width(dp(150)), 50, keyboardNumbers = true)
+                    else Text("الخصم محتاج صلاحية «خصم على جلسة» من المدير", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(240)))
                     Text(
                         if (capPct > 0.0) "سقف الخصم " + money(capPct) + "%" else "مفيش سقف خصم محدد",
                         color = if (capPct > 0.0 && discPct > capPct + 0.001) Pal.red else Pal.ink2,
@@ -463,7 +465,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 Spacer(Modifier.height(dp(10)))
                 if (!confirmCancel) {
                     GhostBtn("إلغاء الجلسة", {
-                        if (!canCancel) toast("إلغاء الجلسة للمدير أو اللي عنده صلاحية الإلغاء")
+                        if (!canCancel) toast("إلغاء الجلسة محتاج صلاحية «إلغاء جلسة بلايستيشن» من المدير")
                         else confirmCancel = true
                     }, Modifier.width(dp(220)), height = 50)
                 } else {

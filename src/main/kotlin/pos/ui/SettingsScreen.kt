@@ -22,6 +22,7 @@ import pos.data.Pay
 import pos.data.fmtQty
 import pos.data.Store
 import pos.data.User
+import pos.data.allows
 import java.util.UUID
 
 @Composable
@@ -220,7 +221,12 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 Text("اكتب سعر جرام عيار ٢٤. باقي العيارات بتتحسب لوحدها (٢١ = ٨٧.٥٪، ١٨ = ٧٥٪)، وأول ما تحفظ كل قطع الذهب في المخزون بتتسعّر من جديد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(10)))
                 var gp by remember { mutableStateOf(s.goldPrice24.takeIf { it > 0 }?.let { v -> if (v == Math.floor(v)) v.toInt().toString() else v.toString() } ?: "") }
-                BigField(gp, { v -> gp = v.filter { c -> c.isDigit() || c == '.' }.take(8); store.setGoldPrice24(gp.toDoubleOrNull() ?: 0.0) }, "سعر الجرام ٢٤", Modifier.width(dp(220)), height = 58, keyboardNumbers = true)
+                if (me.role == "manager" || me.allows("gold.price"))
+                    BigField(gp, { v ->
+                        gp = v.filter { c -> c.isDigit() || c == '.' }.take(8)
+                        store.setGoldPrice24(gp.toDoubleOrNull() ?: 0.0, me)?.let { toast(it) }
+                    }, "سعر الجرام ٢٤", Modifier.width(dp(220)), height = 58, keyboardNumbers = true)
+                else Text("سعر الجرام بيتعدّل بصلاحية «تعديل سعر جرام الذهب» من المدير", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(10)))
                 Text("عيار ٢١: " + money(store.goldGramPrice(21)) + " ج.م · عيار ١٨: " + money(store.goldGramPrice(18)) + " ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             }

@@ -444,7 +444,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Spacer(Modifier.height(dp(4)))
                 HLine()
                 // شريحة السعر: بتظهر بس لما فيه أصناف ليها سعر فني/مقاول متسجل
-                val hasTiers = store.liveItems.any { it.techPrice > 0 || it.contractorPrice > 0 }
+                // الشريحة بتتغير بالصلاحية بس: الكاشير بيبيع بسعر الزبون
+                val hasTiers = store.liveItems.any { it.techPrice > 0 || it.contractorPrice > 0 } &&
+                    (user.role == "manager" || user.allows("price.tier") || tier != "customer")
                 if (hasTiers) {
                     Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
                         Text("السعر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

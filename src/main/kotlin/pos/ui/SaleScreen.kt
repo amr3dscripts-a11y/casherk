@@ -54,6 +54,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showInquiry by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
     var looseFor by remember { mutableStateOf<Item?>(null) }
+    // شريحة سعر العميل: زبون / فني / مقاول — بتغيّر سعر الصنف وقت الإضافة (كهرباء وجملة وقطع غيار)
+    var tier by remember { mutableStateOf("customer") }
     var altFor by remember { mutableStateOf<Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDropId by remember { mutableStateOf(0L) }
@@ -123,12 +125,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     /** بترجع true لو اتضاف فعلًا للفاتورة، عشان السكانر مايقولش «اتضاف» وهو مضافش */
+    /** سعر الصنف حسب شريحة العميل المختارة (فني/مقاول ليهم سعرهم لو متسجل) */
+    fun priceOf(it: Item): Double = store.priceFor(it, tier)
+
     fun addMilli(item: Item, q: Int): Boolean {
         if (q <= 0) return false
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == 1 }
         if (!canTake(item.id, item.name, inCart(item.id) + q)) return false
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + q)
-        else cart.add(SaleLine(item.id, item.name, item.salePrice, q, 1, item.scale, item.unitWord))
+        else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord))
         return true
     }
     fun add(item: Item, unit: Int = 1): Boolean {
@@ -160,7 +165,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (item.mods.isNotEmpty()) { modsFor = item; modsUnit = u; modsPick = emptySet(); return false }
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
-        else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else item.salePrice, 1, u))
+        else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else priceOf(item), 1, u))
         return true
     }
 
@@ -436,6 +441,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()
+                // شريحة السعر: بتظهر بس لما فيه أصناف ليها سعر فني/مقاول متسجل
+                val hasTiers = store.liveItems.any { it.techPrice > 0 || it.contractorPrice > 0 }
+                if (hasTiers) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                        Text("السعر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        Spacer(Modifier.width(dp(8)))
+                        Chip("زبون", tier == "customer", { tier = "customer" })
+                        Spacer(Modifier.width(dp(6)))
+                        Chip("فني", tier == "tech", { tier = "tech" })
+                        Spacer(Modifier.width(dp(6)))
+                        Chip("مقاول", tier == "contractor", { tier = "contractor" })
+                    }
+                }
                 if (cart.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

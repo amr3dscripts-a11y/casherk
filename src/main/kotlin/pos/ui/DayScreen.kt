@@ -40,6 +40,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
     var showCashTake by remember { mutableStateOf(false) }
     var showClothes by remember { mutableStateOf(false) }
     var showCarry by remember { mutableStateOf(false) }   // الفكة المعلّقة على المحل
+    var showCashLog by remember { mutableStateOf(false) }  // سجل الكاش والتدقيق
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
@@ -128,6 +129,23 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
             }
             Spacer(Modifier.height(dp(14)))
         }
+        // سجل الكاش والتدقيق: كل حركة في الدرج، وأي فلوس اتحركت من غير تفسير مكتوب
+        val moves = store.cashLog()
+        val audit = store.cashAudit()
+        val auditRed = audit.count { it.sev == "red" }
+        CardBox(Modifier.fillMaxWidth(), color = if (audit.isNotEmpty()) Pal.amberSoft else Pal.white,
+            border = if (audit.isNotEmpty()) Pal.amber else Pal.hair) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("سجل الكاش والتدقيق", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text("${moves.size} حركة كاش في اليوم · " +
+                        (if (audit.isEmpty()) "كل فرق له تفسير مكتوب ✓" else "${audit.size} حاجة محتاجة تفسير" + (if (auditRed > 0) " · منها $auditRed فرق من غير سبب" else "")),
+                        color = if (audit.isEmpty()) Pal.tealDeep else Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                GhostBtn("سجل الكاش (${moves.size})", { showCashLog = true }, Modifier.width(dp(200)), height = 50)
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
         val methodTotals = store.methodTotals()
         // الدرج بيتحسب بالمقبوض كاش ناقص اللي اتردّ كاش فعلًا (حتى لو الفاتورة كانت تحويل)
         val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH) + cs.pending - cs.settled
@@ -299,6 +317,61 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
     if (showCashTake) CashTakeDialog(store, user, toast, onDismiss = { showCashTake = false })
     if (showClothes) ClothesTicketsDialog(store, onDismiss = { showClothes = false })
     if (showCarry) PendingChangeDialog(store, user, toast, onDismiss = { showCarry = false })
+    if (showCashLog) CashLogDialog(store, onDismiss = { showCashLog = false })
+}
+
+/**
+ * سجل الكاش والتدقيق: كل حركة في الدرج بالوقت والنوع والمبلغ ومين عملها،
+ * وفوقهم أي حاجة محتاجة تفسير (فرق من غير سبب، حركة من غير اسم).
+ */
+@Composable
+private fun CashLogDialog(store: Store, onDismiss: () -> Unit) {
+    val moves = store.cashLog()
+    val audit = store.cashAudit()
+    val inSum = moves.filter { it.amount > 0 }.sumOf { it.amount }
+    val outSum = moves.filter { it.amount < 0 }.sumOf { -it.amount }
+    WideAlertDialog(width = 1000,
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("سجل الكاش — " + dateAr(), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(940)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("داخل ${money(inSum)} ج.م · خارج ${money(outSum)} ج.م · ${moves.size} حركة", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                if (audit.isEmpty()) {
+                    Text("كل حركة ليها اسم وسبب — مفيش فلوس اتحركت من غير تفسير ✓", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(dp(4))) {
+                        audit.take(6).forEach { a ->
+                            Text((if (a.sev == "red") "⚠ " else "• ") + a.text, color = if (a.sev == "red") Pal.red else Pal.amber,
+                                fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                        if (audit.size > 6) Text("و${audit.size - 6} كمان — افتح التقارير", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(8))).background(Pal.sand).padding(horizontal = dp(8), vertical = dp(6))) {
+                    Text("الوقت", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                    Text("الحركة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(170)))
+                    Text("التفصيل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    Text("المبلغ", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                    Text("مين", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                }
+                Box(Modifier.heightIn(max = dp(420)).verticalScroll(rememberScrollState())) {
+                    Column(verticalArrangement = Arrangement.spacedBy(dp(3))) {
+                        moves.forEach { m ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = dp(8), vertical = dp(3)), verticalAlignment = Alignment.CenterVertically) {
+                                Text(m.ts.take(16), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                                Text(m.kind, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(170)))
+                                Text(m.label, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text((if (m.amount < 0) "−" else "+") + money(Math.abs(m.amount)) + " ج.م",
+                                    color = if (m.amount < 0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(140)))
+                                Text(if (m.person.isBlank()) "—" else m.person, color = if (m.person.isBlank()) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)), maxLines = 1)
+                            }
+                        }
+                        if (moves.isEmpty()) Text("مفيش حركة كاش في اليوم ده", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    }
+                }
+            }
+        })
 }
 
 /**

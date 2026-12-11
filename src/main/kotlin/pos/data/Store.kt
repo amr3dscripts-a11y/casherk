@@ -5087,6 +5087,46 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
+    /**
+     * تدقيق الكاش: بيدوّر على أي فلوس اتحركت في اليوم من غير تفسير مكتوب أو من غير اسم.
+     * فاضي = كل حركة ليها صاحب وسبب. مش فاضي = الأسطر اللي محتاجة تفسير.
+     */
+    fun cashAudit(day: String = reportDay()): List<CashAuditRow> {
+        val out = ArrayList<CashAuditRow>()
+        // وردية مقفولة بفرق من غير سبب مكتوب
+        db.shifts.filter { it.startTs.take(10) == day && it.closed && !it.auto }.forEach { sh ->
+            if (Math.abs(sh.variance) > 0.004 && sh.note.isBlank())
+                out += CashAuditRow("red", "وردية ${sh.userName}: ${if (sh.variance < 0) "عجز" else "زيادة"} ${money(Math.abs(sh.variance))} ج.م من غير سبب مكتوب", sh.userName, sh.endTs)
+        }
+        // مصروف طلع من الدرج من غير اسم
+        expensesOf(day).filter { it.paidFrom == Pay.CASH && it.reversalOf == 0L }.forEach { e ->
+            if (e.by.isBlank()) out += CashAuditRow("warn", "مصروف من الدرج ${money(e.amount)} ج.م من غير اسم", e.by, e.ts)
+            if (e.type.isBlank()) out += CashAuditRow("warn", "مصروف ${money(e.amount)} ج.م من غير نوع", e.by, e.ts)
+        }
+        // مرتجع كاش من غير اسم أو من غير سبب
+        returnRecs(day).filter { it.refundMethod == Pay.CASH && it.refund > 0.004 }.forEach { r ->
+            if (r.byName.isBlank()) out += CashAuditRow("warn", "مرتجع كاش ${money(r.refund)} ج.م من غير اسم", r.byName, r.ts)
+            if (r.reason.isBlank()) out += CashAuditRow("warn", "مرتجع ${money(r.amount)} ج.م من غير سبب مكتوب", r.byName, r.ts)
+        }
+        // سحب إيراد من غير سبب
+        cashTakesOf(day).forEach { t ->
+            if (t.note.isBlank()) out += CashAuditRow("warn", "سحب إيراد ${money(t.amount)} ج.م من غير سبب", t.byName, t.ts)
+            if (t.byName.isBlank()) out += CashAuditRow("warn", "سحب إيراد ${money(t.amount)} ج.م من غير اسم", t.byName, t.ts)
+        }
+        // إيداع في الدرج من غير اسم
+        db.drawerDeposits.filter { dayKey(it.workDay, it.ts.take(10)) == day }.forEach { d ->
+            if (d.byName.isBlank()) out += CashAuditRow("warn", "إيداع في الدرج ${money(d.amount)} ج.م من غير اسم", d.byName, d.ts)
+        }
+        // تسليم فكة معلّقة من غير اسم
+        db.changeCarries.filter { it.kind == "pending" && it.settled && it.settledTs.take(10) == day }.forEach { c ->
+            if (c.settledByName.isBlank()) out += CashAuditRow("warn", "تسليم فكة ${money(c.amount)} ج.م من غير اسم", c.settledByName, c.settledTs)
+        }
+        return out.sortedBy { if (it.sev == "red") 0 else 1 }
+    }
+
+    /** سجل الكاش: كل حركة في الدرج في اليوم بالوقت والنوع والمبلغ ومين عملها */
+    fun cashLog(day: String = reportDay()): List<DrawerMove> = drawerMoves(day)
+
     // ---------- مستحقات الموردين (احنا علينا) ----------
     /** المدفوع على فاتورة شراء من دفعات السداد */
     fun paidOf(purchaseId: Long): Double = db.supPayments.filter { it.purchaseId == purchaseId }.sumOf { it.amount }

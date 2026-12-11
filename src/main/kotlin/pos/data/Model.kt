@@ -569,6 +569,15 @@ data class ChangeCarrySum(
     val any: Boolean get() = credit > 0.004 || pending > 0.004 || settled > 0.004
 }
 
+/** نتيجة تدقيق الكاش: سطر واحد لكل فلوس اتحركت من غير تفسير أو من غير اسم */
+@Serializable
+data class CashAuditRow(
+    val sev: String = "warn",      // red = فلوس ناقصة أو زيادة من غير سبب · warn = حركة من غير اسم أو سبب
+    val text: String = "",
+    val who: String = "",
+    val ts: String = ""
+)
+
 /** تقفيل يوم الملابس: اللي اتباع بالتيكيتات، والفرق، والمرتجعات والاستبدال والرصيد */
 @Serializable
 data class ClothesDayClose(

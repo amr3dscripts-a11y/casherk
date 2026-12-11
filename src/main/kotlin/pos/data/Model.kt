@@ -397,7 +397,7 @@ data class Settings(
     val labelMm: Int = 40,                    // عرض ليبل الباركود بالمم
     val dayCloseHour: Int = -1,               // ساعة قفل اليوم: -1 = افتراضي حسب النشاط (٥ الصبح للبلايستيشن والكافيه، ٠ لغيره)
     val returnDays: Int = 14,                 // مدة المرتجع بالأيام: رقم واحد يظهر على الإيصال وفي شاشة المرتجع
-    val changeWarnCap: Double = 300.0,        // سقف تحذيري للفكة المسجلة لكل كاشير في اليوم (المدير بيعدّله)
+    val changeWarnCap: Double = 200.0,        // سقف تحذيري للفكة المسجلة لكل كاشير في اليوم (المدير بيعدّله)
     val taxEnabled: Boolean = false,          // الضريبة اختيارية: مقفولة افتراضيًا، والمدير بيفعّلها
     val taxPct: Double = 0.0,                 // نسبة الضريبة %
     val taxInclusive: Boolean = false,        // true = شامل (جوه السعر)، false = غير شامل (بيتضاف على الإجمالي)

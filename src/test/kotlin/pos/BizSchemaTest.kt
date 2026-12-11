@@ -60,4 +60,33 @@ class BizSchemaTest {
         val sup = s.db.settings.copy(businessType = "super")
         assertEquals(setOf("piece", "kg", "l"), BizSchema.unitsOf(sup))
     }
+
+    // ٦) الملابس والكهربا نشاطين كاملين: وحدات وأقسام من الملف، ونفس الأقسام في الكود
+    @Test fun clothesAndElectricAreFullActivities() {
+        val s = store()
+        // كل نشاط في الكود له مخطط، وأقسامه في الكود كلها موجودة في الملف
+        BusinessTypes.all.forEach { t ->
+            val r = BizSchema.of(t.id)
+            assertTrue(r.units.isNotEmpty(), "نشاط ${t.id} من غير وحدات")
+            assertTrue(r.groups.containsAll(t.groups), "أقسام ${t.id} في الملف ناقصة عن الكود")
+        }
+        // الملابس: قطعة بس، والأقسام موجودة، وصنف بمقاس ولون بيعدي
+        val cl = s.db.settings.copy(businessType = "clothes")
+        assertEquals(setOf("piece"), BizSchema.unitsOf(cl))
+        assertTrue("أحذية" in BizSchema.groupsOf(cl))
+        assertTrue("بقالة" !in BizSchema.groupsOf(cl))
+        assertNull(BizSchema.checkItem(cl, Item(id = "c1", name = "تيشيرت", group = "رجالي", unitType = "piece"), isNew = true))
+        assertNotNull(BizSchema.checkItem(cl, Item(id = "c2", name = "تيشيرت", group = "بقالة", unitType = "piece"), isNew = true))
+        // الكهربا: متر وقطعة، من غير كيلو ولا لتر
+        val el = s.db.settings.copy(businessType = "electric")
+        assertEquals(setOf("piece", "m"), BizSchema.unitsOf(el))
+        assertTrue("أسلاك وكابلات" in BizSchema.groupsOf(el))
+        assertNull(BizSchema.checkItem(el, Item(id = "e1", name = "سلك ٢٫٥ مم", group = "أسلاك وكابلات", unitType = "m"), isNew = true))
+        assertNotNull(BizSchema.checkItem(el, Item(id = "e2", name = "سلك", group = "أسلاك وكابلات", unitType = "kg"), isNew = true))
+        // اختيار النوع من غير كود: بيحفظ النوع وبيجيب أقسامه
+        val s2 = store()
+        assertTrue(s2.setBusinessType("clothes", true))
+        assertEquals("clothes", s2.db.settings.businessType)
+        assertTrue("حريمي" in s2.db.settings.groups)
+    }
 }

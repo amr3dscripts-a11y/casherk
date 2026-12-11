@@ -44,7 +44,9 @@ object BizSchema {
         "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common")),
         "vape" to BizTypeSchema(listOf("piece"), listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات", "أخرى"), listOf("common", "coils", "liquids")),
         "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders")),
-        "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "أدوات منزلية", "أخرى"), listOf("common"))
+        "clothes" to BizTypeSchema(listOf("piece"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common")),
+        "electric" to BizTypeSchema(listOf("piece", "m"), listOf("أسلاك وكابلات", "مفاتيح وبريزات", "لمبات وإضاءة", "قواطع ولوحات", "أدوات", "تركيبات", "أخرى"), listOf("common")),
+        "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أدوات منزلية", "أخرى"), listOf("common"))
     )
 
     /** الملف المقروء مرة واحدة. المصدر الحقيقي هو الملف، والافتراضي شبكة أمان بس. */

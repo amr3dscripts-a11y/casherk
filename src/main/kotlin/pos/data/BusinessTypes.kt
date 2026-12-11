@@ -16,7 +16,7 @@ object BizTabs {
         "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils", "liquids", "workorders",
         // الأقسام اللي القايمة بتبنيها لكل الأنواع: العربية والتوصيل واستلام الموردين.
         // كانت بره القايمة دي فالفلتر كان بيرميها، فالتلات شاشات مكانتش بتوصل من أي نوع.
-        "van", "delivery", "receive"
+        "van", "delivery", "receive", "exchange"
     )
     /** كل مفتاح بتستخدمه القايمة في App.kt. اختبار في src/test بيتأكد إن كل واحد منهم موجود في all،
      *  عشان أي قسم جديد مايتحذفش بالفلتر من غير ما حد ياخد باله. */
@@ -24,7 +24,7 @@ object BizTabs {
         "sale", "repairs", "serial", "preorders", "delivery", "coils", "liquids", "workorders",
         "ps", "testing", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
         "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "staff", "attendance",
-        "offers", "raise", "settings", "perms", "receive"
+        "offers", "raise", "settings", "perms", "receive", "exchange"
     )
 
     /**

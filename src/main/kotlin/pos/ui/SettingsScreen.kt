@@ -23,6 +23,7 @@ import pos.data.fmtQty
 import pos.data.Store
 import pos.data.User
 import pos.data.allows
+import pos.data.BusinessTypes
 import java.util.UUID
 
 @Composable
@@ -61,6 +62,13 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }.start()
     }
     LaunchedEffect(Unit) { checkNow(false) }
+
+    fun toggleCheque(on: Boolean) {
+        val biz = BusinessTypes.effective(store.db.settings)
+        store.setActivityMethod(biz, Pay.CHEQUE, on)
+        toast(if (on) "الشيك اتفتح في ${BusinessTypes.of(biz).label} — هيظهر في شاشة الدفع للنشاط ده بس"
+              else "الشيك اتقفل في ${BusinessTypes.of(biz).label} — مش هيظهر في شاشة الدفع")
+    }
 
     fun toggle(method: String, on: Boolean) {
         if (!on && store.enabledMethods().size <= 1 && store.enabledMethods().contains(method)) {
@@ -303,6 +311,12 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 MethodRow("إنستاباي", "تحويل بنكي فوري على حساب المحل", s.payInstapay) { toggle(Pay.INSTAPAY, !s.payInstapay) }
                 HLine()
                 MethodRow("فيزا", "ماكينة الكارت — للمحلات اللي عندها ماكينة", s.payVisa) { toggle(Pay.VISA, !s.payVisa) }
+                HLine()
+                MethodRow(
+                    "شيك",
+                    "للنشاط الحالي بس (" + BusinessTypes.of(BusinessTypes.effective(s)).label + ") — الافتراضي مقفول، والمدير بيفتحه للنشاط اللي بيشتغل بالشيكات",
+                    store.activityMethodOn(Pay.CHEQUE)
+                ) { toggleCheque(!store.activityMethodOn(Pay.CHEQUE)) }
                 HLine()
                 MethodRow("طباعة تلقائية بعد البيع", "الفاتورة بتتطبع على طابعة ويندوز الافتراضية بعد كل بيع ناجح", s.autoPrint) { store.updateSettings { it.copy(autoPrint = !it.autoPrint) } }
             }

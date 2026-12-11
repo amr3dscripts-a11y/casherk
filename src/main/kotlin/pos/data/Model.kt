@@ -345,6 +345,9 @@ data class Settings(
     val payVodafone: Boolean = true,
     val payInstapay: Boolean = true,
     val payVisa: Boolean = true,
+    // طرق الدفع المسموحة لكل نشاط على حدة (قاعدة أمر): مفتاح = نوع النشاط، وقيمة = الطرق المسموحة فيه.
+    // النشاط اللي مش مذكور بياخد الافتراضي: التحويلات المفتوحة من الإعدادات، والشيك مقفول.
+    val payByBiz: Map<String, List<String>> = emptyMap(),
     val groups: List<String> = listOf("أخرى"),
     val pairKey: String = "",   // مفتاح اقتران الموبايل (base64 لـ 32 بايت) — بيتولد من إعدادات المدير، فاضي = مفيش اقتران
     val commDefault: Map<String, Double> = emptyMap(),   // آخر عمولة مستخدمة لكل طريقة دفع

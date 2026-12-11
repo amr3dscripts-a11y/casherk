@@ -254,7 +254,8 @@ fun PayMethodsRow(
 ) {
     val opts = buildList {
         add(pos.data.Pay.CASH to cashLabel)
-        store.enabledMethods().filterNot { pos.data.Pay.isCash(it) }.forEach { add(it to pos.data.Pay.label(it)) }
+        // الشيك بييجي من صاحب الشاشة في extra بعد فحص صلاحية الكاشير — مايتكررش هنا
+        store.enabledMethods().filterNot { pos.data.Pay.isCash(it) || it == pos.data.Pay.CHEQUE }.forEach { add(it to pos.data.Pay.label(it)) }
         addAll(extra)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {

@@ -796,7 +796,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
     if (showPay) {
         PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff,
-            chequeOk = user.role == "manager" || user.allows("cheque"), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
+            chequeOk = (user.role == "manager" || user.allows("cheque")) && store.isMethodOn(Pay.CHEQUE), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
@@ -1056,7 +1056,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var addMenu by remember { mutableStateOf(false) }
     var receivedRaw by remember { mutableStateOf<String?>(null) }
     var commRaw by remember { mutableStateOf<String?>(null) }
-    val methods = store.enabledMethods()
+    // الشيك بييجي في قايمة extra بعد فحص صلاحية الكاشير، فمابنكررهوش هنا
+    val methods = store.enabledMethods().filter { it != Pay.CHEQUE }
     var method by remember { mutableStateOf(methods.first()) }
     // العروض بتتطبق تلقائي: أحسن خصم للعميل من العروض المنطبقة على اللي في الفاتورة
     val matched = store.matchingOffers(lines)

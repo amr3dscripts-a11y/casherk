@@ -633,21 +633,36 @@ class Store(val dir: File = dataDir()) {
     fun defaultUser(): User = db.users.firstOrNull { it.role == "manager" } ?: db.users.first()
 
     // ---------- طرق الدفع ----------
-    fun enabledMethods(): List<String> {
+    /**
+     * طرق الدفع المسموحة لنشاط واحد. الكاش دايمًا موجود.
+     * الشيك (وأي طريقة مش كاش) مابيظهرش غير لو النشاط مفعّلهاله بنفسه — الافتراضي مقفول.
+     */
+    fun methodsFor(biz: String): List<String> {
         val s = db.settings
-        val list = Pay.all.filter {
-            when (it) {
-                Pay.CASH -> s.payCash
-                Pay.VODAFONE -> s.payVodafone
-                Pay.INSTAPAY -> s.payInstapay
-                Pay.VISA -> s.payVisa
-                else -> false
-            }
-        }
-        return list.ifEmpty { listOf(Pay.CASH) }
+        val explicit = s.payByBiz[biz]
+        val nonCash = explicit ?: listOfNotNull(
+            Pay.VODAFONE.takeIf { s.payVodafone },
+            Pay.INSTAPAY.takeIf { s.payInstapay },
+            Pay.VISA.takeIf { s.payVisa })
+        return (listOf(Pay.CASH) + nonCash.filter { it != Pay.CASH }).distinct()
     }
 
+    /** طرق الدفع للنشاط الحالي (اللي المحل شغال بيه) */
+    fun enabledMethods(): List<String> = methodsFor(BusinessTypes.effective(db.settings))
+
     fun isMethodOn(method: String): Boolean = enabledMethods().contains(method)
+
+    /** الطريقة دي مفتوحة للنشاط ده؟ (النشاط الحالي لو مش محدد) */
+    fun activityMethodOn(method: String, biz: String = BusinessTypes.effective(db.settings)): Boolean =
+        methodsFor(biz).contains(method)
+
+    /** فتح/قفل طريقة دفع لنشاط واحد بس — النشاط التاني مايتأثرش */
+    fun setActivityMethod(biz: String, method: String, on: Boolean) = mutate { d ->
+        val cur = methodsFor(biz).toMutableList()
+        if (on) { if (!cur.contains(method)) cur.add(method) } else cur.remove(method)
+        if (cur.isEmpty()) cur.add(Pay.CASH)
+        d.copy(settings = d.settings.copy(payByBiz = d.settings.payByBiz + (biz to cur)))
+    }
 
     fun setPayMethod(method: String, on: Boolean) = mutate { d ->
         val s = d.settings

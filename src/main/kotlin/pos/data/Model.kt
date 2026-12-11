@@ -570,6 +570,25 @@ data class ChangeCarrySum(
 }
 
 /**
+ * بصمة أرقام المحل: بتتحسب قبل الترقية وبعدها. لو اتغيّرت، يبقى الترقية ضيّعت أو غيّرت رقم —
+ * وساعتها بنرفض الترقية وبنسيب البيانات القديمة زي ما هي.
+ */
+@Serializable
+data class NumbersFingerprint(
+    val invoices: Int = 0, val salesTotal: Double = 0.0, val returnsTotal: Double = 0.0,
+    val items: Int = 0, val stockPieces: Double = 0.0, val customers: Int = 0,
+    val creditTotal: Double = 0.0, val shifts: Int = 0, val countedTotal: Double = 0.0,
+    val expensesTotal: Double = 0.0
+) {
+    fun sameAs(o: NumbersFingerprint): Boolean =
+        invoices == o.invoices && salesTotal == o.salesTotal && returnsTotal == o.returnsTotal &&
+        items == o.items && stockPieces == o.stockPieces && customers == o.customers &&
+        creditTotal == o.creditTotal && shifts == o.shifts && countedTotal == o.countedTotal &&
+        expensesTotal == o.expensesTotal
+    val brief: String get() = "$invoices فاتورة · ${money(salesTotal)} ج.م · $items صنف · $customers عميل"
+}
+
+/**
  * ملخص نسخة احتياطية: الأرقام اللي جواها — عشان المدير يشوفها قبل ما يسترجع،
  * وبعد الاسترجاع نقارنها باللي على الجهاز ونتأكد إنها رجعت زي ما هي.
  */

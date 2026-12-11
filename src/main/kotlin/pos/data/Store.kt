@@ -146,6 +146,9 @@ class Store(val dir: File = dataDir()) {
         private set
     private val lock = Any()
 
+    /** سبب رفض الترقية لو الأرقام كانت هتتغير (فاضي = مفيش مشكلة) */
+    var migrationRefused: String by mutableStateOf("")
+        private set
     var db: Db by mutableStateOf(load())
         private set
 
@@ -175,13 +178,38 @@ class Store(val dir: File = dataDir()) {
             } catch (_: Throwable) {}
         }
         var cur = d
+        val before = numbersOf(d)
         try {
             migrations.forEach { (from, step) -> if (cur.schemaVersion == from) cur = step(cur).copy(schemaVersion = from + 1) }
         } catch (_: Throwable) {
             return d   // الترقية فشلت: بنرجع البيانات زي ما هي، والملف الأصلي والنسخة الاحتياطية موجودين
         }
         if (cur.schemaVersion < SCHEMA_CURRENT) cur = cur.copy(schemaVersion = SCHEMA_CURRENT)
+        // التحديث فوق بيانات حقيقية مايضيّعش رقم: بنقارن الأرقام قبل وبعد، ولو اختلفت بنرفض الترقية
+        val after = numbersOf(cur)
+        if (!before.sameAs(after)) {
+            migrationRefused = "الترقية وقفت: أرقام المحل هتتغير لو كملنا (قبل: ${before.brief} — بعد: ${after.brief}). البيانات القديمة زي ما هي."
+            return d
+        }
+        migrationRefused = ""
         return cur
+    }
+
+    /** بصمة أرقام المحل اللي الترقية ماينفعش تغيّرها */
+    fun numbersOf(d: Db): NumbersFingerprint {
+        fun r2(v: Double) = Math.round(v * 100.0) / 100.0
+        return NumbersFingerprint(
+            invoices = d.invoices.size,
+            salesTotal = r2(d.invoices.filter { it.status == "sale" }.sumOf { it.total }),
+            returnsTotal = r2(d.returns.sumOf { it.amount }),
+            items = d.items.size,
+            stockPieces = r2(d.items.sumOf { (it.qty + it.wqty).toDouble() }),
+            customers = d.customers.size,
+            creditTotal = r2(d.collections.sumOf { it.amount }),
+            shifts = d.shifts.size,
+            countedTotal = r2(d.shifts.filter { it.closed }.sumOf { it.counted }),
+            expensesTotal = r2(d.expenses.sumOf { it.amount })
+        )
     }
 
     /**
@@ -230,7 +258,8 @@ class Store(val dir: File = dataDir()) {
                     }) }
                 if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded || migrated.items != raw.items) save(migrated)
                 return migrated
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (System.getenv("POS_DEBUG_LOAD") != null) t.printStackTrace()
                 try { Thread.sleep(250) } catch (_: Throwable) {}
             }
         }

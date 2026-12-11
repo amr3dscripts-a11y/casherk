@@ -260,6 +260,9 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     FirstRunWizard(store, { toast = it }, onGoSale = { tab = "sale" })
                 else if (showReady)
                     FirstRunWizard(store, { toast = it }, onGoSale = { tab = "sale" }, celebrate = true)
+                if (store.migrationRefused.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
+                    Text(store.migrationRefused, color = Pal.onAccent, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 if (store.recoveredFrom.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.amber).padding(dp(12))) {
                     Text("رجّعنا بيانات المحل من آخر نسخة سليمة (${store.recoveredFrom}) — الملف الأساسي كان تالف. اتأكد من آخر فاتورة وحاسب الدرج مع الوردية.",
                         color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)

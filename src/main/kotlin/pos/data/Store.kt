@@ -79,6 +79,21 @@ fun fmtTime(iso: String): String = try {
     LocalDateTime.parse(iso).format(DateTimeFormatter.ofPattern("HH:mm"))
 } catch (t: Throwable) { "" }
 
+/**
+ * تقسيم فاتورة على أفراد بالتساوي: كل نصيب لقرشين، وآخر نصيب بياخد فرق التقريب،
+ * فمجموع الأنصبة = الإجمالي بالظبط (مفيش قرش ضايع ولا قرش زيادة).
+ */
+object PersonSplit {
+    fun shares(total: Double, persons: Int): List<Double> {
+        val n = persons.coerceIn(0, 200)
+        if (n <= 0) return emptyList()
+        val t = Math.round(total * 100.0) / 100.0
+        if (t <= 0.0) return List(n) { 0.0 }
+        val each = Math.round(t / n * 100.0) / 100.0
+        return (1..n).map { i -> if (i < n) each else Math.round((t - each * (n - 1)) * 100.0) / 100.0 }
+    }
+}
+
 fun money(n: Double): String {
     val v = Math.round(Math.abs(n) * 100.0) / 100.0
     val whole = Math.floor(v).toLong()
@@ -3939,6 +3954,156 @@ class Store(val dir: File = dataDir()) {
         return "العميل " + c.name + " عدّى حد الائتمان: عليه " + "%.2f".format(bal) + " والحد " + "%.2f".format(c.limit) + " — التجاوز محتاج موافقة المدير"
     }
 
+    // ---------- P0-4: التقسيط ----------
+    fun installmentPlans(): List<InstallmentPlan> = db.installmentPlans.sortedByDescending { it.id }
+    fun installmentPlanOf(invoiceId: Long): InstallmentPlan? = db.installmentPlans.firstOrNull { it.invoiceId == invoiceId && !it.closed }
+    fun installmentLeft(p: InstallmentPlan): Double = Math.round(p.dues.sumOf { it.left } * 100.0) / 100.0
+
+    /** الأقساط اللي عدّى ميعادها ولسه عليها فلوس، الأقدم الأول */
+    fun installmentOverdue(asOf: String = today()): List<Pair<InstallmentPlan, InstallmentDue>> =
+        db.installmentPlans.filter { !it.closed }.flatMap { p ->
+            p.dues.filter { it.left > 0.004 && it.dueDate.isNotBlank() && it.dueDate < asOf }.map { p to it }
+        }.sortedBy { it.second.dueDate }
+
+    /**
+     * فتح عقد تقسيط على فاتورة آجلة: الباقي على الفاتورة بيتقسم شهور، والقسط الأخير بياخد فرق التقريب.
+     * العقد مش مصدر دين جديد — الدين على الفاتورة، والتحصيل بيمشي على نفس مسار التحصيل.
+     * بيرجع (رقم العقد، سبب الرفض).
+     */
+    fun installmentStart(invoiceId: Long, months: Int, guarantorName: String, guarantorPhone: String,
+                         guarantorIdNo: String = "", by: User?, note: String = ""): Pair<Long, String?> {
+        beginWrite()?.let { return 0L to it }
+        if (by == null || !by.allows("installment")) return 0L to "عقود التقسيط مش مسموحة لك — كلم المدير"
+        val inv = db.invoices.firstOrNull { it.id == invoiceId && it.status == "sale" } ?: return 0L to "الفاتورة مش موجودة"
+        if (inv.customerId.isBlank()) return 0L to "الفاتورة مش على عميل مسجل — التقسيط محتاج عميل"
+        if (installmentPlanOf(invoiceId) != null) return 0L to "الفاتورة دي عليها عقد تقسيط شغال بالفعل"
+        val left = Math.round(invoiceDue(inv) * 100.0) / 100.0
+        if (left <= 0.004) return 0L to "مفيش مبلغ متبقي على الفاتورة"
+        if (months < 1 || months > 60) return 0L to "عدد الشهور من ١ لـ٦٠"
+        if (guarantorName.isBlank()) return 0L to "اكتب اسم الكفيل"
+        if (guarantorPhone.isBlank()) return 0L to "اكتب تليفون الكفيل"
+        val monthly = Math.round(left / months * 100.0) / 100.0
+        val start = try { LocalDate.parse(today()) } catch (_: Throwable) { LocalDate.now() }
+        val dues = (1..months).map { i ->
+            val amt = if (i < months) monthly else Math.round((left - monthly * (months - 1)) * 100.0) / 100.0
+            InstallmentDue(i, start.plusMonths(i.toLong()).toString(), amt)
+        }
+        var id = 0L
+        mutate { d ->
+            id = (d.installmentPlans.maxOfOrNull { it.id } ?: 0L) + 1
+            d.copy(installmentPlans = d.installmentPlans + InstallmentPlan(
+                id = id, ts = nowStamp(), invoiceId = inv.id, customerId = inv.customerId,
+                customerName = inv.customerName.ifBlank { customerById(inv.customerId)?.name ?: "" },
+                total = left, months = months, monthly = monthly,
+                guarantorName = guarantorName.trim(), guarantorPhone = guarantorPhone.trim(), guarantorIdNo = guarantorIdNo.trim(),
+                startDate = dues.first().dueDate, dues = dues, byName = by?.name ?: "", workDay = workDay(), note = note.trim()
+            ))
+        }
+        writeFailed()?.let { return 0L to it }
+        return id to null
+    }
+
+    /** تحصيل قسط: الفلوس بتتسجل على مسار التحصيل العادي، والقسط بيتقفل الأقدم الأول */
+    fun installmentPay(planId: Long, amount: Double, method: String, by: User?): String? {
+        beginWrite()?.let { return it }
+        val p = db.installmentPlans.firstOrNull { it.id == planId } ?: return "العقد مش موجود"
+        if (p.closed) return "العقد ده مقفول — كل الأقساط اتقفلت"
+        val amt = Math.round(amount * 100.0) / 100.0
+        if (amt <= 0.004) return "اكتب مبلغ"
+        val left = installmentLeft(p)
+        if (amt > left + 0.004) return "المبلغ أكبر من اللي فاضل على العقد (" + money(left) + " ج.م)"
+        collect(p.customerId, amt, method, by, p.invoiceId)?.let { return it }
+        mutate { d ->
+            var rest = amt
+            val plans = d.installmentPlans.map { pl ->
+                if (pl.id != planId) pl else {
+                    val dues = pl.dues.sortedBy { it.no }.map { due ->
+                        if (rest <= 0.004 || due.left <= 0.004) due else {
+                            val pay = Math.min(rest, due.left)
+                            rest = Math.round((rest - pay) * 100.0) / 100.0
+                            due.copy(paid = Math.round((due.paid + pay) * 100.0) / 100.0, paidTs = nowStamp())
+                        }
+                    }
+                    pl.copy(dues = dues, closed = dues.all { it.left <= 0.004 })
+                }
+            }
+            d.copy(installmentPlans = plans)
+        }
+        return writeFailed()
+    }
+
+    // ---------- P0-4: المحافظ الإلكترونية (درج مستقل) ----------
+    fun walletNames(): List<Pair<String, String>> = listOf("vodafone" to "فودافون كاش", "instapay" to "إنستاباي", "bank" to "بنك/تحويل بنكي")
+    fun walletLabel(w: String): String = walletNames().firstOrNull { it.first == w }?.second ?: w
+    fun walletMovesOf(date: String = reportDay()): List<WalletMove> =
+        db.walletMoves.filter { dayKey(it.workDay, it.ts.take(10)) == date }.sortedByDescending { it.id }
+
+    /**
+     * رصيد المحفظة: مبيعات وتحصيلات بالطريقة + إيداعات وعمولات − سحوبات − مصروفات مدفوعة منها.
+     * الدرج الكاش مابيدخلش في الحساب ده خالص. date فاضي = الرصيد كله من أول ما بدأت.
+     */
+    fun walletBalance(wallet: String, date: String = ""): Double {
+        val sales = (if (date.isBlank()) db.invoices.filter { it.status != "return" } else salesOf(date))
+            .sumOf { it.viaMethod(wallet) + it.commVia(wallet) }
+        val colls = (if (date.isBlank()) db.collections.filter { it.kind == "collect" || it.kind == "overpay" } else collectionsOf(date))
+            .filter { it.method == wallet }.sumOf { it.amount }
+        val moves = (if (date.isBlank()) db.walletMoves else walletMovesOf(date)).filter { it.wallet == wallet }
+        val exp = (if (date.isBlank()) db.expenses else expensesOf(date)).filter { it.paidFrom == wallet }.sumOf { it.amount }
+        val bal = sales + colls + moves.filter { it.kind == "deposit" }.sumOf { it.amount + it.commission } -
+            moves.filter { it.kind == "withdraw" }.sumOf { it.amount } - exp
+        return Math.round(bal * 100.0) / 100.0
+    }
+
+    /** حركة محفظة: إيداع عندنا أو سحب للعميل. مابيلمسش الدرج ولا بيطلب وردية كاش */
+    fun walletMove(wallet: String, kind: String, amount: Double, commission: Double = 0.0,
+                   customerName: String = "", phone: String = "", by: User?, note: String = ""): String? {
+        beginWrite()?.let { return it }
+        if (by == null || !by.allows("wallet.drawer")) return "المحافظ الإلكترونية مش مسموحة لك — كلم المدير"
+        if (walletNames().none { it.first == wallet }) return "اختار المحفظة"
+        if (kind != "deposit" && kind != "withdraw") return "نوع الحركة غلط"
+        val amt = Math.round(amount * 100.0) / 100.0
+        val comm = Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
+        if (amt <= 0.004) return "اكتب المبلغ"
+        if (kind == "withdraw") {
+            val bal = walletBalance(wallet)
+            if (amt > bal + 0.004) return "اللي في " + walletLabel(wallet) + " " + money(bal) + " ج.م بس — ناقص " + money(amt - bal) + " ج.م"
+        }
+        mutate { d ->
+            val id = (d.walletMoves.maxOfOrNull { it.id } ?: 0L) + 1
+            d.copy(walletMoves = d.walletMoves + WalletMove(id, nowStamp(), wallet, kind, amt, comm,
+                customerName.trim(), phone.trim(), by?.name ?: "", note.trim(), workDay()))
+        }
+        return writeFailed()
+    }
+
+    // ---------- P0-4: شراء مستعمل من عميل ----------
+    fun usedBuys(): List<UsedBuy> = db.usedBuys.sortedByDescending { it.id }
+
+    /** شراء جهاز مستعمل: بيانات البائع والجهاز، والمبلغ بيخرج من الدرج كمصروف «شراء مستعمل»، والجهاز يدخل المخزون ناقص سعر */
+    fun buyUsed(sellerName: String, sellerPhone: String, sellerIdNo: String, itemName: String, imei: String,
+                condition: String, amount: Double, by: User?, note: String = "", paidFrom: String = Pay.CASH): Pair<String, String?> {
+        beginWrite()?.let { return "" to it }
+        if (by == null || !by.allows("scrap.buy")) return "" to "شراء المستعمل مش مسموحلك — كلم المدير"
+        if (sellerName.isBlank()) return "" to "اكتب اسم البائع"
+        if (sellerPhone.isBlank()) return "" to "اكتب تليفون البائع"
+        if (itemName.isBlank()) return "" to "اكتب اسم الجهاز"
+        val amt = Math.round(amount * 100.0) / 100.0
+        if (amt <= 0.004) return "" to "اكتب سعر الشراء"
+        val desc = "شراء مستعمل — " + itemName.trim() + (if (imei.isBlank()) "" else " · " + imei.trim()) + " من " + sellerName.trim()
+        addExpense("شراء مستعمل", amt, desc + (if (note.isBlank()) "" else " · " + note), by, paidFrom, sellerName.trim())?.let { return "" to it }
+        val expId = db.expenses.lastOrNull()?.id ?: 0L
+        val it0 = addItem(itemName.trim(), "أخرى", 0.0, amt, today(), 1, 1, barcode = imei.trim())
+        upsertItem(it0.copy(needsCompletion = true))
+        var id = 0L
+        mutate { d ->
+            id = (d.usedBuys.maxOfOrNull { it.id } ?: 0L) + 1
+            d.copy(usedBuys = d.usedBuys + UsedBuy(id, nowStamp(), today(), sellerName.trim(), sellerPhone.trim(), sellerIdNo.trim(),
+                itemName.trim(), imei.trim(), condition.trim(), amt, by?.name ?: "", workDay(), expId, it0.id))
+        }
+        writeFailed()?.let { return "" to it }
+        return id.toString() to null
+    }
+
     // ---------- شراء كسر الذهب من العملاء ----------
     /** شراء كسر: بيتسجل باسم البائع، والمبلغ بيخرج من الدرج كمصروف «شراء كسر» */
     fun buyScrap(sellerName: String, sellerPhone: String, sellerIdNo: String, karat: Int, weightG: Double,
@@ -4770,7 +4935,9 @@ class Store(val dir: File = dataDir()) {
         // الضريبة (لو مفعّلة وغير شاملة) جزء من المطلوب من العميل، فالدفع المقسّم والآجل بيتقاسوا على الإجمالي بعدها
         val taxNeed = taxAdd(lines, discountFor(offer, lines) + md, svc)
         val needAmt = lines.sumOf { it.total } - discountFor(offer, lines) - md + svc + taxNeed
-        val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0, it.ref.trim()) }
+        val sp = splits.filter { it.amount > 0.004 }.map { PayPart(it.method, Math.round(it.amount * 100.0) / 100.0, if (Pay.isCash(it.method)) 0.0 else Math.round(it.commission.coerceAtLeast(0.0) * 100.0) / 100.0, it.ref.trim(), it.person) }
+        // الفاتورة واحدة، وكل نصيب مسجل بطريقته ورقم فرده — والعدد بيتحفظ على الفاتورة
+        val personsIn = sp.mapNotNull { if (it.person > 0) it.person else null }.maxOrNull() ?: 0
         val owedIn = if (sp.isNotEmpty() || Pay.isCash(method)) Math.round(owed.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0
         // مدفوع قبل الفاتورة (عربون حجز طاولة): الفلوس اتسجلت في الدرج وقت الحجز، فبتقلل المطلوب دلوقتي ومش بتتحسب تاني
         val preIn = Math.round(prepaid.coerceAtLeast(0.0).coerceAtMost((needAmt - owedIn).coerceAtLeast(0.0)) * 100.0) / 100.0
@@ -4865,7 +5032,7 @@ class Store(val dir: File = dataDir()) {
                 invoices = d.invoices + Invoice(
                     id = id, ts = nowStamp(), lines = lines, total = total,
                     sellerName = seller?.name ?: "", sellerId = seller?.id ?: "", offerName = offer?.name ?: "", discount = discount, service = svc, table = table, source = source.trim(),
-                    payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp,
+                    payMethod = mEff, paid = if (credit) 0.0 else (if (sp.isNotEmpty()) sp.filter { Pay.isCash(it.method) }.sumOf { it.amount } else paid), commission = comm, owed = if (credit) 0.0 else minOf(owedIn, total), balanceUsed = if (credit) 0.0 else minOf(balUse, owedIn, total), parts = sp, persons = personsIn,
                     customerId = cust?.id ?: "", customerName = cust?.name ?: "", overrideBy = overrideBy,
                     stockOverrideBy = stockOverrideBy.trim(), stockOverrideReason = stockOverrideReason.trim(),
                     ageCheckedBy = ageCheckedBy.trim(),

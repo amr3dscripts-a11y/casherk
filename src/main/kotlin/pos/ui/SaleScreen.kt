@@ -904,6 +904,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 }
 
+/** نصيب فرد في فاتورة مقسومة: رقمه وطريقته ومبلغه كنص (زي باقي خانات الدفع) */
+private data class PersonShareRow(val person: Int, val method: String, val amount: String)
+
 private fun scopeBadge(o: Offer): String = when (o.scope) {
     "items" -> "${o.itemIds.size} صنف"
     "groups" -> "مجموعات"
@@ -1027,6 +1030,10 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var askCredit by remember { mutableStateOf<Boolean?>(null) }
     var keepChange by remember { mutableStateOf(false) }   // سيب الباقي رصيد للعميل
     var splitOn by remember { mutableStateOf(false) }
+    // تقسيم الفاتورة على أفراد: كل فرد بطريقته، والفاتورة تفضل واحدة
+    var byPersons by remember { mutableStateOf(false) }
+    var pCount by remember { mutableStateOf("2") }
+    val pShares = remember { mutableStateListOf<PersonShareRow>() }
     val partRaw = remember { mutableStateMapOf<String, String>() }
     val partComm = remember { mutableStateMapOf<String, String>() }
     // طرق التقسيم المفتوحة: الكاش مفتوح افتراضيًا، والباقي بيتضاف من قايمة «أضف طريقة دفع»
@@ -1055,7 +1062,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var scanRaw by remember { mutableStateOf("") }
     var useBal by remember { mutableStateOf(true) }
     val credAvail = if (customerId.isNotBlank()) store.custCredit(customerId) else 0.0
-    val balApplied = if (useBal && !keepChange && !credit && (cash || splitOn)) Math.round(Math.min(credAvail, (finalTotal - prepaidDep).coerceAtLeast(0.0)) * 100.0) / 100.0 else 0.0
+    val balApplied = if (useBal && !keepChange && !credit && (cash || splitOn || byPersons)) Math.round(Math.min(credAvail, (finalTotal - prepaidDep).coerceAtLeast(0.0)) * 100.0) / 100.0 else 0.0
     val due = Math.round((finalTotal - prepaidDep - balApplied) * 100.0) / 100.0 + if (dOn && cash) feeVal else 0.0
     val defaultReceived = if (due % 1.0 == 0.0) due.toInt().toString() else due.toString()
     val received = receivedRaw ?: defaultReceived
@@ -1081,6 +1088,14 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         val a = Math.round((partRaw[m]?.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
         if (a > 0.004) PayPart(m, a, if (Pay.isCash(m)) 0.0 else commOf(m)) else null
     }
+    // أنصبة الأفراد: المجموع لازم يطابق المطلوب بالقرش، وآخر نصيب بياخد فرق التقريب
+    val pBase = Math.round((finalTotal - prepaidDep - balApplied) * 100.0) / 100.0
+    val personParts = pShares.mapNotNull { r ->
+        val a = Math.round((r.amount.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+        if (a > 0.004) PayPart(r.method, a, if (Pay.isCash(r.method)) 0.0 else commOf(r.method), "", r.person) else null
+    }
+    val pRem = Math.round((pBase - personParts.sumOf { it.amount }) * 100.0) / 100.0
+    val pOver = byPersons && pRem < -0.004
     val splitRem = Math.round((finalTotal - prepaidDep - balApplied - splitParts.sumOf { it.amount }) * 100.0) / 100.0
     val splitOwed = if (splitOn && splitRem > 0.004) splitRem else 0.0
     val splitOver = splitOn && splitRem < -0.004
@@ -1151,7 +1166,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         titleContentColor = Pal.ink,
         textContentColor = Pal.ink,
         confirmButton = {
-            val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver || (balApplied > 0.004 && splitParts.isEmpty()))) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
+            val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver || (balApplied > 0.004 && splitParts.isEmpty()))) ||
+                (byPersons && (personParts.isEmpty() || pOver || kotlin.math.abs(pRem) > 0.011)) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
                 (needCust && (customerId.isBlank() || (!isManager && overL && mgrOk == null))) || (keepAmt > 0 && customerId.isBlank())
             val ovBy = if (needCust && !isManager && overL) mgrOk?.name ?: "" else ""
             val dInfo = DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim(), balApplied)
@@ -1160,7 +1176,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
             TextButton(tip = "تم البيع", enabled = !blocked && !busy, onClick = {
                 if (busy) return@TextButton
                 busy = true
-                if (splitOn) onSplit(splitParts, splitOwed + balApplied, offer, if (splitOwed > 0.004 || balApplied > 0.004) customerId else "", ovBy, dInfo)
+                if (byPersons) onSplit(personParts, balApplied, offer, if (balApplied > 0.004) customerId else "", ovBy, dInfo)
+                else if (splitOn) onSplit(splitParts, splitOwed + balApplied, offer, if (splitOwed > 0.004 || balApplied > 0.004) customerId else "", ovBy, dInfo)
                 else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004 || keepAmt > 0) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied, keepAmt)
             }) {                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked || busy) Pal.ink2 else Pal.tealDeep)
             }
@@ -1201,10 +1218,14 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 Text("طريقة الدفع", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(6)))
                 PayMethodsRow(
-                    store, if (splitOn) "split" else method,
-                    { m -> if (m == "split") { splitOn = true; } else { method = m; splitOn = false } },
+                    store, if (byPersons) "persons" else if (splitOn) "split" else method,
+                    { m ->
+                        if (m == "split") { splitOn = true; byPersons = false }
+                        else if (m == "persons") { byPersons = true; splitOn = false }
+                        else { method = m; splitOn = false; byPersons = false }
+                    },
                     cashLabel = Pay.label(Pay.CASH),
-                    extra = listOf(Pay.CREDIT to Pay.label(Pay.CREDIT), "split" to "مقسّم"),
+                    extra = listOf(Pay.CREDIT to Pay.label(Pay.CREDIT), "split" to "مقسّم", "persons" to "أفراد"),
                     columns = 3
                 )
                 Spacer(Modifier.height(dp(6)))
@@ -1284,6 +1305,41 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                     Text(if (cash && dOn) "المطلوب (فاتورة + توصيل)" else "المطلوب", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
                     Text("${money(if (cash) due else finalTotal)} ج.م", fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+                if (byPersons) {
+                    Spacer(Modifier.height(dp(12)))
+                    Text("تقسيم على أفراد: البرنامج بيقسّم بالتساوي، وآخر نصيب بياخد فرق القروش. دوس على طريقة الفرد عشان تغيّرها.",
+                        color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        BigField(pCount, { v -> pCount = v.filter { c -> c.isDigit() }.take(2) }, "عدد الأفراد", Modifier.width(dp(160)), height = 52, keyboardNumbers = true)
+                        GhostBtn("قسّم بالتساوي", {
+                            val n = pCount.toIntOrNull() ?: 0
+                            if (n > 0) {
+                                pShares.clear()
+                                PersonSplit.shares(Math.round((finalTotal - prepaidDep - balApplied) * 100.0) / 100.0, n).forEachIndexed { i, a ->
+                                    pShares += PersonShareRow(i + 1, Pay.CASH, if (a % 1.0 == 0.0) a.toInt().toString() else a.toString())
+                                }
+                            }
+                        }, Modifier.width(dp(190)), height = 52)
+                        Text(if (kotlin.math.abs(pRem) < 0.005) "المجموع مطابق ✓" else (if (pRem > 0) "فاضل " else "زيادة ") + money(kotlin.math.abs(pRem)) + " ج.م",
+                            color = if (kotlin.math.abs(pRem) < 0.005) Pal.tealDeep else Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(dp(8)))
+                    pShares.forEachIndexed { idx, r ->
+                        val row = r
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(3)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            Text("فرد ${row.person}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)))
+                            GhostBtn(Pay.label(row.method), {
+                                val i = methods.indexOf(row.method)
+                                val next = methods[(if (i < 0) 0 else (i + 1) % methods.size)]
+                                pShares[idx] = row.copy(method = next)
+                            }, Modifier.width(dp(170)), height = 48)
+                            BigField(row.amount, { v -> pShares[idx] = row.copy(amount = v.filter { c -> c.isDigit() || c == '.' }) }, "0", Modifier.width(dp(140)), height = 48, keyboardNumbers = true)
+                            Text(if (Pay.isCash(row.method)) "كاش" else "تحويل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(8)))
                 }
                 if (splitOn) {
                     LaunchedEffect(splitOn) { if (added.isEmpty()) added += methods.first() }

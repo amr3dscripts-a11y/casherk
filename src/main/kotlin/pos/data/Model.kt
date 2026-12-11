@@ -189,6 +189,7 @@ data class Invoice(
     val parts: List<PayPart> = emptyList(), // دفع مقسّم: كل سطر بطريقته (كاش + تحويلات). فاضية = طريقة واحدة
     val workDay: String = "",   // يوم العمل اللي الحركة اتسجلت فيه (بيبدأ من الوردية المفتوحة). فاضي = بيانات قديمة، بنحسبها بتاريخها
     val ageCheckedBy: String = "",  // فيب: اسم اللي أكد إن العميل ١٨ سنة أو أكتر (البيع بيتقفل من غيره)
+    val persons: Int = 0,           // عدد الأفراد لو الفاتورة اتقسمت عليهم (0 = مش مقسومة بأفراد)
     val changeGiven: Double = 0.0,  // الفكة اللي رجعت للعميل كاش في الفاتورة دي (تقرير الفكة لكل كاشير)
     val tax: Double = 0.0,          // قيمة الضريبة في الفاتورة (شامل أو غير شامل حسب الإعداد)
     val taxAdded: Double = 0.0      // الضريبة اللي اتزادت فوق الأسعار (غير شاملة بس) — مش إيراد، بتتشال من الأرباح
@@ -258,7 +259,11 @@ object Perm {
         "collect" to "استلام دفعات من عملاء الآجل",
         "suppliers" to "الموردين والتوريد والمشتريات",
         "staff" to "ترتيب الموظفين",
-        "settings" to "الإعدادات والحسابات والصلاحيات"
+        "settings" to "الإعدادات والحسابات والصلاحيات",
+        // صلاحيات فرعية (P1-11): باب ضيق لكل حركة بتلمس فلوس أو عقد
+        "installment" to "عقود التقسيط",
+        "wallet.drawer" to "المحافظ الإلكترونية (درج مستقل)",
+        "scrap.buy" to "شراء كسر ومستعمل"
     )
 }
 /** المدير معاه كل حاجة، والموظف معاه اللي المدير فتحهاله */
@@ -839,6 +844,10 @@ data class Db(
     val consignments: List<Consignment> = emptyList(),
     val delegateRoutes: List<DelegateRoute> = emptyList(),
     val scrapBuys: List<ScrapBuy> = emptyList(),
+    // P0-4: تقسيط، محافظ بدرج مستقل، وشراء مستعمل — إضافة بس، الملفات القديمة بتفتح فاضية
+    val installmentPlans: List<InstallmentPlan> = emptyList(),
+    val walletMoves: List<WalletMove> = emptyList(),
+    val usedBuys: List<UsedBuy> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
     val returns: List<ReturnRec> = emptyList(),
     val purchases: List<Purchase> = emptyList(),
@@ -959,6 +968,46 @@ data class ScrapBuy(val id: Long, val ts: String, val sellerName: String = "", v
                     val gramPrice: Double = 0.0, val amount: Double = 0.0, val note: String = "",
                     val byName: String = "", val workDay: String = "", val settledToSupplier: Boolean = false,
                     val expenseId: Long = 0L)
+
+/**
+ * عقد تقسيط على فاتورة آجلة: الباقي على الفاتورة بيتقسم شهور، والكفيل إلزامي،
+ * والقسط الأخير بياخد فرق التقريب عشان مجموع الأقساط يساوي المبلغ بالقرش.
+ * العقد مش مصدر دين جديد: الدين على الفاتورة، والتحصيل بيمشي على نفس مسار التحصيل العادي.
+ */
+@Serializable
+data class InstallmentPlan(
+    val id: Long = 0, val ts: String = "", val invoiceId: Long = 0,
+    val customerId: String = "", val customerName: String = "",
+    val total: Double = 0.0, val months: Int = 1, val monthly: Double = 0.0,
+    val guarantorName: String = "", val guarantorPhone: String = "", val guarantorIdNo: String = "",
+    val startDate: String = "", val dues: List<InstallmentDue> = emptyList(),
+    val byName: String = "", val workDay: String = "", val note: String = "", val closed: Boolean = false
+)
+
+@Serializable
+data class InstallmentDue(val no: Int = 1, val dueDate: String = "", val amount: Double = 0.0, val paid: Double = 0.0, val paidTs: String = "") {
+    val left: Double get() = Math.round((amount - paid).coerceAtLeast(0.0) * 100.0) / 100.0
+}
+
+/** حركة محفظة إلكترونية: درج مستقل عن الكاش، وحركته ما بتلمسش رصيد الدرج خالص */
+@Serializable
+data class WalletMove(
+    val id: Long = 0, val ts: String = "", val wallet: String = "vodafone",
+    val kind: String = "deposit",   // deposit إيداع عندنا | withdraw سحب/تحويل للعميل
+    val amount: Double = 0.0, val commission: Double = 0.0,
+    val customerName: String = "", val phone: String = "", val byName: String = "",
+    val note: String = "", val workDay: String = ""
+)
+
+/** شراء مستعمل من عميل: بيانات البائع والجهاز، والمبلغ بيخرج من الدرج كمصروف «شراء مستعمل» */
+@Serializable
+data class UsedBuy(
+    val id: Long = 0, val ts: String = "", val date: String = "",
+    val sellerName: String = "", val sellerPhone: String = "", val sellerIdNo: String = "",
+    val itemName: String = "", val imei: String = "", val condition: String = "",
+    val amount: Double = 0.0, val byName: String = "", val workDay: String = "",
+    val expenseId: Long = 0L, val itemId: String = ""
+)
 
 /** خط سير المندوب: أيام المرور والمناطق اللي بيغطيها */
 @Serializable
@@ -1105,7 +1154,8 @@ data class PayPart(
     val method: String,
     val amount: Double,
     val commission: Double = 0.0,
-    val ref: String = ""      // رقم التحويل (فودافون/انستاباي) — بيتحفظ عشان مايتحصلش مرتين بنفس الرقم
+    val ref: String = "",     // رقم التحويل (فودافون/انستاباي) — بيتحفظ عشان مايتحصلش مرتين بنفس الرقم
+    val person: Int = 0       // رقم الفرد لو الفاتورة متقسّمة على أفراد (0 = تقسيم بطريقة دفع، مش بأفراد)
 )
 
 data class MethodTotal(val method: String, val count: Int, val total: Double, val commission: Double = 0.0)

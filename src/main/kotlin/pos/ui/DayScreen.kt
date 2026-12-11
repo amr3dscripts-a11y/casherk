@@ -349,7 +349,7 @@ private fun CashLogDialog(store: Store, onDismiss: () -> Unit) {
                     }
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(8))).background(Pal.sand).padding(horizontal = dp(8), vertical = dp(6))) {
-                    Text("الوقت", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                    Text("الوقت", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(160)))
                     Text("الحركة", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(170)))
                     Text("التفصيل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
                     Text("المبلغ", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(140)))
@@ -359,7 +359,7 @@ private fun CashLogDialog(store: Store, onDismiss: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(dp(3))) {
                         moves.forEach { m ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = dp(8), vertical = dp(3)), verticalAlignment = Alignment.CenterVertically) {
-                                Text(m.ts.take(16), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                                Text(m.ts.take(16).replace('T', ' '), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(160)))
                                 Text(m.kind, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(170)))
                                 Text(m.label, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text((if (m.amount < 0) "−" else "+") + money(Math.abs(m.amount)) + " ج.م",

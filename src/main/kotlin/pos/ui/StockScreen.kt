@@ -38,6 +38,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var wasting by remember { mutableStateOf<Item?>(null) }
     var layersFor by remember { mutableStateOf<Item?>(null) }
     var matrixFor by remember { mutableStateOf<Item?>(null) }
+    var rollsFor by remember { mutableStateOf<Item?>(null) }
     var goldFor by remember { mutableStateOf<Item?>(null) }
     var specsFor by remember { mutableStateOf<Item?>(null) }
     var scrapBuy by remember { mutableStateOf(false) }
@@ -204,6 +205,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40)
+                            if (item.unitType == "m") {
+                                Spacer(Modifier.width(dp(8)))
+                                GhostBtn("لفات", { rollsFor = item }, Modifier.width(dp(84)), height = 40)
+                            }
                             GhostBtn("خصائص", { specsFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             if (store.db.settings.businessType == "gold") {
@@ -231,6 +236,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
     layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
     matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
+    rollsFor?.let { item -> RollsDialog(store, item, user, onClose = { rollsFor = null }, toast = toast) }
     goldFor?.let { item -> GoldDialog(store, item, onClose = { goldFor = null }, toast = toast) }
     specsFor?.let { item -> SpecsDialog(store, item, user, onClose = { specsFor = null }, toast = toast) }
     if (scrapBuy) ScrapBuyDialog(store, user, onClose = { scrapBuy = false }, toast = toast)

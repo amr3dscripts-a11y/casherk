@@ -464,8 +464,9 @@ private fun BookingDialog(store: Store, user: User, toast: (String) -> Unit, onC
                         Text(b.time + " · " + b.name + (if (b.guests > 0) " · ${b.guests} ضيف" else "") + (if (b.note.isNotBlank()) " · " + b.note else ""),
                             color = Pal.ink, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
                         if (b.deposit > 0.004) Text("عربون " + money(b.deposit) + " ج.م", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        // «متبقي للعميل» معناها عربون اتخصم من فاتورة وفضل منه — مش عربون لسه مااتخصمش أصلًا
                         val restDep = Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
-                        if (restDep > 0.004 && b.status != "cancelled")
+                        if (restDep > 0.004 && b.invoiceId > 0L && b.status != "cancelled")
                             Text("متبقي للعميل " + money(restDep) + " ج.م", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Text(when (b.status) { "booked" -> "محجوز"; "arrived" -> "وصل"; "cancelled" -> "ملغي"; else -> b.status },
                             color = if (b.status == "cancelled") Pal.red else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -483,7 +484,7 @@ private fun BookingDialog(store: Store, user: User, toast: (String) -> Unit, onC
                             }, Modifier.width(dp(90)), height = 44)
                             GhostBtn("إلغاء", { cancelId = b.id; reason = "" }, Modifier.width(dp(100)), height = 44)
                         }
-                        if (restDep > 0.004 && b.status != "cancelled") {
+                        if (restDep > 0.004 && b.invoiceId > 0L && b.status != "cancelled") {
                             GhostBtn("رد الباقي", {
                                 val e = store.refundBookingDepositRest(b.id, user)
                                 toast(e ?: ("رجع للعميل " + money(restDep) + " ج.م — اتسجل مصروف على الحجز"))

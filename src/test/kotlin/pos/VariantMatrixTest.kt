@@ -116,7 +116,9 @@ class VariantMatrixTest {
         assertNull(s.setVariantQty(it0.id, "M", "أحمر", 2))
         val id = s.sell(listOf(SaleLine(it0.id, it0.name, 250.0, 2, 1, size = "S", color = "أحمر")), m, method = Pay.CASH, paid = 500.0)
         assertTrue(id > 0)
-        assertNull(s.returnItems(id, listOf(SaleLine(it0.id, it0.name, 250.0, 1, 1, size = "S", color = "أحمر")), Pay.CASH, m))
+        // قاعدة الملابس: المرتجع استبدال أو رصيد على العميل — مفيش كاش (البند 5)
+        assertEquals("مرتجع الملابس استبدال أو رصيد على العميل — مفيش كاش ولا تحويل", s.returnItems(id, listOf(SaleLine(it0.id, it0.name, 250.0, 1, 1, size = "S", color = "أحمر")), Pay.CASH, m))
+        assertNull(s.returnItems(id, listOf(SaleLine(it0.id, it0.name, 250.0, 1, 1, size = "S", color = "أحمر")), "exchange", m))
         val i = s.db.items.first { it.id == it0.id }
         assertEquals(4, i.cellQty("S", "أحمر"), "المرتجع رجع للخلية")
         assertEquals(2, i.cellQty("M", "أحمر"))

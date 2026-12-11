@@ -5482,6 +5482,8 @@ class Store(val dir: File = dataDir()) {
                 )
             )
         }
+        // بيع المصفوفة (مقاس/لون) بيطلّع تيكيت تلقائي، وسعر التيكيت هو الحاكم
+        if (invoiceId > 0L) issueClothesTickets(invoiceId, seller)
         return invoiceId
     }
 
@@ -5720,6 +5722,8 @@ class Store(val dir: File = dataDir()) {
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
         val real = picks.filter { it.qty > 0 }
         if (real.isEmpty()) return "اختار كمية الأول"
+        // الملابس: التيكيت شرط، والمدة من تاريخ التيكيت، والرد استبدال أو رصيد على العميل — مفيش كاش
+        clothesReturnProblem(inv.id, refundMethod)?.let { return it }
         for ((k, g) in real.groupBy { it.itemId to (if (it.fromUnit > 0) it.fromUnit else it.unit) }) {
             val l = inv.lines.firstOrNull { it.itemId == k.first && it.unit == k.second } ?: return "صنف مش في الفاتورة"
             if (g.sumOf { it.pieces } > returnablePieces(inv, l)) return "كمية المرتجع أكبر من اللي اتباع"
@@ -5786,6 +5790,92 @@ class Store(val dir: File = dataDir()) {
                     amount = -refundEff, commission = 0.0, total = -refundEff, seller = by?.name ?: inv.sellerName, lines = 1, workDay = workDay()))
         }
         return writeFailed()
+    }
+
+    // ---------- تيكيت الملابس: بيع المصفوفة بيطلّع تيكيت، والتيكيت هو الحاكم ----------
+    fun clothesTickets(): List<ClothesTicket> = db.clothesTickets.sortedByDescending { it.id }
+    fun clothesTicketsOf(day: String = reportDay()): List<ClothesTicket> = db.clothesTickets.filter { dayKey(it.workDay, it.ts.take(10)) == day }
+    fun clothesTicketOf(invoiceId: Long): List<ClothesTicket> = db.clothesTickets.filter { it.invoiceId == invoiceId }
+    fun clothesTicketNo(no: String): ClothesTicket? = db.clothesTickets.firstOrNull { it.no.trim().equals(no.trim(), true) }
+
+    /** سطر عليه مقاس أو لون = قطعة ملابس بتطلع تيكيت */
+    private fun isClothesLine(l: SaleLine): Boolean = l.size.isNotBlank() || (l.color.isNotBlank() && l.color != "بدون")
+
+    /**
+     * إصدار تيكيتات فاتورة: تيكيت لكل سطر مقاس/لون، سعره هو اللي اتحاسب عليه،
+     * وفرقه عن سعر النظام بيتسجل عشان يتنبّه عليه في تقفيل اليوم.
+     */
+    fun issueClothesTickets(invoiceId: Long, by: User? = null): Int {
+        val inv = db.invoices.firstOrNull { it.id == invoiceId } ?: return 0
+        val lines = inv.lines.filter { isClothesLine(it) && it.qty > 0 }
+        if (lines.isEmpty()) return 0
+        val have = db.clothesTickets.filter { it.invoiceId == invoiceId }.map { it.itemId + "|" + it.size + "|" + it.color }.toSet()
+        var n = 0
+        mutate { d ->
+            var next = d.nextClothesTicket
+            val add = ArrayList<ClothesTicket>()
+            lines.forEach { l ->
+                if ((l.itemId + "|" + l.size + "|" + l.color) in have) return@forEach
+                val item = d.items.firstOrNull { it.id == l.itemId }
+                val cellPrice = item?.variants?.firstOrNull { v -> v.size == l.size && v.color == l.color }?.price ?: 0.0
+                val list = if (cellPrice > 0) cellPrice else (item?.salePrice ?: l.price)
+                val diff = Math.round((l.price - list) * 100.0) / 100.0
+                add.add(ClothesTicket(next, "T-" + next, nowStamp(), inv.workDay.ifBlank { inv.ts.take(10) }, inv.id, l.itemId, l.name,
+                    l.size, l.color, l.qty, l.price, list, diff, inv.sellerName, inv.customerId, inv.customerName, 0, by?.name ?: ""))
+                next++
+                n++
+            }
+            if (add.isEmpty()) d else d.copy(clothesTickets = d.clothesTickets + add, nextClothesTicket = next)
+        }
+        return n
+    }
+
+    /** التيكيتات اللي فيها فرق بين سعر التيكيت وسعر النظام — تنبيه لازم يبان */
+    fun clothesTicketDiffs(day: String = reportDay()): List<ClothesTicket> = clothesTicketsOf(day).filter { it.hasDiff }
+
+    /**
+     * حكم مرتجع الملابس: التيكيت شرط، والمدة من تاريخ التيكيت، والرد استبدال أو رصيد على العميل — مفيش كاش.
+     * بيرجع نص المشكلة (أو null لو تمام) — نفس أسلوب باقي الحواجز.
+     */
+    fun clothesReturnProblem(invoiceId: Long, method: String): String? {
+        val inv = db.invoices.firstOrNull { it.id == invoiceId } ?: return "الفاتورة مش موجودة"
+        if (inv.lines.none { isClothesLine(it) }) return null      // مش ملابس: القواعد العادية
+        val tickets = clothesTicketOf(invoiceId)
+        if (tickets.isEmpty()) return "مرتجع الملابس محتاج تيكيت الفاتورة — من غير التيكيت مفيش مرتجع"
+        if (method == "exchange") return null
+        if (method != "balance") return "مرتجع الملابس استبدال أو رصيد على العميل — مفيش كاش ولا تحويل"
+        val t = tickets.minByOrNull { it.ts } ?: return null
+        return clothesReturnAgeProblem(clothesTicketAgeDays(t))
+    }
+
+    /** عمر التيكيت بالأيام من يوم بيعه */
+    fun clothesTicketAgeDays(t: ClothesTicket): Int {
+        val soldDay = t.workDay.ifBlank { t.ts.take(10) }
+        return try {
+            java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(soldDay), java.time.LocalDate.parse(today())).toInt()
+        } catch (_: Throwable) { 0 }
+    }
+
+    /** المدة المسموحة للمرتجع: نفس مدة المرتجع في الإعدادات، وبعدها مفيش مرتجع */
+    fun clothesReturnAgeProblem(days: Int): String? =
+        if (days > returnDays()) "عدّى " + returnDays() + " يوم على التيكيت ($days يوم) — مفيش مرتجع" else null
+
+    /** تقفيل يوم الملابس: تيكيتات اليوم والفرق والمرتجعات والرصيد والاستبدال، وفواتير فيها مقاسات من غير تيكيت */
+    fun clothesDayClose(day: String = reportDay()): ClothesDayClose {
+        val ts = clothesTicketsOf(day)
+        val sizedInv = db.invoices.filter { it.status == "sale" && dayKey(it.workDay, it.ts.take(10)) == day && it.lines.any { l -> isClothesLine(l) } }
+        val withTicket = db.clothesTickets.map { it.invoiceId }.toSet()
+        val recs = returnRecs(day).filter { r -> db.invoices.firstOrNull { it.id == r.invoiceId }?.lines?.any { isClothesLine(it) } == true }
+        fun r2(v: Double) = Math.round(v * 100.0) / 100.0
+        return ClothesDayClose(
+            day = day, tickets = ts.size, pieces = ts.sumOf { it.qty }, total = r2(ts.sumOf { it.price * it.qty }),
+            diffTickets = ts.count { it.hasDiff }, diffTotal = r2(ts.filter { it.hasDiff }.sumOf { it.diff * it.qty }),
+            returns = recs.size, returnedValue = r2(recs.sumOf { it.amount }),
+            creditGiven = r2(recs.filter { it.refundMethod == "balance" }.sumOf { it.refund }),
+            exchanges = recs.count { it.refundMethod == "exchange" },
+            cashRefunds = recs.count { it.refundMethod != "exchange" && it.refundMethod != "balance" },
+            invoicesWithSizes = sizedInv.size, invoicesWithoutTicket = sizedInv.count { it.id !in withTicket }
+        )
     }
 
     // ---------- لفات الكهربا (سلك بالمتر) ----------

@@ -520,6 +520,37 @@ data class Waste(val id: Long, val ts: String, val date: String, val itemId: Str
                  val qty: Int, val scale: Int, val unitWord: String, val reason: String, val cost: Double, val byName: String = "")
 
 /**
+ * تيكيت الملابس: بيتطلع تلقائي مع أي بيع لسطر عليه مقاس أو لون (بيع المصفوفة).
+ * السعر اللي على التيكيت هو الحاكم — هو اللي العميل دفعه، وأي فرق بينه وبين سعر الصنف في النظام بيتسجل هنا وبيتنبّه عليه.
+ * التيكيت هو اللي بيسمح بالمرتجع، وفيه بنعرف القطعة اتباعت إمتى وبكام.
+ */
+@Serializable
+data class ClothesTicket(
+    val id: Long = 0, val no: String = "", val ts: String = "", val workDay: String = "",
+    val invoiceId: Long = 0, val itemId: String = "", val itemName: String = "",
+    val size: String = "", val color: String = "", val qty: Int = 1,
+    val price: Double = 0.0,          // سعر التيكيت (اللي اتحاسب عليه)
+    val listPrice: Double = 0.0,      // سعر الصنف/الخلية في النظام وقت البيع
+    val diff: Double = 0.0,           // فرق التيكيت عن النظام: موجب = التيكيت أغلى
+    val sellerName: String = "", val customerId: String = "", val customerName: String = "",
+    val returnedPieces: Int = 0,      // اللي رجع من التيكيت ده
+    val byName: String = ""
+) {
+    val label: String get() = (if (size.isNotBlank()) size else "—") + (if (color.isNotBlank() && color != "بدون") " / " + color else "")
+    val hasDiff: Boolean get() = Math.abs(diff) > 0.004
+}
+
+/** تقفيل يوم الملابس: اللي اتباع بالتيكيتات، والفرق، والمرتجعات والاستبدال والرصيد */
+@Serializable
+data class ClothesDayClose(
+    val day: String = "", val tickets: Int = 0, val pieces: Int = 0, val total: Double = 0.0,
+    val diffTickets: Int = 0, val diffTotal: Double = 0.0,
+    val returns: Int = 0, val returnedValue: Double = 0.0, val creditGiven: Double = 0.0,
+    val exchanges: Int = 0, val cashRefunds: Int = 0,
+    val invoicesWithSizes: Int = 0, val invoicesWithoutTicket: Int = 0
+)
+
+/**
  * هالك الذهب بالجرام: الجرام اللي ضاع أو اتكسر في الورشة، لكل عيار ولوحده، بسبب مكتوب ومين سجله.
  * ده سجل مستقل عن كميات القطع: القطعة اللي بتتلف بتتسجل هالك صنف (بتنقص من المخزون)،
  * والجرام الضايع من غير قطعة (تراب، قص، ضياع) بيتسجل هنا عشان رصيد الجرامات يفضل مفهوم.
@@ -898,6 +929,8 @@ data class Db(
     val nextPsBooking: Long = 1,
     val wastes: List<Waste> = emptyList(),
     val goldWastes: List<GoldWaste> = emptyList(),   // هالك الذهب بالجرام لكل عيار (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val clothesTickets: List<ClothesTicket> = emptyList(),   // تيكيتات بيع الملابس (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val nextClothesTicket: Long = 1,
     val rolls: List<Roll> = emptyList(),   // لفات الكهربا (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextRoll: Long = 1,
     val nextCount: Long = 1,

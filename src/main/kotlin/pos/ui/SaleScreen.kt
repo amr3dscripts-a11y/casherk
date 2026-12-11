@@ -42,6 +42,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var vSize by remember { mutableStateOf("") }
     var vColor by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
+    var clothesTicketFor by remember { mutableStateOf(0L) }
     // بعد بيع بشيك: (العميل، المبلغ، رقم الفاتورة) — بنسجل الشيك على طول بعد الفاتورة
     var chequeFor by remember { mutableStateOf<Triple<String, Double, Long>?>(null) }
     var ageAsk by remember { mutableStateOf(false) }   // فيب: حوار تأكيد السن قبل الدفع
@@ -300,6 +301,51 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                     Text("سطر الفاتورة: ${money(unitPrice)} ج.م", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                }
+            }
+        )
+    }
+
+    // تيكيت الملابس: بيطلع مع أي بيع بمقاس/لون، وسعر التيكيت هو الحاكم، والفرق بيتنبّه عليه
+    if (clothesTicketFor > 0L) {
+        val ticks = store.clothesTicketOf(clothesTicketFor)
+        val diffs = ticks.filter { it.hasDiff }
+        WideAlertDialog(width = 760,
+            onDismissRequest = { clothesTicketFor = 0L }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                PrimaryBtn("طباعة التيكيت", {
+                    val inv = clothesTicketFor
+                    Thread {
+                        ticks.forEach { t ->
+                            val img = pos.print.ClothesSlip.slip(t, store.db.settings.shopName, inv)
+                            pos.print.Printers.print(img, store.db.settings, label = true, silent = false)
+                        }
+                    }.start()
+                    toast("بيتطبع " + ticks.size + " تيكيت")
+                    clothesTicketFor = 0L
+                }, Modifier.width(dp(240)), height = 52)
+            },
+            dismissButton = { TextButton(onClick = { clothesTicketFor = 0L }) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+            title = { Text("تيكيت الملابس — فاتورة " + ltr("#" + clothesTicketFor), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(700)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    ticks.forEach { t ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.no, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(90)))
+                            Text(t.itemName, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(230)), maxLines = 1)
+                            Text(t.label, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.width(dp(150)))
+                            Text("×" + t.qty, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(60)))
+                            Text(money(t.price * t.qty) + " ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (diffs.isNotEmpty()) {
+                        Spacer(Modifier.height(dp(6)))
+                        Text("⚠ فرق بين سعر التيكيت وسعر النظام: " + money(diffs.sumOf { it.diff * it.qty }) + " ج.م — التيكيت هو الحاكم، والفرق اتسجل في تقفيل اليوم",
+                            color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                    Spacer(Modifier.height(dp(4)))
+                    Text("التيكيت لازم للعميل — المرتجع خلال " + store.returnDays() + " يوم بالتيكيت، استبدال أو رصيد على العميل، مفيش كاش.",
+                        color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 }
             }
         )
@@ -821,6 +867,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val notSaved = store.writeFailed()
             if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")?.let { toast(it) }
             autoPrintReceipt(store, id, toast, notSaved)
+            if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
             if (chequeSale && customerId.isNotBlank()) chequeFor = Triple(customerId, finalTotal, id)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) store.markBookingDepositUsed(TableState.bookingId, id)
@@ -858,6 +905,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
             val notSaved = store.writeFailed()
             autoPrintReceipt(store, id, toast, notSaved)
+            if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
             if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) store.markBookingDepositUsed(TableState.bookingId, id)
             TableState.finishSale(store)

@@ -260,6 +260,9 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     FirstRunWizard(store, { toast = it }, onGoSale = { tab = "sale" })
                 else if (showReady)
                     FirstRunWizard(store, { toast = it }, onGoSale = { tab = "sale" }, celebrate = true)
+                if (store.migrationNote.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.tealSoft).padding(dp(12))) {
+                    Text(store.migrationNote, color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 if (store.migrationRefused.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.migrationRefused, color = Pal.onAccent, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }

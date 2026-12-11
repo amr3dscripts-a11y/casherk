@@ -149,6 +149,9 @@ class Store(val dir: File = dataDir()) {
     /** سبب رفض الترقية لو الأرقام كانت هتتغير (فاضي = مفيش مشكلة) */
     var migrationRefused: String by mutableStateOf("")
         private set
+    /** رسالة نجاح الترقية بأرقامها (فاضية = مفيش ترقية حصلت) */
+    var migrationNote: String by mutableStateOf("")
+        private set
     var db: Db by mutableStateOf(load())
         private set
 
@@ -192,6 +195,8 @@ class Store(val dir: File = dataDir()) {
             return d
         }
         migrationRefused = ""
+        if (d.schemaVersion < SCHEMA_CURRENT)
+            migrationNote = "اترقّت بيانات المحل من إصدار ${d.schemaVersion} لإصدار $SCHEMA_CURRENT — الأرقام قبل وبعد زي ما هي: ${after.brief}"
         return cur
     }
 

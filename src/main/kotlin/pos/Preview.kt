@@ -82,6 +82,18 @@ object Preview {
         listOf("شيبس", "سناكس", "20", "12", "30", "8")
     ))
 
+    /** كاميرات مراقبة: أجهزة وتركيبات وصيانة — محل الكاميرات يتفتح بأصنافه هو، مش بأصناف السوبر ماركت */
+    private fun seedCamera(store: Store) = seedSimple(store, listOf(
+        listOf("كاميرا مراقبة ٢ ميجا", "كاميرات", "850", "620", "24", "4"),
+        listOf("كاميرا ٥ ميجا", "كاميرات", "1250", "900", "12", "3"),
+        listOf("جهاز تسجيل ٨ قنوات", "أجهزة تسجيل", "2400", "1800", "6", "2"),
+        listOf("هارد ١ تيرا", "أجهزة تسجيل", "1100", "820", "8", "2"),
+        listOf("كابل ٣+١", "كابلات ومحولات", "12", "8", "300", "50"),
+        listOf("محول ١٢ فولت", "كابلات ومحولات", "95", "60", "30", "8"),
+        listOf("تركيب كاميرا", "تركيب", "150", "0", "0", "0"),
+        listOf("صيانة وضبط", "صيانة", "120", "0", "0", "0")
+    ))
+
     private fun seedMobile(store: Store) = seedSimple(store, listOf(
         listOf("شاحن ٢٠ وات", "شواحن وكابلات", "350", "220", "20", "5"),
         listOf("كابل تايب سي", "شواحن وكابلات", "120", "70", "30", "8"),
@@ -121,6 +133,7 @@ object Preview {
                 "play" -> seedPlay(store)
                 "mobile", "spare" -> seedMobile(store)
                 "restaurant" -> seedRestaurant(store)
+                "camera" -> seedCamera(store)
                 else -> items.forEach { r ->
                     store.addItem(r[0], r[1], r[2].toDouble(), r[3].toDouble(), today(), r[4].toInt(), r[5].toInt(), "")
                 }

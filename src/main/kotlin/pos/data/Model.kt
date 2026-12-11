@@ -842,7 +842,10 @@ data class MaintenanceContract(
     val renewDaysBefore: Int = 15,           // تنبيه قبل التجديد بكام يوم
     val active: Boolean = true,
     val invoiceId: Long = 0,                 // آخر فاتورة تحصيل للعقد (إنشاء أو تجديد)
-    val note: String = ""
+    val note: String = "",
+    // مين عمل العقد وامتى، ومين جدد وامتى — العقد فلوس، فلازم يبقى مكتوب عليه مين وامتى
+    val byName: String = "", val byId: String = "", val ts: String = "",
+    val lastRenewedTs: String = "", val lastRenewedByName: String = ""
 ) {
     /** تاريخ التجديد = البداية + المدة */
     val renewDate: String get() = runCatching { java.time.LocalDate.parse(startDate).plusMonths(months.toLong()).toString() }.getOrDefault("")

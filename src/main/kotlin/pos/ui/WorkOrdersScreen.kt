@@ -98,6 +98,9 @@ private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String
     var report by remember(o.id) { mutableStateOf(o.report) }
     var value by remember(o.id) { mutableStateOf(if (o.value > 0) o.value.toString() else "") }
     var pct by remember(o.id) { mutableStateOf(if (o.commissionPct > 0) o.commissionPct.toString() else "") }
+    var freeOpen by remember(o.id) { mutableStateOf(false) }
+    var freeReason by remember(o.id) { mutableStateOf("") }
+    var freeErr by remember(o.id) { mutableStateOf("") }
     CardBox(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -165,11 +168,31 @@ private fun WorkOrderCard(store: Store, o: WorkOrder, user: User, toast: (String
                     if (e != null) toast(e) else onCollect()
                 })
                 Chip("إلغاء", false, { toast(store.setWorkOrderStatus(o.id, "canceled", user) ?: "الأمر اتلغى") })
+                Chip("اقفل من غير تحصيل", false, { freeOpen = true; freeReason = ""; freeErr = "" })
             }
             if (o.status == "working" || o.status == "onway") {
                 Spacer(Modifier.height(dp(8)))
                 BigField(report, { v -> report = v.take(200) }, "تقرير الفني من الموقع", Modifier.fillMaxWidth(), height = 52)
             }
+        }
+        if (freeOpen) {
+            WideAlertDialog(width = 640, onDismissRequest = { freeOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+                confirmButton = {
+                    PrimaryBtn("اقفل الأمر", {
+                        val e = store.closeWorkOrderFree(o.id, freeReason, user)
+                        if (e != null) freeErr = e else { toast("الأمر " + o.no + " اتقفل من غير تحصيل"); freeOpen = false }
+                    }, Modifier.width(dp(220)), height = 54)
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { freeOpen = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+                title = { Text("إقفال أمر " + o.no + " من غير تحصيل", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                        Text("مفيش فاتورة ومفيش فلوس في الدرج، ومفيش عمولة للفني على الأمر ده. السبب إلزامي وبيتكتب في تقرير الأمر باسمك ووقته.",
+                            color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        BigField(freeReason, { v -> freeReason = v.take(80); freeErr = "" }, "السبب (مثال: ضمان — التركيب على حسابنا)", Modifier.fillMaxWidth(), height = 54)
+                        if (freeErr.isNotBlank()) Text(freeErr, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                })
         }
     }
 }

@@ -30,6 +30,16 @@ object TableState {
     const val TAKE = TAKE_FROM
     fun label(t: Int) = if (t >= TAKE) "سفري ${t - TAKE + 1}" else "$t"
 
+    /** فتح طاولة: لو عليها حجز النهاردة بعربون لسه مااتخصمش، العربون يتعلّق بالفاتورة الجاية لوحده —
+     *  سواء فتحت الطاولة من الحجوزات أو من شاشة الطاولات، عشان العميل مايدفعش مرتين ولا حد يخصم بإيده. */
+    fun attachBookingDeposit(store: Store, table: Int) {
+        bookingId = 0L; bookingDeposit = 0.0
+        if (table <= 0 || table >= TAKE) return
+        val found = store.bookingDepositForTable(table) ?: return
+        bookingId = found.first.id
+        bookingDeposit = found.second
+    }
+
     /** بعد ما فاتورة الطاولة تتقفل: الطلب يتشال والشاشة ترجع للطاولات */
     fun finishSale(store: Store) {
         if (active > 0) { store.closeTable(active); active = 0; onTables = true }
@@ -50,7 +60,7 @@ object OrderSource {
 @Composable
 fun SaleEntry(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     if (!BusinessTypes.hasTables(store.db.settings)) { SaleScreen(store, cart, user, toast); return }
-    if (TableState.onTables) TablesScreen(store, cart, toast)
+    if (TableState.onTables) TablesScreen(store, cart, user, toast)
     else Column(Modifier.fillMaxSize()) {
         TableBar(store, cart, user, toast)
         Box(Modifier.weight(1f).fillMaxWidth()) { SaleScreen(store, cart, user, toast) }
@@ -58,11 +68,11 @@ fun SaleEntry(store: Store, cart: MutableList<SaleLine>, user: User, toast: (Str
 }
 
 @Composable
-private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (String) -> Unit) {
+private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     var kitchenOpen by remember { mutableStateOf(false) }
     var bookOpen by remember { mutableStateOf(false) }
     if (kitchenOpen) { KitchenBoard(store, toast) { kitchenOpen = false }; return }
-    if (bookOpen) BookingDialog(store, toast) { bookOpen = false }
+    if (bookOpen) BookingDialog(store, user, toast) { bookOpen = false }
     val n = store.tablesN()
     val kt = store.kitchenTickets()
     val takes = store.db.tableOrders.filter { it.table >= TableState.TAKE }
@@ -70,6 +80,8 @@ private fun TablesScreen(store: Store, cart: MutableList<SaleLine>, toast: (Stri
         if (cart.isNotEmpty() && TableState.active == 0) { toast("في فاتورة مفتوحة، خلصها أو امسحها الأول"); return }
         cart.clear(); if (o != null) cart.addAll(o.lines)
         TableState.active = t; TableState.onTables = false
+        TableState.attachBookingDeposit(store, t)
+        if (TableState.bookingDeposit > 0.004) toast("عربون حجز الطاولة " + money(TableState.bookingDeposit) + " ج.م هيتخصم من الفاتورة")
     }
     fun newTake(): Int = (maxOf(takes.maxOfOrNull { it.table } ?: (TableState.TAKE - 1), TableState.TAKE - 1)) + 1
     // الشاشة كلها مستغلة: الطاولات بتتمدد على الطول، والسفري شريط رفيع تحت — مش مربع كبير سايب نص الشاشة فاضي
@@ -399,7 +411,7 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
  * «وصل» بيعلّم الحجز ويفتح الطاولة على طول.
  */
 @Composable
-private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
+private fun BookingDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
     var table by remember { mutableStateOf("1") }
     var date by remember { mutableStateOf(today()) }
     var time by remember { mutableStateOf("") }
@@ -417,7 +429,7 @@ private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             PrimaryBtn("احجز الطاولة", {
-                val e = store.bookTable(table.toIntOrNull() ?: 0, date, time, guests.toIntOrNull() ?: 0, name, phone, note, dep.toDoubleOrNull() ?: 0.0, method, null)
+                val e = store.bookTable(table.toIntOrNull() ?: 0, date, time, guests.toIntOrNull() ?: 0, name, phone, note, dep.toDoubleOrNull() ?: 0.0, method, user)
                 if (e != null) err = e else { err = ""; time = ""; name = ""; phone = ""; note = ""; dep = ""; toast("الحجز اتسجل — طاولة $table") }
             }, Modifier.width(dp(300)), height = 56)
         },
@@ -452,6 +464,9 @@ private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
                         Text(b.time + " · " + b.name + (if (b.guests > 0) " · ${b.guests} ضيف" else "") + (if (b.note.isNotBlank()) " · " + b.note else ""),
                             color = Pal.ink, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
                         if (b.deposit > 0.004) Text("عربون " + money(b.deposit) + " ج.م", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        val restDep = Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
+                        if (restDep > 0.004 && b.status != "cancelled")
+                            Text("متبقي للعميل " + money(restDep) + " ج.م", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Text(when (b.status) { "booked" -> "محجوز"; "arrived" -> "وصل"; "cancelled" -> "ملغي"; else -> b.status },
                             color = if (b.status == "cancelled") Pal.red else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         if (b.status == "booked") {
@@ -468,6 +483,12 @@ private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
                             }, Modifier.width(dp(90)), height = 44)
                             GhostBtn("إلغاء", { cancelId = b.id; reason = "" }, Modifier.width(dp(100)), height = 44)
                         }
+                        if (restDep > 0.004 && b.status != "cancelled") {
+                            GhostBtn("رد الباقي", {
+                                val e = store.refundBookingDepositRest(b.id, user)
+                                toast(e ?: ("رجع للعميل " + money(restDep) + " ج.م — اتسجل مصروف على الحجز"))
+                            }, Modifier.width(dp(130)), height = 44)
+                        }
                         if (b.status == "cancelled" && b.cancelReason.isNotBlank())
                             Text("· " + b.cancelReason, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1)
                     }
@@ -479,7 +500,7 @@ private fun BookingDialog(store: Store, toast: (String) -> Unit, onClose: () -> 
         WideAlertDialog(width = 580, onDismissRequest = { cancelId = 0L }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 PrimaryBtn("الغي الحجز", {
-                    val e = store.cancelTableBooking(cancelId, reason, null)
+                    val e = store.cancelTableBooking(cancelId, reason, user)
                     if (e != null) toast(e) else { toast("الحجز اتلغى"); cancelId = 0L }
                 }, Modifier.width(dp(240)), height = 52)
             },

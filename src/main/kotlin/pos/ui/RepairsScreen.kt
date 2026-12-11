@@ -29,6 +29,7 @@ fun RepairsScreen(store: Store, user: User, toast: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Repair?>(null) }
     var collectId by remember { mutableStateOf(0L) }
+    var freeId by remember { mutableStateOf(0L) }
     var filter by remember { mutableStateOf("open") }
     val all = store.repairs()
     val rows = when (filter) {
@@ -61,18 +62,19 @@ fun RepairsScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                items(rows, key = { it.id }) { r -> RepairRow(store, r, toast, { editing = r }, { collectId = r.id }) }
+                items(rows, key = { it.id }) { r -> RepairRow(store, r, toast, { editing = r }, { collectId = r.id }, { freeId = r.id }) }
             }
         }
     }
 
     if (adding) RepairDialog(store, null, toast) { adding = false }
     editing?.let { r -> RepairDialog(store, r, toast) { editing = null } }
-    if (collectId > 0L) CollectRepairDialog(store, collectId, toast) { collectId = 0L }
+    if (collectId > 0L) CollectRepairDialog(store, collectId, user, toast) { collectId = 0L }
+    if (freeId > 0L) FreeRepairDialog(store, freeId, user, toast) { freeId = 0L }
 }
 
 @Composable
-private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: () -> Unit, onCollect: () -> Unit) {
+private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: () -> Unit, onCollect: () -> Unit, onFree: () -> Unit) {
     val (label, fg) = when (r.status) {
         "done" -> "خلص" to Pal.tealDeep
         "delivered" -> "اتسلّم" to Pal.green
@@ -101,9 +103,11 @@ private fun RepairRow(store: Store, r: Repair, toast: (String) -> Unit, onEdit: 
                 GhostBtn("إيصال", { printRepair(store, r, toast, label = false) }, Modifier.width(dp(90)), height = 42)
                 GhostBtn("ليبل", { printRepair(store, r, toast, label = true) }, Modifier.width(dp(80)), height = 42)
                 GhostBtn("تعديل", onEdit, Modifier.width(dp(100)), height = 42)
-                if (r.status == "in") GhostBtn("خلص", { store.repairSetStatus(r.id, "done"); toast("خلص — ${r.code}") }, Modifier.width(dp(90)), height = 42)
+                if (r.status == "in") GhostBtn("خلص", { toast(store.repairSetStatus(r.id, "done") ?: "خلص — ${r.code}") }, Modifier.width(dp(90)), height = 42)
                 if (r.status == "done") GhostBtn("اتسلّم — تحصيل", onCollect, Modifier.width(dp(150)), height = 42)
+                if (r.status == "done") GhostBtn("تسليم من غير فلوس", onFree, Modifier.width(dp(200)), height = 42)
                 if (r.status == "delivered" && r.invoiceId > 0L) Text("فاتورة " + r.invoiceId, color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                if (r.status == "delivered" && r.invoiceId == 0L) Text("اتسلّم من غير فلوس", color = Pal.amber, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         }
     }
@@ -180,7 +184,7 @@ private fun printRepair(store: Store, r: Repair, toast: (String) -> Unit, label:
 
 /** تحصيل الصيانة عند التسليم: كشف + تصليح + قطع غيار = فاتورة بيع حقيقية وقيد في الدرج والتقرير في نفس اللحظة */
 @Composable
-private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit, onClose: () -> Unit) {
+private fun CollectRepairDialog(store: Store, id: Long, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
     val r0 = store.db.repairs.firstOrNull { it.id == id }
     if (r0 == null) { onClose(); return }
     fun num(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
@@ -195,7 +199,7 @@ private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
             PrimaryBtn("حصّل " + money(total) + " ج.م", {
-                val (inv, e) = store.collectRepair(id, ins.toDoubleOrNull() ?: 0.0, rep.toDoubleOrNull() ?: 0.0, prt.toDoubleOrNull() ?: 0.0, method, null, pcost.toDoubleOrNull() ?: 0.0)
+                val (inv, e) = store.collectRepair(id, ins.toDoubleOrNull() ?: 0.0, rep.toDoubleOrNull() ?: 0.0, prt.toDoubleOrNull() ?: 0.0, method, user, pcost.toDoubleOrNull() ?: 0.0)
                 if (e != null) err = e else { toast("اتحصّل " + money(total) + " ج.م — فاتورة رقم " + inv); onClose() }
             }, Modifier.width(dp(320)), height = 56, enabled = total > 0.004)
         },
@@ -219,6 +223,34 @@ private fun CollectRepairDialog(store: Store, id: Long, toast: (String) -> Unit,
                     Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k; err = "" }) }
                 }
                 Text("المبلغ هيتسجل في الدرج والتقرير في نفس اللحظة، والفاتورة بتتربط بالجهاز.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        })
+}
+
+/** تسليم جهاز من غير فلوس (ضمان أو إصلاح ما اتحصّلش): السبب إلزامي وبيتكتب على الجهاز مع مين وامتى.
+ *  مفيش فاتورة ومفيش حركة درج، بس مفيش تسليم صامت كمان. */
+@Composable
+private fun FreeRepairDialog(store: Store, id: Long, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+    val r0 = store.db.repairs.firstOrNull { it.id == id }
+    if (r0 == null) { onClose(); return }
+    var reason by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    WideAlertDialog(width = 640,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            PrimaryBtn("سلّم من غير فلوس", {
+                val e = store.deliverRepairFree(id, reason, user)
+                if (e != null) err = e else { toast("اتسلّم من غير فلوس — " + r0.code); onClose() }
+            }, Modifier.width(dp(260)), height = 56)
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("تسليم " + r0.code + " من غير فلوس", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(590)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text(r0.customerName + " · " + r0.device, color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                Text("مفيش فاتورة ومفيش فلوس في الدرج. السبب بيتكتب على الجهاز باسم اللي سلّم ووقته.", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                BigField(reason, { v -> reason = v.take(80); err = "" }, "السبب (مثال: ضمان — العيب رجع تاني)", Modifier.fillMaxWidth(), height = 56)
                 if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
         })

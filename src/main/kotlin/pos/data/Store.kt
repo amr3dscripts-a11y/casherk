@@ -2217,10 +2217,37 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(repairs = d.repairs.map { if (it.id == r.id) r else it }) }
     }
 
-    /** تغيير حالة الجهاز: in / done / delivered / canceled. التسليم بيسجل وقته */
-    fun repairSetStatus(id: Long, status: String) {
-        mutate { d -> d.copy(repairs = d.repairs.map { if (it.id != id) it else it.copy(status = status,
-            deliveredAt = if (status == "delivered") nowStamp() else it.deliveredAt) }) }
+    /** تغيير حالة الجهاز: in / done / canceled بس. التسليم مش من هنا: يا بتحصيل بفاتورة، يا بتسليم من غير
+     *  فلوس وسبب مكتوب. تغيير الحالة لوحده مايخليش جهاز يسيب المحل من غير فلوس ولا سبب. */
+    fun repairSetStatus(id: Long, status: String): String? {
+        if (status == "delivered") return "التسليم بيتعمل من «اتسلّم — تحصيل» أو «تسليم من غير فلوس» بسبب مكتوب"
+        if (status !in setOf("in", "done", "canceled")) return "حالة مش معروفة"
+        beginWrite()?.let { return it }
+        if (db.repairs.none { it.id == id }) return "الجهاز مش موجود"
+        mutate { d -> d.copy(repairs = d.repairs.map { if (it.id != id) it else it.copy(status = status) }) }
+        return writeFailed()
+    }
+
+    /** تسليم جهاز من غير فلوس (ضمان، أو إصلاح ما اتحصّلش): سبب إلزامي، وبيتكتب مين وامتى على الجهاز.
+     *  مفيش فاتورة ومفيش حركة درج — بس مفيش تسليم صامت كمان. بيرجع رسالة الخطأ أو null. */
+    fun deliverRepairFree(id: Long, reason: String, by: User?): String? {
+        beginWrite()?.let { return it }
+        val r = db.repairs.firstOrNull { it.id == id } ?: return "الجهاز مش موجود"
+        if (r.status == "canceled") return "الجهاز ملغي"
+        if (r.status == "delivered") return "الجهاز اتسلّم خلاص"
+        if (r.invoiceId > 0L) return "الجهاز ده اتحصّل وفاتورته رقم " + r.invoiceId
+        val why = reason.trim()
+        if (why.length < 4) return "اكتب سبب التسليم من غير فلوس (٤ حروف على الأقل)"
+        val stamp = nowStamp().replace('T', ' ').take(16)
+        mutate { d -> d.copy(repairs = d.repairs.map {
+            if (it.id != id) it else it.copy(
+                status = "delivered",
+                deliveredAt = if (it.deliveredAt.isBlank()) nowStamp() else it.deliveredAt,
+                note = listOf(it.note.trim(), "تسليم من غير فلوس: " + why + " — " + (by?.name ?: "من غير مستخدم") + " " + stamp)
+                    .filter { s -> s.isNotBlank() }.joinToString(" · ")
+            )
+        }) }
+        return writeFailed()
     }
 
     /** تحصيل صيانة عند التسليم: كشف + تصليح + قطع غيار = فاتورة بيع حقيقية وقيد في الدرج والتقرير.
@@ -2229,6 +2256,7 @@ class Store(val dir: File = dataDir()) {
         beginWrite()?.let { return 0L to it }
         val r = db.repairs.firstOrNull { it.id == id } ?: return 0L to "الجهاز مش موجود"
         if (r.status == "canceled") return 0L to "الجهاز ملغي"
+        if (r.status == "delivered") return 0L to "الجهاز اتسلّم خلاص"
         if (r.invoiceId > 0L) return 0L to "الجهاز ده اتحصّل وفاتورته رقم " + r.invoiceId
         val ins = Math.round(inspection.coerceAtLeast(0.0) * 100.0) / 100.0
         val rep = Math.round(repairCost.coerceAtLeast(0.0) * 100.0) / 100.0
@@ -3765,13 +3793,38 @@ class Store(val dir: File = dataDir()) {
     }
     /** العميل وصل: الحجز يتعلّم «وصل» ويرجع رقم الطاولة اللي تتفتح */
     /** العربون اتحصّل مرة واحدة: بيتعلّم على الحجز مع رقم الفاتورة اللي اتخصم فيها */
-    fun markBookingDepositUsed(bookingId: Long, invoiceId: Long): String? {
+    fun markBookingDepositUsed(bookingId: Long, invoiceId: Long, applied: Double = -1.0): String? {
         beginWrite()?.let { return it }
         val b = db.tableBookings.firstOrNull { it.id == bookingId } ?: return "الحجز مش موجود"
         if (b.invoiceId > 0L) return null
+        // اللي اتخصم فعلاً من الفاتورة بس — لو العربون أكبر من الحساب الباقي بيفضل مستحق للعميل ومش بيروح
+        val used = if (applied < 0.0) b.deposit else Math.round(applied.coerceIn(0.0, b.deposit) * 100.0) / 100.0
         mutate { d -> d.copy(tableBookings = d.tableBookings.map {
-            if (it.id != bookingId) it else it.copy(invoiceId = invoiceId, depositUsed = it.deposit)
+            if (it.id != bookingId) it else it.copy(invoiceId = invoiceId, depositUsed = used)
         }) }
+        return writeFailed()
+    }
+
+    /** باقي عربون الحجز اللي لسه مستحق للعميل (عربون أكبر من الحساب، أو حجز ما اتخصمش كله) */
+    fun bookingDepositRest(bookingId: Long): Double {
+        val b = db.tableBookings.firstOrNull { it.id == bookingId } ?: return 0.0
+        return Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
+    }
+
+    /** رد باقي عربون الحجز للعميل: مصروف مربوط بالحجز بعد بوابة الدرج، وبيتعلّم إنه اترد. */
+    fun refundBookingDepositRest(bookingId: Long, by: User?): String? {
+        beginWrite()?.let { return it }
+        val b = db.tableBookings.firstOrNull { it.id == bookingId } ?: return "الحجز مش موجود"
+        val rest = bookingDepositRest(bookingId)
+        if (rest <= 0.004) return "مفيش باقي عربون على الحجز ده"
+        cashOutBlocked(rest, "باقي عربون الحجز")?.let { return it }
+        mutate { d ->
+            var nd = d.copy(tableBookings = d.tableBookings.map { if (it.id != bookingId) it else it.copy(depositUsed = it.deposit) })
+            nd = nd.copy(expenses = nd.expenses + Expense(d.nextExpense, today(), "رد باقي عربون حجز", rest,
+                "حجز طاولة ${b.table} — " + b.name.trim(), by?.name ?: "", Pay.CASH, "", by?.id ?: "", nowStamp(), 0L, workDay()),
+                nextExpense = d.nextExpense + 1)
+            nd
+        }
         return writeFailed()
     }
     /** عربون حجز لسه مااتخصمش على طاولة: بيرجع (الحجز، المبلغ) */
@@ -3781,6 +3834,16 @@ class Store(val dir: File = dataDir()) {
         val rest = Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
         if (rest <= 0.004) return null
         return b to rest
+    }
+
+    /** عربون حجز مفتوح على طاولة النهاردة: بيرجع (الحجز، المبلغ اللي لسه مااتخصمش) — بتستخدمه شاشة الطاولات
+     *  عشان العربون يتخصم مهما كان باب فتح الطاولة. */
+    fun bookingDepositForTable(table: Int): Pair<TableBooking, Double>? {
+        if (table <= 0) return null
+        val b = tableBookingsOn(today()).firstOrNull {
+            it.table == table && it.status != "cancelled" && it.invoiceId == 0L && it.deposit > 0.004
+        } ?: return null
+        return bookingDepositOpen(b.id)
     }
 
     fun arriveTableBooking(id: Long): Int {
@@ -4086,6 +4149,8 @@ class Store(val dir: File = dataDir()) {
         beginWrite()?.let { return it }
         val o = db.workOrders.firstOrNull { it.id == id } ?: return "أمر الشغل مش موجود"
         if (status !in workOrderStatuses) return "حالة مش معروفة"
+        // الإقفال بيتعمل بتحصيل أو بسبب مكتوب — مفيش أمر بيتقفل بالسكوت ووراه شغل اتعمل
+        if (status == "done") return "الإقفال بيتعمل من «خلص الشغل — تحصيل» أو «اقفل من غير تحصيل» بسبب"
         if (!o.open && status != "canceled") return "أمر الشغل مقفول (" + workOrderStatusLabel(o.status) + ")"
         val t = nowStamp()
         mutate { d0 ->
@@ -4127,6 +4192,28 @@ class Store(val dir: File = dataDir()) {
         return inv to writeFailed()
     }
 
+    /** إقفال أمر شغل من غير تحصيل (ضمان أو شغل ما اتحصّلش): سبب إلزامي، مفيش فاتورة ومفيش عمولة،
+     *  والسبب بيتكتب في تقرير الأمر مع مين وامتى. بيرجع رسالة الخطأ أو null. */
+    fun closeWorkOrderFree(id: String, reason: String, by: User?): String? {
+        beginWrite()?.let { return it }
+        val o = db.workOrders.firstOrNull { it.id == id } ?: return "أمر الشغل مش موجود"
+        if (o.status == "canceled") return "الأمر ملغي"
+        if (o.status == "done") return "الأمر مقفول خلاص"
+        if (o.invoiceId > 0L) return "الأمر ده اتحصّل وفاتورته رقم " + o.invoiceId
+        val why = reason.trim()
+        if (why.length < 4) return "اكتب سبب الإقفال من غير تحصيل (٤ حروف على الأقل)"
+        val stamp = nowStamp().replace('T', ' ').take(16)
+        mutate { d -> d.copy(workOrders = d.workOrders.map {
+            if (it.id != id) it else it.copy(
+                status = "done", collected = 0.0,
+                leftAt = if (it.leftAt.isBlank()) nowStamp() else it.leftAt,
+                report = listOf(it.report.trim(), "إقفال من غير تحصيل: " + why + " — " + (by?.name ?: "من غير مستخدم") + " " + stamp)
+                    .filter { s -> s.isNotBlank() }.joinToString(" · ")
+            )
+        }) }
+        return writeFailed()
+    }
+
     fun setWorkOrderValue(id: String, value: Double, pct: Double): String? {
         beginWrite()?.let { return it }
         if (db.workOrders.none { it.id == id }) return "أمر الشغل مش موجود"
@@ -4137,9 +4224,10 @@ class Store(val dir: File = dataDir()) {
     fun techCommissions(fromIso: String, toIso: String): Map<String, Double> {
         val f = toIsoDate(fromIso); val t = toIsoDate(toIso)
         return db.workOrders
-            .filter { it.status == "done" && (if (it.collected > 0.004) it.collected else it.value) > 0 && it.commissionPct > 0 && it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
+            // العمولة من المحصّل بس: أمر اتقفل من غير فلوس مفيش عليه عمولة، وقيمة مكتوبة مش فلوس دخلت الدرج
+            .filter { it.status == "done" && it.collected > 0.004 && it.commissionPct > 0 && it.createdAt.take(10) >= f && it.createdAt.take(10) <= t }
             .groupBy { if (it.technician.isBlank()) "من غير فني" else it.technician }
-            .mapValues { (_, v) -> Math.round(v.sumOf { (if (it.collected > 0.004) it.collected else it.value) * it.commissionPct / 100.0 } * 100.0) / 100.0 }
+            .mapValues { (_, v) -> Math.round(v.sumOf { it.collected * it.commissionPct / 100.0 } * 100.0) / 100.0 }
     }
 
     /** إنشاء عقد صيانة: لو ليه سعر بيتحصّل فاتورة حقيقية وقيد في الدرج والتقرير. مفيش عقد بسعر من غير فلوس. */
@@ -4155,7 +4243,8 @@ class Store(val dir: File = dataDir()) {
             inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) price else 0.0)
             if (inv <= 0L) return (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني") to 0L
         }
-        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts + c.copy(startDate = toIsoDate(c.startDate), invoiceId = inv)) }
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts + c.copy(startDate = toIsoDate(c.startDate), invoiceId = inv,
+            byName = by?.name ?: "", byId = by?.id ?: "", ts = if (c.ts.isBlank()) nowStamp() else c.ts)) }
         return writeFailed() to inv
     }
     fun contractsLive(): List<MaintenanceContract> = db.maintenanceContracts.filter { it.active }.sortedBy { it.renewDate }
@@ -4177,7 +4266,8 @@ class Store(val dir: File = dataDir()) {
             inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) price else 0.0)
             if (inv <= 0L) return (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني") to 0L
         }
-        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true, invoiceId = if (inv > 0L) inv else it.invoiceId) else it }) }
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true,
+            invoiceId = if (inv > 0L) inv else it.invoiceId, lastRenewedTs = nowStamp(), lastRenewedByName = by?.name ?: "") else it }) }
         return writeFailed() to inv
     }
 

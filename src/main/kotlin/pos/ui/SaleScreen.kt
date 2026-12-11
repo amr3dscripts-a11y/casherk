@@ -875,7 +875,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
             if (chequeSale && customerId.isNotBlank()) chequeFor = Triple(customerId, finalTotal, id)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
-            if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) store.markBookingDepositUsed(TableState.bookingId, id)
+            if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) {
+                // اللي اتخصم فعلًا من الفاتورة بس — لو العربون أكبر من الحساب، الباقي بيفضل مستحق للعميل
+                val appliedDep = store.db.invoices.firstOrNull { it.id == id }?.prepaid ?: 0.0
+                val bId = TableState.bookingId
+                store.markBookingDepositUsed(bId, id, appliedDep)
+                val restDep = store.bookingDepositRest(bId)
+                if (restDep > 0.004) toast("باقي عربون الحجز " + money(restDep) + " ج.م مستحق للعميل — اردده من شاشة الحجوزات")
+            }
             TableState.finishSale(store)
             cart.clear()
             showPay = false
@@ -913,7 +920,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             autoPrintReceipt(store, id, toast, notSaved)
             if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
-            if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) store.markBookingDepositUsed(TableState.bookingId, id)
+            if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) {
+                val appliedDep = store.db.invoices.firstOrNull { it.id == id }?.prepaid ?: 0.0
+                val bId = TableState.bookingId
+                store.markBookingDepositUsed(bId, id, appliedDep)
+                val restDep = store.bookingDepositRest(bId)
+                if (restDep > 0.004) toast("باقي عربون الحجز " + money(restDep) + " ج.م مستحق للعميل — ارده من شاشة الحجوزات")
+            }
             TableState.finishSale(store)
             cart.clear()
             showPay = false

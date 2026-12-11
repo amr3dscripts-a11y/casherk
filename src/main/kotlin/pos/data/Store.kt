@@ -288,6 +288,29 @@ class Store(val dir: File = dataDir()) {
         return true
     }
 
+    // ---------- تقرير الصلاحيات (FEFO) ----------
+    /** صف في تقرير الصلاحيات: دفعة ليها تاريخ صلاحية، الكمية المتبقية منها، وفاضل كام يوم */
+    data class ExpiryRow(val itemId: String, val name: String, val expiry: String, val qtyLeft: Int,
+                         val scale: Int, val unitWord: String, val daysLeft: Long, val cost: Double, val place: String)
+
+    /**
+     * الدفعات اللي ليها صلاحية، مرتبة بالأقرب: اللي فاتت صلاحيته (سالب) الأول، وبعده اللي فاضل له [days] يوم أو أقل.
+     * [days] = 0 يعني كل اللي ليه صلاحية مسجلة.
+     */
+    fun expiryRows(days: Int = 60, place: String = "shop"): List<ExpiryRow> {
+        val today = java.time.LocalDate.now()
+        return db.layers.filter { it.place == place && it.qtyLeft > 0 && it.expiry.isNotBlank() }.mapNotNull { l ->
+            val d = try { java.time.LocalDate.parse(l.expiry.take(10)) } catch (_: Throwable) { return@mapNotNull null }
+            val left = java.time.temporal.ChronoUnit.DAYS.between(today, d)
+            val item = db.items.firstOrNull { it.id == l.itemId } ?: return@mapNotNull null
+            ExpiryRow(l.itemId, item.name, l.expiry.take(10), l.qtyLeft, item.scale, item.unitWord, left, l.cost, l.place)
+        }.filter { days <= 0 || it.daysLeft <= days.toLong() }
+            .sortedWith(compareBy({ it.daysLeft }, { it.name }))
+    }
+
+    /** اللي فاتت صلاحيته ولسه في المخزون */
+    fun expiredRows(place: String = "shop"): List<ExpiryRow> = expiryRows(0, place).filter { it.daysLeft < 0 }
+
     fun retryLoad() { synchronized(lock) { db = load() } }
 
     /** النسخ المحلية من الأحدث للأقدم */
@@ -3046,6 +3069,11 @@ class Store(val dir: File = dataDir()) {
         val lines = if (isEmp(by)) lines0.map { l -> l.copy(cost = (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0) * l.unit) } else lines0
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
         val real = lines.filter { it.units > 0 }
+        // صلاحية الدفعة: لو مكتوبة لازم تكون تاريخ صح (وبتتحفظ على الطبقة عشان FEFO)
+        real.forEach { l ->
+            val nm = db.items.firstOrNull { it.id == l.itemId }?.name ?: "صنف"
+            dateProblem(l.expiry, allowFuture = true, what = "صلاحية «$nm»")?.let { return it }
+        }
         if (real.isEmpty()) return "ضيف صنف وكمية"
         val total = real.sumOf { it.total }
         val cu = if (supplierId.isBlank()) 0.0 else minOf(creditUse, creditOf(supplierId), total).coerceAtLeast(0.0)

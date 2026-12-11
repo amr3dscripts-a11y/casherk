@@ -52,4 +52,31 @@ class FefoTest {
         assertEquals(4, s.db.items.first { i -> i.id == it.id }.qty, "المرتجع رجّع الكمية")
         assertEquals(4, s.db.layers.filter { l -> l.itemId == it.id }.sumOf { l -> l.qtyLeft }, "والطبقة رجعت معاها")
     }
+
+    @Test fun expiryReportSortsByNearestAndFlagsExpired() {
+        val s = store(); val m = manager(s)
+        s.startShift(m, 5000.0)
+        val a = s.addItem("لبن", "ألبان", 50.0, 30.0, "2026-01-01", 0, 1)
+        val b = s.addItem("جبنة", "ألبان", 100.0, 70.0, "2026-01-01", 0, 1)
+        s.receiveGoods(listOf(GoodsLine(a.id, 5, 1, 30.0, expiry = "2027-05-01")), "مورد", "", Pay.OUTSIDE, m)
+        s.receiveGoods(listOf(GoodsLine(b.id, 5, 1, 70.0, expiry = "2026-01-01")), "مورد", "", Pay.OUTSIDE, m)  // فاتت
+        val all = s.expiryRows(0)
+        assertEquals(2, all.size)
+        assertEquals("جبنة", all.first().name, "اللي فاتت صلاحيته الأول")
+        assertEquals(1, s.expiredRows().size, "دفعة واحدة منتهية")
+        val soon = s.expiryRows(30)
+        assertEquals(1, soon.size, "المنتهي بيظهر في تقرير الـ٣٠ يوم (الأهم)، والبعيد لأ")
+        assertEquals("جبنة", soon.first().name)
+    }
+
+    @Test fun receiveRefusesABadExpiryDate() {
+        val s = store(); val m = manager(s)
+        s.startShift(m, 5000.0)
+        val it = s.addItem("لبن", "ألبان", 50.0, 30.0, "2026-01-01", 0, 1)
+        val err = s.receiveGoods(listOf(GoodsLine(it.id, 5, 1, 30.0, expiry = "2026-13-45")), "مورد", "", Pay.OUTSIDE, m)
+        assertNotNull(err, "تاريخ صلاحية مستحيل مرفوض")
+        assertEquals(0, s.db.items.first { i -> i.id == it.id }.qty, "ومفيش بضاعة اتسجلت")
+        assertEquals(null, s.receiveGoods(listOf(GoodsLine(it.id, 5, 1, 30.0, expiry = "2027-01-01")), "مورد", "", Pay.OUTSIDE, m))
+        assertEquals(5, s.db.items.first { i -> i.id == it.id }.qty)
+    }
 }

@@ -25,6 +25,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     val ns = remember { mutableStateMapOf<String, String>() }
     val costs = remember { mutableStateMapOf<String, String>() }
     val ppIn = remember { mutableStateMapOf<String, String>() }
+    val exps = remember { mutableStateMapOf<String, String>() }   // صلاحية الدفعة (سنة-شهر-يوم) — FEFO بيمشي عليها
     val picked = remember { mutableStateListOf<Item>() }
     var q by remember { mutableStateOf("") }
     val dest = remember { mutableStateMapOf<String, String>() }   // وجهة كل سطر: shop | wh | split
@@ -48,8 +49,9 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     fun build(): List<GoodsLine> = picked.map { it ->
         val pk = packFlags[it.id] ?: it.hasPack
         val per = if (it.hasPack) it.perPack else (ppIn[it.id]?.toIntOrNull() ?: 1)
-        val base = if (it.loose) GoodsLine(it.id, parseQ(ns[it.id] ?: "", it.scale) ?: 0, 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0, it.scale)
-            else GoodsLine(it.id, ns[it.id]?.toIntOrNull() ?: 0, if (pk) per else 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0)
+        val exp0 = (exps[it.id] ?: "").trim()
+        val base = if (it.loose) GoodsLine(it.id, parseQ(ns[it.id] ?: "", it.scale) ?: 0, 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0, it.scale, expiry = exp0)
+            else GoodsLine(it.id, ns[it.id]?.toIntOrNull() ?: 0, if (pk) per else 1, costs[it.id]?.replace(",", "")?.toDoubleOrNull() ?: 0.0, expiry = exp0)
         val d = dest[it.id] ?: "shop"
         val wh = when (d) {
             "wh" -> base.units
@@ -149,6 +151,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                         if (!it0.loose && (!restricted || it0.hasPack)) { Chip("علبة", pk, { packFlags[it0.id] = true }); Chip("قطعة", !pk, { packFlags[it0.id] = false }) }
                         BigField(ns[it0.id] ?: "", { v -> ns[it0.id] = v.filter { c -> c.isDigit() || (it0.loose && (c == '.' || c == ',')) }.take(if (it0.loose) 8 else 5) }, if (it0.loose) "الكمية بال${it0.unitWord}" else "الكمية", Modifier.width(dp(90)), height = 50, keyboardNumbers = true)
                         if (canCost) BigField(costs[it0.id] ?: "", { v -> costs[it0.id] = v.filter { c -> c.isDigit() || c == '.' } }, if (it0.loose) "سعر ال${it0.unitWord}" else if (pk) "سعر العلبة" else "سعر القطعة", Modifier.width(dp(120)), height = 50, keyboardNumbers = true)
+                        BigField(exps[it0.id] ?: "", { v -> exps[it0.id] = v.take(10) }, "الصلاحية yyyy-mm-dd (لو ليها)", Modifier.width(dp(210)), height = 50)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         Text("رايح فين؟", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)

@@ -4771,7 +4771,8 @@ class Store(val dir: File = dataDir()) {
             if (owedIn > needAmt + 0.005) return 0
             if (paid + 0.005 < needAmt - owedIn - preIn + (if (delivery) deliveryFee else 0.0)) return 0
         } else if (Pay.isCash(method) && paid > 0) {
-            if (paid + 0.005 < needAmt + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)) return 0
+            // المطلوب كاش = الإجمالي ناقص اللي مدفوع قبل الفاتورة (عربون/قيمة استبدال) — مش الإجمالي كامل
+            if (paid + 0.005 < needAmt - owedIn - preIn + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)) return 0
         }
         var invoiceId = 0L
         mutate { d ->
@@ -5116,15 +5117,18 @@ class Store(val dir: File = dataDir()) {
         }
         val amount = Math.round((overrideAmount ?: Math.min(returnValue(inv, real), remaining)) * 100.0) / 100.0
         val (red, refund) = creditSplit(inv, amount)
+        // استبدال: قيمة الأصناف الراجعة بتتحول للفاتورة الجديدة، فمفيش فلوس بتخرج من الدرج في الحركة دي
+        val noMoney = refundMethod == "exchange"
+        val refundEff = if (noMoney) 0.0 else refund
         // مرتجع كاش بيمشي من الدرج: لازم يكون فيه
-        if (Pay.isCash(refundMethod) && refund > 0.004) cashOutBlocked(refund, "المرتجع", "قلّل المبلغ، أو رد بفيزا/فودافون أو رصيد للعميل.")?.let { return it }
+        if (!noMoney && Pay.isCash(refundMethod) && refundEff > 0.004) cashOutBlocked(refundEff, "المرتجع", "قلّل المبلغ، أو رد بفيزا/فودافون أو رصيد للعميل.")?.let { return it }
         // مرتجع كرصيد: الفلوس مابتخرجش من الدرج، بتتحفظ رصيد للعميل (لازم الفاتورة تكون على عميل)
-        val toBalance = refundMethod == "balance" && refund > 0.004
+        val toBalance = refundMethod == "balance" && refundEff > 0.004
         if (refundMethod == "balance" && inv.customerId.isBlank()) return "الفاتورة مش على عميل، مينفعش رصيد"
         // ضوابط الموظف: سبب إجباري، والمرتجعات التراكمية في الشيفت فوق حد معين محتاجة موافقة مدير
         if (isEmp(by) && !failedDelivery) {
             if (reason.isBlank()) return "اكتب سبب المرتجع الأول"
-            val cum = refund + empShiftRefunds(by)
+            val cum = refundEff + empShiftRefunds(by)
             if (cum > db.settings.returnPinLimit && overrideBy.isBlank()) return "مرتجعاتك في الشيفت ده هتعدّي ${money(db.settings.returnPinLimit)} ج.م — محتاج موافقة المدير بكوده"
         }
         mutate { d ->
@@ -5152,19 +5156,57 @@ class Store(val dir: File = dataDir()) {
                     "مرتجع تالف فاتورة ${ltr("#$invId")}" + (if (reason.isNotBlank()) " ($reason)" else ""), Math.round(lineCost(l) * 100.0) / 100.0, by?.name ?: "")
             }
             val loss = if (failedDelivery) Math.round(deliveryLoss * 100.0) / 100.0 else 0.0
-            val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refund, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy, workDay())
+            val rec = ReturnRec(d.returns.size.toLong() + 1, nowStamp(), today(), inv.id, real, amount, inv.payMethod, red, refundEff, refundMethod, inv.customerId, by?.name ?: "", failedDelivery, loss, reason.trim(), damaged, overrideBy, workDay())
             val exp = if (loss > 0) listOf(Expense(d.nextExpense, today(), "توصيل فاشل", loss, "فاتورة ${ltr("#${inv.id}")}", by?.name ?: "", Pay.CASH, "مندوب التوصيل", by?.id ?: "", nowStamp(), 0L, workDay())) else emptyList()
             val balColl = if (toBalance) listOf(DebtPayment(d.nextCollection, inv.customerId, inv.customerName, nowStamp(), today(), Math.round(refund * 100.0) / 100.0, "balance", by?.name ?: "", "returncredit", "مرتجع فاتورة ${ltr("#${inv.id}")}", workDay = workDay())) else emptyList()
             d.copy(collections = d.collections + balColl, nextCollection = d.nextCollection + balColl.size, items = items, returns = d.returns + rec, nextTxn = d.nextTxn + 1, expenses = d.expenses + exp, nextExpense = d.nextExpense + exp.size,
                 layers = layers, nextLayer = nextL,
                 wastes = d.wastes + wasteAdd,
-                txns = if (refund <= 0 || toBalance) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
-                    amount = -refund, commission = 0.0, total = -refund, seller = by?.name ?: inv.sellerName, lines = 1, workDay = workDay()))
+                txns = if (refundEff <= 0 || toBalance) d.txns else d.txns + Txn(id = d.nextTxn, ts = nowStamp(), invoiceId = inv.id, kind = "return", method = refundMethod,
+                    amount = -refundEff, commission = 0.0, total = -refundEff, seller = by?.name ?: inv.sellerName, lines = 1, workDay = workDay()))
         }
         return writeFailed()
     }
 
-    /** تكلفة سطر: السعر اللي اتسجل وقت البيع، ولو الفاتورة قديمة بسعر الشراء الحالي */
+    /** كام يوم عدّوا من تاريخ (نص ISO) للنهاردة — مدة الاستبدال */
+    fun daysSinceTs(ts: String): Long = try {
+        ChronoUnit.DAYS.between(LocalDate.parse(ts.take(10)), LocalDate.now())
+    } catch (e: Throwable) { 0L }
+
+    /**
+     * استبدال عميل: حركتين — مرتجع للأصناف القديمة وبيعة للأصناف الجديدة، والفرق بس هو اللي بيتحرك في الدرج.
+     * جوّه مدة الاستبدال (من الإعدادات) أي موظف يقدر؛ بعد المدة لازم كود مدير، والاسم بيتسجل على المرتجع.
+     * بيرجع (رقم فاتورة البيع الجديدة، رسالة الخطأ).
+     */
+    fun exchangeItems(oldInvId: Long, picks: List<SaleLine>, newLines: List<SaleLine>, seller: User?, method: String = Pay.CASH, paid: Double = 0.0,
+                      managerCode: String = "", customerId: String = "", reason: String = ""): Pair<Long, String?> {
+        val inv = db.invoices.firstOrNull { it.id == oldInvId && it.status == "sale" } ?: return 0L to "الفاتورة مش موجودة"
+        val real = picks.filter { it.qty > 0 }
+        if (real.isEmpty()) return 0L to "اختار الأصناف الراجعة الأول"
+        if (newLines.isEmpty()) return 0L to "اختار الأصناف الجديدة الأول"
+        val days = daysSinceTs(inv.ts)
+        var mgr = ""
+        if (days > returnDays()) {
+            val m = managerByApprovalPin(managerCode) ?: return 0L to "الاستبدال بعد ${returnDays()} يوم محتاج كود مدير"
+            mgr = m.name
+        }
+        val oldValue = returnValue(inv, real)
+        val newTotal = Math.round(newLines.sumOf { it.total } * 100.0) / 100.0
+        val diff = Math.round((newTotal - oldValue) * 100.0) / 100.0
+        val why = if (reason.isBlank()) "استبدال" else "استبدال: " + reason.trim()
+        // الجديد أغلى أو يساوي: القيمة بتتحول للفاتورة الجديدة (مفيش كاش خارج)، والعميل بيدفع الفرق بس
+        // الجديد أرخص: القديم بيتردّ كاش/تحويل زي أي مرتجع، والجديد بيتحصل بكامل سعره — الصافي = الفرق
+        val retErr = if (diff >= 0) returnItems(oldInvId, real, "exchange", seller, reason = why, overrideBy = mgr)
+                     else returnItems(oldInvId, real, if (Pay.isCash(method)) Pay.CASH else method, seller, reason = why, overrideBy = mgr)
+        if (retErr != null) return 0L to retErr
+        val pre = if (diff >= 0) Math.min(oldValue, newTotal) else 0.0
+        val cashIn = if (diff >= 0) diff else newTotal
+        val id = sell(newLines, seller = seller, method = method, paid = cashIn, prepaid = pre, customerId = customerId, source = "exchange")
+        if (id <= 0L) return 0L to "فاتورة الاستبدال ما اتعملتش — راجع طريقة الدفع والمبلغ (المطلوب ${money(cashIn)} ج.م)"
+        return id to null
+    }
+
+    /** تكلفة سطر: السعر اللي اتسجل وقت البيع، ولو الفاتورة القديمة بسعر الشراء الحالي */
     fun lineCost(l: SaleLine): Double =
         (if (l.cost >= 0) l.cost else (db.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0)) * l.pieces / l.scale
 

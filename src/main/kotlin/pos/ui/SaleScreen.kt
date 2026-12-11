@@ -42,6 +42,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var vSize by remember { mutableStateOf("") }
     var vColor by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
+    // بعد بيع بشيك: (العميل، المبلغ، رقم الفاتورة) — بنسجل الشيك على طول بعد الفاتورة
+    var chequeFor by remember { mutableStateOf<Triple<String, Double, Long>?>(null) }
     var ageAsk by remember { mutableStateOf(false) }   // فيب: حوار تأكيد السن قبل الدفع
     var ageOk by remember { mutableStateOf(false) }    // العميل ١٨ سنة أو أكتر اتأكد في الفاتورة دي
     var stockAsk by remember { mutableStateOf(false) } // مخزون مش كفاية: حوار كود مدير + سبب
@@ -793,7 +795,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     if (showPay) {
-        PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff, onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
+        PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff,
+            chequeOk = user.role == "manager" || user.allows("cheque"), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
@@ -803,8 +806,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val linesNow = cart.toList()
             val discount = store.discountFor(offer, linesNow)
             val finalTotal = total - discount + svc + store.taxAdd(linesNow, discount, svc)
-            val id = store.sell(cart.toList(), seller = user, offer = offer, method = method, paid = received, commission = commission, customerId = customerId, overrideBy = overrideBy, ageCheckedBy = if (ageOk) user.name else "", stockOverrideBy = if (stockOk) stockBy else "", stockOverrideReason = if (stockOk) stockReason else "",
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
+            // الشيك: الفاتورة بتبقى آجل على العميل (الرصيد ماينقصش غير عند التحصيل)، وبعدها بنسجل الشيك
+            val chequeSale = method == "cheque"
+            val sellMethod = if (chequeSale) Pay.CREDIT else method
+            val sellOwed = if (chequeSale) finalTotal else owed
+            val id = store.sell(cart.toList(), seller = user, offer = offer, method = sellMethod, paid = if (chequeSale) 0.0 else received, commission = commission, customerId = customerId, overrideBy = overrideBy, ageCheckedBy = if (ageOk) user.name else "", stockOverrideBy = if (stockOk) stockBy else "", stockOverrideReason = if (stockOk) stockReason else "",
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = sellOwed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
             if (id == 0L) {
                 showPay = false
                 toast(store.writeBlockReason() ?: store.writeFailed() ?: store.minCutProblem(cart.toList()) ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
@@ -814,6 +821,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val notSaved = store.writeFailed()
             if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")?.let { toast(it) }
             autoPrintReceipt(store, id, toast, notSaved)
+            if (chequeSale && customerId.isNotBlank()) chequeFor = Triple(customerId, finalTotal, id)
             if (!Pay.isCash(method) && commission > 0) store.setCommDefault(method, commission)
             if (TableState.bookingId > 0L && TableState.bookingDeposit > 0.004) store.markBookingDepositUsed(TableState.bookingId, id)
             TableState.finishSale(store)
@@ -828,6 +836,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     owed > 0 -> "تمت الفاتورة ${ltr("#$id")} — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
                     Pay.isCash(method) && change > 0 -> "تمت الفاتورة ${ltr("#$id")} — الباقي ${money(change)} ج.م"
                     method == Pay.CREDIT -> "تمت الفاتورة ${ltr("#$id")} — آجل على ${store.customerById(customerId)?.name ?: ""}"
+                    method == "cheque" -> "تمت الفاتورة ${ltr("#$id")} — آجل بشيك على ${store.customerById(customerId)?.name ?: ""}. اكتب رقم الشيك وتاريخه"
                     dv.on -> "تمت فاتورة التوصيل ${ltr("#$id")} — توصيل ${money(dv.fee)} ج.م للمندوب"
                     commission > 0 -> "تمت الفاتورة ${ltr("#$id")} — ${Pay.label(method)} + عمولة ${money(commission)} ج.م"
                     else -> "تمت الفاتورة ${ltr("#$id")} — ${Pay.label(method)}"
@@ -861,6 +870,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         })
     }
 
+    chequeFor?.let { cf ->
+        ChequeReceiveDialog(store, user, toast, onClose = { chequeFor = null },
+            presetCustomer = cf.first, presetAmount = cf.second, presetInvoice = cf.third)
+    }
     if (showInquiry) AccountInquiryDialog(store, onDismiss = { showInquiry = false }, toast = toast)
     if (showReturn) {
         ReturnDialog(store, user, onDismiss = { showReturn = false }) { msg -> showReturn = false; toast(msg) }
@@ -1012,7 +1025,7 @@ internal fun ResultRow(item: Item, onClick: (Int) -> Unit) {
 class DeliveryInfo(val on: Boolean = false, val fee: Double = 0.0, val phone: String = "", val name: String = "", val bal: Double = 0.0)
 
 @Composable
-private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, service: Double, servicePct: Double, discountOff: Boolean = false, onDismiss: () -> Unit,
+private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, service: Double, servicePct: Double, discountOff: Boolean = false, chequeOk: Boolean = false, onDismiss: () -> Unit,
                       onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo, Double, Double) -> Unit,
                       onSplit: (List<PayPart>, Double, Offer?, String, String, DeliveryInfo) -> Unit) {
     var dOn by remember { mutableStateOf(false) }
@@ -1101,7 +1114,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     val splitRem = Math.round((finalTotal - prepaidDep - balApplied - splitParts.sumOf { it.amount }) * 100.0) / 100.0
     val splitOwed = if (splitOn && splitRem > 0.004) splitRem else 0.0
     val splitOver = splitOn && splitRem < -0.004
-    val needCust = if (splitOn) splitOwed > 0.004 else credit || (partial && askCredit == true)
+    // الشيك بيمشي على حساب العميل (الرصيد ماينقصش غير عند التحصيل) فمحتاج عميل زيه زي الآجل
+    val needCust = if (splitOn) splitOwed > 0.004 else credit || method == "cheque" || (partial && askCredit == true)
     val owedAmt = if (splitOn) splitOwed else if (credit) finalTotal else if (partial) short else 0.0
     val overL = needCust && customerId.isNotBlank() && store.overLimit(customerId, owedAmt)
     LaunchedEffect(short > 0) { if (short <= 0) askCredit = null }
@@ -1227,7 +1241,9 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         else { method = m; splitOn = false; byPersons = false }
                     },
                     cashLabel = Pay.label(Pay.CASH),
-                    extra = listOf(Pay.CREDIT to Pay.label(Pay.CREDIT), "split" to "مقسّم", "persons" to "أفراد"),
+                    extra = listOf(Pay.CREDIT to Pay.label(Pay.CREDIT)) +
+                        (if (chequeOk) listOf("cheque" to "شيك") else emptyList()) +
+                        listOf("split" to "مقسّم", "persons" to "أفراد"),
                     columns = 3
                 )
                 Spacer(Modifier.height(dp(6)))

@@ -569,6 +569,19 @@ data class ChangeCarrySum(
     val any: Boolean get() = credit > 0.004 || pending > 0.004 || settled > 0.004
 }
 
+/**
+ * ملخص نسخة احتياطية: الأرقام اللي جواها — عشان المدير يشوفها قبل ما يسترجع،
+ * وبعد الاسترجاع نقارنها باللي على الجهاز ونتأكد إنها رجعت زي ما هي.
+ */
+@Serializable
+data class BackupInfo(
+    val file: String = "", val whenTs: String = "", val sizeKb: Long = 0,
+    val invoices: Int = 0, val salesTotal: Double = 0.0, val items: Int = 0,
+    val customers: Int = 0, val shifts: Int = 0, val lastInvoiceTs: String = ""
+) {
+    val numbers: String get() = "$invoices فاتورة · ${money(salesTotal)} ج.م · $items صنف · $customers عميل · $shifts وردية"
+}
+
 /** نتيجة تدقيق الكاش: سطر واحد لكل فلوس اتحركت من غير تفسير أو من غير اسم */
 @Serializable
 data class CashAuditRow(

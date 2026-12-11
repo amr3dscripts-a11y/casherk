@@ -360,6 +360,52 @@ class Store(val dir: File = dataDir()) {
         return "مفيش نسخة سليمة على الجهاز"
     }
 
+    /** ملخص نسخة من نص JSON — الأرقام اللي هترجع لو استرجعناها */
+    fun backupInfoOf(text: String, name: String = "", sizeKb: Long = 0): BackupInfo? = try {
+        val d = json.decodeFromString(Db.serializer(), text)
+        val sales = d.invoices.filter { it.status == "sale" }
+        BackupInfo(name, nowStamp(), sizeKb, d.invoices.size,
+            Math.round(sales.sumOf { it.total } * 100.0) / 100.0, d.items.size, d.customers.size, d.shifts.size,
+            d.invoices.mapNotNull { it.ts }.maxOrNull() ?: "")
+    } catch (_: Throwable) { null }
+
+    /** أرقام الجهاز دلوقتي بنفس الشكل — للمقارنة قبل/بعد الاسترجاع */
+    fun liveSummary(): BackupInfo {
+        val sales = db.invoices.filter { it.status == "sale" }
+        return BackupInfo("shop.json", nowStamp(), 0, db.invoices.size,
+            Math.round(sales.sumOf { it.total } * 100.0) / 100.0, db.items.size, db.customers.size, db.shifts.size,
+            db.invoices.mapNotNull { it.ts }.maxOrNull() ?: "")
+    }
+
+    /** كل النسخ المحلية بملخصها، الأحدث الأول */
+    fun localBackupList(limit: Int = 12): List<BackupInfo> =
+        localBackups().take(limit).mapNotNull { f ->
+            try {
+                val info = backupInfoOf(f.readText(), f.name, f.length() / 1024) ?: return@mapNotNull null
+                val stamp = java.time.Instant.ofEpochMilli(f.lastModified())
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().replace("T", " ").take(16)
+                info.copy(whenTs = stamp)
+            } catch (_: Throwable) { null }
+        }
+
+    /** نسخة محلية دلوقتي بالاسم والوقت — من غير ما تستنى الساعة */
+    fun backupNowLocal(): String? {
+        return try {
+            val bdir = File(dir, "backups").also { it.mkdirs() }
+            val name = "shop-" + nowStamp().replace(":", "").replace("T", "-").take(15) + ".json"
+            val f = File(bdir, name)
+            writeDurable(f, json.encodeToString(Db.serializer(), db))
+            null
+        } catch (t: Throwable) { "النسخة ما اتعملتش (" + (t.message ?: t.javaClass.simpleName) + ")" }
+    }
+
+    /** استرجاع من نسخة محلية بالاسم */
+    fun restoreFromLocal(name: String): String? {
+        val f = localBackups().firstOrNull { it.name == name } ?: return "النسخة مش موجودة"
+        val txt = try { f.readText() } catch (t: Throwable) { return "مقدرتش أقرا النسخة" }
+        return restoreFrom(txt)
+    }
+
     /** بداية محل جديد: الملف القديم بيتحفظ جنبه */
     fun startFresh() {
         synchronized(lock) {

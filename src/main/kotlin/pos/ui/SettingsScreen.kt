@@ -670,6 +670,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(14)))
         BackupCard(store, toast)
         Spacer(Modifier.height(dp(14)))
+        LocalBackupsCard(store, toast)
+        Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
             Text(
                 "ملاحظة: الإعدادات دي للمحل كله، وأي حد بيدخل بحساب مدير يقدر يغيرها. الفواتير القديمة محتفظة بطريقتها زي ما كانت.",

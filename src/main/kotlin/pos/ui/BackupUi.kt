@@ -108,6 +108,65 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
     }
 }
 
+/**
+ * النسخ المحلية على الجهاز: نسخة دلوقتي، وكل نسخة بأرقامها، واسترجاع بمعاينة قبل التأكيد.
+ * الاسترجاع المتجرب: بيقول أرقام النسخة وأرقام الجهاز قبل ما يستبدل، وبعدها بيقول اللي رجع.
+ */
+@Composable
+fun LocalBackupsCard(store: Store, toast: (String) -> Unit) {
+    var tick by remember { mutableStateOf(0) }
+    var pick by remember { mutableStateOf<pos.data.BackupInfo?>(null) }
+    val list = remember(tick, store.db.invoices.size, store.db.items.size, store.db.shifts.size) { store.localBackupList(6) }
+    val live = store.liveSummary()
+    CardBox(Modifier.fillMaxWidth()) {
+        Text("النسخ المحلية على الجهاز", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Spacer(Modifier.height(dp(6)))
+        Text("نسخة كاملة بتتحفظ على الجهاز كل ساعة وكل يوم، وبتتحفظ كمان قبل أي استرجاع. الاسترجاع بيوريك أرقام النسخة وأرقام الجهاز قبل ما يستبدل.",
+            color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        Spacer(Modifier.height(dp(10)))
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+            GhostBtn("نسخة دلوقتي", {
+                val err = store.backupNowLocal()
+                toast(err ?: "اتعملت نسخة على الجهاز")
+                tick++
+            }, Modifier.width(dp(200)), height = 52)
+            Text("الجهاز دلوقتي: " + live.numbers, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(10)))
+        list.forEach { b ->
+            Row(Modifier.fillMaxWidth().padding(vertical = dp(3)), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(b.whenTs, color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(150)))
+                Text(b.numbers, color = Pal.ink, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+                Text("${b.sizeKb} ك.ب", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.width(dp(90)))
+                GhostBtn("استرجاع", { pick = b }, Modifier.width(dp(130)), height = 44)
+            }
+        }
+        if (list.isEmpty()) Text("مفيش نسخ محلية لسه — اضغط «نسخة دلوقتي».", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+    }
+    val p = pick
+    if (p != null) {
+        WideAlertDialog(width = 640,
+            onDismissRequest = { pick = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "استرجع", onClick = {
+                    val err = store.restoreFromLocal(p.file)
+                    pick = null
+                    tick++
+                    toast(err ?: ("رجعت النسخة — الجهاز دلوقتي: " + store.liveSummary().numbers))
+                }) { Text("استرجع", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+            },
+            dismissButton = { TextButton(onClick = { pick = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("استرجاع نسخة؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(600)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("النسخة (${p.whenTs}): ${p.numbers}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("الجهاز دلوقتي: ${live.numbers}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("لو استرجعت، بيانات الجهاز هتتبدل بالنسخة. بنحتفظ بالحالي في ملف جنبه (shop-before-restore) لو حبيت ترجع.", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                }
+            })
+    }
+}
+
 /** معاينة نسخة: (تاريخ آخر فاتورة، عدد الفواتير) من نص JSON */
 private fun backupPreview(text: String): Pair<String, Int> = try {
     val o = kotlinx.serialization.json.Json.parseToJsonElement(text).jsonObject

@@ -842,7 +842,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
     if (showPay) {
         PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff,
-            chequeOk = (user.role == "manager" || user.allows("cheque")) && store.isMethodOn(Pay.CHEQUE), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep ->
+            chequeOk = (user.role == "manager" || user.allows("cheque")) && store.isMethodOn(Pay.CHEQUE), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep, keepKind ->
+            // رصيد على العميل محتاج عميل معروف، وإلا الفكة تتسجل معلّقة — مفيش مبلغ يضيع
+            if (keep > 0.004 && keepKind == "credit" && customerId.isBlank()) {
+                toast("اختار العميل اللي هيتسجل باسمه الرصيد، أو خلّي الباقي معلّق على المحل.")
+                return@PayDialog
+            }
             val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
@@ -857,7 +862,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val sellMethod = if (chequeSale) Pay.CREDIT else method
             val sellOwed = if (chequeSale) finalTotal else owed
             val id = store.sell(cart.toList(), seller = user, offer = offer, method = sellMethod, paid = if (chequeSale) 0.0 else received, commission = commission, customerId = customerId, overrideBy = overrideBy, ageCheckedBy = if (ageOk) user.name else "", stockOverrideBy = if (stockOk) stockBy else "", stockOverrideReason = if (stockOk) stockReason else "",
-                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = sellOwed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
+                delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = sellOwed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0, changeGiven = if (keep > 0.004) 0.0 else -1.0)
             if (id == 0L) {
                 showPay = false
                 toast(store.writeBlockReason() ?: store.writeFailed() ?: store.sellNumProblem(cart.toList()) ?: store.minCutProblem(cart.toList()) ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
@@ -865,7 +870,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
             // حفظ فشل = مفيش «تمت الفاتورة»: الكاشير لازم يعرف إنها في الذاكرة بس
             val notSaved = store.writeFailed()
-            if (keep > 0.004 && customerId.isNotBlank()) store.addAdvance(customerId, keep, Pay.CASH, user, "change", "فكة فاتورة ${ltr("#$id")}")?.let { toast(it) }
+            if (keep > 0.004) store.carryChange(id, keep, if (keepKind == "credit") "credit" else "pending", customerId, user)?.let { toast(it) }
             autoPrintReceipt(store, id, toast, notSaved)
             if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
             if (chequeSale && customerId.isNotBlank()) chequeFor = Triple(customerId, finalTotal, id)
@@ -878,7 +883,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             toast(
                 if (notSaved != null) "⚠ الفاتورة ${ltr("#$id")} اتسجلت في الذاكرة بس ومش محفوظة على القرص: $notSaved"
                 else when {
-                    keep > 0.004 && customerId.isNotBlank() -> "تمت الفاتورة ${ltr("#$id")} — الفكة ${money(keep)} ج.م اتضافت لرصيد ${store.customerById(customerId)?.name ?: ""}، رصيده دلوقتي ${money(store.custCredit(customerId))} ج.م"
+                    keep > 0.004 && keepKind == "credit" -> "تمت الفاتورة ${ltr("#$id")} — الفكة ${money(keep)} ج.م اتضافت لرصيد ${store.customerById(customerId)?.name ?: ""}، رصيده دلوقتي ${money(store.custCredit(customerId))} ج.م"
+                    keep > 0.004 -> "تمت الفاتورة ${ltr("#$id")} — الفكة ${money(keep)} ج.م معلّقة على المحل لحد ما العميل يجي ياخدها"
                     dv.bal > 0 && owed - dv.bal < 0.005 -> "تمت الفاتورة ${ltr("#$id")} — اتخصم ${money(dv.bal)} ج.م من رصيد ${store.customerById(customerId)?.name ?: ""}"
                     owed > 0 -> "تمت الفاتورة ${ltr("#$id")} — دخل الدرج ${money(finalTotal - owed)} والباقي ${money(owed)} ج.م آجل على ${store.customerById(customerId)?.name ?: ""}"
                     Pay.isCash(method) && change > 0 -> "تمت الفاتورة ${ltr("#$id")} — الباقي ${money(change)} ج.م"
@@ -1074,7 +1080,7 @@ class DeliveryInfo(val on: Boolean = false, val fee: Double = 0.0, val phone: St
 
 @Composable
 private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isManager: Boolean, service: Double, servicePct: Double, discountOff: Boolean = false, chequeOk: Boolean = false, onDismiss: () -> Unit,
-                      onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo, Double, Double) -> Unit,
+                      onConfirm: (Double, Offer?, String, Double, String, String, DeliveryInfo, Double, Double, String) -> Unit,
                       onSplit: (List<PayPart>, Double, Offer?, String, String, DeliveryInfo) -> Unit) {
     var dOn by remember { mutableStateOf(false) }
     var dFee by remember { mutableStateOf("") }
@@ -1092,6 +1098,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var newPhone by remember { mutableStateOf("") }
     var askCredit by remember { mutableStateOf<Boolean?>(null) }
     var keepChange by remember { mutableStateOf(false) }   // سيب الباقي رصيد للعميل
+    var keepPending by remember { mutableStateOf(false) } // سيب الباقي معلّق على المحل لحد ما العميل يجي ياخده
     var splitOn by remember { mutableStateOf(false) }
     // تقسيم الفاتورة على أفراد: كل فرد بطريقته، والفاتورة تفضل واحدة
     var byPersons by remember { mutableStateOf(false) }
@@ -1126,7 +1133,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     var scanRaw by remember { mutableStateOf("") }
     var useBal by remember { mutableStateOf(true) }
     val credAvail = if (customerId.isNotBlank()) store.custCredit(customerId) else 0.0
-    val balApplied = if (useBal && !keepChange && !credit && (cash || splitOn || byPersons)) Math.round(Math.min(credAvail, (finalTotal - prepaidDep).coerceAtLeast(0.0)) * 100.0) / 100.0 else 0.0
+    val balApplied = if (useBal && !keepChange && !keepPending && !credit && (cash || splitOn || byPersons)) Math.round(Math.min(credAvail, (finalTotal - prepaidDep).coerceAtLeast(0.0)) * 100.0) / 100.0 else 0.0
     val due = Math.round((finalTotal - prepaidDep - balApplied) * 100.0) / 100.0 + if (dOn && cash) feeVal else 0.0
     val defaultReceived = if (due % 1.0 == 0.0) due.toInt().toString() else due.toString()
     val received = receivedRaw ?: defaultReceived
@@ -1138,8 +1145,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     LaunchedEffect(method) { commRaw = null }
     val r = if (cash) (received.toDoubleOrNull() ?: 0.0) else finalTotal
     val change = r - due
-    val keepAmt = if (keepChange && cash && !splitOn && change > 0.004) Math.round(change * 100.0) / 100.0 else 0.0
-    LaunchedEffect(change > 0.004) { if (change <= 0.004) keepChange = false }
+    val keepAmt = if ((keepChange || keepPending) && cash && !splitOn && change > 0.004) Math.round(change * 100.0) / 100.0 else 0.0
+    LaunchedEffect(change > 0.004) { if (change <= 0.004) { keepChange = false; keepPending = false } }
     /** ناقص كام من المطلوب: الكاش لازم يغطي الفاتورة كاملة، مفيش بيع بكاش ناقص */
     val short = if (cash && change < -0.005) Math.round(-change * 100.0) / 100.0 else 0.0
     val partial = cash && short > 0 && r > 0.004
@@ -1243,7 +1250,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 busy = true
                 if (byPersons) onSplit(personParts, balApplied, offer, if (balApplied > 0.004) customerId else "", ovBy, dInfo)
                 else if (splitOn) onSplit(splitParts, splitOwed + balApplied, offer, if (splitOwed > 0.004 || balApplied > 0.004) customerId else "", ovBy, dInfo)
-                else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004 || keepAmt > 0) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied, keepAmt)
+                else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004 || keepAmt > 0) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied, keepAmt, if (keepPending) "pending" else if (keepChange) "credit" else "")
             }) {                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked || busy) Pal.ink2 else Pal.tealDeep)
             }
         },
@@ -1509,11 +1516,22 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                         }
                         if (cash && !splitOn && change > 0.004) {
                             Spacer(Modifier.height(dp(8)))
-                            Chip("سيب الباقي (${money(Math.round(change * 100.0) / 100.0)} ج.م) رصيد للعميل", keepChange, { keepChange = !keepChange }, Modifier.fillMaxWidth())
+                            // الباقي بالقرش بالظبط: مفيش تقريب. والكاشير بيقول الفكة رايحة فين
+                            Text("الباقي بالقرش بالظبط — مفيش تقريب. الفكة رايحة فين؟", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            Spacer(Modifier.height(dp(6)))
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                Chip("أرجّعله الفكة كاش", !keepChange && !keepPending, { keepChange = false; keepPending = false }, Modifier.weight(1f))
+                                Chip("رصيد على العميل", keepChange, { keepChange = true; keepPending = false }, Modifier.weight(1f))
+                                Chip("معلّق — هياخده بعدين", keepPending, { keepPending = true; keepChange = false }, Modifier.weight(1f))
+                            }
                             if (keepChange) {
                                 Spacer(Modifier.height(dp(4)))
                                 Text("الباقي مش هيتدفع للعميل: هيتسجل رصيد في حسابه ويتخصم من فاتورته الجاية. اختار العميل:", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 CustBlock(0.0)
+                            }
+                            if (keepPending) {
+                                Spacer(Modifier.height(dp(4)))
+                                Text("الباقي هيفضل في الدرج معلّق باسم العميل، وبيبان في تقفيل اليوم والوردية لحد ما يتسلّم.", color = Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                             }
                         }
                     }

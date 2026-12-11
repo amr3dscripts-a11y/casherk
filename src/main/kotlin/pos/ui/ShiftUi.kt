@@ -150,6 +150,8 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                     HLine()
                     Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
+                    val pend = store.pendingChangeCarries().sumOf { it.amount }
+                    if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
                     val v = r.variance
                     Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
@@ -187,6 +189,8 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: ()
                 if (f.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(f.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                 HLine()
                 Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
+                val pend = store.pendingChangeCarries().sumOf { it.amount }
+                if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 if (sh.auto) Text("اتقفلت من غير جرد — مفيش عدّ فعلي يتقارن.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 else if (sh.closed) {
                     if (sh.closedBy.isNotBlank()) Text("اتقفلت بواسطة المدير ${sh.closedBy}", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

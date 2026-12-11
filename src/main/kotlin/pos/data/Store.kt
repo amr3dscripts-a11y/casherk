@@ -3002,7 +3002,9 @@ class Store(val dir: File = dataDir()) {
         val exp = db.expenses.filter { inW(it.ts) && it.paidFrom == Pay.CASH && it.reversalOf == 0L }.sumOf { it.amount }
         val takes = db.cashTakes.filter { inW(it.ts) }.sumOf { it.amount }
         val deposits = db.drawerDeposits.filter { inW(it.ts) }.sumOf { it.amount }
-        val expected = openFloat + cashSales - refunds + coll - exp - takes + deposits
+        // تسليم فكة معلّقة: الفلوس كانت في الدرج وطلعت للعميل، فبتقلل المتوقع
+        val carryOut = db.changeCarries.filter { it.kind == "pending" && it.settled && inW(it.settledTs) }.sumOf { it.amount }
+        val expected = openFloat + cashSales - refunds + coll - exp - takes + deposits - carryOut
         val dl = db.returns.filter { inW(it.ts) && it.failedDelivery }.sumOf { it.deliveryLoss }
         return Shift(0, "", "", start, openFloat, end, 0.0, expected, 0.0, false, false, cashSales, refunds, coll, exp, byM, sales.size, dl, cashTakes = takes, cashDeposits = deposits)
     }
@@ -3031,6 +3033,9 @@ class Store(val dir: File = dataDir()) {
         }
         db.drawerDeposits.filter { dayKey(it.workDay, it.ts.take(10)) == day }.forEach { dp ->
             out += DrawerMove(dp.ts, "إيداع", if (dp.note.isNotBlank()) dp.note else "إيداع في الدرج", dp.amount, dp.byName, tag(shiftOf(dp.ts)))
+        }
+        db.changeCarries.filter { it.kind == "pending" && it.settled && it.settledTs.take(10) == day }.forEach { c ->
+            out += DrawerMove(c.settledTs, "تسليم فكة معلّقة", "فاتورة ${ltr("#${c.invoiceId}")}", -c.amount, c.settledByName, tag(shiftOf(c.settledTs)))
         }
         return out.sortedBy { it.ts }
     }
@@ -5026,6 +5031,60 @@ class Store(val dir: File = dataDir()) {
     /** مصروفات من غير مشتريات البضاعة (دي ليها صفحة لوحدها) */
     fun expensesOnly(date: String = reportDay()): List<Expense> = expensesOf(date).filter { it.purchaseId == 0L }
     fun creditOf(supplierId: String): Double = db.supCredits.filter { it.supplierId == supplierId }.sumOf { it.amount }
+
+    // ---------- ترحيل الباقي: الفكة اللي مش بتترد كاش ----------
+    fun changeCarries(): List<ChangeCarry> = db.changeCarries.sortedByDescending { it.id }
+    fun changeCarriesOf(day: String = reportDay()): List<ChangeCarry> =
+        db.changeCarries.filter { dayKey(it.workDay, it.ts.take(10)) == day }
+    /** اللي لسه معلّق على المحل ولسه مااتسلّمش */
+    fun pendingChangeCarries(): List<ChangeCarry> = db.changeCarries.filter { it.kind == "pending" && !it.settled }.sortedByDescending { it.id }
+
+    /** ملخص ترحيل الباقي: رصيد على العملاء + معلّق لسه + اللي اتسلّم النهاردة */
+    fun changeCarrySummary(day: String = reportDay()): ChangeCarrySum {
+        fun r2(v: Double) = Math.round(v * 100.0) / 100.0
+        val rows = changeCarriesOf(day)
+        val credit = rows.filter { it.kind == "credit" }
+        val pend = rows.filter { it.kind == "pending" }
+        val done = db.changeCarries.filter { it.kind == "pending" && it.settled && it.settledTs.take(10) == day }
+        return ChangeCarrySum(
+            credit = r2(credit.sumOf { it.amount }), creditCount = credit.size,
+            pending = r2(pend.filter { !it.settled }.sumOf { it.amount }), pendingCount = pend.count { !it.settled },
+            settled = r2(done.sumOf { it.amount }), settledCount = done.size
+        )
+    }
+
+    /**
+     * ترحيل الباقي: الفكة مش بتترد كاش — يا رصيد على العميل، يا معلّقة على المحل لحد ما يجي ياخدها.
+     * المبلغ بالقرش بالظبط: مفيش تقريب.
+     */
+    fun carryChange(invoiceId: Long, amount0: Double, kind: String, customerId: String = "", by: User? = null, note: String = ""): String? {
+        beginWrite()?.let { return it }
+        val amount = Math.round(amount0 * 100.0) / 100.0
+        if (amount <= 0.004) return "مفيش باقي يترحّل"
+        if (amount > 100_000) return "المبلغ كبير بشكل غريب"
+        if (kind == "credit") {
+            if (customerId.isBlank()) return "اختار العميل اللي هيتسجل باسمه الرصيد"
+            addAdvance(customerId, amount, Pay.CASH, by, "change", "فكة فاتورة ${ltr("#$invoiceId")}")?.let { return it }
+        } else if (kind != "pending") return "نوع الترحيل مش معروف"
+        val c = if (customerId.isNotBlank()) customerById(customerId) else null
+        mutate { d -> d.copy(
+            changeCarries = d.changeCarries + ChangeCarry(d.nextChangeCarry, nowStamp(), workDay(), invoiceId, amount, kind,
+                c?.id ?: "", c?.name ?: "", by?.name ?: "", note.trim()),
+            nextChangeCarry = d.nextChangeCarry + 1) }
+        return writeFailed()
+    }
+
+    /** تسليم الفكة المعلّقة للعميل: بتخرج من الدرج، وبتتسجل بمين وامتى */
+    fun settleChangeCarry(id: Long, by: User?): String? {
+        beginWrite()?.let { return it }
+        val c = db.changeCarries.firstOrNull { it.id == id } ?: return "الترحيل مش موجود"
+        if (c.kind != "pending") return "ده رصيد على العميل — بيتصرف من شاشة العميل"
+        if (c.settled) return "الترحيل ده اتسلّم قبل كده"
+        if (by != null && !by.allows("customers")) return "تسليم الفكة المعلّقة مش مسموحلك — كلم المدير"
+        cashOutBlocked(c.amount, "تسليم الفكة")?.let { return it }
+        mutate { d -> d.copy(changeCarries = d.changeCarries.map { if (it.id == id) it.copy(settledTs = nowStamp(), settledByName = by?.name ?: "") else it }) }
+        return writeFailed()
+    }
 
     // ---------- مستحقات الموردين (احنا علينا) ----------
     /** المدفوع على فاتورة شراء من دفعات السداد */

@@ -39,6 +39,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
     var showLog by remember { mutableStateOf(false) }
     var showCashTake by remember { mutableStateOf(false) }
     var showClothes by remember { mutableStateOf(false) }
+    var showCarry by remember { mutableStateOf(false) }   // الفكة المعلّقة على المحل
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader(if (isManager) "آخر اليوم" else "مبيعاتي النهاردة", dateAr()) {
@@ -108,9 +109,28 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
             }
             Spacer(Modifier.height(dp(14)))
         }
+        // ترحيل الباقي: الفكة اللي بقت رصيد على العملاء أو معلّقة على المحل — بتظهر في التقفيل
+        val cs = store.changeCarrySummary()
+        if (cs.any) {
+            CardBox(Modifier.fillMaxWidth(), color = if (cs.pending > 0.004) Pal.amberSoft else Pal.white,
+                border = if (cs.pending > 0.004) Pal.amber else Pal.hair) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ترحيل الباقي", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        Text("رصيد على العملاء ${money(cs.credit)} ج.م (${cs.creditCount})" +
+                            (if (cs.pending > 0.004) " · معلّق على المحل ${money(cs.pending)} ج.م (${cs.pendingCount} فاتورة) — مش حق المحل" else " · مفيش معلّق") +
+                            (if (cs.settled > 0.004) " · اتسلّم النهاردة ${money(cs.settled)} ج.م (${cs.settledCount})" else "") +
+                            " · الباقي بالقرش بالظبط: مفيش تقريب",
+                            color = if (cs.pending > 0.004) Pal.red else Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    }
+                    if (cs.pendingCount > 0) GhostBtn("المعلّق (${cs.pendingCount})", { showCarry = true }, Modifier.width(dp(200)), height = 50)
+                }
+            }
+            Spacer(Modifier.height(dp(14)))
+        }
         val methodTotals = store.methodTotals()
         // الدرج بيتحسب بالمقبوض كاش ناقص اللي اتردّ كاش فعلًا (حتى لو الفاتورة كانت تحويل)
-        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH)
+        val cashTotal = methodTotals.filter { Pay.isCash(it.method) }.sumOf { it.total } + store.returnedOrig(Pay.CASH) - store.drawerRefunds() + store.collectedVia(Pay.CASH) - cs.settled
         val transferTotal = methodTotals.filterNot { Pay.isCash(it.method) }.sumOf { it.total } +
             Pay.all.filterNot { Pay.isCash(it) }.sumOf { store.returnedOrig(it) - store.refundsVia(it) }
         val commTotal = store.commissionOf()
@@ -278,6 +298,44 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
     if (showLog) TxnDialog(store, onDismiss = { showLog = false })
     if (showCashTake) CashTakeDialog(store, user, toast, onDismiss = { showCashTake = false })
     if (showClothes) ClothesTicketsDialog(store, onDismiss = { showClothes = false })
+    if (showCarry) PendingChangeDialog(store, user, toast, onDismiss = { showCarry = false })
+}
+
+/**
+ * الفكة المعلّقة: فلوس في الدرج ومش حق المحل. بتتسلّم للعميل وتتسجل باسم اللي سلّمها ووقتها،
+ * وبتخرج من الدرج فورًا (نفس حساب الوردية).
+ */
+@Composable
+private fun PendingChangeDialog(store: Store, user: User, toast: (String) -> Unit, onDismiss: () -> Unit) {
+    val rows = store.pendingChangeCarries()
+    val total = rows.sumOf { it.amount }
+    WideAlertDialog(width = 900,
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("الفكة المعلّقة (${rows.size})", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(840)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("${rows.size} فاتورة · ${money(total)} ج.م في الدرج ومش حق المحل. بتتسلّم للعميل وتتسجل باسم اللي سلّمها.",
+                    color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Box(Modifier.heightIn(max = dp(380)).verticalScroll(rememberScrollState())) {
+                    Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                        rows.forEach { c ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = dp(6), vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                                Text("فاتورة " + ltr("#" + c.invoiceId), color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(130)))
+                                Text(money(c.amount) + " ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)))
+                                Text(c.ts.take(16), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(170)))
+                                Text(c.byName + (if (c.customerName.isNotBlank()) " · " + c.customerName else ""), color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+                                GhostBtn("اتسلّمت", {
+                                    val err = store.settleChangeCarry(c.id, user)
+                                    toast(err ?: "اتسلّمت ${money(c.amount)} ج.م للعميل — خرجت من الدرج")
+                                }, Modifier.width(dp(150)), height = 46)
+                            }
+                        }
+                        if (rows.isEmpty()) Text("مفيش فكة معلّقة — الدرج كله حق المحل", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
+            }
+        })
 }
 
 /**

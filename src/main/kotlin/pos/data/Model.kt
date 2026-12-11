@@ -540,6 +540,35 @@ data class ClothesTicket(
     val hasDiff: Boolean get() = Math.abs(diff) > 0.004
 }
 
+/**
+ * ترحيل الباقي: فكة مش بتترد كاش. يا رصيد على العميل (credit) يا معلّقة على المحل (pending)
+ * لحد ما العميل ييجي ياخدها — والاتنين بيبانوا في تقفيل اليوم وتقفيل الوردية.
+ * المبلغ بالقرش بالظبط: مفيش تقريب.
+ */
+@Serializable
+data class ChangeCarry(
+    val id: Long = 0, val ts: String = "", val workDay: String = "",
+    val invoiceId: Long = 0, val amount: Double = 0.0,
+    val kind: String = "pending",            // pending = معلّق على المحل · credit = رصيد على العميل
+    val customerId: String = "", val customerName: String = "",
+    val byName: String = "", val note: String = "",
+    val settledTs: String = "", val settledByName: String = ""
+) {
+    val settled: Boolean get() = settledTs.isNotBlank()
+    val label: String get() = if (kind == "credit") "رصيد على العميل" else "معلّق على المحل"
+}
+
+/** ملخص ترحيل الباقي في يوم: اللي بقى رصيد على العملاء، واللي لسه معلّق، واللي اتسلّم النهاردة */
+@Serializable
+data class ChangeCarrySum(
+    val credit: Double = 0.0, val creditCount: Int = 0,
+    val pending: Double = 0.0, val pendingCount: Int = 0,
+    val settled: Double = 0.0, val settledCount: Int = 0
+) {
+    val total: Double get() = credit + pending
+    val any: Boolean get() = credit > 0.004 || pending > 0.004 || settled > 0.004
+}
+
 /** تقفيل يوم الملابس: اللي اتباع بالتيكيتات، والفرق، والمرتجعات والاستبدال والرصيد */
 @Serializable
 data class ClothesDayClose(
@@ -931,6 +960,8 @@ data class Db(
     val goldWastes: List<GoldWaste> = emptyList(),   // هالك الذهب بالجرام لكل عيار (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val clothesTickets: List<ClothesTicket> = emptyList(),   // تيكيتات بيع الملابس (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextClothesTicket: Long = 1,
+    val changeCarries: List<ChangeCarry> = emptyList(),   // ترحيل الباقي: فكة بقت رصيد أو معلّقة (إضافة جديدة — النسخ القديمة بتتجاهلها)
+    val nextChangeCarry: Long = 1,
     val rolls: List<Roll> = emptyList(),   // لفات الكهربا (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextRoll: Long = 1,
     val nextCount: Long = 1,

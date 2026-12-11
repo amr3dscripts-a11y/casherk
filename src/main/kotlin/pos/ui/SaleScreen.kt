@@ -317,7 +317,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     val inv = clothesTicketFor
                     Thread {
                         ticks.forEach { t ->
-                            val img = pos.print.ClothesSlip.slip(t, store.db.settings.shopName, inv)
+                            val img = pos.print.ClothesSlip.slip(t, store.db.settings.shopName, inv, store.returnDays())
                             pos.print.Printers.print(img, store.db.settings, label = true, silent = false)
                         }
                     }.start()

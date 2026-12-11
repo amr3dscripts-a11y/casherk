@@ -60,7 +60,7 @@ object ClothesSlip {
     }
 
     /** تيكيت لسطر ملابس واحد */
-    fun slip(t: ClothesTicket, shopName: String, invoiceNo: Long): BufferedImage {
+    fun slip(t: ClothesTicket, shopName: String, invoiceNo: Long, returnDays: Int = 14): BufferedImage {
         val W = Receipt.WIDTH_PX
         val m = 22
         val right = W - m
@@ -94,7 +94,7 @@ object ClothesSlip {
             y += 30
         }
         g.fillRect(m, y, W - m * 2, 2); y += 24
-        drawCenter(g, "التيكيت ده لازم للمرتجع خلال " + "14" + " يوم — استبدال أو رصيد", W / 2, y, 15f, false)
+        drawCenter(g, "التيكيت ده لازم للمرتجع خلال " + returnDays + " يوم — استبدال أو رصيد", W / 2, y, 15f, false)
         y += 22
         drawCenter(g, "رقم التيكيت " + t.no, W / 2, y, 15f, false)
         g.dispose()

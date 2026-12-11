@@ -112,7 +112,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         confirmButton = { PrimaryBtn("قفل", { gramOpen = false }, Modifier.width(dp(140)), height = 50) },
         title = { Text("رصيد الجرامات بالعيار", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth()) {
                 if (gramRows.isEmpty()) Text("مفيش قطع ذهب مسجل لها عيار ووزن. افتح القطعة واكتب عيارها ووزنها الأول.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                 else {
                     Text("وزن القطع اللي في المحل من النظام، والكسر اللي في المحل، وهالك الجرامات المسجل، واللي اتعده في الجرد الشغال (لو فيه جرد فاتح) والفرق. الجرامات = وزن القطعة × الكمية.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)

@@ -4718,6 +4718,19 @@ class Store(val dir: File = dataDir()) {
      * قاعدة أمر: مفيش بيع بمخزون سالب.
      * بيرجع رسالة المشكلة لأول صنف مش متاح (بالمخزون الفعلي مش المحجوز)، أو null لو كله متاح.
      */
+    /** أقل قص للسلك بالمتر: متر واحد (١٠٠ سم). الأمتار بتتخزن بالسنتيمتر */
+    fun minCutCm(): Int = 100
+
+    /** أقل من حد القص؟ بيرجع سبب للكاشير، أو null لو كله سليم */
+    fun minCutProblem(lines: List<SaleLine>): String? {
+        lines.forEach { l ->
+            val it0 = db.items.firstOrNull { it.id == l.itemId } ?: return@forEach
+            if (it0.unitType == "m" && l.pieces in 1 until minCutCm())
+                return "أقل قص في «" + it0.name + "» متر واحد — الكمية " + fmtQ(l.pieces, it0.scale) + " " + it0.unitWord
+        }
+        return null
+    }
+
     fun stockSaleProblem(lines: List<SaleLine>): String? {
         val need = LinkedHashMap<String, Int>()
         lines.forEach { l ->
@@ -4737,6 +4750,7 @@ class Store(val dir: File = dataDir()) {
                         stockOverrideBy: String = "", stockOverrideReason: String = "", ageCheckedBy: String = "", changeGiven: Double = -1.0): Long {
         if (lines.isEmpty()) return 0
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
+        if (minCutProblem(lines) != null) return 0
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {
             if (stockSaleProblem(lines) != null) return 0
         }

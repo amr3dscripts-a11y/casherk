@@ -277,6 +277,62 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
 
     if (showLog) TxnDialog(store, onDismiss = { showLog = false })
     if (showCashTake) CashTakeDialog(store, user, toast, onDismiss = { showCashTake = false })
+    if (showClothes) ClothesTicketsDialog(store, onDismiss = { showClothes = false })
+}
+
+/**
+ * تيكيتات الملابس في اليوم: كل تيكيت بسعره اللي اتحاسب عليه، وفرقه عن سعر النظام،
+ * ومين باعه ولأي عميل، واللي رجع منه — دي ورقة المطابقة اليومية بتاعة الملابس.
+ */
+@Composable
+private fun ClothesTicketsDialog(store: Store, onDismiss: () -> Unit) {
+    val day = store.reportDay()
+    val ticks = store.clothesTicketsOf(day)
+    val cc = store.clothesDayClose(day)
+    val warn = cc.diffTickets > 0 || cc.invoicesWithoutTicket > 0
+    WideAlertDialog(width = 980,
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("تيكيتات الملابس — " + dateAr(), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(920)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("${cc.tickets} تيكيت · ${cc.pieces} قطعة · ${money(cc.total)} ج.م" +
+                    (if (cc.diffTickets > 0) " · ⚠ ${cc.diffTickets} تيكيت بسعر مختلف بفرق ${money(cc.diffTotal)} ج.م" else " · كل التيكيتات بسعر النظام") +
+                    (if (cc.returns > 0) " · مرتجع ${cc.returns} (استبدال ${cc.exchanges} · رصيد ${money(cc.creditGiven)} ج.م)" else " · مفيش مرتجعات") +
+                    (if (cc.invoicesWithoutTicket > 0) " · ⚠ ${cc.invoicesWithoutTicket} فاتورة بمقاسات من غير تيكيت" else ""),
+                    color = if (warn) Pal.red else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(8))).background(Pal.sand).padding(horizontal = dp(8), vertical = dp(6))) {
+                    Text("التيكيت", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(80)))
+                    Text("الصنف", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(230)))
+                    Text("المقاس / اللون", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                    Text("الكمية", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(70)))
+                    Text("السعر", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                    Text("الفرق عن النظام", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(130)))
+                    Text("البائع", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f))
+                    Text("رجع", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(60)))
+                }
+                Box(Modifier.heightIn(max = dp(400)).verticalScroll(rememberScrollState())) {
+                    Column(verticalArrangement = Arrangement.spacedBy(dp(4))) {
+                        ticks.forEach { t ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = dp(8), vertical = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t.no, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(80)))
+                                Text(t.itemName, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(230)), maxLines = 1)
+                                Text(t.label, color = Pal.ink, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                                Text("×" + t.qty, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(70)))
+                                Text(money(t.price * t.qty) + " ج.م", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)))
+                                Text(if (t.hasDiff) (if (t.diff > 0) "+" else "−") + money(Math.abs(t.diff) * t.qty) + " ج.م" else "مطابق",
+                                    color = if (t.hasDiff) Pal.red else Pal.ink2, fontSize = fs(15), fontWeight = if (t.hasDiff) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, modifier = Modifier.width(dp(130)))
+                                Text(t.sellerName + (if (t.customerName.isNotBlank()) " · " + t.customerName else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text(if (t.returnedPieces > 0) "${t.returnedPieces}" else "—", color = if (t.returnedPieces > 0) Pal.red else Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(60)))
+                            }
+                        }
+                        if (ticks.isEmpty()) Text("مفيش تيكيتات ملابس في اليوم ده", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    }
+                }
+                Text("التيكيت هو اللي بيحكم في المرتجع: استبدال أو رصيد على العميل خلال ${store.returnDays()} يوم — مفيش كاش",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        })
 }
 
 /** استلام إيراد: المدير بيسحب فلوس من الدرج كإيراد المحل. بيتسجل بمين وامتى وملحوظة اختيارية. */

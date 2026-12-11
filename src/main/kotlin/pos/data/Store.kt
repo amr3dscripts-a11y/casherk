@@ -1499,6 +1499,23 @@ class Store(val dir: File = dataDir()) {
     /** أي رقم مش منطقي (NaN/إنفينيتي/أكبر من مليار) مرفوض برسالة، مش بيتحفظ */
     fun badNum(v: Double): Boolean = v.isNaN() || v.isInfinite() || v > 1_000_000_000.0 || v < -1_000_000_000.0
 
+    /**
+     * سبب رفض أرقام الفاتورة، بنص يظهر للكاشير (مش رفض صامت):
+     * كمية صفر أو أقل، سعر سالب، خصم أو رسوم سالبة، مبلغ مدفوع أو آجل سالب أو مش منطقي.
+     */
+    fun sellNumProblem(lines: List<SaleLine>, paid: Double = 0.0, owed: Double = 0.0, discount: Double = 0.0, service: Double = 0.0): String? {
+        lines.forEach { l ->
+            if (badNum(l.price) || badNum(l.qty.toDouble())) return "السطر «${l.name}» فيه رقم مش منطقي — راجع السعر والكمية"
+            if (l.qty <= 0) return "السطر «${l.name}» كميته صفر أو أقل — شيله أو اكتب كمية صح"
+            if (l.price < 0) return "سعر «${l.name}» سالب — السعر مايكونش أقل من صفر"
+        }
+        if (badNum(paid) || paid < 0) return "المبلغ المستلم من العميل مش منطقي — راجع الرقم"
+        if (badNum(owed) || owed < 0) return "المبلغ الآجل مش منطقي — راجع الرقم"
+        if (badNum(discount) || discount < 0) return "الخصم سالب — الخصم مايكونش أقل من صفر"
+        if (badNum(service) || service < 0) return "رسوم الخدمة سالبة — راجع الرقم"
+        return null
+    }
+
     fun collect(customerId: String, amount: Double, method: String, by: User?, invoiceId: Long = 0L): String? {
         beginWrite()?.let { return it }
         if (badNum(amount)) return "المبلغ مش منطقي — راجع الرقم"
@@ -5202,9 +5219,8 @@ class Store(val dir: File = dataDir()) {
     fun sell(lines: List<SaleLine>, seller: User? = null, offer: Offer? = null, method: String = Pay.CASH, paid: Double = 0.0, commission: Double = 0.0, customerId: String = "", overrideBy: String = "", delivery: Boolean = false, deliveryFee: Double = 0.0, deliveryPhone: String = "", deliveryName: String = "", owed: Double = 0.0, splits: List<PayPart> = emptyList(), balanceUsed: Double = 0.0, service: Double = 0.0, table: Int = 0, source: String = "", stockAlreadyOut: Boolean = false, manualDiscount: Double = 0.0, prepaid: Double = 0.0,
                         stockOverrideBy: String = "", stockOverrideReason: String = "", ageCheckedBy: String = "", changeGiven: Double = -1.0): Long {
         if (lines.isEmpty()) return 0
-        // أي رقم مش منطقي في السطور (سعر/كمية) بيرفض الفاتورة كلها، ومفيش حفظ لأرقام مستحيلة
-        if (lines.any { badNum(it.price) || badNum(it.qty.toDouble()) }) return 0
-        if (badNum(paid) || badNum(owed) || badNum(manualDiscount) || badNum(service)) return 0
+        // أي رقم مش منطقي في السطور (سعر/كمية/خصم/مدفوع) بيرفض الفاتورة كلها، والسبب بيظهر للكاشير
+        if (sellNumProblem(lines, paid, owed, manualDiscount, service) != null) return 0
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
         if (minCutProblem(lines) != null) return 0
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {

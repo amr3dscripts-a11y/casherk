@@ -814,7 +814,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = sellOwed, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
             if (id == 0L) {
                 showPay = false
-                toast(store.writeBlockReason() ?: store.writeFailed() ?: store.minCutProblem(cart.toList()) ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
+                toast(store.writeBlockReason() ?: store.writeFailed() ?: store.sellNumProblem(cart.toList()) ?: store.minCutProblem(cart.toList()) ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: المبالغ مش مظبوطة. الفاتورة لسه في السلة.")
                 return@PayDialog
             }
             // حفظ فشل = مفيش «تمت الفاتورة»: الكاشير لازم يعرف إنها في الذاكرة بس
@@ -853,7 +853,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 delivery = dv.on, deliveryFee = dv.fee, deliveryPhone = dv.phone, deliveryName = dv.name, owed = owedS, splits = parts, balanceUsed = dv.bal, service = svc, table = TableState.active, source = if (pos.data.BusinessTypes.hasTables(store.db.settings)) OrderSource.forTable(TableState.active) else "", prepaid = if (TableState.active > 0) TableState.bookingDeposit else 0.0)
             if (id == 0L) {
                 showPay = false
-                toast(store.writeBlockReason() ?: store.writeFailed() ?: store.minCutProblem(cart.toList()) ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة.")
+                toast(store.writeBlockReason() ?: store.writeFailed() ?: store.sellNumProblem(cart.toList()) ?: store.minCutProblem(cart.toList()) ?: store.stockSaleProblem(cart.toList()) ?: store.ageGateProblem(if (ageOk) user.name else "") ?: "البيع ما اتسجلش: مجموع الأسطر مش بالظبط الفاتورة. الفاتورة لسه في السلة.")
                 return@PayDialog
             }
             val notSaved = store.writeFailed()

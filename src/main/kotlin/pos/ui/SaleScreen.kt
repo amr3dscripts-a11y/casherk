@@ -1448,7 +1448,12 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                 busy = true
                 if (byPersons) onSplit(personParts, balApplied, offer, if (balApplied > 0.004) customerId else "", ovBy, dInfo)
                 else if (splitOn) onSplit(splitParts, splitOwed + balApplied, offer, if (splitOwed > 0.004 || balApplied > 0.004) customerId else "", ovBy, dInfo)
-                else onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004 || keepAmt > 0) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied, keepAmt, if (keepPending) "pending" else if (keepChange) "credit" else "")
+                else try {
+                    onConfirm(r, offer, method, commission, if (needCust || balApplied > 0.004 || keepAmt > 0) customerId else "", ovBy, dInfo, (if (partial && askCredit == true) short else 0.0) + balApplied, keepAmt, if (keepPending) "pending" else if (keepChange) "credit" else "")
+                } catch (t: Throwable) {
+                    // البيع مااتسجلش: الديالوج المشترك بيقول للمحل إيه اللي فشل، والفاتورة تفضل زي ما هي في الشاشة
+                    ErrorBus.show("مقدرتش أتمم البيع", "PAY", t = t)
+                }
             }) {                Text("تم البيع", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = if (blocked || busy) Pal.ink2 else Pal.tealDeep)
             }
         },

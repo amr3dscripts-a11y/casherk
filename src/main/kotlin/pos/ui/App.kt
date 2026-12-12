@@ -244,6 +244,11 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
         AppTheme(scale) {
             Box(Modifier.fillMaxSize()) {
+            // شاشة الخطأ المشتركة: أي خطأ غير متوقع بيفتح نفس الديالوج، والتفاصيل بتتكتب في لوج على الجهاز
+            ErrorHost()
+            LaunchedEffect(store.saveError) {
+                if (store.saveError.isNotBlank()) ErrorBus.show("مقدرتش أحفظ الفاتورة", "SAVE", store.saveError)
+            }
             Column(Modifier.fillMaxSize()
                 .onPreviewKeyEvent { e ->
                     when {

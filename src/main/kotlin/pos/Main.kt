@@ -14,6 +14,10 @@ import pos.data.Store
 import pos.ui.App
 
 fun main() {
+    // أي استثناء مش متوقع: يتكتب في لوج الخطأ ويتعرض في الديالوج المشترك — مفيش إرسال لأي حتة
+    Thread.setDefaultUncaughtExceptionHandler { _, e ->
+        try { pos.ui.ErrorBus.show("حصلت مشكلة غير متوقعة", "CRASH", t = e) } catch (_: Throwable) {}
+    }
     val wake = mutableStateOf(0)
     if (!SingleInstance.acquire { wake.value++ }) return
     // أول تشغيل بعد التسمية: نشيل ملفات النسخة القديمة Casherk ونسيب بيانات المحل زي ما هي

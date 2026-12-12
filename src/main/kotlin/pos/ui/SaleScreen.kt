@@ -81,6 +81,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showShortcuts by remember { mutableStateOf(false) }
     var showDiscount by remember { mutableStateOf(false) }
     var discountOff by remember { mutableStateOf(false) }   // المدير شال الخصم من الفاتورة دي
+    var discLineKey by remember { mutableStateOf<String?>(null) }   // السطر اللي بنعدّل خصمه دلوقتي
     var selKey by remember { mutableStateOf<String?>(null) }  // السطر المختار للاختصارات
     var searchFocused by remember { mutableStateOf(false) }
     var showPrinter by remember { mutableStateOf(false) }
@@ -723,7 +724,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 nameSuffix = if (line.isPack) " (علبة)" else if (itemOf(line.itemId)?.hasPack == true) " (قطعة)" else "",
                                 qtyText = qp.first + (if (qp.second.isNotEmpty()) " " + qp.second else ""),
                                 unitWord = line.unitWord,
-                                modsText = if (line.mods.isNotEmpty()) line.modsText else ""
+                                modsText = if (line.mods.isNotEmpty()) line.modsText else "",
+                                onDiscount = { discLineKey = line.lineKey }
                             )
                             val it0 = itemOf(line.itemId)
                             if (!line.isPack && it0 != null && it0.hasPack && line.qty >= it0.perPack && it0.packSale * (line.qty / it0.perPack) < line.price * it0.perPack * (line.qty / it0.perPack) - 0.001) {
@@ -1257,6 +1259,33 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             presetCustomer = cf.first, presetAmount = cf.second, presetInvoice = cf.third)
     }
     if (showInquiry) AccountInquiryDialog(store, onDismiss = { showInquiry = false }, toast = toast)
+    // خصم على سطر واحد: بيتشال قبل خصم العرض، ومابيزيدش عن قيمة السطر
+    discLineKey?.let { key ->
+        val idx = cart.indexOfFirst { it.lineKey == key }
+        if (idx >= 0) {
+            val lineNow = cart[idx]
+            val capNow = Math.round(lineNow.price * lineNow.qty / lineNow.scale * 100.0) / 100.0
+            var txt by remember(key) { mutableStateOf(if (lineNow.discount > 0.004) money(lineNow.discount) else "") }
+            WideAlertDialog(
+                onDismissRequest = { discLineKey = null },
+                title = { Text("خصم على السطر", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+                text = {
+                    Text("${lineNow.name} — قيمته ${money(capNow)} ج.م. الخصم بيتشال قبل خصم العرض.", fontSize = fs(17), fontFamily = Body)
+                    Spacer(Modifier.height(dp(12)))
+                    BigField(txt, { v -> txt = v.filter { c -> c.isDigit() || c == '.' } }, "مبلغ الخصم بالجنيه", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                },
+                confirmButton = {
+                    TextButton(tip = "طبّق", onClick = {
+                        val v = (txt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, capNow)
+                        cart[idx] = lineNow.copy(discount = Math.round(v * 100.0) / 100.0)
+                        discLineKey = null
+                    }) { Text("طبّق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+                },
+                dismissButton = { TextButton(tip = "إلغاء", onClick = { discLineKey = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } }
+            )
+        } else discLineKey = null
+    }
+
     if (showReturn) {
         ReturnDialog(store, user, onDismiss = { showReturn = false }) { msg -> showReturn = false; toast(msg) }
     }

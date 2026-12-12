@@ -217,7 +217,8 @@ fun SaleLineRow(
     nameSuffix: String = "",
     qtyText: String,
     unitWord: String,
-    modsText: String = ""
+    modsText: String = "",
+    onDiscount: (() -> Unit)? = null   // خصم على السطر نفسه — بيظهر لما السطر يتحدد
 ) {
     val rowShape = RoundedCornerShape(dp(12))
     Row(
@@ -244,6 +245,7 @@ fun SaleLineRow(
             } else if (line.mods.any { it.price > 0 }) {
                 Text("+ إضافات", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (line.discount > 0.004) Text("خصم ${money(line.discount)} ج.م", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
         }
         Spacer(Modifier.width(dp(6)))
         Text(
@@ -252,6 +254,14 @@ fun SaleLineRow(
         )
         Spacer(Modifier.width(dp(8)))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(5))) {
+            if (selected && onDiscount != null) {
+                Box(
+                    Modifier.height(dp(38)).clip(RoundedCornerShape(dp(10))).background(Pal.amberSoft)
+                        .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.amber), RoundedCornerShape(dp(10)))
+                        .clickable { onDiscount() }.padding(horizontal = dp(10)),
+                    contentAlignment = Alignment.Center
+                ) { Text("خصم", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            }
             RoundStep("+", onPlus)
             RoundStep("−", onMinus)
             Box(

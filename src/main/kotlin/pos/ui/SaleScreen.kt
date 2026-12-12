@@ -779,12 +779,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(120, 200)
                             leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
                         } else {
-                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceAtLeast(110)
+                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(110, 200)
                             leftH = 0
                         }
+                        // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة
+                        val rowStep = cardH + gap
+                        val gridH = minOf(usable.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
                         val gridState = rememberLazyListState()
                         LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
-                        LazyCol(Modifier.fillMaxSize(), state = gridState) {
+                        LazyCol(Modifier.fillMaxWidth().height(dp(gridH)), state = gridState) {
                             rows.forEachIndexed { ri, row ->
                                 item(key = "row$ri") {
                                     Row(

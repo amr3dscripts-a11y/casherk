@@ -323,7 +323,7 @@ fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 /** «١ ك» و«٥٠٠ جم» تفضل كلمة واحدة: مسافة غير قابلة للكسر بين الرقم والوحدة، عشان الاسم مايتقسمش في نص الوحدة */
-private val UNIT_PAIR = Regex("(\\d)\\s+(كجم|كيلو|جرام|جم|لتر|مل|ل|ك|سم|مم|م)(?=\\s|$)")
+private val UNIT_PAIR = Regex("([0-9\u0660-\u0669])\\s+(كجم|كيلو|جرام|جم|لتر|مل|ل|ك|سم|مم|م)(?=\\s|$)")
 fun nbName(s: String): String = s.replace(UNIT_PAIR) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
 
 /** زرار بأمر مكتوب عليه اختصار الكيبورد */

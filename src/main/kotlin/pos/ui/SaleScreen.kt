@@ -30,6 +30,7 @@ import pos.ltr
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
@@ -719,19 +720,33 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     val groupsShown = store.allGroups.filter { g -> items.any { it.group == g } }
                     val loose = items.filter { it.loose }.sortedBy { it.name }
                     // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
-                    Box(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(9))) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // شريط ضيق: الشرايط تتلف على سطرين عشان مايبقاش فيه كلمة مقطوعة. واسع: سطر واحد بيتزحلق بتلاشي
+                        val stripNarrow = maxWidth < dp(430)
+                        val chipStrip: @Composable () -> Unit = {
                             if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty()) SaleChip("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" })
                             SaleChip("الأكثر مبيعًا", tab == "", { tab = "" })
                             groupsShown.forEach { g -> SaleChip(g, tab == g, { tab = g }) }
                             SaleChip("كل المجموعات", tab == "__all", { tab = "__all" })
                         }
-                        Box(Modifier.matchParentSize()) {
-                            Box(
-                                Modifier.align(Alignment.CenterEnd).width(dp(84)).fillMaxHeight()
-                                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        0f to Pal.sand, 0.45f to Pal.sand.copy(alpha = 0.92f), 1f to androidx.compose.ui.graphics.Color.Transparent))
-                            )
+                        if (stripNarrow) {
+                            androidx.compose.foundation.layout.FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(dp(8)),
+                                verticalArrangement = Arrangement.spacedBy(dp(8)),
+                                maxLines = 2
+                            ) { chipStrip() }
+                        } else {
+                            Box(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(9))) { chipStrip() }
+                                Box(Modifier.matchParentSize()) {
+                                    Box(
+                                        Modifier.align(Alignment.CenterEnd).width(dp(84)).fillMaxHeight()
+                                            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                0f to Pal.sand, 0.45f to Pal.sand.copy(alpha = 0.92f), 1f to androidx.compose.ui.graphics.Color.Transparent))
+                                    )
+                                }
+                            }
                         }
                     }
                     Spacer(Modifier.height(dp(12)))

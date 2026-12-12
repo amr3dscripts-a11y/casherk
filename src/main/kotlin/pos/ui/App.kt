@@ -292,7 +292,12 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                             .clickable { store.retrySave() }.padding(horizontal = dp(16), vertical = dp(8))
                     ) { Text("حاول تاني", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
                 }
-                if (store.writeBlocked) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
+                // شريط أحمر واحد بس: لو شريط «الحفظ متوقف» ظاهر، مش بنكرر نفس المعنى في شريط تاني
+                // مفيش مسار كتابة دائم: السطر الجديد بيترفض قبل ما يدخل السلة، والباقي ما يتغيرش
+                if (store.writeStop.isNotEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
+                    Text(store.writeStop, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                if (store.writeBlocked && store.saveError.isEmpty()) Box(Modifier.fillMaxWidth().background(Pal.red).padding(dp(12))) {
                     Text(store.writeBlockReason() ?: "الكتابة متوقفة: مفيش أي تعديل بيتحفظ.",
                         color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
@@ -441,7 +446,7 @@ private fun RoleBadge(user: User, compact: Boolean = false) {
     Box(
         Modifier.clip(RoundedCornerShape(dp(50))).background(if (mgr) Pal.tealBtn else Pal.amberBtn)
             .padding(horizontal = dp(10), vertical = dp(if (compact) 2 else 4))
-    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.onAccent, fontSize = fs(if (compact) 13 else 15), fontWeight = FontWeight.Bold, fontFamily = Body) }
+    ) { Text(if (mgr) "مدير" else "موظف", color = Pal.onAccent, fontSize = fs(if (compact) 13 else 15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
 }
 
 @Composable

@@ -816,9 +816,6 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     val loose = items.filter { it.loose }.sortedBy { it.name }
                     // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        // شريط ضيق: الشرايط تتلف على سطرين عشان مايبقاش فيه كلمة مقطوعة. واسع: سطر واحد بيتزحلق بتلاشي
-                        val chipCount = 2 + groupsShown.size + (if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty()) 1 else 0)
-                        val stripNarrow = maxWidth < dp(430) || (chipCount * 112) > maxWidth.value
                         val chips: List<Triple<String, Boolean, () -> Unit>> = buildList {
                             if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty())
                                 add(Triple("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" }))
@@ -846,15 +843,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 Triple(if (cur == 0) "المزيد ›" else "‹ السابق", false, { chipPage = if (cur == 0) cur + 1 else cur - 1 }) to true
                             )
                         }
-                        // شريط ضيق: صف واحد بيتزحلق أفقي — كل شريحة على قد كلامها، مفيش قص ومفيش لف
-                        if (stripNarrow) {
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) }
-                            }
-                        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                             slots.chunked(4).forEach { r ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     r.forEach { s ->

@@ -312,13 +312,15 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
                 if (renewId.isNotBlank()) {
                     val c0 = all.firstOrNull { it.id == renewId }
                     if (c0 != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        Column(verticalArrangement = Arrangement.spacedBy(dp(8)), modifier = Modifier.fillMaxWidth()) {
                             Text("تجديد " + c0.customerName + " — " + money(c0.price) + " ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k }) }
-                            PrimaryBtn("حصّل وجدد", {
-                                val (err, inv) = store.renewContract(c0.id, user, method)
-                                if (err != null) toast(err) else { toast(if (inv > 0L) "اتجدد العقد — فاتورة رقم " + inv else "اتجدد العقد"); renewId = "" }
-                            }, Modifier.width(dp(180)), height = 48)
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Pay.all.forEach { k -> Chip(Pay.label(k), method == k, { method = k }) }
+                                PrimaryBtn("حصّل وجدد", {
+                                    val (err, inv) = store.renewContract(c0.id, user, method)
+                                    if (err != null) toast(err) else { toast(if (inv > 0L) "اتجدد العقد — فاتورة رقم " + inv else "اتجدد العقد"); renewId = "" }
+                                }, Modifier.width(dp(180)), height = 48)
+                            }
                         }
                     }
                 }

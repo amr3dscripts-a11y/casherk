@@ -611,10 +611,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             Spacer(Modifier.height(dp(6)))
         }
 
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+        // فوق ١٫١ الشاشة بترتب نفسها عمود واحد: البلاطات فوق والفاتورة تحت، وكل واحد بيتمرّر جوه نفسه
+        val stacked = LocalScale.current > 1.1f
+        val invoicePane: @Composable () -> Unit = {
             val panelShape = RoundedCornerShape(dp(18))
             androidx.compose.foundation.layout.BoxWithConstraints(
-                Modifier.width(dp(470)).fillMaxHeight().clip(panelShape).background(Pal.white)
+                Modifier.then(if (stacked) Modifier.fillMaxWidth() else Modifier.width(dp(470))).fillMaxHeight().clip(panelShape).background(Pal.white)
                     .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), panelShape).padding(dp(14))
             ) {
             // على الشاشات القصيرة الكتلة الثابتة تحت هي اللي تصغر، مش قايمة السطور
@@ -777,239 +779,246 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
             }
             }
-
-            Spacer(Modifier.width(dp(2)))
-
-            Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dp(8))) {
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val narrowField = maxWidth < dp(430)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(
-                        query, { query = it },
-                        "ابحث أو اقرأ الباركود",
-                        Modifier.weight(1f), height = if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
-                        leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
-                        shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
-                        onFocus = { f -> searchFocused = f; if (f) kbIdx = -1 },
-                        phSize = if (narrowField) 15 else 0
-                    )
-                    Spacer(Modifier.width(dp(10)))
-                    PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
-                }
-                }
-                Spacer(Modifier.height(dp(12)))
-                if (query.isBlank() && items.isEmpty()) {
-                    Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("لسه مفيش أصناف", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                        Spacer(Modifier.height(dp(6)))
-                        Text(if (user.role == "manager") "روح على المخزون واضغط «+ صنف جديد» وابدأ سجّل أصنافك." else "المدير هيضيف الأصناف من شاشة المخزون.",
-                            color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-                        val other = store.itemsOfOtherTypes()
-                        if (other > 0) {
-                            Spacer(Modifier.height(dp(10)))
-                            Text("فيه $other صنف تبع نوع نشاط تاني، مش بيظهروا في البيع هنا. موجودين في المخزون.",
-                                color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        }
-                    }
-                } else if (query.isBlank()) {
-                    val groupsShown = store.allGroups.filter { g -> items.any { it.group == g } }
-                    val loose = items.filter { it.loose }.sortedBy { it.name }
-                    // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
+        }
+        val tilesPane: @Composable () -> Unit = {
+            Column(Modifier.fillMaxSize().padding(bottom = dp(8))) {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val chips: List<Triple<String, Boolean, () -> Unit>> = buildList {
-                            if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty())
-                                add(Triple("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" }))
-                            add(Triple("الأكثر مبيعًا", tab == "", { tab = "" }))
-                            groupsShown.forEach { g -> add(Triple(shortGroup(g), tab == g, { tab = g })) }
-                            add(Triple("كل المجموعات", tab == "__all", { tab = "__all" }))
+                    val narrowField = maxWidth < dp(430)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(
+                            query, { query = it },
+                            "ابحث أو اقرأ الباركود",
+                            Modifier.weight(1f), height = if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
+                            leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
+                            shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
+                            onFocus = { f -> searchFocused = f; if (f) kbIdx = -1 },
+                            phSize = if (narrowField) 15 else 0
+                        )
+                        Spacer(Modifier.width(dp(10)))
+                        PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
+                    }
+                    }
+                    Spacer(Modifier.height(dp(12)))
+                    if (query.isBlank() && items.isEmpty()) {
+                        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("لسه مفيش أصناف", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Spacer(Modifier.height(dp(6)))
+                            Text(if (user.role == "manager") "روح على المخزون واضغط «+ صنف جديد» وابدأ سجّل أصنافك." else "المدير هيضيف الأصناف من شاشة المخزون.",
+                                color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                            val other = store.itemsOfOtherTypes()
+                            if (other > 0) {
+                                Spacer(Modifier.height(dp(10)))
+                                Text("فيه $other صنف تبع نوع نشاط تاني، مش بيظهروا في البيع هنا. موجودين في المخزون.",
+                                    color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
                         }
-                        // قرار الوالد النهائي: شبكة ٢×٤ = ٨ خانات بالظبط، وعرض ثابت وقسمة متساوية.
-                        // أكتر من ٨: الخانة التامنة «المزيد ›» تنقل لصفحة تانية، وأول خانة فيها «‹ السابق».
-                        // الزرار جزء من الشبكة بشكل ولون مختلفين عن شريحة القسم. مفيش قطع نص ومفيش أسهم عايمة.
-                        var chipPage by rememberSaveable(chips.size) { mutableStateOf(0) }
-                        val pageCount = if (chips.size <= 8) 1 else ((chips.size - 7) + 6) / 7 + 1
-                        val cur = chipPage.coerceIn(0, pageCount - 1)
-                        // زرار التنقل في نفس الخانة في الصفحتين (الخانة التامنة) — الإيد تروح لنفس النقطة
-                        val content = when {
-                            pageCount == 1 -> chips
-                            cur == 0 -> chips.take(7)
-                            else -> chips.drop(7 + (cur - 1) * 7).take(7)
-                        }
-                        val slots = ArrayList<Pair<Triple<String, Boolean, () -> Unit>, Boolean>?>(8)
-                        content.forEach { slots.add(it to false) }
-                        if (pageCount > 1) {
-                            while (slots.size < 7) slots.add(null)
-                            slots.add(
-                                Triple(if (cur == 0) "المزيد ›" else "‹ السابق", false, { chipPage = if (cur == 0) cur + 1 else cur - 1 }) to true
-                            )
-                        }
-                        // الشبكة ٢×٤ لحد ما أربع أعمدة تشيل اسم القسم. فوق كده: صف واحد بيتزحلق بعرض طبيعي،
-                        // فمفيش كلمة تتقسم، والجزء الباين من الشريحة اللي بعدها بيقول إن فيه باقي
-                        val sc = LocalScale.current
-                        val longestChip = chips.maxOfOrNull { it.first.length } ?: 0
-                        val gridFits = (maxWidth.value / 4f) >= (longestChip * 15f * sc * 0.55f + 18f * sc)
-                        if (!gridFits) {
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
-                            ) { chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) } }
-                        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                            slots.chunked(4).forEach { r ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                    r.forEach { s ->
-                                        Box(Modifier.weight(1f)) {
-                                            if (s != null) SaleChip(s.first.first, s.first.second, s.first.third, wide = true, nav = s.second)
+                    } else if (query.isBlank()) {
+                        val groupsShown = store.allGroups.filter { g -> items.any { it.group == g } }
+                        val loose = items.filter { it.loose }.sortedBy { it.name }
+                        // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val chips: List<Triple<String, Boolean, () -> Unit>> = buildList {
+                                if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty())
+                                    add(Triple("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" }))
+                                add(Triple("الأكثر مبيعًا", tab == "", { tab = "" }))
+                                groupsShown.forEach { g -> add(Triple(shortGroup(g), tab == g, { tab = g })) }
+                                add(Triple("كل المجموعات", tab == "__all", { tab = "__all" }))
+                            }
+                            // قرار الوالد النهائي: شبكة ٢×٤ = ٨ خانات بالظبط، وعرض ثابت وقسمة متساوية.
+                            // أكتر من ٨: الخانة التامنة «المزيد ›» تنقل لصفحة تانية، وأول خانة فيها «‹ السابق».
+                            // الزرار جزء من الشبكة بشكل ولون مختلفين عن شريحة القسم. مفيش قطع نص ومفيش أسهم عايمة.
+                            var chipPage by rememberSaveable(chips.size) { mutableStateOf(0) }
+                            val pageCount = if (chips.size <= 8) 1 else ((chips.size - 7) + 6) / 7 + 1
+                            val cur = chipPage.coerceIn(0, pageCount - 1)
+                            // زرار التنقل في نفس الخانة في الصفحتين (الخانة التامنة) — الإيد تروح لنفس النقطة
+                            val content = when {
+                                pageCount == 1 -> chips
+                                cur == 0 -> chips.take(7)
+                                else -> chips.drop(7 + (cur - 1) * 7).take(7)
+                            }
+                            val slots = ArrayList<Pair<Triple<String, Boolean, () -> Unit>, Boolean>?>(8)
+                            content.forEach { slots.add(it to false) }
+                            if (pageCount > 1) {
+                                while (slots.size < 7) slots.add(null)
+                                slots.add(
+                                    Triple(if (cur == 0) "المزيد ›" else "‹ السابق", false, { chipPage = if (cur == 0) cur + 1 else cur - 1 }) to true
+                                )
+                            }
+                            // الشبكة ٢×٤ لحد ما أربع أعمدة تشيل اسم القسم. فوق كده: صف واحد بيتزحلق بعرض طبيعي،
+                            // فمفيش كلمة تتقسم، والجزء الباين من الشريحة اللي بعدها بيقول إن فيه باقي
+                            val sc = LocalScale.current
+                            val longestChip = chips.maxOfOrNull { it.first.length } ?: 0
+                            val gridFits = (maxWidth.value / 4f) >= (longestChip * 15f * sc * 0.55f + 18f * sc)
+                            if (!gridFits) {
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
+                                ) { chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) } }
+                            } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                                slots.chunked(4).forEach { r ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                        r.forEach { s ->
+                                            Box(Modifier.weight(1f)) {
+                                                if (s != null) SaleChip(s.first.first, s.first.second, s.first.third, wide = true, nav = s.second)
+                                            }
                                         }
+                                        repeat(4 - r.size) { Spacer(Modifier.weight(1f)) }
                                     }
-                                    repeat(4 - r.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(dp(12)))
-                    val todayStr = today()
-                    val todayInvs = store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr) }
-                    val todayInvoices = todayInvs.size
-                    val todayTotal = todayInvs.sumOf { it.total }
-                    val recentSold: List<Item> = remember(todayInvs.size, items) {
-                        todayInvs.asReversed().flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
-                            .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(8)
-                    }
-                    val gridRaw: List<Item> = when {
-                        tab == "__loose" -> loose
-                        tab == "__all" -> items.sortedBy { it.name }
-                        tab.isEmpty() -> quick
-                        else -> items.filter { it.group == tab }.sortedByDescending { it.soldCount }
-                    }
-                    // ترتيب الكروت بيتجمّد طول الوردية: الكارت مايتنطش من تحت صباع الكاشير بعد كل فاتورة.
-                    // الترتيب بيتحدّث بس لما الكاشير يغيّر المجموعة (أو يفتح البرنامج من جديد) — مش بعد كل بيع.
-                    val frozenOrder = remember(tab, query) { gridRaw.map { it.id } }
-                    val grid: List<Item> = if (frozenOrder.isEmpty()) gridRaw else {
-                        val pos = frozenOrder.withIndex().associate { it.value to it.index }
-                        gridRaw.sortedBy { pos[it.id] ?: Int.MAX_VALUE }
-                    }
-                    // كثافة الشبكة: أصناف قليلة = عمودين وكروت أعرض (هدف أسهل للكاشير) بحد أقصى 200dp عشان تفضل كثيفة،
-                    // وأصناف كتير = ٣ أعمدة بارتفاع 138. الفراغ اللي يفضل تحت بيتحول لشريط «آخر ما اتباع النهاردة» مش لفراغ.
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        // عدد الأعمدة من عرض الشبكة الحقيقي وأقل عرض بلاطة مقبول (مش رقم ثابت)
-                        val minTile = 170.dp
-                        val fitCols = (maxWidth / minTile).toInt().coerceAtLeast(1)
-                        val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 4)
-                        val rows = grid.chunked(cols)
-                        val gap = 10
-                        val avail = maxHeight.value
-                        // عدد الصفوف الكاملة اللي بتدخل في الإطار بارتفاع كثيف (138)، وبعدها بنحسب ارتفاع الكارت
-                        // بحيث الصفوف تملأ الإطار بالظبط: مفيش صف مقطوع تحت ومفيش فراغ زيادة.
-                        val minH = 138
-                        // الهامش تحت = المسافة بين الصفوف بالظبط: الصف اللي بعده بيبدأ عند حرف الشاشة، فمافيش كارت مقطوع
-                        val reserve = 10f
-                        // مفيش حد أدنى بيزق الشبكة تحت الشاشة: الارتفاع المتاح هو اللي يحكم
-                        val usable = (avail - reserve).coerceAtLeast(60f)
-                        val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
-                        val cardH: Int
-                        val leftH: Int
-                        if (rows.size <= fitCount) {
-                            cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(64, 240)
-                            leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
-                        } else {
-                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(64, 240)
-                            leftH = 0
+                        Spacer(Modifier.height(dp(12)))
+                        val todayStr = today()
+                        val todayInvs = store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr) }
+                        val todayInvoices = todayInvs.size
+                        val todayTotal = todayInvs.sumOf { it.total }
+                        val recentSold: List<Item> = remember(todayInvs.size, items) {
+                            todayInvs.asReversed().flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
+                                .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(8)
                         }
-                        // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة
-                        val rowStep = cardH + gap
-                        val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
-                        val gridState = rememberLazyListState()
-                        // شبكة الكيبورد: نفس البلاطات اللي على الشاشة بالظبط
-                        LaunchedEffect(grid, cols) { kbGrid = grid; kbCols = cols; if (kbIdx > grid.size - 1) kbIdx = -1 }
-                        LaunchedEffect(kbIdx) { if (kbIdx >= 0 && cols > 0) gridState.animateScrollToItem((kbIdx / cols).coerceAtLeast(0)) }
-                        // ديبونس 160ms: كل دفعة عجلة بتصفّر المؤقت، ولما يسكن بنسنّب على أقرب حد صف
-                        LaunchedEffect(gridState) {
-                            snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
-                                .collectLatest { pair ->
-                                    if (pair.second != 0) {
-                                        delay(160)
+                        val gridRaw: List<Item> = when {
+                            tab == "__loose" -> loose
+                            tab == "__all" -> items.sortedBy { it.name }
+                            tab.isEmpty() -> quick
+                            else -> items.filter { it.group == tab }.sortedByDescending { it.soldCount }
+                        }
+                        // ترتيب الكروت بيتجمّد طول الوردية: الكارت مايتنطش من تحت صباع الكاشير بعد كل فاتورة.
+                        // الترتيب بيتحدّث بس لما الكاشير يغيّر المجموعة (أو يفتح البرنامج من جديد) — مش بعد كل بيع.
+                        val frozenOrder = remember(tab, query) { gridRaw.map { it.id } }
+                        val grid: List<Item> = if (frozenOrder.isEmpty()) gridRaw else {
+                            val pos = frozenOrder.withIndex().associate { it.value to it.index }
+                            gridRaw.sortedBy { pos[it.id] ?: Int.MAX_VALUE }
+                        }
+                        // كثافة الشبكة: أصناف قليلة = عمودين وكروت أعرض (هدف أسهل للكاشير) بحد أقصى 200dp عشان تفضل كثيفة،
+                        // وأصناف كتير = ٣ أعمدة بارتفاع 138. الفراغ اللي يفضل تحت بيتحول لشريط «آخر ما اتباع النهاردة» مش لفراغ.
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            // عدد الأعمدة من عرض الشبكة الحقيقي وأقل عرض بلاطة مقبول (مش رقم ثابت)
+                            val minTile = 170.dp
+                            val fitCols = (maxWidth / minTile).toInt().coerceAtLeast(1)
+                            val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 4)
+                            val rows = grid.chunked(cols)
+                            val gap = 10
+                            val avail = maxHeight.value
+                            // عدد الصفوف الكاملة اللي بتدخل في الإطار بارتفاع كثيف (138)، وبعدها بنحسب ارتفاع الكارت
+                            // بحيث الصفوف تملأ الإطار بالظبط: مفيش صف مقطوع تحت ومفيش فراغ زيادة.
+                            val minH = 138
+                            // الهامش تحت = المسافة بين الصفوف بالظبط: الصف اللي بعده بيبدأ عند حرف الشاشة، فمافيش كارت مقطوع
+                            val reserve = 10f
+                            // مفيش حد أدنى بيزق الشبكة تحت الشاشة: الارتفاع المتاح هو اللي يحكم
+                            val usable = (avail - reserve).coerceAtLeast(60f)
+                            val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
+                            val cardH: Int
+                            val leftH: Int
+                            if (rows.size <= fitCount) {
+                                cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(64, 240)
+                                leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
+                            } else {
+                                cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(64, 240)
+                                leftH = 0
+                            }
+                            // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة
+                            val rowStep = cardH + gap
+                            val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
+                            val gridState = rememberLazyListState()
+                            // شبكة الكيبورد: نفس البلاطات اللي على الشاشة بالظبط
+                            LaunchedEffect(grid, cols) { kbGrid = grid; kbCols = cols; if (kbIdx > grid.size - 1) kbIdx = -1 }
+                            LaunchedEffect(kbIdx) { if (kbIdx >= 0 && cols > 0) gridState.animateScrollToItem((kbIdx / cols).coerceAtLeast(0)) }
+                            // ديبونس 160ms: كل دفعة عجلة بتصفّر المؤقت، ولما يسكن بنسنّب على أقرب حد صف
+                            LaunchedEffect(gridState) {
+                                snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+                                    .collectLatest { pair ->
+                                        if (pair.second != 0) {
+                                            delay(160)
+                                            val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                            if (v != null && v.size > 0) {
+                                                if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
+                                            }
+                                        }
+                                    }
+                            }
+                            LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
+                            // الشبكة بتقف على حدود الصف: ممنوع نص بلاطة على الشاشة
+                            LaunchedEffect(gridState) {
+                                snapshotFlow { gridState.isScrollInProgress }.collect { moving ->
+                                    if (!moving) {
                                         val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                        if (v != null && v.size > 0) {
+                                        if (v != null && v.offset != 0 && v.size > 0) {
                                             if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
                                         }
                                     }
                                 }
-                        }
-                        LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
-                        // الشبكة بتقف على حدود الصف: ممنوع نص بلاطة على الشاشة
-                        LaunchedEffect(gridState) {
-                            snapshotFlow { gridState.isScrollInProgress }.collect { moving ->
-                                if (!moving) {
-                                    val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                    if (v != null && v.offset != 0 && v.size > 0) {
-                                        if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
-                                    }
-                                }
                             }
-                        }
-                        LazyCol(Modifier.fillMaxWidth().height(dp(gridH)).focusRequester(tilesFocus).focusable(), state = gridState) {
-                            rows.forEachIndexed { ri, row ->
-                                item(key = "row$ri") {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(bottom = dp(gap)),
-                                        horizontalArrangement = Arrangement.spacedBy(dp(10))
-                                    ) {
-                                        row.forEachIndexed { ci, it0 ->
-                                            ProductCard(it0, Modifier.weight(1f), selected = ri * cols + ci == kbIdx, heightDp = cardH) { u -> add(it0, u) }
+                            LazyCol(Modifier.fillMaxWidth().height(dp(gridH)).focusRequester(tilesFocus).focusable(), state = gridState) {
+                                rows.forEachIndexed { ri, row ->
+                                    item(key = "row$ri") {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(bottom = dp(gap)),
+                                            horizontalArrangement = Arrangement.spacedBy(dp(10))
+                                        ) {
+                                            row.forEachIndexed { ci, it0 ->
+                                                ProductCard(it0, Modifier.weight(1f), selected = ri * cols + ci == kbIdx, heightDp = cardH) { u -> add(it0, u) }
+                                            }
+                                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                                         }
-                                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                                item {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                                        if (leftH >= 110 && recentSold.isNotEmpty()) {
+                                            LastSoldStrip(recentSold, todayInvoices, todayTotal, Modifier.fillMaxWidth().height(dp(leftH))) { it -> add(it, 1) }
+                                        }
+                                        Spacer(Modifier.height(dp(6)))
                                     }
                                 }
                             }
-                            item {
-                                Column(Modifier.fillMaxWidth()) {
-                                    if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-                                    if (leftH >= 110 && recentSold.isNotEmpty()) {
-                                        LastSoldStrip(recentSold, todayInvoices, todayTotal, Modifier.fillMaxWidth().height(dp(leftH))) { it -> add(it, 1) }
-                                    }
-                                    Spacer(Modifier.height(dp(6)))
-                                }
-                            }
                         }
-                    }
-                } else {
-                    Text("نتايج البحث", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.height(dp(10)))
-                    if (results.isEmpty()) {
-                        // مفيش نتيجة بحث: مابنسبش العمود فاضي — بنحط اللي بيتباع فعلًا (آخر ما اتباع + الأكثر مبيعًا)
-                        val todayStr2 = today()
-                        val recent = remember(todayStr2, items) {
-                            store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr2) }.asReversed()
-                                .flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
-                                .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(9)
-                        }
-                        val movers = remember(items) { items.sortedByDescending { it.soldCount }.take(9) }
-                        QuickPickPanel(
-                            if (items.isEmpty()) "لسه مفيش أصناف. المدير يضيفها من شاشة المخزون." else "مفيش صنف بالاسم ده. تقدر تضيفه من شاشة المخزون.",
-                            recent, movers, Modifier.weight(1f).fillMaxWidth()
-                        ) { it -> add(it, 1) }
                     } else {
-                        val invState = rememberLazyListState()
-                    LaunchedEffect(invState) {
-                        snapshotFlow { invState.firstVisibleItemIndex to invState.firstVisibleItemScrollOffset }
-                            .collectLatest { pair ->
-                                if (pair.second != 0) {
-                                    delay(160)
-                                    val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                    if (v != null && v.size > 0) {
-                                        if (v.offset > v.size / 2) invState.animateScrollToItem(v.index + 1) else invState.animateScrollToItem(v.index)
+                        Text("نتايج البحث", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(10)))
+                        if (results.isEmpty()) {
+                            // مفيش نتيجة بحث: مابنسبش العمود فاضي — بنحط اللي بيتباع فعلًا (آخر ما اتباع + الأكثر مبيعًا)
+                            val todayStr2 = today()
+                            val recent = remember(todayStr2, items) {
+                                store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr2) }.asReversed()
+                                    .flatMap { inv -> inv.lines.map { it.itemId } }.distinct()
+                                    .mapNotNull { id -> items.firstOrNull { it.id == id } }.take(9)
+                            }
+                            val movers = remember(items) { items.sortedByDescending { it.soldCount }.take(9) }
+                            QuickPickPanel(
+                                if (items.isEmpty()) "لسه مفيش أصناف. المدير يضيفها من شاشة المخزون." else "مفيش صنف بالاسم ده. تقدر تضيفه من شاشة المخزون.",
+                                recent, movers, Modifier.weight(1f).fillMaxWidth()
+                            ) { it -> add(it, 1) }
+                        } else {
+                            val invState = rememberLazyListState()
+                        LaunchedEffect(invState) {
+                            snapshotFlow { invState.firstVisibleItemIndex to invState.firstVisibleItemScrollOffset }
+                                .collectLatest { pair ->
+                                    if (pair.second != 0) {
+                                        delay(160)
+                                        val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                        if (v != null && v.size > 0) {
+                                            if (v.offset > v.size / 2) invState.animateScrollToItem(v.index + 1) else invState.animateScrollToItem(v.index)
+                                        }
                                     }
                                 }
-                            }
-                    }
-                    LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState) {
-                            items(results, key = { it.id }) { item ->
-                                ResultRow(item) { u -> add(item, u) }
+                        }
+                        LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState) {
+                                items(results, key = { it.id }) { item ->
+                                    ResultRow(item) { u -> add(item, u) }
+                                }
                             }
                         }
                     }
                 }
-            }
+        }
+        if (stacked) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+            Box(Modifier.weight(0.56f).fillMaxWidth()) { tilesPane() }
+            Box(Modifier.weight(0.44f).fillMaxWidth()) { invoicePane() }
+        } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+            invoicePane()
+            Spacer(Modifier.width(dp(2)))
+            tilesPane()
         }
     }
     if (showShortcuts) ShortcutsDialog(onDismiss = { showShortcuts = false })

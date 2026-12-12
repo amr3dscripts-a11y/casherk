@@ -119,7 +119,7 @@ fun App(store: Store) {
         CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
             AppTheme(scale) {
                 Column(Modifier.fillMaxSize().background(Pal.sand)) {
-                    pos.licence.LicenceBanner(licPhase) { showLic = true }
+                    pos.licence.LicenceBanner(licPhase, { showLic = true }, scale)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (store.needsSetup) FirstRunSetup(store) else LoginScreen(store) { u -> store.attAutoIn(u); userId = u.id }
                         Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
@@ -134,7 +134,7 @@ fun App(store: Store) {
     } else {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                pos.licence.LicenceBanner(pos.licence.Licence.phase) { showLic = true }
+                pos.licence.LicenceBanner(pos.licence.Licence.phase, { showLic = true }, scale)
                 Box(Modifier.weight(1f)) {
                     key(uid) {
                         AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { store.db.users.firstOrNull { it.id == uid }?.let { u -> store.attAutoOut(u) }; userId = null })
@@ -433,7 +433,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 }
                 }
             }
-                if (menuOpen) MenuOverlay(tab, ownedGroups, navBadges, onPick = { tab = it; menuOpen = false }, onClose = { menuOpen = false })
+                if (menuOpen) MenuOverlay(tab, ownedGroups, navBadges, onPick = { tab = it; menuOpen = false }, onClose = { menuOpen = false }, scale = scale, onScale = onScale, onDark = onDark, me = store.db.users.firstOrNull { it.id == userId })
                 if (priceLookup) PriceLookupDialog(store) { priceLookup = false }
             }
         }
@@ -535,6 +535,30 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             Modifier.fillMaxWidth().background(Pal.header).padding(horizontal = dp(if (compact) 12 else 18), vertical = dp(if (compact) 4 else 8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (pos.ui.LocalScale.current > 1.1f) {
+                // فوق ١٫١: هيدر سطر واحد. اسم المحل بنقط لو طال، والوضع والتكبير والشارة جوه «القائمة»
+                Box(
+                    Modifier.clip(RoundedCornerShape(dp(13))).background(Pal.chipBg)
+                        .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(13)))
+                        .clickable { onMenu() }.padding(horizontal = dp(10), vertical = dp(6)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("☰", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.width(dp(6)))
+                        Text("القائمة", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                    }
+                }
+                Spacer(Modifier.width(dp(8)))
+                Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(dp(8)))
+                Box(
+                    Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
+                        .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
+                        .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(10), vertical = dp(6)),
+                    contentAlignment = Alignment.Center
+                ) { Text("خروج", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
+            } else {
             Box(
                 Modifier.clip(RoundedCornerShape(dp(13))).background(Pal.chipBg)
                     .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(13)))
@@ -586,6 +610,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center
             ) { Text("خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
+            }
         }
         if (cur.second.size > 1) Row(
             Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),
@@ -902,7 +927,11 @@ private fun MenuOverlay(
     groups: List<Pair<String, List<Pair<String, String>>>>,
     badges: Map<String, Int>,
     onPick: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    scale: Float = 1f,
+    onScale: (Float) -> Unit = {},
+    onDark: (Boolean) -> Unit = {},
+    me: User? = null
 ) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Throwable) {} }
@@ -929,6 +958,13 @@ private fun MenuOverlay(
                 Box(
                     Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.chipBg).clickable { onClose() }.padding(horizontal = dp(12), vertical = dp(8))
                 ) { Text("✕", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            }
+            Spacer(Modifier.height(dp(8)))
+            // الوضع والتكبير والشارة جوه القائمة فوق ١٫١، عشان الهيدر يبقى سطر واحد
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (me != null) RoleBadge(me, compact = true)
+                Spacer(Modifier.width(dp(8)))
+                DisplayControls(scale, onScale, onDark, compact = true)
             }
             Spacer(Modifier.height(dp(10)))
             HLine()

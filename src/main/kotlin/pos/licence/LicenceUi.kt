@@ -157,7 +157,7 @@ fun LicenceSetupScreen(store: Store, onDone: () -> Unit) {
 
 /** شريط فوق الشاشة: حالة الترخيص + زرار التفعيل/التجديد. مابيغطيش حاجة ومابيمنعش الشغل إلا في القراءة فقط */
 @Composable
-fun LicenceBanner(phase: LicPhase, onOpen: () -> Unit) {
+fun LicenceBanner(phase: LicPhase, onOpen: () -> Unit, scale: Float = 1f) {
     val text: String
     val fg: androidx.compose.ui.graphics.Color
     val bg: androidx.compose.ui.graphics.Color
@@ -178,13 +178,17 @@ fun LicenceBanner(phase: LicPhase, onOpen: () -> Unit) {
         else -> { text = ""; fg = Pal.ink2; bg = Pal.chipBg }
     }
     if (text.isBlank()) return
+    // فوق ١٫١ الشريط سطر واحد بس — مفيش بلوك بياخد ١٠٠ بكسل من شاشة ضيقة
+    val compactBanner = scale > 1.1f
     Row(
-        Modifier.fillMaxWidth().background(bg).padding(horizontal = dp(16), vertical = dp(8)),
+        Modifier.fillMaxWidth().background(bg).padding(horizontal = dp(if (compactBanner) 10 else 16), vertical = dp(if (compactBanner) 3 else 8)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, color = fg, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+        Text(text, color = fg, fontSize = fs(if (compactBanner) 12 else 15), fontWeight = FontWeight.Bold, fontFamily = Body,
+            maxLines = if (compactBanner) 1 else Int.MAX_VALUE, softWrap = !compactBanner,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(dp(10)))
-        KeyBtn("تجديد / تفعيل", "", onOpen, Modifier.width(dp(170)), height = 38)
+        KeyBtn("تجديد / تفعيل", "", onOpen, Modifier.width(dp(if (compactBanner) 118 else 170)), height = if (compactBanner) 30 else 38)
     }
 }
 

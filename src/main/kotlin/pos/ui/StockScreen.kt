@@ -752,22 +752,12 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val suggestOn = groupSalesTotal >= 30 && pickedSizes.size > 1
     var distTotal by remember { mutableStateOf("") }
     fun distribute(total: Int) {
-        if (total <= 0 || pickedSizes.isEmpty()) return
+        // التوزيع على المقاسات بس. خانات الألوان ما تتلمسش — المستخدم بيكتبها بإيده.
+        if (total <= 0 || pickedSizes.isEmpty() || effColors.size != 1) return
         val shares = pickedSizes.map { s -> groupSales[s] ?: 0 }
-        val sumShares = shares.sum()
-        // توزيع بالتناسب مع الباقي في أكبر خانة (لما فيه مبيعات)، وإلا بالتساوي
         val perSize = Store.Dist.byShares(total, shares)
-        // اللون جوه كل مقاس بالتساوي (افتراض مكتوب على الشاشة)
         val m = HashMap<String, String>()
-        pickedSizes.forEachIndexed { i, s ->
-            val q = perSize[i]
-            val each = q / effColors.size
-            var left = q - each * effColors.size
-            effColors.forEach { c ->
-                val add = if (left > 0) { left--; 1 } else 0
-                m[s + "|" + c] = (each + add).toString()
-            }
-        }
+        pickedSizes.forEachIndexed { i, s -> m[s + "|" + effColors.first()] = perSize[i].toString() }
         cellQty = m
     }
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
@@ -1014,11 +1004,11 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                             s + " " + (Math.round(sh * 1000.0 / groupSalesTotal) / 10.0) + "%"
                         }
                         Text("اللي بيتباع عندك في القسم ده: " + pct, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(if (effColors.size == 1) "التوزيع على المقاسات بس — تقدر تعدّل بعده." else "التوزيع على المقاسات بس — خانات الألوان بتتكتب بالإيد.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                         Spacer(Modifier.height(dp(6)))
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             BigField(distTotal, { distTotal = it.filter { c -> c.isDigit() } }, "الإجمالي", Modifier.width(dp(150)), height = 48, keyboardNumbers = true, textSize = 18)
-                            PrimaryBtn("وزّع", { distribute(distTotal.toIntOrNull() ?: 0) }, Modifier.width(dp(110)), height = 48)
-                            Text("اللون مقسوم بالتساوي", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                            if (effColors.size == 1) PrimaryBtn("وزّع", { distribute(distTotal.toIntOrNull() ?: 0) }, Modifier.width(dp(110)), height = 48)
                         }
                     }
                     if (matrixOn) {

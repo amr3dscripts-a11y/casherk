@@ -787,15 +787,16 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val minH = 138
                         // الهامش تحت = المسافة بين الصفوف بالظبط: الصف اللي بعده بيبدأ عند حرف الشاشة، فمافيش كارت مقطوع
                         val reserve = 10f
-                        val usable = (avail - reserve).coerceAtLeast(minH.toFloat())
+                        // مفيش حد أدنى بيزق الشبكة تحت الشاشة: الارتفاع المتاح هو اللي يحكم
+                        val usable = (avail - reserve).coerceAtLeast(60f)
                         val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
                         val cardH: Int
                         val leftH: Int
                         if (rows.size <= fitCount) {
-                            cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(120, 200)
+                            cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(96, 200)
                             leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
                         } else {
-                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(110, 200)
+                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(96, 200)
                             leftH = 0
                         }
                         // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة

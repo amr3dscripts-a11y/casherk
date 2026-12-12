@@ -109,8 +109,9 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             .padding(start = dp(16), end = dp(16), top = dp(if (shortTile) 7 else 12), bottom = dp(if (shortTile) 7 else 14))
     ) {
         Text(
-            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = if (heightDp >= 110) 2 else 1, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt()),
+            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((18 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
+            maxLines = when { heightDp >= 150 -> 3; heightDp >= 110 -> 2; else -> 1 },
+            overflow = TextOverflow.Ellipsis, lineHeight = fs((21 * grow).toInt()),
             modifier = Modifier.align(Alignment.TopStart)
         )
         if (item.hasPack) {

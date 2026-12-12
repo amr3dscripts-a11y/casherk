@@ -546,10 +546,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text("${cart.size} سطر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     Spacer(Modifier.weight(1f))
                     if (user.role == "manager" || user.canCustReturn) {
-                        KeyBtn("إرجاع", "", { showReturn = true }, Modifier.width(dp(92)), height = 42)
+                        KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(92)), height = 42)
                         Spacer(Modifier.width(dp(6)))
                     }
-                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.width(dp(250)), height = 42)
+                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.widthIn(min = dp(250)), height = 42)
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()

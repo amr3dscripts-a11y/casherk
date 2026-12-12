@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -747,13 +748,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty())
                                 add(Triple("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" }))
                             add(Triple("الأكثر مبيعًا", tab == "", { tab = "" }))
-                            groupsShown.forEach { g -> add(Triple(g, tab == g, { tab = g })) }
+                            groupsShown.forEach { g -> add(Triple(shortGroup(g), tab == g, { tab = g })) }
                             add(Triple("كل المجموعات", tab == "__all", { tab = "__all" }))
                         }
                         // قرار الوالد النهائي: شبكة ٢×٤ = ٨ خانات بالظبط، وعرض ثابت وقسمة متساوية.
                         // أكتر من ٨: الخانة التامنة «المزيد ›» تنقل لصفحة تانية، وأول خانة فيها «‹ السابق».
                         // الزرار جزء من الشبكة بشكل ولون مختلفين عن شريحة القسم. مفيش قطع نص ومفيش أسهم عايمة.
-                        var chipPage by remember { mutableStateOf(0) }
+                        var chipPage by rememberSaveable(chips.size) { mutableStateOf(0) }
                         val pageCount = if (chips.size <= 8) 1 else ((chips.size - 7) + 6) / 7 + 1
                         val cur = chipPage.coerceIn(0, pageCount - 1)
                         val slots: List<Pair<Triple<String, Boolean, () -> Unit>, Boolean>> = buildList {

@@ -1020,7 +1020,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         Text("اللي بيتباع عندك في القسم ده: " + pct, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Text(
                             if (effColors.size == 1) "التوزيع على المقاسات بنسبة مبيعاتها — تقدر تعدّل بعده."
-                            else "المقاسات بنسبة مبيعاتها، واللون بيتقسم بالتساوي جوه كل مقاس، والباقي بيروح لأكبر خانة — تقدر تعدّل بعده.",
+                            else "المقاسات بنسبة مبيعاتها، واللون بيتقسم بالتساوي جوه كل مقاس — تقدر تعدّل بعده.",
                             color = Pal.ink2, fontSize = fs(13), fontFamily = Body
                         )
                         Spacer(Modifier.height(dp(6)))

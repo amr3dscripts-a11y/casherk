@@ -423,7 +423,8 @@ fun BigField(
     textSize: Int = 20,
     leading: (@Composable () -> Unit)? = null,
     shape: androidx.compose.ui.graphics.Shape? = null,
-    onFocus: ((Boolean) -> Unit)? = null
+    onFocus: ((Boolean) -> Unit)? = null,
+    kbIcon: Boolean = true
 ) {
     val kbId = remember { Any() }
     val curValue by rememberUpdatedState(value)
@@ -489,7 +490,7 @@ fun BigField(
             Text(if (showPwd) "إخفاء" else "إظهار", color = Pal.tealDeep, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body,
                 modifier = Modifier.clip(RoundedCornerShape(dp(8))).clickable { showPwd = !showPwd }.padding(horizontal = dp(8), vertical = dp(6)))
         }
-        if (Kb.enabled) {
+        if (Kb.enabled && kbIcon) {
             val on = Kb.active?.id == kbId
             Box(
                 Modifier.padding(start = dp(8)).size(dp(40)).clip(RoundedCornerShape(dp(9)))

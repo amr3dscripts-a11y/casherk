@@ -56,7 +56,7 @@ fun VariantGrid(
                 }
                 colors.forEach { c ->
                     Box(Modifier.width(dp(98)), contentAlignment = Alignment.Center) {
-                        BigField(cell(s, c), { v -> onCell(s, c, v) }, "", Modifier.width(dp(90)), height = 50, keyboardNumbers = true, textSize = 17)
+                        BigField(cell(s, c), { v -> onCell(s, c, v) }, "", Modifier.width(dp(90)), height = 50, keyboardNumbers = true, textSize = 17, kbIcon = false)
                     }
                 }
             }

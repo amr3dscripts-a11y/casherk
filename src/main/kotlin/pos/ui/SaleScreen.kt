@@ -752,9 +752,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Text("تراجع ↩", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
+                // فوق ١٫١: الإجمالي على زرار الدفع، والاختصارات (تعليق/خصم/مسح) في شاشة F1 —
+                // عشان شريط الدفع يفضل ملزوق في القاع وثابت من غير ما يتقطع
+                val payTiny = LocalScale.current > 1.1f
+                if (!payTiny) {
                 Spacer(Modifier.height(dp(if (tight) 2 else 4)))
                 TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
                 Spacer(Modifier.height(dp(if (tight) 3 else 6)))
+                }
                 PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight, veryTight) {
                     if (pendingSaleId > 0L) toast("فيه فاتورة مش محفوظة — دوس «حاول تاني» في الشريط الأحمر الأول")
                     else if (cart.isNotEmpty()) {
@@ -766,7 +771,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                 }
                 Spacer(Modifier.height(dp(if (tight) 4 else 8)))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (!payTiny) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
                         if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)

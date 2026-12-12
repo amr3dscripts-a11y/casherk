@@ -1545,7 +1545,7 @@ class Store(val dir: File = dataDir()) {
     }
 
     object Dist {
-        /** توزيع إجمالي على نسب: الباقي بيروح لأكبر الخانات، والمجموع لازم يساوي الإجمالي بالظبط */
+        /** توزيع إجمالي على نسب: الباقي بيتوزّع بأكبر البواقي الكسرية، والمجموع لازم يساوي الإجمالي بالظبط */
         fun byShares(total: Int, shares: List<Int>): List<Int> {
             if (shares.isEmpty() || total <= 0) return shares.map { 0 }
             val sumShares = shares.sum()

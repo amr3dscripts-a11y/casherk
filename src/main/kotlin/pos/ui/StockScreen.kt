@@ -749,11 +749,11 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     // اقتراح توزيع المقاسات: من مبيعات القسم في آخر ٩٠ يوم — بيظهر بس لما القسم يبقى باع ٣٠ قطعة على الأقل
     val groupSales = remember(group, pickedSizes) { if (group.isNotBlank()) store.sizeSalesInGroup(group.trim()) else emptyMap() }
     val groupSalesTotal = groupSales.values.sum()
-    val suggestOn = groupSalesTotal >= 30 && pickedSizes.size > 1
+    val suggestOn = groupSalesTotal >= 30 && pickedSizes.isNotEmpty()
     var distTotal by remember { mutableStateOf("") }
     fun distribute(total: Int) {
         // القاعدة: المقاسات بنسبة مبيعاتها في القسم، واللون بيتقسم بالتساوي جوه كل مقاس،
-        // والباقي بيروح لأكبر خانة عشان الإجمالي يفضل زي ما هو بالظبط.
+        // والباقي بيتوزّع بأكبر البواقي الكسرية عشان الإجمالي يفضل زي ما هو بالظبط.
         if (total <= 0 || pickedSizes.isEmpty()) return
         val shares = pickedSizes.map { s -> groupSales[s] ?: 0 }
         val perSize = Store.Dist.byShares(total, shares)
@@ -1013,10 +1013,20 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     }
                     if (suggestOn) {
                         Spacer(Modifier.height(dp(12)))
-                        val pct = pickedSizes.joinToString(" · ") { s ->
-                            val sh = groupSales[s] ?: 0
-                            s + " " + (Math.round(sh * 1000.0 / groupSalesTotal) / 10.0) + "%"
+                        // النسب على المقاسات المختارة بس، ومجموعها ١٠٠٫٠٪ بالظبط: أكبر البواقي الكسرية على الأعشار — العرض بس، حساب الوحدات ما اتغيّرش
+                        val selShares = pickedSizes.map { s -> groupSales[s] ?: 0 }
+                        val selTotal = selShares.sum()
+                        val exactTenths = if (selTotal <= 0) pickedSizes.map { 1000.0 / pickedSizes.size }
+                                          else selShares.map { sh -> sh.toDouble() * 1000.0 / selTotal }
+                        val tenths = exactTenths.map { Math.floor(it).toInt() }.toMutableList()
+                        var pctLeft = 1000 - tenths.sum()
+                        val pctOrder = exactTenths.indices.sortedByDescending { i -> exactTenths[i] - Math.floor(exactTenths[i]) }
+                        var pIdx = 0
+                        while (pctLeft > 0 && pctOrder.isNotEmpty()) {
+                            val at = pctOrder[pIdx % pctOrder.size]
+                            tenths[at] = tenths[at] + 1; pctLeft--; pIdx++
                         }
+                        val pct = pickedSizes.mapIndexed { i, s -> s + " " + (tenths[i] / 10.0) + "%" }.joinToString(" · ")
                         Text("اللي بيتباع عندك في القسم ده: " + pct, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Text(
                             if (effColors.size == 1) "التوزيع على المقاسات بنسبة مبيعاتها — تقدر تعدّل بعده."

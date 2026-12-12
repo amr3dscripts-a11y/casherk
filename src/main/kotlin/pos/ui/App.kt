@@ -566,7 +566,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
                     .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center
-            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
+            ) { Text("خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
         }
         if (cur.second.size > 1) Row(
             Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),

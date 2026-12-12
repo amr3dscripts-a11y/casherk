@@ -577,23 +577,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                 }
                 if (cart.isEmpty()) {
-                    // الفاتورة الفاضية: لما العمود يبقى ضيق السطرين بيتحطوا في سطر واحد بدل ما التاني يتقص
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val tight = maxHeight < dp(72)
-                            if (tight) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                                    Spacer(Modifier.width(dp(10)))
-                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
-                                }
-                            } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                                    Spacer(Modifier.height(dp(6)))
-                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                                }
-                            }
+                    // الفاتورة الفاضية: مساحة مستقلة فوق الإجمالي، مش بتدخل في صف المجموع
+                    Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = dp(58)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                            Spacer(Modifier.height(dp(4)))
+                            Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
                         }
                     }
                 } else {
@@ -751,7 +740,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // كثافة الشبكة: أصناف قليلة = عمودين وكروت أعرض (هدف أسهل للكاشير) بحد أقصى 200dp عشان تفضل كثيفة،
                     // وأصناف كتير = ٣ أعمدة بارتفاع 138. الفراغ اللي يفضل تحت بيتحول لشريط «آخر ما اتباع النهاردة» مش لفراغ.
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val cols = if (grid.size <= 6) 2 else 3
+                        // عدد الأعمدة بيتقلّل لما العرض يضيق: البلاطة بتوسع والاسم بيدخل في سطرين من غير نقط
+                        val cols = if (grid.size <= 6 || maxWidth < dp(560)) 2 else 3
                         val rows = grid.chunked(cols)
                         val gap = 10
                         val avail = maxHeight.value

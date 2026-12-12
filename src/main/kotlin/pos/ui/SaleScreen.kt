@@ -757,21 +757,26 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         var chipPage by rememberSaveable(chips.size) { mutableStateOf(0) }
                         val pageCount = if (chips.size <= 8) 1 else ((chips.size - 7) + 6) / 7 + 1
                         val cur = chipPage.coerceIn(0, pageCount - 1)
-                        val slots: List<Pair<Triple<String, Boolean, () -> Unit>, Boolean>> = buildList {
-                            if (cur == 0) {
-                                chips.take(7).forEach { add(it to false) }
-                                if (pageCount > 1) add(Triple("المزيد ›", false, { chipPage = cur + 1 }) to true)
-                            } else {
-                                add(Triple("‹ السابق", false, { chipPage = cur - 1 }) to true)
-                                chips.drop(7 + (cur - 1) * 7).take(7).forEach { add(it to false) }
-                            }
+                        // زرار التنقل في نفس الخانة في الصفحتين (الخانة التامنة) — الإيد تروح لنفس النقطة
+                        val content = when {
+                            pageCount == 1 -> chips
+                            cur == 0 -> chips.take(7)
+                            else -> chips.drop(7 + (cur - 1) * 7).take(7)
+                        }
+                        val slots = ArrayList<Pair<Triple<String, Boolean, () -> Unit>, Boolean>?>(8)
+                        content.forEach { slots.add(it to false) }
+                        if (pageCount > 1) {
+                            while (slots.size < 7) slots.add(null)
+                            slots.add(
+                                Triple(if (cur == 0) "المزيد ›" else "‹ السابق", false, { chipPage = if (cur == 0) cur + 1 else cur - 1 }) to true
+                            )
                         }
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                             slots.chunked(4).forEach { r ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     r.forEach { s ->
                                         Box(Modifier.weight(1f)) {
-                                            SaleChip(s.first.first, s.first.second, s.first.third, wide = true, nav = s.second)
+                                            if (s != null) SaleChip(s.first.first, s.first.second, s.first.third, wide = true, nav = s.second)
                                         }
                                     }
                                     repeat(4 - r.size) { Spacer(Modifier.weight(1f)) }

@@ -813,7 +813,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                         // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة
                         val rowStep = cardH + gap
-                        val gridH = minOf(usable.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
+                        val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
                         val gridState = rememberLazyListState()
                         LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
                         LazyCol(Modifier.fillMaxWidth().height(dp(gridH)), state = gridState) {

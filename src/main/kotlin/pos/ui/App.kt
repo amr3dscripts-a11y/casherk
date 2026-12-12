@@ -159,7 +159,7 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
         Box(
             Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white)
                 .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
-                .clickable { on() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 8)),
+                .clickable { on() }.padding(horizontal = dp(if (compact) 10 else 11), vertical = dp(if (compact) 5 else 8)),
             contentAlignment = Alignment.Center
         ) { Text(t, color = Pal.ink, fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body) }
     }
@@ -426,7 +426,7 @@ private fun RoleBadge(user: User, compact: Boolean = false) {
     val mgr = user.role == "manager"
     Box(
         Modifier.clip(RoundedCornerShape(dp(50))).background(if (mgr) Pal.tealBtn else Pal.amberBtn)
-            .padding(horizontal = dp(if (compact) 9 else 14), vertical = dp(if (compact) 2 else 4))
+            .padding(horizontal = dp(10), vertical = dp(if (compact) 2 else 4))
     ) { Text(if (mgr) "مدير" else "موظف", color = Pal.onAccent, fontSize = fs(if (compact) 13 else 15), fontWeight = FontWeight.Bold, fontFamily = Body) }
 }
 
@@ -528,7 +528,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     Text("القائمة", color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
             }
-            Spacer(Modifier.width(dp(14)))
+            Spacer(Modifier.width(dp(10)))
             val logoB64 = store.db.settings.logoPng
             val bm = store.db.settings.brandMode
             val showLogo = logoB64.isNotBlank() && bm != "name"
@@ -540,7 +540,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 contentAlignment = Alignment.Center
             ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head) }
             if (showName || !showLogo) {
-                if (showLogo || bm != "name") Spacer(Modifier.width(dp(if (compact) 8 else 12)))
+                if (showLogo || bm != "name") Spacer(Modifier.width(dp(8)))
                 Column {
                     Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                     if (!compact) Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
@@ -548,11 +548,11 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             } else Text("نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark, compact)
-            Spacer(Modifier.width(dp(if (compact) 10 else 16)))
+            Spacer(Modifier.width(dp(8)))
             Text(user.name, color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
-            Spacer(Modifier.width(dp(if (compact) 6 else 10)))
+            Spacer(Modifier.width(dp(8)))
             RoleBadge(user, compact)
-            Spacer(Modifier.width(dp(if (compact) 10 else 12)))
+            Spacer(Modifier.width(dp(8)))
             if (user.role != "manager") {
                 Box(
                     Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.amberBtn)

@@ -75,10 +75,11 @@ fun LazyCol(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    padBottom: androidx.compose.ui.unit.Dp = 28.dp,
     content: LazyListScope.() -> Unit
 ) {
     BoxWithConstraints(modifier) {
-        LazyColumn(Modifier.fillMaxSize().padding(start = 26.dp), state = state, verticalArrangement = verticalArrangement, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp), content = content)
+        LazyColumn(Modifier.fillMaxSize().padding(start = 26.dp), state = state, verticalArrangement = verticalArrangement, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = padBottom), content = content)
         if (maxHeight >= 110.dp) {
             VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
         }

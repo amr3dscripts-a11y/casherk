@@ -4,6 +4,8 @@ package pos.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +54,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var serialFor by remember { mutableStateOf<Item?>(null) }
     var serialTxt by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
+    // فاتورة اتقال إنها بيعت بس الحفظ فشل: السلة مابتتفضّاش غير لما الحفظ ينجح فعلاً (زر «حاول تاني»)
+    var pendingSaleId by remember { mutableStateOf(0L) }
     var clothesTicketFor by remember { mutableStateOf(0L) }
     // بعد بيع بشيك: (العميل، المبلغ، رقم الفاتورة) — بنسجل الشيك على طول بعد الفاتورة
     var chequeFor by remember { mutableStateOf<Triple<String, Double, Long>?>(null) }
@@ -92,6 +96,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     LaunchedEffect(undoLine) { if (undoLine != null) { delay(8000); undoLine = null } }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // تنقّل الكيبورد بين البلاطات: البحث شايل الفوكس، وDown بتنزل على البلاطات، Escape ترجع للبحث
+    val tilesFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var kbIdx by remember { mutableStateOf(-1) }
+    var kbGrid by remember { mutableStateOf<List<Item>>(emptyList()) }
+    var kbCols by remember { mutableStateOf(2) }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving ||
         showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow
@@ -144,22 +153,42 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     /** سعر الصنف حسب شريحة العميل المختارة (فني/مقاول ليهم سعرهم لو متسجل) */
     fun priceOf(it: Item): Double = store.priceFor(it, tier)
 
+    /** بتحفظ السلة على القرص دلوقتي (مسودة أو طاولة) وبترجع سبب الفشل أو null */
+    fun persistCartNow(): String? {
+        if (TableState.active > 0) store.saveTableOrder(TableState.active, cart.toList())
+        else store.saveCartDraft(user.id, user.name, cart.toList())
+        return store.lastWriteError()
+    }
+
+    /** أي تعديل على السلة: يا يتسجل دائم، يا السلة ترجع بالحرف زي ما كانت قبل التعديل */
+    fun commitCart(change: () -> Unit): Boolean {
+        // الشريط الأحمر فوق هو اللي بيقول السبب — مفيش توست تاني بنفس الكلام
+        if (store.durableWriteProblem() != null) return false
+        val before = cart.toList()
+        change()
+        val err = persistCartNow()
+        if (err != null) { cart.clear(); cart.addAll(before); return false }
+        return true
+    }
+
     fun addMilli(item: Item, q: Int): Boolean {
         if (q <= 0) return false
         // حد القص: السلك بالمتر ماينفعش أقل من متر
         if (item.unitType == "m" && q < store.minCutCm()) { toast("أقل قص في «${item.name}» متر واحد"); return false }
-        val i = cart.indexOfFirst { it.itemId == item.id && it.unit == 1 }
         if (!canTake(item.id, item.name, inCart(item.id) + q)) return false
-        if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + q)
-        else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord))
-        return true
+        return commitCart {
+            val i = cart.indexOfFirst { it.itemId == item.id && it.unit == 1 }
+            if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + q)
+            else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord))
+        }
     }
     /** هل الصنف جهاز بيتطلب له سيريال؟ (نشاط بيسجل سيريالات + الصنف جهاز مش كابل أو سويتش) */
     fun needsSerial(it: Item): Boolean =
         BusinessTypes.hasField(store.db.settings, "serials") &&
             (it.deviceKind in setOf("كاميرا", "NVR", "DVR", "هارد") || it.group in setOf("كاميرات", "أجهزة تسجيل"))
 
-    fun add(item: Item, unit: Int = 1): Boolean {
+    /** جسم الإضافة نفسه: بيرجع true لو السلة اتغيرت فعلًا */
+    fun addLine(item: Item, unit: Int = 1): Boolean {
         // صنف مش من نشاط المحل مايتباعش، والسبب بيظهر للكاشير مش بيسكت
         pos.data.BizSchema.checkItem(store.db.settings, item)?.let { why -> toast("مايتباعش: " + why); return false }
         if (item.salePrice <= 0 && !item.loose) {
@@ -195,6 +224,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
         else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else priceOf(item), 1, u))
+        return true
+    }
+
+    fun add(item: Item, unit: Int = 1): Boolean {
+        // قبل أي سطر جديد: لازم فيه مسار كتابة دائم شغال، وإلا السطر مايدخلش السلة أصلاً
+        // (الشريط الأحمر فوق هو اللي بيقول السبب — مفيش توست تاني بنفس الكلام)
+        if (store.durableWriteProblem() != null) return false
+        val before = cart.toList()
+        if (!addLine(item, unit)) return false
+        // السطر مايفضلش في السلة غير لما يتسجل على القرص فعلًا، وإلا السلة ترجع زي ما كانت
+        val err = persistCartNow()
+        if (err != null) { cart.clear(); cart.addAll(before); return false }
         return true
     }
 
@@ -237,6 +278,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Key.F1 -> { showShortcuts = true; return true }
                 Key.F -> { if (e.isCtrlPressed) { searchFocus.requestFocus(); return true } }
                 Key.F2 -> {
+                    if (pendingSaleId > 0L) { toast("فيه فاتورة مش محفوظة — دوس «حاول تاني» في الشريط الأحمر الأول"); return true }
                     if (cart.isNotEmpty()) {
                         when {
                             store.ageGateRequired() && !ageOk -> ageAsk = true
@@ -261,6 +303,26 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             }
         }
         if (dialogOpen) return false
+        // البحث شايل الفوكس: Down بتنزل على أول بلاطة
+        if (searchFocused && k == Key.DirectionDown && kbGrid.isNotEmpty()) {
+            kbIdx = 0
+            try { tilesFocus.requestFocus() } catch (_: Throwable) {}
+            return true
+        }
+        // جوّه البلاطات: أسهم بيتنقلوا، Enter بتضيف، Escape بترجع للبحث
+        if (!searchFocused && kbIdx >= 0 && kbGrid.isNotEmpty()) {
+            when (k) {
+                Key.DirectionRight -> { kbIdx = (kbIdx + 1).coerceAtMost(kbGrid.size - 1); return true }
+                Key.DirectionLeft -> { kbIdx = (kbIdx - 1).coerceAtLeast(0); return true }
+                Key.DirectionDown -> { kbIdx = (kbIdx + kbCols).coerceAtMost(kbGrid.size - 1); return true }
+                Key.DirectionUp -> {
+                    if (kbIdx - kbCols >= 0) { kbIdx -= kbCols; return true }
+                    kbIdx = -1; try { searchFocus.requestFocus() } catch (_: Throwable) {}; return true
+                }
+                Key.Enter, Key.NumPadEnter -> { add(kbGrid[kbIdx], 1); return true }
+                Key.Escape -> { kbIdx = -1; try { searchFocus.requestFocus() } catch (_: Throwable) {}; return true }
+            }
+        }
         // لو بيكتب في خانة البحث، الحروف والأسهم بتروح للكتابة
         if (searchFocused) return false
         val idx = cart.indexOfFirst { it.lineKey == selKey }
@@ -301,9 +363,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             confirmButton = {
                 TextButton(tip = "إضافة للفاتورة", onClick = {
                     val line = SaleLine(mi.id, mi.name, if (modsUnit > 1) mi.packSale else mi.salePrice, 1, modsUnit, mods = chosen)
-                    val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
-                    if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
-                    modsFor = null
+                    if (commitCart {
+                            val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
+                            if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
+                        }) modsFor = null
                 }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(onClick = { modsFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
@@ -403,9 +466,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     else if (!vi.noStock && left <= 0) toast("⚠️ مقاس " + c.size + " / " + c.color + " فاضل " + left + " بس — كله في السلة")
                     else {
                         val line = SaleLine(vi.id, vi.name, cellPrice, 1, 1, size = c.size, color = c.color)
-                        val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
-                        if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
-                        variantFor = null
+                        if (commitCart {
+                                val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
+                                if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
+                            }) variantFor = null
                     }
                 }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
@@ -452,9 +516,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     if (sn.isBlank()) toast("اكتب سيريال الجهاز الأول")
                     else {
                         val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = listOf(sn))
-                        cart.add(line)
-                        store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
-                        serialFor = null
+                        if (commitCart { cart.add(line) }) {
+                            store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
+                            serialFor = null
+                        }
                     }
                 }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
@@ -554,6 +619,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             ) {
             // على الشاشات القصيرة الكتلة الثابتة تحت هي اللي تصغر، مش قايمة السطور
             val tight = maxHeight < dp(620)
+            // ضيق جدًا (شاشة قصيرة + تكبير): الكتلة الثابتة تصغر أكتر عشان السلة ونص «الفاتورة فاضية» يفضل لهم مساحة
+            val veryTight = maxHeight < dp(540)
             Column(Modifier.fillMaxSize()) {
                 // سطر واحد: العنوان والعدد والزرارين مع بعض، كل زرار على قد كلامه + تلميحه — مفيش قص ومفيش سطر زيادة
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -562,10 +629,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text("${cart.size} سطر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 1)
                     Spacer(Modifier.weight(1f))
                     if (user.role == "manager" || user.canCustReturn) {
-                        KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(76)), height = 40)
+                        KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(76)), height = if (veryTight) 34 else 40)
                         Spacer(Modifier.width(dp(6)))
                     }
-                    KeyBtn("حساب عميل", "", { showInquiry = true }, Modifier.widthIn(min = dp(150)), height = 40)
+                    KeyBtn("حساب عميل", "", { showInquiry = true }, Modifier.widthIn(min = dp(150)), height = if (veryTight) 34 else 40)
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()
@@ -591,13 +658,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
                 if (cart.isEmpty()) {
                     // الفاتورة الفاضية: مساحة مستقلة فوق الإجمالي. لو الارتفاع ضيق، السطرين يتجمعوا في سطر واحد بدل ما يتداخلوا مع صف المجموع
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f, fill = false).heightIn(min = dp(if (veryTight) 66 else 40)).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             if (maxHeight < dp(62)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(if (veryTight) 18 else 22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
                                     Spacer(Modifier.width(dp(10)))
-                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
+                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(if (veryTight) 14 else 17), fontFamily = Body, maxLines = 1, softWrap = false)
                                 }
                             } else {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -611,17 +678,24 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 } else {
                     // سطور الفاتورة بتقف على حد السطر: مفيش سطر مقطوع في نصه عند آخر اللوحة
                     val invState = rememberLazyListState()
+                    // مساحة تحت آخر سطر = باقي قسمة ارتفاع اللوحة على ارتفاع السطر، فآخر القائمة بتبان بسطور كاملة
+                    val invDens = androidx.compose.ui.platform.LocalDensity.current
+                    var invPadB by remember { mutableStateOf(28.dp) }
                     LaunchedEffect(invState) {
-                        snapshotFlow { invState.isScrollInProgress }.collect { moving ->
+                        snapshotFlow {
+                            val li = invState.layoutInfo
+                            Triple(li.visibleItemsInfo.firstOrNull()?.size ?: 0, li.viewportSize.height, invState.isScrollInProgress)
+                        }.collect { (rh, vh, moving) ->
+                            if (rh > 0 && vh > 0) with(invDens) { invPadB = (vh % rh).toDp() }
                             if (!moving) {
                                 val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                if (v != null && v.offset != 0 && v.size > 0) {
+                                if (v != null && v.size > 0 && v.offset != 0) {
                                     if (v.offset > v.size / 2) invState.animateScrollToItem(v.index + 1) else invState.animateScrollToItem(v.index)
                                 }
                             }
                         }
                     }
-                    LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState) {
+                    LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState, padBottom = invPadB) {
                         items(cart.toList(), key = { it.lineKey }) { line ->
                             val stp = if (line.scale > 1) 250 else 1
                             val k = cartScale(cart.size)
@@ -679,8 +753,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Spacer(Modifier.height(dp(if (tight) 2 else 4)))
                 TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
                 Spacer(Modifier.height(dp(if (tight) 3 else 6)))
-                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight) {
-                    if (cart.isNotEmpty()) {
+                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight, veryTight) {
+                    if (pendingSaleId > 0L) toast("فيه فاتورة مش محفوظة — دوس «حاول تاني» في الشريط الأحمر الأول")
+                    else if (cart.isNotEmpty()) {
                         when {
                             store.ageGateRequired() && !ageOk -> ageAsk = true
                             store.stockSaleProblem(cart.toList()) != null && !stockOk -> stockAsk = true
@@ -692,13 +767,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
                         if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
-                    }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (tight) 38 else 46)
-                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (tight) 38 else 46)
-                    KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (tight) 40 else 50, danger = true)
+                    }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
                 Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {
-                    Text("اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(if (tight) 12 else 14), fontFamily = Body)
+                    if (!veryTight) Text("اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(if (tight) 12 else 14), fontFamily = Body)
                 }
             }
             }
@@ -715,7 +790,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Modifier.weight(1f), height = if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
                         leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                         shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
-                        onFocus = { f -> searchFocused = f },
+                        onFocus = { f -> searchFocused = f; if (f) kbIdx = -1 },
                         phSize = if (narrowField) 15 else 0
                     )
                     Spacer(Modifier.width(dp(10)))
@@ -771,7 +846,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 Triple(if (cur == 0) "المزيد ›" else "‹ السابق", false, { chipPage = if (cur == 0) cur + 1 else cur - 1 }) to true
                             )
                         }
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                        // شريط ضيق: صف واحد بيتزحلق أفقي — كل شريحة على قد كلامها، مفيش قص ومفيش لف
+                        if (stripNarrow) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) }
+                            }
+                        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                             slots.chunked(4).forEach { r ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     r.forEach { s ->
@@ -837,6 +920,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val rowStep = cardH + gap
                         val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
                         val gridState = rememberLazyListState()
+                        // شبكة الكيبورد: نفس البلاطات اللي على الشاشة بالظبط
+                        LaunchedEffect(grid, cols) { kbGrid = grid; kbCols = cols; if (kbIdx > grid.size - 1) kbIdx = -1 }
+                        LaunchedEffect(kbIdx) { if (kbIdx >= 0 && cols > 0) gridState.animateScrollToItem((kbIdx / cols).coerceAtLeast(0)) }
                         // ديبونس 160ms: كل دفعة عجلة بتصفّر المؤقت، ولما يسكن بنسنّب على أقرب حد صف
                         LaunchedEffect(gridState) {
                             snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
@@ -862,14 +948,16 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 }
                             }
                         }
-                        LazyCol(Modifier.fillMaxWidth().height(dp(gridH)), state = gridState) {
+                        LazyCol(Modifier.fillMaxWidth().height(dp(gridH)).focusRequester(tilesFocus).focusable(), state = gridState) {
                             rows.forEachIndexed { ri, row ->
                                 item(key = "row$ri") {
                                     Row(
                                         Modifier.fillMaxWidth().padding(bottom = dp(gap)),
                                         horizontalArrangement = Arrangement.spacedBy(dp(10))
                                     ) {
-                                        row.forEach { it0 -> ProductCard(it0, Modifier.weight(1f), heightDp = cardH) { u -> add(it0, u) } }
+                                        row.forEachIndexed { ci, it0 ->
+                                            ProductCard(it0, Modifier.weight(1f), selected = ri * cols + ci == kbIdx, heightDp = cardH) { u -> add(it0, u) }
+                                        }
                                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
@@ -1030,6 +1118,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         )
     }
 
+    // الحفظ نجح بعد ما فشل: دلوقتي بس نفضّي السلة ونطبع — البيعة بقت على القرص فعلًا
+    LaunchedEffect(store.saveError, pendingSaleId) {
+        val id = pendingSaleId
+        if (id > 0L && store.saveError.isEmpty() && store.db.invoices.any { it.id == id && it.status == "sale" }) {
+            pendingSaleId = 0L
+            TableState.finishSale(store)
+            cart.clear()
+            autoPrintReceipt(store, id, toast)
+            toast("تمت الفاتورة ${ltr("#$id")} — اتحفظت على الجهاز")
+        }
+    }
     if (showPay) {
         PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff,
             chequeOk = (user.role == "manager" || user.allows("cheque")) && store.isMethodOn(Pay.CHEQUE), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep, keepKind ->
@@ -1059,7 +1158,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 return@PayDialog
             }
             // حفظ فشل = مفيش «تمت الفاتورة»: الكاشير لازم يعرف إنها في الذاكرة بس
+            // حفظ فشل = مفيش «تمت الفاتورة»: السلة تفضل زي ما هي، والديالوج يظهر فوقها، ومفيش طباعة
+            // ومفيش تفريغ للسلة إلا بعد ما الحفظ ينجح من زر «حاول تاني»
             val notSaved = store.writeFailed()
+            if (notSaved != null) {
+                pendingSaleId = id
+                showPay = false
+                toast("⚠ الفاتورة ${ltr("#$id")} في الذاكرة ومش محفوظة — السلة زي ما هي. دوس «حاول تاني» في الشريط الأحمر.")
+                return@PayDialog
+            }
             if (keep > 0.004) store.carryChange(id, keep, if (keepKind == "credit") "credit" else "pending", customerId, user)?.let { toast(it) }
             autoPrintReceipt(store, id, toast, notSaved)
             if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
@@ -1107,6 +1214,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 return@PayDialog
             }
             val notSaved = store.writeFailed()
+            if (notSaved != null) {
+                pendingSaleId = id
+                toast("⚠ الفاتورة ${ltr("#$id")} في الذاكرة ومش محفوظة — السلة زي ما هي. دوس «حاول تاني» في الشريط الأحمر.")
+                return@PayDialog
+            }
             autoPrintReceipt(store, id, toast, notSaved)
             if (store.clothesTicketOf(id).isNotEmpty()) clothesTicketFor = id
             parts.forEach { if (!Pay.isCash(it.method) && it.commission > 0) store.setCommDefault(it.method, it.commission) }
@@ -1187,11 +1299,11 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
 
 /** زرار الدفع: المبلغ جواه بحجم كبير — الرقم اللي الكاشير بيقراه أكتر حاجة، من غير خانة زيادة فوقه */
 @Composable
-private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false, onClick: () -> Unit) {
+private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false, veryTight: Boolean = false, onClick: () -> Unit) {
     val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
     val payShape = cutShape(dp(30), dp(16), CutAt.TopLeft)
-    Tip("دفع", Modifier.fillMaxWidth().height(dp(if (tight) 52 else 72))) { Box(
+    Tip("دفع", Modifier.fillMaxWidth().height(dp(if (veryTight) 42 else if (tight) 52 else 72))) { Box(
         Modifier.fillMaxSize().clip(payShape).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {

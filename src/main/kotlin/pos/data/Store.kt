@@ -138,6 +138,8 @@ class Store(val dir: File = dataDir()) {
         private set
     /** رسالة فشل حفظ ظاهرة للمستخدم (فاضية = تمام) */
     var saveError: String by mutableStateOf("")
+    /** التفاصيل التقنية لآخر فشل حفظ — بتظهر جوه «تفاصيل» وفي اللوج بس، مش على شاشة الكاشير */
+    var saveErrorTech: String by mutableStateOf("")
     /** من فين رجّعنا البيانات لو الملف الأساسي كان تالف (فاضي = الملف الأساسي سليم) */
     var recoveredFrom: String by mutableStateOf("")
         private set
@@ -529,9 +531,11 @@ class Store(val dir: File = dataDir()) {
             // الاسم الجديد نفسه لازم ينزل على القرص، وإلا قطع الكهربا بعد اللحظة دي ممكن يرجّع الاسم القديم
             try { java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) } } catch (_: Throwable) {}
             saveError = ""
+            saveErrorTech = ""
             try { rotateBackups(File(dir, "backups").also { it.mkdirs() }, text) } catch (_: Throwable) {}
         } catch (t: Throwable) {
-            saveError = "⚠ الحفظ فشل (" + (t.message ?: t.javaClass.simpleName) + "). البيانات في الذاكرة بس! اتأكد من مساحة القرص وماتقفلش البرنامج، ولو فضلت المشكلة قول للمدير."
+            saveErrorTech = (t.message ?: t.javaClass.simpleName)
+            saveError = "⚠ الحفظ متوقف — الفاتورة في الذاكرة ومش محفوظة على الجهاز."
         }
         try { onSaved?.invoke() } catch (_: Throwable) {}
     }
@@ -642,6 +646,14 @@ class Store(val dir: File = dataDir()) {
     /** سبب فشل آخر كتابة (ترخيص موقوف أو حفظ فشل)، أو null لو العملية اتكتبت فعلًا.
      *  للواجهة اللي بتنادي عملية تعديل من غير ما تقرا نتيجتها. */
     fun lastWriteError(): String? = writeBlockReason() ?: writeFailed()
+
+    /** إعادة محاولة الحفظ من غير ما نلمس معنى البيع: نفس البيانات اللي في الذاكرة بتتحفظ تاني */
+    fun retrySave(): Boolean {
+        synchronized(lock) { save(db) }
+        lastWriteOk = saveError.isEmpty()
+        writeBlocked = !lastWriteOk
+        return lastWriteOk
+    }
 
     fun writeFailed(): String? = if (lastWriteOk) null
         else saveError.ifBlank { "الحفظ فشل والبيانات في الذاكرة بس. اتأكد من مساحة القرص، واعمل نسخة احتياطية قبل ما تقفل البرنامج. لو فضلت المشكلة قول للمدير." }

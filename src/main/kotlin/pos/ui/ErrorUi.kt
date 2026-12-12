@@ -62,7 +62,7 @@ object ErrorBus {
         if (key == lastKey && now - lastAt < 3000) return
         lastKey = key
         lastAt = now
-        val tech = detail.ifBlank { t?.let { it.message ?: it.javaClass.simpleName } ?: "" }
+        val tech = clean(detail.ifBlank { t?.let { it.message ?: it.javaClass.simpleName } ?: "" })
         val path = log(message, code, tech, t)
         current = AppError(
             message = message,
@@ -76,6 +76,15 @@ object ErrorBus {
     }
 
     fun clear() { current = null }
+
+    /** مسح أي مسار خاص من النص التقني قبل ما يظهر للمحل */
+    private fun clean(s: String): String {
+        var out = s
+        val home = System.getProperty("user.home") ?: ""
+        if (home.isNotBlank()) out = out.replace(home, "~")
+        out = out.replace(Regex("""/[^\s()]*/"""), "…/")
+        return out
+    }
 
     /** اللوج الكامل: ملف واحد على الجهاز، بيتضاف عليه، ومفيش أي حاجة بتتبعت منه */
     private fun log(message: String, code: String, technical: String, t: Throwable?): String {
@@ -94,8 +103,8 @@ object ErrorBus {
                 sb.append(sw.toString()).append('\n')
             }
             f.appendText(sb.toString())
-            f.absolutePath
-        } catch (_: Throwable) { "مقدرتش أكتب ملف اللوج" }
+            "Odycash\\logs\\" + f.name
+        } catch (_: Throwable) { "Odycash\\logs" }
     }
 }
 

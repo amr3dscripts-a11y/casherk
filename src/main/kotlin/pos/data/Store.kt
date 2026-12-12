@@ -5873,6 +5873,8 @@ class Store(val dir: File = dataDir()) {
             // الترتيب: أصناف ← خصم ← خدمة ← ضريبة ← إجمالي (التوصيل بيتسجل لوحده وبيتحصل مع الفاتورة)
             val taxAmt = taxOf(lines, discount, svc)
             val total = gross - discount + svc + (if (db.settings.taxInclusive) 0.0 else taxAmt)
+            // اللي على العميل = الإجمالي + التوصيل. بيتسجل في الفاتورة الجديدة بس، والـtotal بيفضل إيراد المحل
+            val grand = Math.round((total + (if (delivery) deliveryFee.coerceAtLeast(0.0) else 0.0)) * 100.0) / 100.0
             val mEff = if (sp.isNotEmpty()) sp.maxByOrNull { it.amount }!!.method else method
             val credit = mEff == Pay.CREDIT
             val cust = if (customerId.isNotBlank()) d.customers.firstOrNull { it.id == customerId } else null
@@ -5930,6 +5932,7 @@ class Store(val dir: File = dataDir()) {
                         (cashIn - dueNow).coerceAtLeast(0.0)
                     },
                     delivery = delivery, deliveryFee = if (delivery) Math.round(deliveryFee.coerceAtLeast(0.0) * 100.0) / 100.0 else 0.0,
+                    grandTotal = grand,
                     deliveryPhone = if (delivery) deliveryPhone.trim() else "", deliveryName = if (delivery) deliveryName.trim() else "",
                     workDay = workDay(), prepaid = preIn,
                 ),

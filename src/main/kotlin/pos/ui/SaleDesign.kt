@@ -300,16 +300,16 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         title = { Text("اختصارات الكيبورد", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(620))) {
-                Text("الاختصارات دي شغالة في شاشة البيع. لو بتكتب في خانة بحث، الحروف بتروح للكتابة والـ F والـ Esc بس اللي بيشتغل.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Spacer(Modifier.height(dp(14)))
+                Text("الاختصارات دي شغالة في شاشة البيع. لو بتكتب في خانة بحث، الحروف بتروح للكتابة والـ F والـ Esc بس اللي بيشتغل.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 2)
+                Spacer(Modifier.height(dp(6)))
                 rows.forEach { (k, d) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = dp(3)), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(1)), verticalAlignment = Alignment.CenterVertically) {
                         // عرض أدنى مش عرض ثابت: «Shift+F9» أطول من غيره، والخانة بتوسع على قد الكلمة عشان ماتتقصش ولا تتكسر على سطرين
-                        Box(Modifier.widthIn(min = dp(96)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg).padding(horizontal = dp(10), vertical = dp(7)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.widthIn(min = dp(96)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg).padding(horizontal = dp(9), vertical = dp(5)), contentAlignment = Alignment.Center) {
                             Text(k, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
                         }
                         Spacer(Modifier.width(dp(12)))
-                        Text(d, color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(d, color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f))
                     }
                 }
             }

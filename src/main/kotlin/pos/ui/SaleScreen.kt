@@ -752,8 +752,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         // بمؤشر واضح (تلاشي + شريط رفيع). كده الصفوف بتاخد مساحتها والبلاطة تفضل كاملة بسعرها.
                         val hs = rememberScrollState()
                         Box(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val sc = rememberCoroutineScope()
+                            val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 280.dp.roundToPx() }
+                            if (hs.maxValue > 0) {
+                                Box(Modifier.size(dp(30)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg)
+                                    .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(9)))
+                                    .clickable { sc.launch { hs.animateScrollTo((hs.value + stepPx).coerceAtMost(hs.maxValue)) } },
+                                    contentAlignment = Alignment.Center) { Text("›", color = Pal.ink, fontSize = fs(20), fontFamily = Head) }
+                                Spacer(Modifier.width(dp(6)))
+                            }
                             Row(
-                                Modifier.fillMaxWidth().horizontalScroll(hs),
+                                Modifier.weight(1f).horizontalScroll(hs),
                                 horizontalArrangement = Arrangement.spacedBy(dp(9))
                             ) {
                                 chips.chunked(2).forEach { col ->
@@ -762,18 +772,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                     }
                                 }
                             }
-                            // سهمين للشرايط: وصول مضمون ومقيس لآخر قسم
                             if (hs.maxValue > 0) {
-                                val sc = rememberCoroutineScope()
-                                val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 280.dp.roundToPx() }
-                                Box(Modifier.align(Alignment.TopStart).size(dp(34)).clip(RoundedCornerShape(dp(10)))
-                                    .background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
+                                Spacer(Modifier.width(dp(6)))
+                                Box(Modifier.size(dp(30)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg)
+                                    .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(9)))
                                     .clickable { sc.launch { hs.animateScrollTo((hs.value - stepPx).coerceAtLeast(0)) } },
-                                    contentAlignment = Alignment.Center) { Text("‹", color = Pal.ink, fontSize = fs(22), fontFamily = Head) }
-                                Box(Modifier.align(Alignment.TopEnd).size(dp(34)).clip(RoundedCornerShape(dp(10)))
-                                    .background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
-                                    .clickable { sc.launch { hs.animateScrollTo((hs.value + stepPx).coerceAtMost(hs.maxValue)) } },
-                                    contentAlignment = Alignment.Center) { Text("›", color = Pal.ink, fontSize = fs(22), fontFamily = Head) }
+                                    contentAlignment = Alignment.Center) { Text("‹", color = Pal.ink, fontSize = fs(20), fontFamily = Head) }
+                            }
                             }
                             if (hs.maxValue > 0) {
                                 androidx.compose.foundation.HorizontalScrollbar(

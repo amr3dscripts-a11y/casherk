@@ -1018,8 +1018,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
         }
         if (stacked) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-            Box(Modifier.weight(0.56f).fillMaxWidth()) { tilesPane() }
-            Box(Modifier.weight(0.44f).fillMaxWidth()) { invoicePane() }
+            Box(Modifier.weight(0.62f).fillMaxWidth()) { tilesPane() }
+            Box(Modifier.weight(0.38f).fillMaxWidth()) { invoicePane() }
         } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
             invoicePane()
             Spacer(Modifier.width(dp(2)))

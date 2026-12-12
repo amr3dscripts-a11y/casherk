@@ -742,6 +742,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val cellsTotal = if (matrixOn) pickedSizes.sumOf { sz2 -> effColors.sumOf { cl2 -> cellInt(sz2, cl2) } } else 0
     fun saveCells(id: String) {
         if (!matrixOn) return
+        if (cellsTotal == 0) toast("الرصيد صفر — الصنف هيظهر في النواقص")
         val m = pickedSizes.flatMap { sz2 -> effColors.map { cl2 -> (sz2 + "|" + cl2) to cellInt(sz2, cl2) } }.toMap()
         store.setMatrixCells(id, pickedSizes, effColors, m)?.let { toast(it) }
     }

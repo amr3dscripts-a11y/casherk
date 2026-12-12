@@ -747,7 +747,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(dp(8)),
                                 verticalArrangement = Arrangement.spacedBy(dp(8)),
-                                maxLines = 2
+                                maxLines = 3
                             ) { chipStrip() }
                         } else {
                             Box(Modifier.fillMaxWidth()) {
@@ -805,10 +805,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val cardH: Int
                         val leftH: Int
                         if (rows.size <= fitCount) {
-                            cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(96, 200)
+                            cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(96, 240)
                             leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
                         } else {
-                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(96, 200)
+                            cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(96, 240)
                             leftH = 0
                         }
                         // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة
@@ -816,6 +816,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
                         val gridState = rememberLazyListState()
                         LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
+                        // الشبكة بتقف على حدود الصف: ممنوع نص بلاطة على الشاشة
+                        LaunchedEffect(gridState) {
+                            snapshotFlow { gridState.isScrollInProgress }.collect { moving ->
+                                if (!moving) {
+                                    val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                    if (v != null && v.offset != 0 && v.size > 0) {
+                                        if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
+                                    }
+                                }
+                            }
+                        }
                         LazyCol(Modifier.fillMaxWidth().height(dp(gridH)), state = gridState) {
                             rows.forEachIndexed { ri, row ->
                                 item(key = "row$ri") {

@@ -73,13 +73,17 @@ class BizSchemaTest {
         }
         // الملابس: قطعة بس، والأقسام موجودة، وصنف بمقاس ولون بيعدي
         val cl = s.db.settings.copy(businessType = "clothes")
-        assertEquals(setOf("piece"), BizSchema.unitsOf(cl))
+        // قرار أمر: الملابس كيلو أو وحدة — وضع واحد للمحل، والاتنين مسموحين في المخطط
+        assertEquals(setOf("piece", "kg"), BizSchema.unitsOf(cl))
         assertTrue("أحذية" in BizSchema.groupsOf(cl))
         assertTrue("بقالة" !in BizSchema.groupsOf(cl))
         assertNull(BizSchema.checkItem(cl, Item(id = "c1", name = "تيشيرت", group = "رجالي", unitType = "piece"), isNew = true))
         // القسم مفتوح (قرار أستاذ عمرو): «بقالة» في محل هدوم قسم بيضيفه صاحب المحل ومش ممنوع
         assertNull(BizSchema.checkItem(cl, Item(id = "c2", name = "تيشيرت", group = "بقالة", unitType = "piece"), isNew = true))
-        assertNotNull(BizSchema.checkItem(cl, Item(id = "c3", name = "تيشيرت", group = "رجالي", unitType = "kg"), isNew = true))
+        // الكيلو خيار للمحل مش قاعدة: صنف كيلو جديد مرفوض ووضع الوزن مقفول، ومقبول لما يتفتح
+        assertNotNull(BizSchema.checkItem(cl, Item(id = "c3", name = "قماش", group = "رجالي", unitType = "kg"), isNew = true))
+        val clKg = cl.copy(looseItems = true)
+        assertNull(BizSchema.checkItem(clKg, Item(id = "c4", name = "قماش", group = "رجالي", unitType = "kg"), isNew = true))
         // الكهربا: متر وقطعة، من غير كيلو ولا لتر
         val el = s.db.settings.copy(businessType = "electric")
         assertEquals(setOf("piece", "m"), BizSchema.unitsOf(el))

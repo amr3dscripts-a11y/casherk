@@ -108,7 +108,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            item.name, color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
+            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt())
         )
         if (item.hasPack) {
@@ -322,6 +322,10 @@ fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** «١ ك» و«٥٠٠ جم» تفضل كلمة واحدة: مسافة غير قابلة للكسر بين الرقم والوحدة، عشان الاسم مايتقسمش في نص الوحدة */
+private val UNIT_PAIR = Regex("(\\d)\\s+(كجم|كيلو|جرام|جم|لتر|مل|ل|ك|سم|مم|م)(?=\\s|$)")
+fun nbName(s: String): String = s.replace(UNIT_PAIR) { m -> m.groupValues[1] + "\u00A0" + m.groupValues[2] }
+
 /** زرار بأمر مكتوب عليه اختصار الكيبورد */
 @Composable
 fun KeyBtn(text: String, key: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Int = 56, danger: Boolean = false) {
@@ -337,7 +341,10 @@ fun KeyBtn(text: String, key: String, onClick: () -> Unit, modifier: Modifier = 
         horizontalArrangement = Arrangement.Center
     ) {
         Text(text, color = col, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.width(dp(6)))
-        KeyHint(key)
+        // الشيب بيظهر بس لما يكون فيه مساحة للكلمة كاملة — الكلمة أهم من الشيب
+        if (key.isNotBlank()) {
+            Spacer(Modifier.width(dp(6)))
+            KeyHint(key)
+        }
     }
 }

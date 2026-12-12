@@ -425,7 +425,8 @@ fun BigField(
     shape: androidx.compose.ui.graphics.Shape? = null,
     onFocus: ((Boolean) -> Unit)? = null,
     kbIcon: Boolean = true,
-    kbOnPress: Boolean = false
+    kbOnPress: Boolean = false,
+    phSize: Int = 0
 ) {
     val kbId = remember { Any() }
     val curValue by rememberUpdatedState(value)
@@ -482,7 +483,7 @@ fun BigField(
                 } else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
-                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (textSize > 20) 20 else 19), fontFamily = Body, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (phSize > 0) phSize else if (textSize > 20) 20 else 19), fontFamily = Body, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 inner()
             }

@@ -556,7 +556,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(76)), height = 40)
                         Spacer(Modifier.width(dp(6)))
                     }
-                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.widthIn(min = dp(170)), height = 40)
+                    KeyBtn("حساب عميل", "", { showInquiry = true }, Modifier.widthIn(min = dp(150)), height = 40)
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()
@@ -685,17 +685,21 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             Spacer(Modifier.width(dp(2)))
 
             Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dp(8))) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val narrowField = maxWidth < dp(430)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BigField(
                         query, { query = it },
                         "ابحث أو اقرأ الباركود",
-                        Modifier.weight(1f), height = 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
-                        leading = if (superMode) { { BarcodeGlyph(Pal.accent, 38) } } else null,
+                        Modifier.weight(1f), height = if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
+                        leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                         shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
-                        onFocus = { f -> searchFocused = f }
+                        onFocus = { f -> searchFocused = f },
+                        phSize = if (narrowField) 15 else 0
                     )
                     Spacer(Modifier.width(dp(10)))
-                    PrinterBtn(lastPrintMsgState.value, Modifier.height(dp(90))) { showPrinter = true }
+                    PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
+                }
                 }
                 Spacer(Modifier.height(dp(12)))
                 if (query.isBlank() && items.isEmpty()) {
@@ -765,7 +769,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         // عدد الصفوف الكاملة اللي بتدخل في الإطار بارتفاع كثيف (138)، وبعدها بنحسب ارتفاع الكارت
                         // بحيث الصفوف تملأ الإطار بالظبط: مفيش صف مقطوع تحت ومفيش فراغ زيادة.
                         val minH = 138
-                        val reserve = 16f   // هامش أمان تحت عشان آخر صف ميبقاش لازق في حرف الشاشة
+                        // الهامش تحت = المسافة بين الصفوف بالظبط: الصف اللي بعده بيبدأ عند حرف الشاشة، فمافيش كارت مقطوع
+                        val reserve = 10f
                         val usable = (avail - reserve).coerceAtLeast(minH.toFloat())
                         val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
                         val cardH: Int
@@ -780,14 +785,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val gridState = rememberLazyListState()
                         LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
                         LazyCol(Modifier.fillMaxSize(), state = gridState) {
-                            item {
-                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
-                                    rows.forEach { row ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                                            row.forEach { item -> ProductCard(item, Modifier.weight(1f), heightDp = cardH) { u -> add(item, u) } }
-                                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                                        }
+                            rows.forEachIndexed { ri, row ->
+                                item(key = "row$ri") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(bottom = dp(gap)),
+                                        horizontalArrangement = Arrangement.spacedBy(dp(10))
+                                    ) {
+                                        row.forEach { it0 -> ProductCard(it0, Modifier.weight(1f), heightDp = cardH) { u -> add(it0, u) } }
+                                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
+                                }
+                            }
+                            item {
+                                Column(Modifier.fillMaxWidth()) {
                                     if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                                     if (leftH >= 110 && recentSold.isNotEmpty()) {
                                         LastSoldStrip(recentSold, todayInvoices, todayTotal, Modifier.fillMaxWidth().height(dp(leftH))) { it -> add(it, 1) }

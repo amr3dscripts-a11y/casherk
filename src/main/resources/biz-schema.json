@@ -201,7 +201,8 @@
     },
     "clothes": {
       "units": [
-        "piece"
+        "piece",
+        "kg"
       ],
       "groups": [
         "رجالي",

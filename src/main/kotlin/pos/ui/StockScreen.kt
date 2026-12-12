@@ -720,6 +720,9 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val sizeDefaults = if (cafeType) listOf("سنجل", "دبل", "تربل", "٤", "٥", "٦") else listOf("S", "M", "L", "XL", "XXL", "3XL")
     LaunchedEffect(pieceOnly) { if (pieceOnly) unitType = "piece" }
     val looseOn = store.db.settings.looseItems
+    // الملابس: الوحدة بتتبع إعداد المحل وحده (كيلو أو وحدة) — مفيش اختيار لكل صنف
+    val clothesShop = BusinessTypes.effective(store.db.settings) == "clothes"
+    LaunchedEffect(clothesShop, looseOn) { if (clothesShop) unitType = if (looseOn) "kg" else "piece" }
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
     val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
     // جدول المقاسات × الألوان: الكمية بتتكتب في كل خانة، والإجمالي بيتحسب منها (مفيش خانة كمية مستقلة)
@@ -751,27 +754,14 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val groupSalesTotal = groupSales.values.sum()
     val suggestOn = groupSalesTotal >= 30 && pickedSizes.isNotEmpty()
     var distTotal by remember { mutableStateOf("") }
+    var distAsk by remember { mutableStateOf(0) }   // الإجمالي المطلوب توزيعه بعد التأكيد
     fun distribute(total: Int) {
-        // القاعدة: المقاسات بنسبة مبيعاتها في القسم، واللون بيتقسم بالتساوي جوه كل مقاس،
-        // والباقي بيتوزّع بأكبر البواقي الكسرية عشان الإجمالي يفضل زي ما هو بالظبط.
-        if (total <= 0 || pickedSizes.isEmpty()) return
+        // التوزيع على المقاسات بس. خانات الألوان ما تتلمسش — المستخدم بيكتبها بإيده.
+        if (total <= 0 || pickedSizes.isEmpty() || effColors.size != 1) return
         val shares = pickedSizes.map { s -> groupSales[s] ?: 0 }
         val perSize = Store.Dist.byShares(total, shares)
         val m = HashMap<String, String>()
-        pickedSizes.forEachIndexed { i, s ->
-            val n = perSize[i]
-            val base = n / effColors.size
-            var rem = n - base * effColors.size
-            // الباقي على أكبر الخانات الأول (اللي المستخدم كاتبها أكبر)، ولو كلها صفر يبقى بالترتيب
-            val order = effColors.sortedByDescending { c -> cellInt(s, c) }
-            effColors.forEach { c -> m[s + "|" + c] = base.toString() }
-            var k = 0
-            while (rem > 0 && order.isNotEmpty()) {
-                val c = order[k % order.size]
-                m[s + "|" + c] = ((m[s + "|" + c]?.toIntOrNull() ?: 0) + 1).toString()
-                rem--; k++
-            }
-        }
+        pickedSizes.forEachIndexed { i, s -> m[s + "|" + effColors.first()] = perSize[i].toString() }
         cellQty = m
     }
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
@@ -948,7 +938,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     color = if (itemType != shopType.id && itemType != "general") Pal.amber else Pal.ink2,
                     fontSize = fs(14), fontWeight = if (itemType != shopType.id && itemType != "general") FontWeight.Bold else FontWeight.Normal,
                     fontFamily = Body)
-                if (looseOn) {
+                if (looseOn && !clothesShop) {
                     Spacer(Modifier.height(dp(16)))
                     lbl("نوع الوحدة")
                     val allowedUnits = BusinessTypes.unitsOf(store.db.settings)
@@ -1029,15 +1019,23 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         val pct = pickedSizes.mapIndexed { i, s -> s + " " + (tenths[i] / 10.0) + "%" }.joinToString(" · ")
                         Text("اللي بيتباع عندك في القسم ده: " + pct, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Text(
-                            if (effColors.size == 1) "التوزيع على المقاسات بنسبة مبيعاتها — تقدر تعدّل بعده."
-                            else "المقاسات بنسبة مبيعاتها، واللون بيتقسم بالتساوي جوه كل مقاس — تقدر تعدّل بعده.",
+                            if (effColors.size == 1) "التوزيع على المقاسات بس — تقدر تعدّل بعده."
+                            else "التوزيع على المقاسات بس — خانات الألوان بتتكتب بالإيد.",
                             color = Pal.ink2, fontSize = fs(13), fontFamily = Body
                         )
                         Spacer(Modifier.height(dp(6)))
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             BigField(distTotal, { distTotal = it.filter { c -> c.isDigit() } }, "الإجمالي", Modifier.width(dp(150)), height = 48, keyboardNumbers = true, textSize = 18)
-                            PrimaryBtn("وزّع", { distribute(distTotal.toIntOrNull() ?: 0) }, Modifier.width(dp(110)), height = 48)
+                            if (effColors.size == 1) PrimaryBtn("وزّع", { distAsk = distTotal.toIntOrNull() ?: 0 }, Modifier.width(dp(110)), height = 48)
                         }
+                        if (distAsk > 0) WideAlertDialog(
+                            onDismissRequest = { distAsk = 0 },
+                            width = 560,
+                            confirmButton = { TextButton(tip = "تأكيد التوزيع", onClick = { distribute(distAsk); distAsk = 0 }) { Text("وزّع", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) } },
+                            dismissButton = { TextButton(tip = "إلغاء", onClick = { distAsk = 0 }) { Text("إلغاء", color = Pal.ink2, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) } },
+                            title = { Text("توزيع المقاسات", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+                            text = { Text("هيتوزّع $distAsk قطعة على المقاسات حسب مبيعات القسم. خانات الألوان مش هتتغير. تحب نكمل؟", color = Pal.ink, fontSize = fs(18), fontFamily = Body) }
+                        )
                     }
                     if (matrixOn) {
                         Spacer(Modifier.height(dp(14)))

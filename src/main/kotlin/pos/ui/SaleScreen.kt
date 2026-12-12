@@ -684,7 +684,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BigField(
                         query, { query = it },
-                        if (superMode) "اقرا الباركود أو اكتب الاسم أو رقم الميزان" else "ابحث أو اقرأ الباركود",
+                        "ابحث أو اقرأ الباركود",
                         Modifier.weight(1f), height = 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
                         leading = if (superMode) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                         shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),

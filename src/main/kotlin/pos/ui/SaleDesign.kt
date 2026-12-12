@@ -282,8 +282,9 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(dp(14)))
                 rows.forEach { (k, d) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(dp(96)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg).padding(horizontal = dp(10), vertical = dp(7)), contentAlignment = Alignment.Center) {
-                            Text(k, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        // عرض أدنى مش عرض ثابت: «Shift+F9» أطول من غيره، والخانة بتوسع على قد الكلمة عشان ماتتقصش ولا تتكسر على سطرين
+                        Box(Modifier.widthIn(min = dp(96)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg).padding(horizontal = dp(10), vertical = dp(7)), contentAlignment = Alignment.Center) {
+                            Text(k, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
                         }
                         Spacer(Modifier.width(dp(12)))
                         Text(d, color = Pal.ink, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f))

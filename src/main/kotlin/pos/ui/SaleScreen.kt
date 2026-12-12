@@ -577,11 +577,23 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                 }
                 if (cart.isEmpty()) {
+                    // الفاتورة الفاضية: لما العمود يبقى ضيق السطرين بيتحطوا في سطر واحد بدل ما التاني يتقص
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-                            Spacer(Modifier.height(dp(6)))
-                            Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val tight = maxHeight < dp(72)
+                            if (tight) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                    Spacer(Modifier.width(dp(10)))
+                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
+                                }
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                    Spacer(Modifier.height(dp(6)))
+                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                                }
+                            }
                         }
                     }
                 } else {

@@ -87,6 +87,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         hovered && !dead -> Pal.teal
         else -> Pal.hair
     }
+    // اسم الصنف بيلتف على ٣ سطور لما البلاطة تضيق — مفيش اسم بيتقص بنقط
     val bg = when {
         selected -> Pal.tealSoft
         dead -> Pal.chipBg
@@ -108,7 +109,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     ) {
         Text(
             item.name, color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt())
+            maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt())
         )
         if (item.hasPack) {
             PackBtns(item, onClick)

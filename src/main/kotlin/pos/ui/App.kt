@@ -542,17 +542,17 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             if (showName || !showLogo) {
                 if (showLogo || bm != "name") Spacer(Modifier.width(dp(if (compact) 8 else 12)))
                 Column {
-                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                     if (!compact) Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
                 }
             } else Text("نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark, compact)
             Spacer(Modifier.width(dp(if (compact) 10 else 16)))
-            Text(user.name, color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text(user.name, color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
             Spacer(Modifier.width(dp(if (compact) 6 else 10)))
             RoleBadge(user, compact)
-            Spacer(Modifier.width(dp(if (compact) 10 else 14)))
+            Spacer(Modifier.width(dp(if (compact) 10 else 12)))
             if (user.role != "manager") {
                 Box(
                     Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.amberBtn)
@@ -562,11 +562,11 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 Spacer(Modifier.width(dp(8)))
             }
             Box(
-                Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
+                Modifier.widthIn(min = dp(if (compact) 96 else 112)).clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
                     .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
                     .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center
-            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("تسجيل خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
         }
         if (cur.second.size > 1) Row(
             Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),

@@ -120,6 +120,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
     /** بيرجع true لو القطع المطلوبة متاحة (الفاتورة كلها لنفس الصنف، علب وقطع)، وغير كده بيقول المتاح كام */
     fun canTake(id: String, name: String, wantPieces: Int): Boolean {
+        val it0 = itemOf(id)
+        // صنف معمول في المحل (مطعم/كافيه) مابيتتبعش مخزون: يتاع بالكمية اللي عنده وبس
+        if (it0?.noStock == true) return true
         val have = stockOf(id)
         if (wantPieces <= have) return true
         val it = itemOf(id)

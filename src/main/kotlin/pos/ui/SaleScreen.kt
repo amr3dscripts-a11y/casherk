@@ -539,10 +539,13 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
 
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
             val panelShape = RoundedCornerShape(dp(18))
-            Column(
+            androidx.compose.foundation.layout.BoxWithConstraints(
                 Modifier.width(dp(470)).fillMaxHeight().clip(panelShape).background(Pal.white)
                     .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), panelShape).padding(dp(14))
             ) {
+            // على الشاشات القصيرة الكتلة الثابتة تحت هي اللي تصغر، مش قايمة السطور
+            val tight = maxHeight < dp(620)
+            Column(Modifier.fillMaxSize()) {
                 // سطر واحد: العنوان والعدد والزرارين مع بعض، كل زرار على قد كلامه + تلميحه — مفيش قص ومفيش سطر زيادة
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("الفاتورة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -652,10 +655,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Text("تراجع ↩", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
-                Spacer(Modifier.height(dp(4)))
-                TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow)
-                Spacer(Modifier.height(dp(6)))
-                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty()) {
+                Spacer(Modifier.height(dp(if (tight) 2 else 4)))
+                TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
+                Spacer(Modifier.height(dp(if (tight) 3 else 6)))
+                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight) {
                     if (cart.isNotEmpty()) {
                         when {
                             store.ageGateRequired() && !ageOk -> ageAsk = true
@@ -664,18 +667,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                 }
-                Spacer(Modifier.height(dp(8)))
+                Spacer(Modifier.height(dp(if (tight) 4 else 8)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
                         if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
-                    }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = 46)
-                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = 46)
-                    KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = 50, danger = true)
+                    }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (tight) 38 else 46)
+                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (tight) 38 else 46)
+                    KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
                 Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {
-                    Text("اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    Text("اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(if (tight) 12 else 14), fontFamily = Body)
                 }
+            }
             }
 
             Spacer(Modifier.width(dp(2)))
@@ -1082,11 +1086,11 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
 
 /** زرار الدفع: المبلغ جواه بحجم كبير — الرقم اللي الكاشير بيقراه أكتر حاجة، من غير خانة زيادة فوقه */
 @Composable
-private fun PayTotalBtn(total: Double, enabled: Boolean, onClick: () -> Unit) {
+private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false, onClick: () -> Unit) {
     val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
     val payShape = cutShape(dp(30), dp(16), CutAt.TopLeft)
-    Tip("دفع", Modifier.fillMaxWidth().height(dp(72))) { Box(
+    Tip("دفع", Modifier.fillMaxWidth().height(dp(if (tight) 52 else 72))) { Box(
         Modifier.fillMaxSize().clip(payShape).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {

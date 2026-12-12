@@ -152,37 +152,41 @@ fun KeyHint(key: String, onDark: Boolean = false) {
 
 /** المجموع / الخصم / الإجمالي — قبل زرار الدفع، بأرقام كبيرة تقراها من بعيد */
 @Composable
-fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double = 0.0) {
+fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double = 0.0, compact: Boolean = false) {
+    val f1 = if (compact) 15 else 18
+    val f2 = if (compact) 17 else 21
+    val ft = if (compact) 17 else 20
+    val fT = if (compact) 22 else 28
     Column(Modifier.fillMaxWidth().padding(horizontal = dp(4))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("المجموع", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Text("المجموع", color = Pal.ink2, fontSize = fs(f1), fontFamily = Body)
             Spacer(Modifier.weight(1f))
-            Text("${money(subtotal)} ج.م", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("${money(subtotal)} ج.م", color = Pal.ink, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
-        Spacer(Modifier.height(dp(3)))
+        Spacer(Modifier.height(dp(if (compact) 2 else 3)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("الخصم", color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Text("الخصم", color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(f1), fontFamily = Body)
             Spacer(Modifier.weight(1f))
             Text(
                 if (discount > 0.004) "− ${money(discount)} ج.م" else "0 ج.م",
-                color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head
+                color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head
             )
         }
         if (tax > 0.004) {
-            Spacer(Modifier.height(dp(3)))
+            Spacer(Modifier.height(dp(if (compact) 2 else 3)))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("الضريبة", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                 Spacer(Modifier.weight(1f))
-                Text("${money(tax)} ج.م", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text("${money(tax)} ج.م", color = Pal.ink, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
             }
         }
-        Spacer(Modifier.height(dp(5)))
+        Spacer(Modifier.height(dp(if (compact) 3 else 5)))
         HLine()
-        Spacer(Modifier.height(dp(5)))
+        Spacer(Modifier.height(dp(if (compact) 3 else 5)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("الإجمالي", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text("الإجمالي", color = Pal.ink, fontSize = fs(ft), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.weight(1f))
-            Text("${money(total)} ج.م", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("${money(total)} ج.م", color = Pal.ink, fontSize = fs(fT), fontWeight = FontWeight.Bold, fontFamily = Head)
         }
     }
 }

@@ -753,6 +753,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         // قرار الوالد: سطرين شرايط، وكل الأقسام ظاهرة في كل المقاسات (٤ في السطر).
                         // أكتر من ٨ أقسام بس: سكرول أفقي بعجلة الماوس والمؤشر البرتقالي. مفيش سهمين.
                         val hs = rememberScrollState()
+                        val wsc = rememberCoroutineScope()
                         if (chips.size <= 8) {
                             val perRow = (chips.size + 1) / 2
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -776,7 +777,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                                     val e = awaitPointerEvent()
                                                     if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) {
                                                         val d = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                                                        if (d != 0f) hs.scrollBy(d * 60f)
+                                                        if (d != 0f) wsc.launch { hs.scrollBy(d * 60f) }
                                                     }
                                                 }
                                             }

@@ -640,34 +640,52 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
         errMsg = msg.ifBlank { "البيانات غلط" }; pin = ""
     }
     Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // نافذة صغيرة أو تكبير كبير: اللوجو والمسافات بتصغر عشان الفورم كله يبان.
+        // خط المدخلات نفسه ما يتصغرش — والتمرير الرأسي ضمان إن زرار «دخول» يوصل في أي حال.
+        val vt = maxHeight < dp(470)
+        val tg = maxHeight < dp(620)
+        val pad = if (vt) 14 else if (tg) 20 else 32
+        val logo = if (vt) 30 else if (tg) 40 else 76
+        val fh = if (vt) 46 else if (tg) 52 else 62
+        val gS = if (vt) 2 else if (tg) 4 else 6
+        val gM = if (vt) 6 else if (tg) 8 else 12
+        val gL = if (vt) 6 else if (tg) 10 else 18
+        val nameFs = if (vt) 22 else if (tg) 26 else 34
+        val subFs = if (vt) 13 else 16
         Column(
-            Modifier.width(dp(480)).clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(32)),
+            Modifier.align(Alignment.Center)
+                .width(dp(if (vt) 440 else if (tg) 460 else 480))
+                .heightIn(max = maxHeight - dp(8))
+                .verticalScroll(rememberScrollState())
+                .clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(pad)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BrandMark(76)
-            Spacer(Modifier.height(dp(6)))
-            Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text(AppInfo.SUB, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-            Spacer(Modifier.height(dp(18)))
-            Text("تسجيل الدخول", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body)
-            Spacer(Modifier.height(dp(16)))
+            BrandMark(logo)
+            Spacer(Modifier.height(dp(gS)))
+            Text(AppInfo.NAME, color = Pal.ink, fontSize = fs(nameFs), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text(AppInfo.SUB, color = Pal.ink2, fontSize = fs(subFs), fontFamily = Body)
+            Spacer(Modifier.height(dp(gL)))
+            Text("تسجيل الدخول", color = Pal.ink, fontSize = fs(if (vt) 20 else 22), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(gM)))
             Text("اسم الدخول", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(dp(6)))
-            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; errMsg = "" }, "اسم الدخول", Modifier.fillMaxWidth(), height = 62)
-            Spacer(Modifier.height(dp(12)))
+            Spacer(Modifier.height(dp(gS)))
+            BigField(username, { username = it.filter { c -> !c.isWhitespace() }; errMsg = "" }, "اسم الدخول", Modifier.fillMaxWidth(), height = fh)
+            Spacer(Modifier.height(dp(gM)))
             Text("الكود", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(dp(6)))
-            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); errMsg = "" }, "٤ أرقام", Modifier.fillMaxWidth(), height = 62, keyboardNumbers = true, password = true)
+            Spacer(Modifier.height(dp(gS)))
+            BigField(pin, { pin = it.filter { c -> c.isDigit() }.take(4); errMsg = "" }, "٤ أرقام", Modifier.fillMaxWidth(), height = fh, keyboardNumbers = true, password = true)
             if (errMsg.isNotBlank()) {
-                Spacer(Modifier.height(dp(8)))
+                Spacer(Modifier.height(dp(gS)))
                 Text(errMsg, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
             }
-            Spacer(Modifier.height(dp(16)))
+            Spacer(Modifier.height(dp(gM)))
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealBtn)
-                    .clickable { submit() }.padding(vertical = dp(16)),
+                    .clickable { submit() }.padding(vertical = dp(if (vt) 10 else if (tg) 12 else 16)),
                 contentAlignment = Alignment.Center
-            ) { Text("دخول", color = Pal.onAccent, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            ) { Text("دخول", color = Pal.onAccent, fontSize = fs(if (vt) 20 else 22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        }
         }
     }
 }

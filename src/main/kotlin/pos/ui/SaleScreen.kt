@@ -843,7 +843,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 Triple(if (cur == 0) "المزيد ›" else "‹ السابق", false, { chipPage = if (cur == 0) cur + 1 else cur - 1 }) to true
                             )
                         }
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                        // الشبكة ٢×٤ لحد ما أربع أعمدة تشيل اسم القسم. فوق كده: صف واحد بيتزحلق بعرض طبيعي،
+                        // فمفيش كلمة تتقسم، والجزء الباين من الشريحة اللي بعدها بيقول إن فيه باقي
+                        val sc = LocalScale.current
+                        val longestChip = chips.maxOfOrNull { it.first.length } ?: 0
+                        val gridFits = (maxWidth.value / 4f) >= (longestChip * 15f * sc * 0.55f + 18f * sc)
+                        if (!gridFits) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
+                            ) { chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) } }
+                        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                             slots.chunked(4).forEach { r ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                                     r.forEach { s ->

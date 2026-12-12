@@ -121,13 +121,16 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                     Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs((15 * grow).toInt()), fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(3)))
-                if (item.low) {
-                    Text(
-                        if (have <= 0) "خلص من المخزون" else "باقي ${item.stockText(have)}",
-                        color = Pal.red, fontSize = fs((15 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
-                    )
-                } else {
-                    Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs((14 * grow).toInt()), fontFamily = Body, maxLines = 1)
+                // الصنف اللي مابيتتبعش مخزون (معمول في المحل) مابيتكتبش تحته رصيد خالص — الكاشير مايقراهاش «خلص»
+                if (!item.noStock) {
+                    if (item.low) {
+                        Text(
+                            if (have <= 0) "خلص من المخزون" else "باقي ${item.stockText(have)}",
+                            color = Pal.red, fontSize = fs((15 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                        )
+                    } else {
+                        Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs((14 * grow).toInt()), fontFamily = Body, maxLines = 1)
+                    }
                 }
             }
         }

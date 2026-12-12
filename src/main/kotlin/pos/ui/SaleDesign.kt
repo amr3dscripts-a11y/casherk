@@ -6,7 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,24 +59,55 @@ fun cutShape(cut: Dp, corner: Dp = 14.dp, at: CutAt = CutAt.BottomLeft): Shape =
 }
 
 /** كارت صنف: اسم واضح، سعر كبير، والمخزون تحته (علامة حمرا واضحة لو قرب يخلص) */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, heightDp: Int = 138, onClick: (Int) -> Unit) {
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
     // كارت أطول = خط أكبر جواه، عشان الكارت الكبير يبقى أسهل في القراءة والضرب، مش فراغ حوالين نفس الخط
     val grow = (heightDp / 138f).coerceIn(1f, 1.35f)
+    // معطّل = مفيش حاجة تتباع فعلًا (الكارت اللي فيه علب ليه أزراره لوحده)
+    val dead = have <= 0 && !item.hasPack
+    // ثلاث حالات مختلفة الشكل، مش لون واحد لكل حاجة:
+    //   hover = حدود برتقالية واضحة (مفيش تعبئة رمادية)
+    //   focus الكيبورد = حدود غامقة أتخن، عشان تبان مختلفة عن الـhover
+    //   معطّل = سطح chipBg ونص باهت، وبيظهر لما يكون معطّل فعلًا بس
+    val inter = remember { MutableInteractionSource() }
+    var hovered by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val ringW = when {
+        selected -> 2.5f
+        focused -> 3f
+        hovered && !dead -> 2.5f
+        else -> 1.5f
+    }
+    val ringC = when {
+        selected -> Pal.teal
+        focused -> Pal.ink
+        hovered && !dead -> Pal.teal
+        else -> Pal.hair
+    }
+    val bg = when {
+        selected -> Pal.tealSoft
+        dead -> Pal.chipBg
+        else -> Pal.white
+    }
     Column(
         modifier
             .height(dp(heightDp))
             .clip(shape)
-            .background(if (selected) Pal.tealSoft else Pal.white)
-            .border(androidx.compose.foundation.BorderStroke(dp(if (selected) 2.5f else 1.5f), if (selected) Pal.teal else Pal.hair), shape)
-            .clickable(enabled = !item.hasPack) { onClick(1) }
+            .background(bg)
+            .border(androidx.compose.foundation.BorderStroke(dp(ringW), ringC), shape)
+            .onPointerEvent(PointerEventType.Enter) { if (!dead) hovered = true }
+            .onPointerEvent(PointerEventType.Exit) { hovered = false }
+            .onFocusChanged { focused = it.isFocused }
+            .focusable(!dead)
+            .clickable(enabled = !item.hasPack && !dead, interactionSource = inter, indication = null) { onClick(1) }
             .padding(start = dp(16), end = dp(16), top = dp(12), bottom = dp(14)),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            item.name, color = Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
+            item.name, color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt())
         )
         if (item.hasPack) {
@@ -74,7 +115,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         } else {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(money(item.salePrice), color = Pal.accent, fontSize = fs((30 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs((30 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(5)))
                     Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs((15 * grow).toInt()), fontFamily = Body)
                 }

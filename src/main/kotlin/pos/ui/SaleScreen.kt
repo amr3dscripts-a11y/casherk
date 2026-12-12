@@ -172,10 +172,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
         // جهاز بكاميرات: مفيش بيع من غير سيريال — الرقم بيدخل الفاتورة والسجل
         if (needsSerial(item)) { serialFor = item; serialTxt = ""; return false }
-        if (item.matrix && item.variants.map { it.size }.distinct().size > 1) {
+        if (item.matrix && (item.variants.map { it.size }.distinct().size > 1 || item.variants.map { it.color }.distinct().size > 1)) {
             // لون واحد بس (زي مشروبات الكافيه): بنختاره تلقائي عشان الكاشير يختار المقاس بس
             val cols = item.variants.map { it.color }.distinct()
-            variantFor = item; vSize = ""; vColor = if (cols.size == 1) cols[0] else ""; return false
+            val szs = item.variants.map { it.size }.distinct()
+            variantFor = item
+            vSize = if (szs.size == 1) szs[0] else ""
+            vColor = if (cols.size == 1) cols[0] else ""
+            return false
         }
         if (item.mods.isNotEmpty()) { modsFor = item; modsUnit = u; modsPick = emptySet(); return false }
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
@@ -366,13 +370,25 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val colors = vi.variants.map { it.color }.distinct()
         val cell = vi.variants.firstOrNull { it.size == vSize && it.color == vColor }
         val cellPrice = if (cell != null && cell.price > 0) cell.price else vi.salePrice
+        // الفاضل في الخانة = كمية الخانة ناقص اللي في السلة لنفس (مقاس + لون).
+        // من غيره الكاشير بيقدر يزوّد نفس الخانة في السلة لحد ما تعدي الرصيد الحقيقي.
+        fun cartIn(size: String, color: String): Int =
+            cart.filter { it.itemId == vi.id && it.size == size && it.color == color }.sumOf { it.pieces }
+        fun cellLeft(size: String, color: String): Int {
+            val v = vi.variants.firstOrNull { it.size == size && it.color == color } ?: return 0
+            return (v.qty - cartIn(size, color)).coerceAtLeast(0)
+        }
+        fun sizeLeft(sz: String): Int = colors.sumOf { c -> cellLeft(sz, c) }
+        fun colorLeft(cl: String): Int = sizes.sumOf { s -> cellLeft(s, cl) }
         WideAlertDialog(width = 620,
             onDismissRequest = { variantFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "إضافة للفاتورة", onClick = {
                     val c = cell
+                    val left = if (c == null) 0 else cellLeft(c.size, c.color)
                     if (c == null) toast("اختار المقاس واللون الأول")
                     else if (!vi.noStock && c.qty <= 0) toast("⚠️ «" + vi.name + " " + c.size + "/" + c.color + "» خلص من المخزون")
+                    else if (!vi.noStock && left <= 0) toast("⚠️ مقاس " + c.size + " / " + c.color + " فاضل " + left + " بس — كله في السلة")
                     else {
                         val line = SaleLine(vi.id, vi.name, cellPrice, 1, 1, size = c.size, color = c.color)
                         val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
@@ -387,18 +403,26 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
                     Text("اختار المقاس", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        sizes.forEach { sz -> VChip(sz.ifBlank { "بدون" }, vSize == sz) { vSize = sz } }
+                        sizes.forEach { sz ->
+                            val left = sizeLeft(sz)
+                            VCellChip(sz.ifBlank { "بدون" }, left, vSize == sz) { vSize = sz }
+                        }
                     }
                     if (colors.size > 1) {
                         Text("اختار اللون", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            colors.forEach { cl -> VChip(cl.ifBlank { "بدون" }, vColor == cl) { vColor = cl } }
+                            colors.forEach { cl ->
+                                val left = colorLeft(cl)
+                                VCellChip(cl.ifBlank { "بدون" }, left, vColor == cl) { vColor = cl }
+                            }
                         }
                     }
+                    val leftNow = if (cell == null) 0 else cellLeft(cell.size, cell.color)
                     val tail = when {
                         cell == null -> "اختار مقاس ولون عشان تشوف المتاح"
                         cell.qty <= 0 -> "⚠️ «" + cell.size + " / " + cell.color + "» خلص"
-                        else -> "فاضل من «" + cell.size + " / " + cell.color + "»: " + cell.qty
+                        leftNow <= 0 -> "⚠️ «" + cell.size + " / " + cell.color + "» كله في السلة — مفيش فاضل"
+                        else -> "فاضل من «" + cell.size + " / " + cell.color + "»: " + leftNow
                     }
                     Text(tail, color = if (cell != null && cell.qty <= 0) Pal.red else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("سعر السطر: " + money(cellPrice) + " ج.م", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
@@ -2095,6 +2119,23 @@ private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/** شريحة مقاس/لون في اختيار الخانة: الفاضل مكتوب جنبها، واللي خلص مقفول ومكتوب عليه «خلص» */
+@Composable
+private fun VCellChip(text: String, left: Int, on: Boolean, onClick: () -> Unit) {
+    val dead = left <= 0
+    Column(
+        Modifier.clip(RoundedCornerShape(dp(12)))
+            .background(if (dead) Pal.chipBg else if (on) Pal.tealSoft else Pal.white)
+            .border(androidx.compose.foundation.BorderStroke(dp(if (on) 2f else 1.5f), if (dead) Pal.hair else if (on) Pal.teal else Pal.hair), RoundedCornerShape(dp(12)))
+            .then(if (dead) Modifier else Modifier.clickable { onClick() })
+            .padding(horizontal = dp(16), vertical = dp(9)),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text, color = if (dead) Pal.ink2 else if (on) Pal.tealDeep else Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+        Text(if (dead) "خلص" else "فاضل " + left, color = if (dead) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
+    }
 }
 
 /** شيب اختيار المقاس أو اللون في نافذة الملابس */

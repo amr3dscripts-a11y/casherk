@@ -319,18 +319,22 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
 
 /** شريط المجموعة في شاشة البيع: المختار بيتقص كرفه زي الكروت */
 @Composable
-fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit, wide: Boolean = false) {
-    val shape = if (selected) cutShape(dp(14), dp(13), CutAt.BottomLeft) else RoundedCornerShape(dp(13))
+fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit, wide: Boolean = false, nav: Boolean = false) {
+    val shape = when {
+        nav -> RoundedCornerShape(dp(24))
+        selected -> cutShape(dp(14), dp(13), CutAt.BottomLeft)
+        else -> RoundedCornerShape(dp(13))
+    }
     Row(
         (if (wide) Modifier.fillMaxWidth() else Modifier).clip(shape)
-            .background(if (selected) Pal.accent else Pal.chipBg)
-            .border(androidx.compose.foundation.BorderStroke(dp(if (selected) 0f else 1.5f), Pal.hair), shape)
+            .background(if (nav) Pal.white else if (selected) Pal.accent else Pal.chipBg)
+            .border(androidx.compose.foundation.BorderStroke(dp(if (nav) 2f else if (selected) 0f else 1.5f), if (nav) Pal.ink2 else Pal.hair), shape)
             .clickable { onClick() }
             .padding(horizontal = if (wide) dp(6) else dp(18), vertical = if (wide) dp(8) else dp(13)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text, color = if (selected) Pal.onAccent else Pal.ink, fontSize = fs(17),
+            text, color = if (nav) Pal.ink2 else if (selected) Pal.onAccent else Pal.ink, fontSize = fs(if (nav) 16 else 17),
             fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = if (wide) 2 else 1,
             softWrap = wide, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = if (wide) Modifier.fillMaxWidth() else Modifier

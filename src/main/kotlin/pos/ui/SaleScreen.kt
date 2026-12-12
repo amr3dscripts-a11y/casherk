@@ -750,54 +750,31 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             groupsShown.forEach { g -> add(Triple(g, tab == g, { tab = g })) }
                             add(Triple("كل المجموعات", tab == "__all", { tab = "__all" }))
                         }
-                        // قرار الوالد: سطرين شرايط، وكل الأقسام ظاهرة في كل المقاسات (٤ في السطر).
-                        // أكتر من ٨ أقسام بس: سكرول أفقي بعجلة الماوس والمؤشر البرتقالي. مفيش سهمين.
-                        val hs = rememberScrollState()
-                        val wsc = rememberCoroutineScope()
-                        if (chips.size <= 8) {
-                            val perRow = (chips.size + 1) / 2
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                                chips.chunked(perRow).forEach { r ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                        r.forEach { c ->
-                                            Box(Modifier.weight(1f)) { SaleChip(c.first, c.second, c.third, wide = true) }
-                                        }
-                                        repeat(perRow - r.size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
+                        // قرار الوالد النهائي: شبكة ٢×٤ = ٨ خانات بالظبط، وعرض ثابت وقسمة متساوية.
+                        // أكتر من ٨: الخانة التامنة «المزيد ›» تنقل لصفحة تانية، وأول خانة فيها «‹ السابق».
+                        // الزرار جزء من الشبكة بشكل ولون مختلفين عن شريحة القسم. مفيش قطع نص ومفيش أسهم عايمة.
+                        var chipPage by remember { mutableStateOf(0) }
+                        val pageCount = if (chips.size <= 8) 1 else ((chips.size - 7) + 6) / 7 + 1
+                        val cur = chipPage.coerceIn(0, pageCount - 1)
+                        val slots: List<Pair<Triple<String, Boolean, () -> Unit>, Boolean>> = buildList {
+                            if (cur == 0) {
+                                chips.take(7).forEach { add(it to false) }
+                                if (pageCount > 1) add(Triple("المزيد ›", false, { chipPage = cur + 1 }) to true)
+                            } else {
+                                add(Triple("‹ السابق", false, { chipPage = cur - 1 }) to true)
+                                chips.drop(7 + (cur - 1) * 7).take(7).forEach { add(it to false) }
                             }
-                        } else {
-                            Box(Modifier.fillMaxWidth()) {
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .horizontalScroll(hs)
-                                        .pointerInput(Unit) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    val e = awaitPointerEvent()
-                                                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) {
-                                                        val d = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                                                        if (d != 0f) wsc.launch { hs.scrollBy(d * 60f) }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    horizontalArrangement = Arrangement.spacedBy(dp(9))
-                                ) {
-                                    chips.chunked(2).forEach { col ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                                            col.forEach { c -> SaleChip(c.first, c.second, c.third) }
+                        }
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                            slots.chunked(4).forEach { r ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    r.forEach { s ->
+                                        Box(Modifier.weight(1f)) {
+                                            SaleChip(s.first.first, s.first.second, s.first.third, wide = true, nav = s.second)
                                         }
                                     }
+                                    repeat(4 - r.size) { Spacer(Modifier.weight(1f)) }
                                 }
-                                androidx.compose.foundation.HorizontalScrollbar(
-                                    rememberScrollbarAdapter(hs),
-                                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(dp(7)),
-                                    style = androidx.compose.foundation.LocalScrollbarStyle.current.copy(
-                                        thickness = dp(4), shape = RoundedCornerShape(dp(2)),
-                                        unhoverColor = Pal.accent.copy(alpha = 0.55f), hoverColor = Pal.accent
-                                    )
-                                )
                             }
                         }
                     }

@@ -244,11 +244,15 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         val hasWeight = pos.data.BusinessTypes.unitsOf(s).size > 1
         CardBox(Modifier.fillMaxWidth()) {
             if (hasWeight) {
-                Text("أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                // الملابس: فيه محلات بتبيع بالكيلو (قماش) وفيه محلات بالوحدة — الإعداد هو اللي يحكم
+                val clothesShop = pos.data.BusinessTypes.effective(s) == "clothes"
+                Text(if (clothesShop) "البيع بالكيلو أو بالوحدة" else "أصناف بالوزن أو اللتر والهالك", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(6)))
-                Text("للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text(if (clothesShop) "فيه محلات هدوم بتبيع بالكيلو (قماش وتريكو بالوزن) وفيه محلات بالوحدة. لما تخليها «كيلو»، الصنف بياخد وزن والسطر بيتحسب بالكيلو زي أي صنف موزون."
+                     else "للبقالة ومحلات الألبان والجبن. لما تفتحها بيظهر نوع الوحدة (كيلو/لتر) في الصنف، وزرار «هالك». لو مقفولة، محدش بيشوف حاجة منها.",
+                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.height(dp(10)))
-                MethodRow("الأصناف بالوزن واللتر", if (s.looseItems) "شغالة" else "مقفولة", s.looseItems) { store.updateSettings { it.copy(looseItems = !it.looseItems) } }
+                MethodRow(if (clothesShop) "البيع بالكيلو" else "الأصناف بالوزن واللتر", if (s.looseItems) "شغال" else "مقفول", s.looseItems) { store.updateSettings { it.copy(looseItems = !it.looseItems) } }
                 Spacer(Modifier.height(dp(10)))
             }
             Text("التوصيل", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)

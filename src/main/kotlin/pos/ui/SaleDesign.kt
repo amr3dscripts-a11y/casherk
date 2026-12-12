@@ -158,19 +158,28 @@ fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double =
     val ft = if (compact) 17 else 20
     val fT = if (compact) 22 else 28
     Column(Modifier.fillMaxWidth().padding(horizontal = dp(4))) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("المجموع", color = Pal.ink2, fontSize = fs(f1), fontFamily = Body)
-            Spacer(Modifier.weight(1f))
-            Text("${money(subtotal)} ج.م", color = Pal.ink, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
-        }
-        Spacer(Modifier.height(dp(if (compact) 2 else 3)))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("الخصم", color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(f1), fontFamily = Body)
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (discount > 0.004) "− ${money(discount)} ج.م" else "0 ج.م",
-                color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head
-            )
+        // على الشاشة القصيرة: المجموع والخصم الصفري بيتشالوا، والإجمالي هو اللي يفضل — عشان سطور الفاتورة تفضل ظاهرة
+        if (!compact) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("المجموع", color = Pal.ink2, fontSize = fs(f1), fontFamily = Body)
+                Spacer(Modifier.weight(1f))
+                Text("${money(subtotal)} ج.م", color = Pal.ink, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
+            Spacer(Modifier.height(dp(3)))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("الخصم", color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(f1), fontFamily = Body)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (discount > 0.004) "− ${money(discount)} ج.م" else "0 ج.م",
+                    color = if (discount > 0.004) Pal.red else Pal.ink2, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head
+                )
+            }
+        } else if (discount > 0.004) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("الخصم", color = Pal.red, fontSize = fs(f1), fontFamily = Body)
+                Spacer(Modifier.weight(1f))
+                Text("− ${money(discount)} ج.م", color = Pal.red, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
         }
         if (tax > 0.004) {
             Spacer(Modifier.height(dp(if (compact) 2 else 3)))
@@ -180,9 +189,9 @@ fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double =
                 Text("${money(tax)} ج.م", color = Pal.ink, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
             }
         }
-        Spacer(Modifier.height(dp(if (compact) 3 else 5)))
+        Spacer(Modifier.height(dp(if (compact) 2 else 5)))
         HLine()
-        Spacer(Modifier.height(dp(if (compact) 3 else 5)))
+        Spacer(Modifier.height(dp(if (compact) 2 else 5)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("الإجمالي", color = Pal.ink, fontSize = fs(ft), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.weight(1f))

@@ -277,7 +277,8 @@ private fun RoundStep(label: String, onClick: () -> Unit) {
 @Composable
 fun ShortcutsDialog(onDismiss: () -> Unit) {
     val rows = listOf(
-        "F1" to "يروح لخانة البحث والباركود",
+        "F1" to "شاشة الاختصارات دي",
+        "Ctrl+F" to "يروح لخانة البحث والباركود",
         "F2" to "دفع",
         "F3" to "تعليق الفاتورة",
         "F4" to "الخصم على الفاتورة",

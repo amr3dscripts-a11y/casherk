@@ -40,6 +40,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var mgrPin by remember { mutableStateOf("") }
     var mgrOk by remember { mutableStateOf<User?>(null) }
     var lockTick by remember { mutableStateOf(0) }
+    // وسم «مشتريات كافيه» للكافيه بس: مطاعم وكافيهات أو بلايستيشن كافيه. أي نشاط تاني (هدوم، سوبر ماركت، كهربا…) مابيشوفهوش خالص
+    val cafeBiz = BusinessTypes.effective(store.db.settings).let { it == "restaurant" || it == "play" }
     var cafeBuy by remember { mutableStateOf(false) }
     val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
@@ -101,7 +103,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
         text = {
             ScrollCol(Modifier.width(dp(700)).heightIn(max = dp(460)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text("حدد لكل صنف رايح فين: المحل، المخزن، أو تقسيم بينهم.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                if (cafeBiz) Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = cafeBuy, onCheckedChange = { cafeBuy = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
                     Column {
                         Text("مشتريات كافيه", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)

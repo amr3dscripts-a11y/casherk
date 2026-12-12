@@ -93,7 +93,9 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         dead -> Pal.chipBg
         else -> Pal.white
     }
-    Column(
+    // السعر مايختفيش أبدًا: البلاطة القصيرة بتقصّر الاسم والحشو، والسعر بيتحسب قبل أي حاجة تانية.
+    val shortTile = heightDp < 96
+    Box(
         modifier
             .height(dp(heightDp))
             .clip(shape)
@@ -104,17 +106,17 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             .onFocusChanged { focused = it.isFocused }
             .focusable(!dead)
             .clickable(enabled = !item.hasPack, interactionSource = inter, indication = null) { onClick(1) }
-            .padding(start = dp(16), end = dp(16), top = dp(12), bottom = dp(14)),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(start = dp(16), end = dp(16), top = dp(if (shortTile) 7 else 12), bottom = dp(if (shortTile) 7 else 14))
     ) {
         Text(
             nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((19 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt())
+            maxLines = if (heightDp >= 110) 2 else 1, overflow = TextOverflow.Ellipsis, lineHeight = fs((23 * grow).toInt()),
+            modifier = Modifier.align(Alignment.TopStart)
         )
         if (item.hasPack) {
-            PackBtns(item, onClick)
+            Box(Modifier.align(Alignment.BottomStart)) { PackBtns(item, onClick) }
         } else {
-            Column {
+            Column(Modifier.align(Alignment.BottomStart)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs((30 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(5)))

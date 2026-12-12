@@ -742,7 +742,35 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             groupsShown.forEach { g -> SaleChip(g, tab == g, { tab = g }) }
                             SaleChip("كل المجموعات", tab == "__all", { tab = "__all" })
                         }
-                        if (stripNarrow) {
+                        // نافذة قصيرة (600 وأقل): الشرايط سطر واحد بيتسحب بشرايط واضحة (تلاشي + شريط رفيع)
+                        // عشان البلاطة تفضل كاملة بسعرها. نافذة 768 وفوق: ٣ سطور وكل الأقسام ظاهرة.
+                        val winH = with(androidx.compose.ui.platform.LocalDensity.current) {
+                            androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp()
+                        }
+                        val shortWin = winH < dp(660)
+                        if (stripNarrow && shortWin) {
+                            val hs = rememberScrollState()
+                            Box(Modifier.fillMaxWidth()) {
+                                Column {
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(hs), horizontalArrangement = Arrangement.spacedBy(dp(9))) { chipStrip() }
+                                    if (hs.maxValue > 0) {
+                                        androidx.compose.foundation.HorizontalScrollbar(
+                                            rememberScrollbarAdapter(hs),
+                                            Modifier.fillMaxWidth().height(dp(7)).padding(top = dp(3)),
+                                            style = androidx.compose.foundation.LocalScrollbarStyle.current.copy(
+                                                thickness = dp(4), shape = RoundedCornerShape(dp(2)),
+                                                unhoverColor = Pal.accent.copy(alpha = 0.55f), hoverColor = Pal.accent
+                                            )
+                                        )
+                                    }
+                                }
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).width(dp(70)).height(dp(44))
+                                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            0f to Pal.sand, 0.5f to Pal.sand.copy(alpha = 0.9f), 1f to androidx.compose.ui.graphics.Color.Transparent))
+                                )
+                            }
+                        } else if (stripNarrow) {
                             androidx.compose.foundation.layout.FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(dp(8)),

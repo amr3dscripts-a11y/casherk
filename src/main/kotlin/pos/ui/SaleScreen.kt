@@ -748,39 +748,45 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             groupsShown.forEach { g -> add(Triple(g, tab == g, { tab = g })) }
                             add(Triple("كل المجموعات", tab == "__all", { tab = "__all" }))
                         }
-                        // قرار التخطيط: سطرين شرايط على الأكثر في كل المقاسات، والباقي يتوصل بسحب أفقي
-                        // بمؤشر واضح (تلاشي + شريط رفيع). كده الصفوف بتاخد مساحتها والبلاطة تفضل كاملة بسعرها.
+                        // قرار الوالد: سطرين شرايط، وكل الأقسام ظاهرة في كل المقاسات (٤ في السطر).
+                        // أكتر من ٨ أقسام بس: سكرول أفقي بعجلة الماوس والمؤشر البرتقالي. مفيش سهمين.
                         val hs = rememberScrollState()
-                        Box(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            val sc = rememberCoroutineScope()
-                            val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 280.dp.roundToPx() }
-                            if (hs.maxValue > 0) {
-                                Box(Modifier.size(dp(30)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg)
-                                    .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(9)))
-                                    .clickable { sc.launch { hs.animateScrollTo((hs.value + stepPx).coerceAtMost(hs.maxValue)) } },
-                                    contentAlignment = Alignment.Center) { Text("›", color = Pal.ink, fontSize = fs(20), fontFamily = Head) }
-                                Spacer(Modifier.width(dp(6)))
-                            }
-                            Row(
-                                Modifier.weight(1f).horizontalScroll(hs),
-                                horizontalArrangement = Arrangement.spacedBy(dp(9))
-                            ) {
-                                chips.chunked(2).forEach { col ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                                        col.forEach { c -> SaleChip(c.first, c.second, c.third) }
+                        if (chips.size <= 8) {
+                            val perRow = (chips.size + 1) / 2
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                                chips.chunked(perRow).forEach { r ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                        r.forEach { c ->
+                                            Box(Modifier.weight(1f)) { SaleChip(c.first, c.second, c.third, wide = true) }
+                                        }
+                                        repeat(perRow - r.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }
-                            if (hs.maxValue > 0) {
-                                Spacer(Modifier.width(dp(6)))
-                                Box(Modifier.size(dp(30)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg)
-                                    .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(9)))
-                                    .clickable { sc.launch { hs.animateScrollTo((hs.value - stepPx).coerceAtLeast(0)) } },
-                                    contentAlignment = Alignment.Center) { Text("‹", color = Pal.ink, fontSize = fs(20), fontFamily = Head) }
-                            }
-                            }
-                            if (hs.maxValue > 0) {
+                        } else {
+                            Box(Modifier.fillMaxWidth()) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .horizontalScroll(hs)
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val e = awaitPointerEvent()
+                                                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) {
+                                                        val d = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                                        if (d != 0f) hs.scrollBy(d * 60f)
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    horizontalArrangement = Arrangement.spacedBy(dp(9))
+                                ) {
+                                    chips.chunked(2).forEach { col ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                                            col.forEach { c -> SaleChip(c.first, c.second, c.third) }
+                                        }
+                                    }
+                                }
                                 androidx.compose.foundation.HorizontalScrollbar(
                                     rememberScrollbarAdapter(hs),
                                     Modifier.align(Alignment.BottomStart).fillMaxWidth().height(dp(7)),
@@ -790,13 +796,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                     )
                                 )
                             }
-                            Box(
-                                Modifier.align(Alignment.TopEnd).width(dp(64)).height(dp(46))
-                                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        0f to Pal.sand, 0.5f to Pal.sand.copy(alpha = 0.88f), 1f to androidx.compose.ui.graphics.Color.Transparent))
-                            )
                         }
-                    }
                     Spacer(Modifier.height(dp(12)))
                     val todayStr = today()
                     val todayInvs = store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr) }

@@ -319,19 +319,21 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
 
 /** شريط المجموعة في شاشة البيع: المختار بيتقص كرفه زي الكروت */
 @Composable
-fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit) {
+fun SaleChip(text: String, selected: Boolean, onClick: () -> Unit, wide: Boolean = false) {
     val shape = if (selected) cutShape(dp(14), dp(13), CutAt.BottomLeft) else RoundedCornerShape(dp(13))
     Row(
-        Modifier.clip(shape)
+        (if (wide) Modifier.fillMaxWidth() else Modifier).clip(shape)
             .background(if (selected) Pal.accent else Pal.chipBg)
             .border(androidx.compose.foundation.BorderStroke(dp(if (selected) 0f else 1.5f), Pal.hair), shape)
             .clickable { onClick() }
-            .padding(horizontal = dp(18), vertical = dp(13)),
+            .padding(horizontal = if (wide) dp(6) else dp(18), vertical = if (wide) dp(8) else dp(13)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text, color = if (selected) Pal.onAccent else Pal.ink, fontSize = fs(18),
-            fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false
+            text, color = if (selected) Pal.onAccent else Pal.ink, fontSize = fs(17),
+            fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = if (wide) 2 else 1,
+            softWrap = wide, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = if (wide) Modifier.fillMaxWidth() else Modifier
         )
     }
 }

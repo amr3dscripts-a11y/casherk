@@ -121,4 +121,40 @@ class RoundingTest {
         assertEquals(0.0, inv.taxAdded)
         assertEquals(6.0, inv.changeGiven)
     }
+    // ٩) خصم السطر بيتشال قبل خصم العرض: إجمالي السطر = السعر − الخصم، والفاتورة بتقرا نفس الرقم
+    @Test fun lineDiscountComesBeforeOffer() {
+        val s = newStore(); val m = manager(s)
+        val item = s.addItem("تيشيرت", "ملابس", 100.0, 50.0, "2026-01-01", 10, 1)
+        s.startShift(m, 0.0)
+        val line = SaleLine(item.id, "تيشيرت", 100.0, 1, 1, 1, "", discount = 10.0)
+        assertEquals(90.0, line.total)
+        val id = s.sell(listOf(line), m, null, Pay.CASH, 90.0)
+        assertTrue(id > 0, "الفاتورة اترفضت")
+        assertEquals(90.0, s.db.invoices.last().total)
+    }
+
+    // ١٠) التوصيل جوه «اللي على العميل» بس: total بيفضل إيراد المحل، grandTotal شامل التوصيل
+    @Test fun deliveryInGrandTotalNotInRevenue() {
+        val s = newStore(); val m = manager(s)
+        val item = s.addItem("بضاعة", "عام", 100.0, 50.0, "2026-01-01", 10, 1)
+        s.startShift(m, 0.0)
+        val id = s.sell(listOf(SaleLine(item.id, "بضاعة", 100.0, 1)), m, null, Pay.CASH, 125.0, delivery = true, deliveryFee = 25.0)
+        assertTrue(id > 0, "الفاتورة اترفضت")
+        val inv = s.db.invoices.last()
+        assertEquals(100.0, inv.total)        // الإيراد من غير التوصيل
+        assertEquals(125.0, inv.grandTotal)   // اللي على العميل شامل التوصيل
+    }
+
+    // ١١) نسبة ضريبة على الصنف بتغلب نسبة المحل، والصنف اللي مالوش نسبة بيورث نسبة المحل
+    @Test fun itemTaxRateOverridesShopRate() {
+        val s = newStore(); val m = manager(s)
+        s.updateSettings { it.copy(taxEnabled = true, taxPct = 5.0, taxInclusive = false, businessType = "") }
+        val a = s.addItem("أغذية", "بقالة", 100.0, 50.0, "2026-01-01", 10, 1)
+        val b = s.addItem("منظفات", "بقالة", 100.0, 50.0, "2026-01-01", 10, 1)
+        s.setItemTax(b.id, 14.0)
+        s.startShift(m, 0.0)
+        val id = s.sell(listOf(SaleLine(a.id, "أغذية", 100.0, 1), SaleLine(b.id, "منظفات", 100.0, 1)), m, null, Pay.CASH, 219.0)
+        assertTrue(id > 0, "الفاتورة اترفضت")
+        assertEquals(19.0, s.db.invoices.last().tax)   // ٥ على ١٠٠ + ١٤ على ١٠٠
+    }
 }

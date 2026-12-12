@@ -3113,6 +3113,11 @@ class Store(val dir: File = dataDir()) {
         return inv to null
     }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
+
+    /** نسبة ضريبة خاصة بالصنف (٪). -1 = يورث نسبة المحل، 0 = معفى */
+    fun setItemTax(itemId: String, pct: Double) = mutate { d ->
+        d.copy(items = d.items.map { if (it.id == itemId) it.copy(taxPct = pct.coerceIn(-1.0, 100.0)) else it })
+    }
     private fun withQty(i: Item, place: String, q: Int): Item = when (place) {
         "wh" -> i.copy(wqty = q); "van" -> i.copy(vqty = q); else -> i.copy(qty = q)
     }
@@ -3147,14 +3152,35 @@ class Store(val dir: File = dataDir()) {
         return s.taxPct.coerceIn(0.0, 100.0)
     }
 
+    /**
+     * نسبة الضريبة الفعلية لصنف: نسبة الصنف لو محددة (>= 0)، وإلا نسبة المحل.
+     * النسبة الخاصة بتغلب نسبة المحل، والصنف المعفى (taxFree) نسبته صفر.
+     */
+    fun taxRateOf(itemId: String): Double {
+        val it0 = db.items.firstOrNull { it.id == itemId }
+        if (it0 != null && it0.taxFree) return 0.0
+        val own = it0?.taxPct ?: -1.0
+        return if (own >= 0.0) own.coerceIn(0.0, 100.0) else taxPct()
+    }
+
     /** الضريبة على فاتورة. الترتيب: أصناف ← خصم ← خدمة ← ضريبة. الإرجاع بالقرشين. */
     fun taxOf(lines: List<SaleLine>, discount: Double, service: Double): Double {
-        val pct = taxPct()
-        if (pct <= 0.0 || lines.isEmpty()) return 0.0
+        if (lines.isEmpty()) return 0.0
+        if (taxPct() <= 0.0 && lines.none { taxRateOf(it.itemId) > 0.0 }) return 0.0
         val gross = lines.sumOf { it.total }
+        if (gross <= 0.0) return 0.0
         val base = (gross - discount.coerceAtMost(gross) + service).coerceAtLeast(0.0)
-        val v = if (db.settings.taxInclusive) base * pct / (100.0 + pct) else base * pct / 100.0
-        return Math.round(v * 100.0) / 100.0
+        // نصيب كل سطر من الأساس بعد الخصم والخدمة: النسبة بتتطبق على نصيبه بنسبته هو
+        val factor = base / gross
+        var sum = 0.0
+        lines.forEach { l ->
+            val pct = taxRateOf(l.itemId)
+            if (pct > 0.0) {
+                val share = l.total * factor
+                sum += if (db.settings.taxInclusive) share * pct / (100.0 + pct) else share * pct / 100.0
+            }
+        }
+        return Math.round(sum * 100.0) / 100.0
     }
 
     /** الجزء اللي بيتزاد على الإجمالي: صفر لو الضريبة شاملة (جوه السعر)، أو قيمة الضريبة لو غير شاملة */

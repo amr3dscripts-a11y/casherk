@@ -268,14 +268,15 @@ object Receipt {
         g.stroke = java.awt.BasicStroke(2f); g.drawRect(bx1, bTop, bx2 - bx1, bH)
         g.stroke = java.awt.BasicStroke(1f); g.drawRect(bx1 + 5, bTop + 5, bx2 - bx1 - 10, bH - 10)
         rightText("المطلوب", bTop + 41, f(31f, true), x = right - 16)
-        leftText(money(inv.total) + " ج.م", bTop + 41, f(31f, true), x = left + 16)
+        leftText(money(inv.payable) + " ج.م", bTop + 41, f(31f, true), x = left + 16)
         y = bTop + bH + 34
         if (inv.parts.size > 1) {
             inv.parts.forEach { p -> rightText(Pay.label(p.method), y, f(24f, false), x = right - 16); leftText(money(p.amount), y, f(24f, false)); y += 30 }
         }
         if (inv.delivery) {
             rightText("توصيل", y, f(23f, false)); leftText(money(inv.deliveryFee), y, f(23f, false)); y += 28
-            rightText("المطلوب من العميل", y, f(27f, true)); leftText(money(inv.total + inv.deliveryFee), y, f(27f, true)); y += 36
+            // الفواتير الجديدة: التوصيل داخل «المطلوب» فوق. القديمة: بنطبعه لوحده زي ما كان
+            if (inv.grandTotal <= 0.004) { rightText("المطلوب من العميل", y, f(27f, true)); leftText(money(inv.total + inv.deliveryFee), y, f(27f, true)); y += 36 }
             if (inv.deliveryName.isNotBlank()) { rightText("العميل: " + inv.deliveryName, y, f(22f, false), maxW = 380); y += 28 }
             if (inv.deliveryPhone.isNotBlank()) { rightText("رقم العميل: " + inv.deliveryPhone, y, f(22f, false)); y += 28 }
         }

@@ -55,6 +55,8 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                 toast(if (f != null) "التقرير اتحفظ: ${f.name}" else "حصلت مشكلة في حفظ التقرير")
             }, Modifier.width(dp(210)), height = 56)
         }
+        // المحتوى تحت الهيدر بيتحرك لوحده — الهيدر والتابّات ثابتين فوق
+        ScrollCol(Modifier.weight(1f)) {
         Spacer(Modifier.height(dp(18)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             StatCard(if (isManager) "مبيعات اليوم" else "مبيعاتي", "${money(sales.sumOf { it.total })} ج.م", "${sales.size} فاتورة", Modifier.weight(1f))
@@ -80,9 +82,12 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                         Column(Modifier.weight(1f)) {
                             Text("أصناف راكدة", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
                             Text(
-                                "${dsRows.size} صنف عليها مخزون وماباعتش في آخر $dsWin يوم — ${money(dsVal)} ج.م واقفة" +
-                                    (dsBig?.let { " · أكبر واحد: ${it.item.name} بـ ${money(it.value)} ج.م" } ?: ""),
+                                "${dsRows.size} صنف عليها مخزون وماباعتش في آخر $dsWin يوم — ${money(dsVal)} ج.م واقفة",
                                 color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+                            )
+                            if (dsBig != null) Text(
+                                "أكبر واحد: ${dsBig.item.name} بـ ${money(dsBig.value)} ج.م",
+                                color = Pal.ink2, fontSize = fs(15), fontFamily = Body
                             )
                         }
                         if (onDeadStock != null) GhostBtn("شوفهم", { onDeadStock() }, Modifier.width(dp(150)), height = 50)
@@ -236,7 +241,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
             }
         }
         Spacer(Modifier.height(dp(18)))
-        Row(Modifier.weight(1f)) {
+        Row(Modifier.height(dp(320))) {
             CardBox(Modifier.weight(1f).fillMaxHeight()) {
                 Text(if (isManager) "فواتير اليوم" else "فواتيري النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(10)))
@@ -259,7 +264,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                                             " — ${Pay.short(inv.payMethod)}",
                                         color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                                 }
-                                Text("${money(inv.total)} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
+                                Text("${money(inv.payable)} ج.م", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
                                     fontFamily = Head, textAlign = TextAlign.End)
                             }
                             HLine()
@@ -306,6 +311,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
                     Text("آخر يوم اتحفظ: ${fmtDate(store.db.settings.lastDayClose)}", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 }
             }
+        }
         }
     }
 

@@ -68,6 +68,7 @@ data class Item(
     val makingFixed: Double = 0.0,            // مصنعية مقطوعة على القطعة
     val noStock: Boolean = false,             // معمول في المحل (شاي/قهوة/كركديه/عناب): بيتبيع بسعره، بيظهر في التقارير، ومش بيتخصم من المخزون
     val taxFree: Boolean = false,             // معفى من الضريبة (زي الفيب) — بيتحدد على الصنف
+    val taxPct: Double = -1.0,                // نسبة ضريبة خاصة بالصنف (٪). -1 = يورث نسبة المحل. 0 = معفى
     val recipe: List<RecipeLine> = emptyList(),  // وصفة الصنف (حلويات وكافيه): خاماته وتكلفتها (إضافة جديدة، النسخ القديمة بتتجاهلها)
     val tareG: Double = 0.0,                    // وزن التارة/العلبة الفارغة بالجرام: بيتخصم من الوزن عند البيع بالكيلو
     val transitQty: Int = 0,                    // بضاعة خرجت مع مندوب التوصيل ولسه ما اتوقعتش (جملة: في الطريق)
@@ -145,13 +146,14 @@ data class SaleLine(
     val color: String = "",                // اللون المختار من المصفوفة
     val karat: Int = 0,                    // عيار الذهب على السطر (0 = مش ذهب)
     val weightG: Double = 0.0,             // وزن القطعة بالجرام
-    val serials: List<String> = emptyList() // كاميرات وأجهزة: سيريال كل قطعة في السطر (فاضي = مفيش سيريال)
+    val serials: List<String> = emptyList(), // كاميرات وأجهزة: سيريال كل قطعة في السطر (فاضي = مفيش سيريال)
+    val discount: Double = 0.0             // خصم على السطر نفسه (بالجنيه): بيتشال قبل خصم العرض — الترتيب المعتمد
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
     val label: String get() = if (isPack) "$name (علبة)" else name
     // قاعدة تقريب واحدة: كل سطر بيتقرّب لقرشين قبل الجمع، وإجمالي الفاتورة = مجموع الأسطر المقرّبة
-    val total: Double get() = Math.round((price + mods.sumOf { it.price }) * qty / scale * 100.0) / 100.0
+    val total: Double get() = Math.round((((price + mods.sumOf { it.price }) * qty / scale) - discount.coerceAtLeast(0.0)).coerceAtLeast(0.0) * 100.0) / 100.0
     /** مفتاح السطر في السلة: نفس الصنف بنفس الوحدة وبنفس الإضافات = سطر واحد */
     /** المقاس واللون كنص للطباعة: «M / أحمر» */
     val variantText: String get() = listOf(size, color).filter { it.isNotBlank() }.joinToString(" / ")
@@ -204,8 +206,17 @@ data class Invoice(
     val persons: Int = 0,           // عدد الأفراد لو الفاتورة اتقسمت عليهم (0 = مش مقسومة بأفراد)
     val changeGiven: Double = 0.0,  // الفكة اللي رجعت للعميل كاش في الفاتورة دي (تقرير الفكة لكل كاشير)
     val tax: Double = 0.0,          // قيمة الضريبة في الفاتورة (شامل أو غير شامل حسب الإعداد)
-    val taxAdded: Double = 0.0      // الضريبة اللي اتزادت فوق الأسعار (غير شاملة بس) — مش إيراد، بتتشال من الأرباح
+    val taxAdded: Double = 0.0,     // الضريبة اللي اتزادت فوق الأسعار (غير شاملة بس) — مش إيراد، بتتشال من الأرباح
+    // الإجمالي اللي على العميل شاملًا التوصيل — فواتير جديدة بس (0 = فاتورة قديمة، تفضل على total زي ما هي)
+    // total بيفضل إيراد المحل من غير التوصيل، فمفيش حساب مزدوج في التقارير
+    val grandTotal: Double = 0.0
 ) {
+    /**
+     * المبلغ المطلوب من العميل — القاعدة في مكان واحد:
+     * grandTotal == 0 معناها «مش محسوب» (فاتورة قديمة) فنرجع لـtotal، وإلا grandTotal شامل التوصيل.
+     * أي شاشة أو إيصال أو تقرير بيعرض المطلوب من العميل يستخدم الدالة دي، مش شرط متكرر.
+     */
+    val payable: Double get() = if (grandTotal > 0.004) grandTotal else total
     /** اللي اتدفع بالطريقة دي (بعد التقسيم) */
     fun viaMethod(m: String): Double = if (parts.isEmpty()) (if (payMethod == m) paidNow else 0.0) else parts.filter { it.method == m }.sumOf { it.amount }
     fun commVia(m: String): Double = if (parts.isEmpty()) (if (payMethod == m) commission else 0.0) else parts.filter { it.method == m }.sumOf { it.commission }

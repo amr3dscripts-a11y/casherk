@@ -24,7 +24,7 @@ class RoundingTest {
         s.startShift(m, 0.0)
         val id = s.sell(List(3) { SaleLine(item.id, "لحمة", 24.99, 333, 1, 1000, "كجم") }, m, null, Pay.CASH, 30.0)
         assertTrue(id > 0, "الفاتورة اترفضت")
-        val inv = s.db.invoices.last()
+        val inv = s.db.invoices.first { it.id == id }
         assertEquals(24.96, inv.total)   // ٣ × ٨.٣٢؛ تقريب المجموع مرة واحدة كان هيدي ٢٤.٩٧
     }
 
@@ -99,7 +99,7 @@ class RoundingTest {
         val id = s.sell(listOf(SaleLine(item.id, item.name, 100.0, 1)), m, null, Pay.CASH, 0.0,
             splits = listOf(PayPart(Pay.CASH, 100.0), PayPart(Pay.VISA, 14.0)))
         assertTrue(id > 0, "الدفع المقسّم اترفض لأن الإجمالي كان محسوب من غير ضريبة")
-        val inv = s.db.invoices.last()
+        val inv = s.db.invoices.first { it.id == id }
         assertEquals(114.0, inv.total)
         assertEquals(14.0, inv.tax)
         assertEquals(14.0, inv.taxAdded)
@@ -115,7 +115,7 @@ class RoundingTest {
         s.startShift(m, 0.0)
         val id = s.sell(listOf(SaleLine(item.id, item.name, 114.0, 1)), m, null, Pay.CASH, 120.0)
         assertTrue(id > 0)
-        val inv = s.db.invoices.last()
+        val inv = s.db.invoices.first { it.id == id }
         assertEquals(114.0, inv.total)
         assertEquals(14.0, inv.tax)
         assertEquals(0.0, inv.taxAdded)
@@ -130,7 +130,7 @@ class RoundingTest {
         assertEquals(90.0, line.total)
         val id = s.sell(listOf(line), m, null, Pay.CASH, 90.0)
         assertTrue(id > 0, "الفاتورة اترفضت")
-        assertEquals(90.0, s.db.invoices.last().total)
+        assertEquals(90.0, s.db.invoices.first { it.id == id }.total)
     }
 
     // ١٠) التوصيل جوه «اللي على العميل» بس: total بيفضل إيراد المحل، grandTotal شامل التوصيل
@@ -140,9 +140,9 @@ class RoundingTest {
         s.startShift(m, 0.0)
         val id = s.sell(listOf(SaleLine(item.id, "بضاعة", 100.0, 1)), m, null, Pay.CASH, 125.0, delivery = true, deliveryFee = 25.0)
         assertTrue(id > 0, "الفاتورة اترفضت")
-        val inv = s.db.invoices.last()
+        val inv = s.db.invoices.first { it.id == id }
         assertEquals(100.0, inv.total)        // الإيراد من غير التوصيل
-        assertEquals(125.0, inv.grandTotal, "grand=${inv.grandTotal} total=${inv.total} fee=${inv.deliveryFee} delivery=${inv.delivery}")
+        assertEquals(125.0, inv.grandTotal)
     }
 
     // ١١) نسبة ضريبة على الصنف بتغلب نسبة المحل، والصنف اللي مالوش نسبة بيورث نسبة المحل
@@ -155,6 +155,6 @@ class RoundingTest {
         s.startShift(m, 0.0)
         val id = s.sell(listOf(SaleLine(a.id, "أغذية", 100.0, 1), SaleLine(b.id, "منظفات", 100.0, 1)), m, null, Pay.CASH, 219.0)
         assertTrue(id > 0, "الفاتورة اترفضت")
-        assertEquals(19.0, s.db.invoices.last().tax)   // ٥ على ١٠٠ + ١٤ على ١٠٠
+        assertEquals(19.0, s.db.invoices.first { it.id == id }.tax)   // ٥ على ١٠٠ + ١٤ على ١٠٠
     }
 }

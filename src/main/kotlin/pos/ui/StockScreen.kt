@@ -718,17 +718,35 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     // المقاسات: عددها من قائمة منسدلة، والأسماء جاهزة حسب النشاط وتتقبل التعديل
     val cafeType = BusinessTypes.effective(store.db.settings) == "restaurant" || BusinessTypes.effective(store.db.settings) == "play"
     val sizeDefaults = if (cafeType) listOf("سنجل", "دبل", "تربل", "٤", "٥", "٦") else listOf("S", "M", "L", "XL", "XXL", "3XL")
-    var sizeCount by remember(item?.id) { mutableStateOf(item?.variants?.map { it.size }?.distinct()?.size?.takeIf { it > 1 } ?: 1) }
-    var sizeNames by remember(item?.id) { mutableStateOf((item?.variants?.map { it.size }?.distinct() ?: emptyList()).ifEmpty { listOf(sizeDefaults[0]) }) }
-    var sizeMenu by remember { mutableStateOf(false) }
-    fun sizeNameAt(i: Int): String = sizeNames.getOrNull(i) ?: sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }
-    fun finalSizes(): List<String> = if (sizeCount >= 2) (0 until sizeCount).map { sizeNameAt(it).trim() }.filter { it.isNotBlank() }.distinct() else emptyList()
-    fun applySizes(id: String) { val fs2 = finalSizes(); if (fs2.isNotEmpty()) store.setMatrix(id, fs2, listOf("بدون"))?.let { toast(it) } }
     LaunchedEffect(pieceOnly) { if (pieceOnly) unitType = "piece" }
     val looseOn = store.db.settings.looseItems
     val isLoose = looseOn && (unitType == "kg" || unitType == "l" || unitType == "m")
     val ppNow = if (isLoose || !packOn) 1 else (perPack.toIntOrNull()?.takeIf { it > 1 } ?: 1)
+    // جدول المقاسات × الألوان: الكمية بتتكتب في كل خانة، والإجمالي بيتحسب منها (مفيش خانة كمية مستقلة)
+    var pickedSizes by remember(item?.id) { mutableStateOf(item?.variants?.map { it.size }?.distinct()?.filter { it.isNotBlank() && it != "بدون" } ?: emptyList()) }
+    var pickedColors by remember(item?.id) { mutableStateOf(item?.variants?.map { it.color }?.distinct()?.filter { it.isNotBlank() && it != "بدون" } ?: emptyList()) }
+    var cellQty by remember(item?.id) { mutableStateOf<Map<String, String>>(item?.variants?.associate { v -> (v.size + "|" + v.color) to v.qty.toString() } ?: emptyMap()) }
+    var newSizeTxt by remember { mutableStateOf("") }
+    var newColorTxt by remember { mutableStateOf("") }
+    var addingSize by remember { mutableStateOf(false) }
+    var addingColor by remember { mutableStateOf(false) }
+    fun cellInt(sz2: String, cl2: String): Int = cellQty[sz2 + "|" + cl2]?.toIntOrNull() ?: 0
+    // آخر ألوان المحل في نفس النشاط — بتتجمّع من الأصناف الموجودة وقت الفتح، مفيش تخزين جديد
+    val recentColors = remember(item?.id) {
+        store.db.items.filter { !it.archived && (it.type.isBlank() || it.type == BusinessTypes.effective(store.db.settings)) }
+            .flatMap { i -> i.variants.map { v -> v.color } }
+            .filter { it.isNotBlank() && it != "بدون" }.distinct().take(8)
+    }
+    val effColors = if (pickedColors.isEmpty()) listOf("بدون") else pickedColors
+    val matrixOn = sizesAllowed && pickedSizes.isNotEmpty() && pickedSizes.size * effColors.size > 1
+    val cellsTotal = if (matrixOn) pickedSizes.sumOf { sz2 -> effColors.sumOf { cl2 -> cellInt(sz2, cl2) } } else 0
+    fun saveCells(id: String) {
+        if (!matrixOn) return
+        val m = pickedSizes.flatMap { sz2 -> effColors.map { cl2 -> (sz2 + "|" + cl2) to cellInt(sz2, cl2) } }.toMap()
+        store.setMatrixCells(id, pickedSizes, effColors, m)?.let { toast(it) }
+    }
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
+    val qtyFinal = if (matrixOn) cellsTotal else qtyPieces
     // نوع النشاط اللي الصنف بيظهر فيه — الصنف بيتختم بنوعه وقت الإنشاء، وده بيتيح تحويله لو اتعمل في النوع الغلط
     var itemType by remember(item?.id) { mutableStateOf(item?.type?.ifBlank { BusinessTypes.effective(store.db.settings) } ?: BusinessTypes.effective(store.db.settings)) }
 
@@ -778,7 +796,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
                     if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
                 }
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { applySizes(it.id) }.also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyFinal), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { saveCells(it.id) }.also(onCreated)
                     toast(store.lastWriteError() ?: ("اتضاف: $name"))
                     name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
@@ -815,7 +833,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     unitType = item.unitType; return@TextButton
                 }
                 if (item == null) {
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyPieces), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { applySizes(it.id) }.also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyFinal), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn)).also { saveCells(it.id) }.also(onCreated)
                     store.lastWriteError()?.let { toast(it); return@TextButton }
                     toast("اتضاف: $name")
                 } else {
@@ -825,7 +843,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         unitType = if (pieceOnly) "piece" else if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
                         needsCompletion = if (s > 0) false else item.needsCompletion,
 models = if (spare) modelList() else item.models, wholePrice = if (spare) (wholeP.replace(",", "").toDoubleOrNull() ?: 0.0) else item.wholePrice, warrantyMonths = if (spare) (warr.toIntOrNull() ?: 0) else item.warrantyMonths))
-                    applySizes(item.id)
+                    saveCells(item.id)
                     toast(store.lastWriteError() ?: ("اتحفظ: $name"))
                 }
                 onClose()
@@ -928,44 +946,67 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 if (sizesAllowed) {
                     Spacer(Modifier.height(dp(16)))
                     lbl("المقاسات")
-                    val sizeLabel = if (sizeCount <= 0) "بدون مقاسات" else if (sizeCount == 1) "مقاس واحد" else "$sizeCount مقاسات"
-                    Row(
-                        Modifier.width(dp(260)).height(dp(54)).clip(RoundedCornerShape(dp(12)))
-                            .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
-                            .clickable { sizeMenu = !sizeMenu }.padding(horizontal = dp(14)),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(sizeLabel, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text(if (sizeMenu) "▲" else "▼", color = Pal.ink, fontSize = fs(15), fontFamily = Body)
-                    }
-                    if (sizeMenu) Column(
-                        Modifier.width(dp(260)).padding(top = dp(4)).clip(RoundedCornerShape(dp(12)))
-                            .background(Pal.white).border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
-                    ) {
-                        listOf(0, 1, 2, 3, 4, 5, 6).forEach { n ->
-                            Text(
-                                if (n == 0) "بدون مقاسات" else if (n == 1) "مقاس واحد" else "$n مقاسات",
-                                color = if (n == sizeCount) Pal.tealDeep else Pal.ink, fontSize = fs(18),
-                                fontWeight = if (n == sizeCount) FontWeight.Bold else FontWeight.Normal, fontFamily = Body,
-                                modifier = Modifier.fillMaxWidth().clickable { sizeCount = n; sizeMenu = false }.padding(horizontal = dp(14), vertical = dp(10))
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        sizeDefaults.forEach { s ->
+                            Chip(s, pickedSizes.contains(s), { pickedSizes = if (pickedSizes.contains(s)) pickedSizes - s else pickedSizes + s })
                         }
                     }
-                    if (sizeCount == 1) Text("مقاس واحد = مفيش اختيار مقاس في البيع، بيتبيع بسعر الصنف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                    if (sizeCount >= 2 && !sizeMenu) {
-                        Spacer(Modifier.height(dp(10)))
-                        Text("أسماء المقاسات (تقدر تعدّلها)", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        if (addingSize) {
+                            BigField(newSizeTxt, { newSizeTxt = it }, "مقاس حر (38، 40…)", Modifier.width(dp(170)), height = 48, textSize = 17)
+                            PrimaryBtn("أضف", {
+                                val v = newSizeTxt.trim()
+                                if (v.isNotBlank() && !pickedSizes.contains(v)) pickedSizes = pickedSizes + v
+                                newSizeTxt = ""; addingSize = false
+                            }, Modifier.width(dp(90)), height = 48)
+                        } else GhostBtn("+ مقاس", { addingSize = true }, Modifier.width(dp(110)), height = 44)
+                        Text(if (pickedSizes.isEmpty()) "من غير مقاسات — بيتبيع زي الصنف العادي" else "" + pickedSizes.size + " مقاس مختار", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    Spacer(Modifier.height(dp(14)))
+                    lbl("الألوان")
+                    if (recentColors.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        recentColors.forEach { c ->
+                            Chip(c, pickedColors.contains(c), { pickedColors = if (pickedColors.contains(c)) pickedColors - c else pickedColors + c })
+                        }
+                    }
+                    if (recentColors.isNotEmpty()) Spacer(Modifier.height(dp(8)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                        if (addingColor) {
+                            BigField(newColorTxt, { newColorTxt = it }, "لون جديد", Modifier.width(dp(150)), height = 48, textSize = 17)
+                            PrimaryBtn("أضف", {
+                                val v = newColorTxt.trim()
+                                if (v.isNotBlank() && !pickedColors.contains(v)) pickedColors = pickedColors + v
+                                newColorTxt = ""; addingColor = false
+                            }, Modifier.width(dp(90)), height = 48)
+                        } else GhostBtn("+ لون", { addingColor = true }, Modifier.width(dp(100)), height = 44)
+                        Text(if (pickedColors.isEmpty()) "من غير ألوان — لون واحد افتراضي" else "" + pickedColors.size + " لون مختار", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    if (matrixOn) {
+                        Spacer(Modifier.height(dp(14)))
+                        lbl("الكميات — صف لكل مقاس وعمود لكل لون")
+                        VariantGrid(
+                            sizes = pickedSizes,
+                            colors = effColors,
+                            cell = { sz2, cl2 -> cellQty[sz2 + "|" + cl2] ?: "" },
+                            onCell = { sz2, cl2, v -> cellQty = cellQty + ((sz2 + "|" + cl2) to v.filter { ch -> ch.isDigit() }) },
+                            onRemoveSize = { sz2 ->
+                                val used = effColors.sumOf { cl2 -> cellInt(sz2, cl2) }
+                                if (used > 0) toast("مقاس " + sz2 + " فيه " + used + " قطعة — صفّره أو انقلهم الأول")
+                                else { pickedSizes = pickedSizes - sz2; cellQty = cellQty.filterKeys { k -> !k.startsWith(sz2 + "|") } }
+                            },
+                            onRemoveColor = { cl2 ->
+                                val used = pickedSizes.sumOf { sz2 -> cellInt(sz2, cl2) }
+                                if (used > 0) toast("اللون " + cl2 + " فيه " + used + " قطعة — صفّره أو انقلهم الأول")
+                                else { pickedColors = pickedColors - cl2; cellQty = cellQty.filterKeys { k -> !k.endsWith("|" + cl2) } }
+                            },
+                            total = cellsTotal,
+                            sizeTotals = pickedSizes.associateWith { sz2 -> effColors.sumOf { cl2 -> cellInt(sz2, cl2) } },
+                            colorTotals = effColors.associateWith { cl2 -> pickedSizes.sumOf { sz2 -> cellInt(sz2, cl2) } }
+                        )
+                    } else if (pickedSizes.isNotEmpty()) {
                         Spacer(Modifier.height(dp(6)))
-                        (0 until sizeCount).toList().chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                row.forEach { i ->
-                                    BigField(sizeNameAt(i), { v -> sizeNames = (0 until maxOf(sizeCount, sizeNames.size)).map { j -> if (j == i) v else sizeNameAt(j) } },
-                                        sizeDefaults.getOrElse(i) { "مقاس " + (i + 1) }, Modifier.width(dp(160)), height = 50, textSize = 18)
-                                }
-                            }
-                            Spacer(Modifier.height(dp(6)))
-                        }
-                        Text("سعر كل مقاس بيتحدد من زرار «مقاسات» في سطر الصنف في المخزون.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        Text("مقاس واحد ولون واحد = خانة كمية واحدة عادية تحت.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                 }
                 if (madeInShopAllowed || noStockOn) {
@@ -1067,6 +1108,9 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 if (noStockOn) {
                     // مفيش كمية ولا تنبيه مخزون على صنف معمول في المحل
                     Text("الصنف ده مابيتخزنش: بيتصنع من البضاعة الخام اللي بتتسجل في «استلام بضاعة» بوسم كافيه.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                } else if (item == null && matrixOn) {
+                    lbl("الكمية (من الجدول فوق)")
+                    Text("الإجمالي: " + cellsTotal + " قطعة — بيتحسب من خانات المقاسات والألوان.", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 } else if (item == null) {
                     lbl(if (isLoose) "الكمية بال$unitW" else if (ppNow > 1) "الكمية" else "الكمية (قطع)")
                     if (ppNow > 1) {

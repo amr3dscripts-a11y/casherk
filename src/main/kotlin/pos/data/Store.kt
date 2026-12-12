@@ -1545,6 +1545,34 @@ class Store(val dir: File = dataDir()) {
     }
 
     /**
+     * حفظ المصفوفة كاملة بكمياتها مرة واحدة (شاشة الصنف): المقاسات والألوان والخانات.
+     * الخانة اللي كانت موجودة بيفضل سعرها وباركودها، والكمية بتيجي من الخانة الجديدة.
+     * إجمالي الصنف = مجموع الخانات، وطبقات التكلفة بتتظبط على الفرق بس.
+     */
+    fun setMatrixCells(itemId: String, sizes: List<String>, colors: List<String>, cells: Map<String, Int>): String? {
+        beginWrite()?.let { return it }
+        val sz = sizes.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val cl = colors.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (sz.isEmpty()) return "اختار مقاس واحد على الأقل"
+        if (cl.isEmpty()) return "اختار لون واحد على الأقل"
+        val i0 = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        val old = i0.variants.associateBy { v -> v.size + "|" + v.color }
+        val fresh = sz.flatMap { s -> cl.map { c ->
+            val q = (cells[s + "|" + c] ?: 0).coerceAtLeast(0)
+            old[s + "|" + c]?.copy(size = s, color = c, qty = q) ?: Variant(size = s, color = c, qty = q)
+        } }
+        val total = fresh.sumOf { it.qty }
+        val delta = total - i0.qty
+        mutate { d ->
+            val layers = if (delta > 0) d.layers + CostLayer(d.nextLayer, itemId, nowStamp(), delta, delta, i0.buyPrice, "shop")
+                         else if (delta < 0) eatLayers(d.layers, itemId, -delta) else d.layers
+            d.copy(items = d.items.map { i -> if (i.id == itemId) i.copy(variants = fresh, qty = total) else i },
+                layers = layers, nextLayer = if (delta > 0) d.nextLayer + 1 else d.nextLayer)
+        }
+        return writeFailed()
+    }
+
+    /**
      * كمية خلية واحدة. الزيادة بتسجّل طبقة تكلفة بسعر الشراء (زي زرار +)،
      * والنقص بياكل من الطبقات عشان مجموع الطبقات يفضل = الرصيد.
      */

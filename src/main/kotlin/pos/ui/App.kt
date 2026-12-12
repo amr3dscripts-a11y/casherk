@@ -562,7 +562,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 Spacer(Modifier.width(dp(8)))
             }
             Box(
-                Modifier.widthIn(min = dp(if (compact) 96 else 112)).clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
+                Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
                     .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
                     .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center

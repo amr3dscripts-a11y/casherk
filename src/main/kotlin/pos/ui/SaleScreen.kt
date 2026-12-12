@@ -228,7 +228,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val k = e.key
         if (!dialogOpen) {
             when (k) {
-                Key.F1 -> { searchFocus.requestFocus(); return true }
+                // F1 بيفتح شاشة الاختصارات زي ما مكتوب تحت الزراير — كان بينقل الفوكس لخانة البحث وده كان عيب
+                Key.F1 -> { showShortcuts = true; return true }
                 Key.F2 -> {
                     if (cart.isNotEmpty()) {
                         when {

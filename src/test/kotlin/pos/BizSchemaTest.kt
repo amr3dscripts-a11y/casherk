@@ -80,7 +80,10 @@ class BizSchemaTest {
         assertNull(BizSchema.checkItem(cl, Item(id = "c1", name = "تيشيرت", group = "رجالي", unitType = "piece"), isNew = true))
         // القسم مفتوح (قرار أستاذ عمرو): «بقالة» في محل هدوم قسم بيضيفه صاحب المحل ومش ممنوع
         assertNull(BizSchema.checkItem(cl, Item(id = "c2", name = "تيشيرت", group = "بقالة", unitType = "piece"), isNew = true))
-        assertNull(BizSchema.checkItem(cl, Item(id = "c3", name = "قماش", group = "رجالي", unitType = "kg"), isNew = true))
+        // الكيلو خيار للمحل مش قاعدة: صنف كيلو جديد مرفوض ووضع الوزن مقفول، ومقبول لما يتفتح
+        assertNotNull(BizSchema.checkItem(cl, Item(id = "c3", name = "قماش", group = "رجالي", unitType = "kg"), isNew = true))
+        val clKg = cl.copy(looseItems = true)
+        assertNull(BizSchema.checkItem(clKg, Item(id = "c4", name = "قماش", group = "رجالي", unitType = "kg"), isNew = true))
         // الكهربا: متر وقطعة، من غير كيلو ولا لتر
         val el = s.db.settings.copy(businessType = "electric")
         assertEquals(setOf("piece", "m"), BizSchema.unitsOf(el))

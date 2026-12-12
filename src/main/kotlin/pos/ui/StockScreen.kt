@@ -694,6 +694,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     }
     var wholeP by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var warr by remember { mutableStateOf(item?.warrantyMonths?.takeIf { it > 0 }?.toString() ?: "") }
+    // نسبة ضريبة خاصة بالصنف: فاضي = يورث نسبة المحل (‎-1)، و0 = معفى
+    var taxTxt by remember(item?.id) { mutableStateOf(item?.taxPct?.takeIf { it >= 0 }?.let { if (it == Math.floor(it)) it.toInt().toString() else it.toString() } ?: "") }
     // بيانات جهاز الكاميرات: الماركة والموديل والنوع والمواصفات (بتتخزن في خصائص الصنف) وسعر شريحة المشروع
     var brandTxt by remember { mutableStateOf(item?.brand ?: "") }
     var modelTxt by remember { mutableStateOf(item?.modelName ?: "") }
@@ -773,6 +775,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         var ni = ni0
         if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
         if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
+        ni = ni.copy(taxPct = taxTxt.trim().let { if (it.isBlank()) -1.0 else (it.toDoubleOrNull() ?: -1.0) })
         if (deviceAllowed) ni = ni.copy(brand = brandTxt.trim(), modelName = modelTxt.trim(), deviceKind = kindTxt.trim(), specs = camSpecs())
         if (projectAllowed) ni = ni.copy(projectPrice = projP.replace(",", "").toDoubleOrNull() ?: 0.0)
         ni = ni.copy(mods = parseMods(), type = itemType)
@@ -898,6 +901,11 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         }
                     }
                     Spacer(Modifier.height(dp(16)))
+                }
+                if (store.db.settings.taxEnabled) {
+                    lbl("ضريبة الصنف ٪ (فاضي = نسبة المحل)")
+                    BigField(taxTxt, { taxTxt = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "نسبة المحل", Modifier.width(dp(240)), height = 58, keyboardNumbers = true)
+                    Spacer(Modifier.height(dp(12)))
                 }
                 lbl("المجموعة")
                 BigField(group, { group = it }, "ابحث عن مجموعة أو اكتب اسم جديد", Modifier.fillMaxWidth(), height = 58)

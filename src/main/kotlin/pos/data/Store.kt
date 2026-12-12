@@ -146,6 +146,30 @@ class Store(val dir: File = dataDir()) {
     /** اتحط true لو آخر محاولة تعديل اترفضت — الشاشة بتعرض بانر أحمر بسببه */
     var writeBlocked: Boolean by mutableStateOf(false)
         private set
+    /** سبب رفض إضافة سطر جديد: مفيش مسار كتابة دائم شغال (فاضي = فيه مسار) */
+    var writeStop: String by mutableStateOf("")
+        private set
+
+    /** فحص فعلي مش تخمين: بنكتب ملف صغير في مجلد المحل ونتأكد إن الكتابة وصلت القرص. null = فيه مسار دائم */
+    fun durableWriteProblem(): String? {
+        writeBlockReason()?.let { r -> writeStop = r; return r }
+        val probe = File(dir, ".odys-probe")
+        return try {
+            java.io.FileOutputStream(probe).use { out -> out.write(1); out.flush(); out.fd.sync() }
+            probe.delete()
+            writeStop = ""
+            null
+        } catch (t: Throwable) {
+            val msg = ((t.message ?: "") + " " + t.javaClass.simpleName).lowercase()
+            val why = when {
+                msg.contains("space") || msg.contains("enospc") -> "مساحة القرص خلصت — فضّي مساحة على الجهاز عشان تقدر تبيع"
+                msg.contains("permission") || msg.contains("denied") || msg.contains("access") -> "مجلد المحل مش قابل للكتابة — البيعة مش هتتحفظ، كلّم المدير"
+                else -> "مش قادر أكتب على مجلد المحل — البيعة مش هتتحفظ، كلّم المدير"
+            }
+            writeStop = why
+            why
+        }
+    }
     private val lock = Any()
 
     /** سبب رفض الترقية لو الأرقام كانت هتتغير (فاضي = مفيش مشكلة) */
@@ -523,11 +547,8 @@ class Store(val dir: File = dataDir()) {
             writeDurable(tmp, text)
             // آخر حالة سليمة قبل الاستبدال: لو الملف الأساسي اتلف بعد كده، دي أقرب نسخة للاسترجاع
             if (file.exists()) try { writeDurable(File(dir, "shop.prev.json"), file.readText()) } catch (_: Throwable) {}
-            try {
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (t: Throwable) {
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            // استبدال ذري بس: لو النظام مش قادر يستبدل ذريًا، الحفظ بيفشل ومفيش أي استبدال عادي بعده
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             // الاسم الجديد نفسه لازم ينزل على القرص، وإلا قطع الكهربا بعد اللحظة دي ممكن يرجّع الاسم القديم
             try { java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) } } catch (_: Throwable) {}
             saveError = ""

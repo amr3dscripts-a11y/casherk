@@ -3,6 +3,11 @@ package pos.licence
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -99,13 +104,31 @@ fun LicenceSetupScreen(store: Store, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val phase = Licence.phase
 
-    Box(Modifier.fillMaxSize().background(Pal.sand), contentAlignment = Alignment.Center) {
+    val escFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { try { escFocus.requestFocus() } catch (_: Throwable) {} }
+    Box(
+        Modifier.fillMaxSize().background(Pal.sand)
+            .focusRequester(escFocus).focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { onDone(); true } else false
+            },
+        contentAlignment = Alignment.Center
+    ) {
         Column(
             Modifier.width(dp(620)).clip(RoundedCornerShape(dp(22))).background(Pal.white)
                 .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(22)))
                 .padding(dp(28))
         ) {
-            Text("تفعيل ${AppInfo.NAME}", color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("تفعيل ${AppInfo.NAME}", color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(dp(10)))
+                // مخرج واضح: ترجع للبيع من غير ما تقفل البرنامج — ومفيش أي تغيير في منطق الترخيص
+                Box(
+                    Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.chipBg)
+                        .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+                        .clickable { onDone() }.padding(horizontal = dp(14), vertical = dp(9))
+                ) { Text("رجوع للبيع", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
+            }
             Spacer(Modifier.height(dp(6)))
             Text(
                 if (phase == LicPhase.PENDING) "طلب التفعيل وصل، بانتظار الموافقة. مفيش حاجة بتضيع لو قفلت وفتحت تاني."

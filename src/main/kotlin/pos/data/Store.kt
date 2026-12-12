@@ -670,6 +670,8 @@ class Store(val dir: File = dataDir()) {
 
     /** إعادة محاولة الحفظ من غير ما نلمس معنى البيع: نفس البيانات اللي في الذاكرة بتتحفظ تاني */
     fun retrySave(): Boolean {
+        // نفس بوابة الترخيص: إعادة المحاولة مش طريقًا للكتابة والترخيص موقوف
+        if (writeBlockReason() != null) { writeBlocked = true; return false }
         synchronized(lock) { save(db) }
         lastWriteOk = saveError.isEmpty()
         writeBlocked = !lastWriteOk

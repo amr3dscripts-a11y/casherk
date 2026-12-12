@@ -775,7 +775,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
                 Spacer(Modifier.height(dp(6)))
                 Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {
-                    if (!veryTight) Text("اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(if (tight) 12 else 14), fontFamily = Body)
+                    if (!veryTight) Text(if (LocalScale.current > 1.1f) "F1" else "اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(if (tight) 12 else 14), fontFamily = Body, maxLines = 1, softWrap = false)
                 }
             }
             }
@@ -788,7 +788,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         BigField(
                             query, { query = it },
                             "ابحث أو اقرأ الباركود",
-                            Modifier.weight(1f), height = if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
+                            Modifier.weight(1f), height = if (LocalScale.current > 1.1f) 64 else if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
                             leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                             shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
                             onFocus = { f -> searchFocused = f; if (f) kbIdx = -1 },

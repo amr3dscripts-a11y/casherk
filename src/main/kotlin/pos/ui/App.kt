@@ -161,12 +161,13 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
                 .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
                 .clickable { on() }.padding(horizontal = dp(if (compact) 10 else 11), vertical = dp(if (compact) 5 else 8)),
             contentAlignment = Alignment.Center
-        ) { Text(t, color = Pal.ink, fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        ) { Text(t, color = Pal.ink, fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(dp(if (compact) 6 else 8)), verticalAlignment = Alignment.CenterVertically) {
         btn("A−") { onScale((scale - 0.1f).coerceAtLeast(0.9f)) }
         btn("A+") { onScale((scale + 0.1f).coerceAtMost(1.4f)) }
-        btn(if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن") { onDark(!ThemeState.dark) }
+        // الوضع المضغوط (جوه القائمة): كلمة واحدة قصيرة — مفيش حرف بيتقسم على عمود
+        btn(if (compact) (if (ThemeState.dark) "فاتح" else "داكن") else (if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن")) { onDark(!ThemeState.dark) }
     }
 }
 
@@ -337,24 +338,27 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         (dsCfg.deadStockValueAlert > 0 && dsVal >= dsCfg.deadStockValueAlert)
                     if (dsOver && dsCfg.deadStockAlertDate != pos.data.today() && tab != "ps") {
                         val dsBig = dsRows.maxByOrNull { it.value }
+                        // فوق ١٫١: تنبيه الراكد سطر واحد — مش بلوك بياكل مساحة البلاطات
+                        val dsTiny = pos.ui.LocalScale.current > 1.1f
                         Box(
-                            Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(6))
+                            Modifier.fillMaxWidth().padding(horizontal = dp(if (dsTiny) 6 else 10), vertical = dp(if (dsTiny) 2 else 6))
                                 .clip(RoundedCornerShape(dp(12)))
                                 .background(Pal.amberSoft)
                                 .border(BorderStroke(dp(2), Pal.amber), RoundedCornerShape(dp(12)))
-                                .padding(horizontal = dp(14), vertical = dp(8))
+                                .padding(horizontal = dp(if (dsTiny) 8 else 14), vertical = dp(if (dsTiny) 3 else 8))
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { tab = "deadstock" }) {
                                     Text(
                                         "فيه ${dsRows.size} صنف راكد — ${pos.data.money(dsVal)} ج.م بضاعة واقفة ماباعتتش في آخر ${dsCfg.deadStockWindow} يوم" +
                                             (dsBig?.let { " · أكبر واحد: ${it.item.name} بـ ${pos.data.money(it.value)} ج.م" } ?: ""),
-                                        color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body
+                                        color = Pal.ink, fontSize = fs(if (dsTiny) 13 else 16), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                        maxLines = if (dsTiny) 1 else Int.MAX_VALUE, softWrap = !dsTiny, overflow = TextOverflow.Ellipsis
                                     )
-                                    Text("دوس هنا تشوفهم كلهم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                    if (!dsTiny) Text("دوس هنا تشوفهم كلهم", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                                 }
                                 TextButton(onClick = { store.updateSettings { st -> st.copy(deadStockAlertDate = pos.data.today()) } }) {
-                                    Text("تمام، شفتها النهاردة", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text(if (dsTiny) "✕" else "تمام، شفتها النهاردة", color = Pal.ink, fontSize = fs(if (dsTiny) 15 else 15), fontWeight = FontWeight.Bold, fontFamily = Body)
                                 }
                             }
                         }
@@ -612,8 +616,9 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             ) { Text("خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
             }
         }
+        val tinyTabs = pos.ui.LocalScale.current > 1.1f
         if (cur.second.size > 1) Row(
-            Modifier.fillMaxWidth().padding(horizontal = dp(18), vertical = dp(8)),
+            Modifier.fillMaxWidth().padding(horizontal = dp(if (tinyTabs) 10 else 18), vertical = dp(if (tinyTabs) 3 else 8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -624,10 +629,10 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                         Modifier.clip(RoundedCornerShape(dp(14)))
                             .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))) else Modifier.background(Pal.chipBg))
                             .border(BorderStroke(dp(1.5f), if (on) Color.Transparent else Pal.hair), RoundedCornerShape(dp(14)))
-                            .clickable { onTab(key) }.padding(horizontal = dp(18), vertical = dp(10)),
+                            .clickable { onTab(key) }.padding(horizontal = dp(if (tinyTabs) 12 else 18), vertical = dp(if (tinyTabs) 5 else 10)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (on) Pal.onPrimary else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(label, color = if (on) Pal.onPrimary else Pal.ink, fontSize = fs(if (tinyTabs) 16 else 19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
                     }
                     NumBadge(badges[key] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(4), y = dp(-8)))
                     } }
@@ -642,11 +647,12 @@ fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope
     // العنوان الكبير بيتشال لو بيكرر اسم تاب ظاهر فوق (الزرار المنوّر يكفي)، والمعلومة اللي تحته بتفضل
     val redundant = title in navTitles
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            if (!redundant) Text(title, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-            if (subtitle.isNotBlank()) Text(subtitle, color = if (redundant) Pal.ink else Pal.ink2, fontSize = fs(if (redundant) 18 else 16), fontWeight = if (redundant) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+        // العنوان بياخد المساحة المتاحة بس ويلف بنقط — عشان مايتلاقاش مع الأزرار على اليمين عند التكبير
+        Column(Modifier.weight(1f)) {
+            if (!redundant) Text(title, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, color = if (redundant) Pal.ink else Pal.ink2, fontSize = fs(if (redundant) 18 else 16), fontWeight = if (redundant) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(dp(10)))
         trailing()
     }
 }
@@ -935,7 +941,7 @@ private fun MenuOverlay(
 ) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Throwable) {} }
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxSize()
             .background(Color(0x66000000))
             .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onClose() }
@@ -945,8 +951,12 @@ private fun MenuOverlay(
             }
     ) {
         val panelShape = cutShape(dp(34), dp(18), CutAt.BottomLeft)
+        // عرض القائمة: ٢٨٠ بكسل منطقي كحد أقصى، وأيضاً ما يزيدش عن ٤٠٪ من عرض النافذة المنطقي (الأصغر).
+        // ثابت بالبكسل المنطقي فمابيكبرش مع التكبير — النص جواها هو اللي بيكبر.
+        val scMenu = pos.ui.LocalScale.current
+        val menuW = minOf(280f, (maxWidth.value / scMenu) * 0.4f)
         Column(
-            Modifier.align(Alignment.CenterStart).fillMaxHeight().width(dp(400))
+            Modifier.align(Alignment.CenterStart).fillMaxHeight().width(menuW.dp)
                 .clip(panelShape).background(Pal.white)
                 .border(BorderStroke(dp(1.5f), Pal.hair), panelShape)
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { }

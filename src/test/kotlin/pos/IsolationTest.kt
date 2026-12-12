@@ -115,13 +115,14 @@ class IsolationTest {
         s.addItem("أرز", "بقالة جافة", 38.0, 26.0, "2026-01-01", 10, 2).let { }
         val rice = s.db.items.first()
         assertNull(s.upsertItem(rice.copy(unitType = "kg")), "الكيلو مسموح في السوبر")
-        val why = s.switchBusinessTypeWhy("clothes")
+        // (الملابس بقت تقبل الكيلو بقرار أمر، فبنجرّب التحويل لنشاط فعلاً مش بيقبل الكيلو: الكهربا)
+        val why = s.switchBusinessTypeWhy("electric")
         assertNotNull(why, "التحويل المفروض يتقفل: فيه صنف بالكيلو")
         assertEquals("super", s.db.settings.businessType, "النشاط ما اتغيرش")
         assertTrue(why!!.contains("أرز"), "السبب لازم يسمّي الصنف: $why")
         // والقسم مش سبب قفل: صنف بقسم من برّه النشاط مابيمنعش التحويل
         assertNull(s.upsertItem(s.db.items.first { it.id == rice.id }.copy(unitType = "piece", group = "سكريتات")))
-        assertNull(s.switchBusinessTypeWhy("clothes"), "قسم من برّه النشاط مايقفلش التحويل")
+        assertNull(s.switchBusinessTypeWhy("electric"), "قسم من برّه النشاط مايقفلش التحويل")
     }
 
     // ٨) التصدير: كل نشاط بيصدّر أقسامه من غير ما يقع، والملفات بتطلع فيها بيانات

@@ -293,6 +293,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
     )
     WideAlertDialog(
         width = 668,
+        maxHeight = 720,
         onDismissRequest = onDismiss,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onDismiss) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
@@ -302,13 +303,13 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
                 Text("الاختصارات دي شغالة في شاشة البيع. لو بتكتب في خانة بحث، الحروف بتروح للكتابة والـ F والـ Esc بس اللي بيشتغل.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 Spacer(Modifier.height(dp(14)))
                 rows.forEach { (k, d) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(3)), verticalAlignment = Alignment.CenterVertically) {
                         // عرض أدنى مش عرض ثابت: «Shift+F9» أطول من غيره، والخانة بتوسع على قد الكلمة عشان ماتتقصش ولا تتكسر على سطرين
                         Box(Modifier.widthIn(min = dp(96)).clip(RoundedCornerShape(dp(9))).background(Pal.chipBg).padding(horizontal = dp(10), vertical = dp(7)), contentAlignment = Alignment.Center) {
                             Text(k, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
                         }
                         Spacer(Modifier.width(dp(12)))
-                        Text(d, color = Pal.ink, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(d, color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
                     }
                 }
             }

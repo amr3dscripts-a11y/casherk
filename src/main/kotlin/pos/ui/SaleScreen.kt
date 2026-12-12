@@ -30,6 +30,8 @@ import pos.data.*
 import pos.ltr
 import java.time.LocalDate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -760,6 +762,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                     }
                                 }
                             }
+                            // سهمين للشرايط: وصول مضمون ومقيس لآخر قسم
+                            if (hs.maxValue > 0) {
+                                val sc = rememberCoroutineScope()
+                                val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 280.dp.roundToPx() }
+                                Box(Modifier.align(Alignment.TopStart).size(dp(34)).clip(RoundedCornerShape(dp(10)))
+                                    .background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
+                                    .clickable { sc.launch { hs.animateScrollTo((hs.value - stepPx).coerceAtLeast(0)) } },
+                                    contentAlignment = Alignment.Center) { Text("‹", color = Pal.ink, fontSize = fs(22), fontFamily = Head) }
+                                Box(Modifier.align(Alignment.TopEnd).size(dp(34)).clip(RoundedCornerShape(dp(10)))
+                                    .background(Pal.chipBg).border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
+                                    .clickable { sc.launch { hs.animateScrollTo((hs.value + stepPx).coerceAtMost(hs.maxValue)) } },
+                                    contentAlignment = Alignment.Center) { Text("›", color = Pal.ink, fontSize = fs(22), fontFamily = Head) }
+                            }
                             if (hs.maxValue > 0) {
                                 androidx.compose.foundation.HorizontalScrollbar(
                                     rememberScrollbarAdapter(hs),
@@ -830,6 +845,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val rowStep = cardH + gap
                         val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
                         val gridState = rememberLazyListState()
+                        // ديبونس 160ms: كل دفعة عجلة بتصفّر المؤقت، ولما يسكن بنسنّب على أقرب حد صف
+                        LaunchedEffect(gridState) {
+                            snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+                                .collectLatest { pair ->
+                                    if (pair.second != 0) {
+                                        delay(160)
+                                        val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                        if (v != null && v.size > 0) {
+                                            if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
+                                        }
+                                    }
+                                }
+                        }
                         LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
                         // الشبكة بتقف على حدود الصف: ممنوع نص بلاطة على الشاشة
                         LaunchedEffect(gridState) {
@@ -882,7 +910,20 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             recent, movers, Modifier.weight(1f).fillMaxWidth()
                         ) { it -> add(it, 1) }
                     } else {
-                        LazyCol(Modifier.weight(1f).fillMaxWidth()) {
+                        val invState = rememberLazyListState()
+                    LaunchedEffect(invState) {
+                        snapshotFlow { invState.firstVisibleItemIndex to invState.firstVisibleItemScrollOffset }
+                            .collectLatest { pair ->
+                                if (pair.second != 0) {
+                                    delay(160)
+                                    val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                    if (v != null && v.size > 0) {
+                                        if (v.offset > v.size / 2) invState.animateScrollToItem(v.index + 1) else invState.animateScrollToItem(v.index)
+                                    }
+                                }
+                            }
+                    }
+                    LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState) {
                             items(results, key = { it.id }) { item ->
                                 ResultRow(item) { u -> add(item, u) }
                             }

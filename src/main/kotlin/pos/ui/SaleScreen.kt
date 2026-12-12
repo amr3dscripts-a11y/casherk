@@ -797,6 +797,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 )
                             }
                         }
+                    }
                     Spacer(Modifier.height(dp(12)))
                     val todayStr = today()
                     val todayInvs = store.db.invoices.filter { it.status == "sale" && it.ts.startsWith(todayStr) }

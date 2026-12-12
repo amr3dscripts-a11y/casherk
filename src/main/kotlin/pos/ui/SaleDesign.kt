@@ -142,7 +142,7 @@ fun KeyHint(key: String, onDark: Boolean = false) {
             .padding(horizontal = dp(7), vertical = dp(3)),
         contentAlignment = Alignment.Center
     ) {
-        Text(key, color = if (onDark) Pal.onPrimary else Pal.ink2, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body)
+        Text(key, color = if (onDark) Pal.onPrimary else Pal.ink2, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
     }
 }
 
@@ -327,7 +327,7 @@ fun KeyBtn(text: String, key: String, onClick: () -> Unit, modifier: Modifier = 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Text(text, color = col, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+        Text(text, color = col, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(dp(6)))
         KeyHint(key)
     }

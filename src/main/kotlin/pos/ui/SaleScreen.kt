@@ -540,19 +540,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Modifier.width(dp(470)).fillMaxHeight().clip(panelShape).background(Pal.white)
                     .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), panelShape).padding(dp(14))
             ) {
-                // العنوان في سطر، والزرارين في سطر تحته — عشان اسم الزرار والاختصار يظهروا كاملين
-                // من غير قص نص ومن غير تصغير خط (الصف الواحد مكانش بيسع الأربعة بالمقاسات المتفق عليها)
+                // سطر واحد: العنوان والعدد والزرارين مع بعض، كل زرار على قد كلامه + تلميحه — مفيش قص ومفيش سطر زيادة
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("الفاتورة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                    Spacer(Modifier.width(dp(8)))
-                    Text("${cart.size} سطر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                }
-                Spacer(Modifier.height(dp(8)))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Spacer(Modifier.width(dp(6)))
+                    Text("${cart.size} سطر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 1)
+                    Spacer(Modifier.weight(1f))
                     if (user.role == "manager" || user.canCustReturn) {
-                        KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(92)), height = 42)
+                        KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(76)), height = 40)
+                        Spacer(Modifier.width(dp(6)))
                     }
-                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.widthIn(min = dp(200)), height = 42)
+                    KeyBtn("حساب عميل", "Shift+F9", { showInquiry = true }, Modifier.widthIn(min = dp(170)), height = 40)
                 }
                 Spacer(Modifier.height(dp(4)))
                 HLine()
@@ -750,8 +748,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // كثافة الشبكة: أصناف قليلة = عمودين وكروت أعرض (هدف أسهل للكاشير) بحد أقصى 200dp عشان تفضل كثيفة،
                     // وأصناف كتير = ٣ أعمدة بارتفاع 138. الفراغ اللي يفضل تحت بيتحول لشريط «آخر ما اتباع النهاردة» مش لفراغ.
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        // عدد الأعمدة بيتقلّل لما العرض يضيق: البلاطة بتوسع والاسم بيدخل في سطرين من غير نقط
-                        val cols = if (grid.size <= 6 || maxWidth < dp(560)) 2 else 3
+                        // عدد الأعمدة من عرض الشبكة الحقيقي وأقل عرض بلاطة مقبول (مش رقم ثابت)
+                        val minTile = 170.dp
+                        val fitCols = (maxWidth / minTile).toInt().coerceAtLeast(1)
+                        val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 4)
                         val rows = grid.chunked(cols)
                         val gap = 10
                         val avail = maxHeight.value

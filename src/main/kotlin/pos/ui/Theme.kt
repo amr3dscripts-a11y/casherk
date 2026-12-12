@@ -424,7 +424,8 @@ fun BigField(
     leading: (@Composable () -> Unit)? = null,
     shape: androidx.compose.ui.graphics.Shape? = null,
     onFocus: ((Boolean) -> Unit)? = null,
-    kbIcon: Boolean = true
+    kbIcon: Boolean = true,
+    kbOnPress: Boolean = false
 ) {
     val kbId = remember { Any() }
     val curValue by rememberUpdatedState(value)
@@ -450,7 +451,7 @@ fun BigField(
                 val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                 if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
                     Kb.lastFieldPress = System.nanoTime()
-                    if (Kb.enabled && Kb.active != null) Kb.active = target
+                    if (Kb.enabled && (kbOnPress || Kb.active != null)) Kb.active = target
                     runCatching { focusTarget.requestFocus() }
                 }
             } } }

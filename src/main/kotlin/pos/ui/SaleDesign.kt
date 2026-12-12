@@ -66,8 +66,8 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     val have = item.qty
     // كارت أطول = خط أكبر جواه، عشان الكارت الكبير يبقى أسهل في القراءة والضرب، مش فراغ حوالين نفس الخط
     val grow = (heightDp / 138f).coerceIn(1f, 1.35f)
-    // معطّل = مفيش حاجة تتباع فعلًا (الكارت اللي فيه علب ليه أزراره لوحده)
-    val dead = have <= 0 && !item.hasPack
+    // معطّل = مفيش حاجة تتباع فعلًا (الكارت اللي فيه علب ليه أزراره لوحده). الصنف اللي مابيتتبعش مخزون (مطعم/كافيه) مابيتقفلش بالكمية
+    val dead = have <= 0 && !item.hasPack && !item.noStock
     // ثلاث حالات مختلفة الشكل، مش لون واحد لكل حاجة:
     //   hover = حدود برتقالية واضحة (مفيش تعبئة رمادية)
     //   focus الكيبورد = حدود غامقة أتخن، عشان تبان مختلفة عن الـhover
@@ -103,7 +103,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .onFocusChanged { focused = it.isFocused }
             .focusable(!dead)
-            .clickable(enabled = !item.hasPack && !dead, interactionSource = inter, indication = null) { onClick(1) }
+            .clickable(enabled = !item.hasPack, interactionSource = inter, indication = null) { onClick(1) }
             .padding(start = dp(16), end = dp(16), top = dp(12), bottom = dp(14)),
         verticalArrangement = Arrangement.SpaceBetween
     ) {

@@ -722,7 +722,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                         // شريط ضيق: الشرايط تتلف على سطرين عشان مايبقاش فيه كلمة مقطوعة. واسع: سطر واحد بيتزحلق بتلاشي
-                        val stripNarrow = maxWidth < dp(430)
+                        val chipCount = 2 + groupsShown.size + (if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty()) 1 else 0)
+                        val stripNarrow = maxWidth < dp(430) || (chipCount * 112) > maxWidth.value
                         val chipStrip: @Composable () -> Unit = {
                             if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty()) SaleChip("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" })
                             SaleChip("الأكثر مبيعًا", tab == "", { tab = "" })

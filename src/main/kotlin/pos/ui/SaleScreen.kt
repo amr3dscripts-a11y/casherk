@@ -577,12 +577,22 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                 }
                 if (cart.isEmpty()) {
-                    // الفاتورة الفاضية: مساحة مستقلة فوق الإجمالي، مش بتدخل في صف المجموع
-                    Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = dp(58)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
-                            Spacer(Modifier.height(dp(4)))
-                            Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
+                    // الفاتورة الفاضية: مساحة مستقلة فوق الإجمالي. لو الارتفاع ضيق، السطرين يتجمعوا في سطر واحد بدل ما يتداخلوا مع صف المجموع
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxHeight < dp(62)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                                    Spacer(Modifier.width(dp(10)))
+                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
+                                }
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("الفاتورة فاضية", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                                    Spacer(Modifier.height(dp(4)))
+                                    Text("دوس على صنف يتحط هنا", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 } else {
@@ -673,7 +683,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BigField(
                         query, { query = it },
-                        if (superMode) "اقرا الباركود أو اكتب الاسم أو رقم الميزان" else "ابحث بالاسم أو اقرا الباركود",
+                        if (superMode) "اقرا الباركود أو اكتب الاسم أو رقم الميزان" else "ابحث أو اقرأ الباركود",
                         Modifier.weight(1f), height = 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
                         leading = if (superMode) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                         shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),

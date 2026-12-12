@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import kotlinx.coroutines.launch
 
 // Wide, always-visible side scrollbar (drag with mouse or touch), on the right edge.
@@ -57,9 +58,11 @@ fun ScrollCol(
             else -> false
         }
     }
-    Box(outer) {
+    // القصّ عند حدود الصندوق: مفيش سطر يطلع فوق الهيدر ولا يرسم برة اللوحة
+    BoxWithConstraints(outer) {
         Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); if (tail > 0.dp) Spacer(Modifier.height(tail)) })
-        if (st.maxValue > 0) {
+        // الشريط بيترسم بس لما فيه ارتفاع يكفي: أقل من كده Compose بيرمي empty-range
+        if (st.maxValue > 0 && maxHeight >= 110.dp) {
             Box(Modifier.matchParentSize()) {
                 VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
             }
@@ -74,8 +77,10 @@ fun LazyCol(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: LazyListScope.() -> Unit
 ) {
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(start = 26.dp), state = state, verticalArrangement = verticalArrangement, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp), content = content)
-        VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
+        if (maxHeight >= 110.dp) {
+            VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
+        }
     }
 }

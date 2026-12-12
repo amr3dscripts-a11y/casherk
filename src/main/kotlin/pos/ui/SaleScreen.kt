@@ -601,7 +601,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                 } else {
-                    LazyCol(Modifier.weight(1f).fillMaxWidth()) {
+                    // سطور الفاتورة بتقف على حد السطر: مفيش سطر مقطوع في نصه عند آخر اللوحة
+                    val invState = rememberLazyListState()
+                    LaunchedEffect(invState) {
+                        snapshotFlow { invState.isScrollInProgress }.collect { moving ->
+                            if (!moving) {
+                                val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                if (v != null && v.offset != 0 && v.size > 0) {
+                                    if (v.offset > v.size / 2) invState.animateScrollToItem(v.index + 1) else invState.animateScrollToItem(v.index)
+                                }
+                            }
+                        }
+                    }
+                    LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState) {
                         items(cart.toList(), key = { it.lineKey }) { line ->
                             val stp = if (line.scale > 1) 250 else 1
                             val k = cartScale(cart.size)

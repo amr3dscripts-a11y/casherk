@@ -122,7 +122,8 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                 }
                 Spacer(Modifier.height(dp(3)))
                 // الصنف اللي مابيتتبعش مخزون (معمول في المحل) مابيتكتبش تحته رصيد خالص — الكاشير مايقراهاش «خلص»
-                if (!item.noStock) {
+                // البلاطة القصيرة أوي: سطر الرصيد بيتشال بدل ما يتقص، ويرجع أول ما الارتفاع يكفي
+                if (!item.noStock && heightDp >= 150) {
                     if (item.low) {
                         Text(
                             if (have <= 0) "خلص من المخزون" else "باقي ${item.stockText(have)}",

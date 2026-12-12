@@ -218,6 +218,12 @@ object Receipt {
                     rightText(mt, y, f(19f, false), maxW = nameW); y += 24
                 }
             }
+            // السيريال مطبوع تحت سطر الجهاز: العميل والضمان بيمسكوا الرقم من الورقة نفسها
+            if (line.serials.isNotEmpty()) {
+                line.serials.filter { it.isNotBlank() }.forEach { sn ->
+                    rightText("سيريال: " + sn, y, f(19f, false), maxW = nameW); y += 24
+                }
+            }
             // سعر الوحدة × الكمية = إجمالي السطر — الحساب يبان على الورقة زي ما العميل بيحسبه
             if (line.scale <= 1 && line.qty > 1) {
                 val unitPrice = Math.round(line.total / line.qty * 100.0) / 100.0

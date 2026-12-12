@@ -46,8 +46,8 @@ object BizSchema {
         "sweets" to BizTypeSchema(listOf("piece", "kg"), listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا", "أخرى"), listOf("common", "preorders")),
         "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common")),
         "vape" to BizTypeSchema(listOf("piece"), listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات", "أخرى"), listOf("common", "coils", "liquids")),
-        "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders")),
-        "clothes" to BizTypeSchema(listOf("piece"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common", "exchange")),
+        "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders"), listOf("device", "project", "serials")),
+        "clothes" to BizTypeSchema(listOf("piece"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common", "exchange"), listOf("sizes", "colors")),
         "electric" to BizTypeSchema(listOf("piece", "m"), listOf("أسلاك وكابلات", "مفاتيح وبريزات", "لمبات وإضاءة", "قواطع ولوحات", "أدوات", "تركيبات", "أخرى"), listOf("common")),
         "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أدوات منزلية", "أخرى"), listOf("common", "-offers"))
     )

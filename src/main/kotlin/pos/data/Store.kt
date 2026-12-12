@@ -3899,6 +3899,7 @@ class Store(val dir: File = dataDir()) {
     fun priceFor(item: Item, tier: String): Double = when (tier) {
         "tech" -> if (item.techPrice > 0.0) item.techPrice else item.salePrice
         "contractor" -> if (item.contractorPrice > 0.0) item.contractorPrice else item.salePrice
+        "project" -> if (item.projectPrice > 0.0) item.projectPrice else item.salePrice
         else -> item.salePrice
     }
     /** بحث بالمقاس: مفتاح الخصيصة وقيمتها (مثلًا المقطع = 2) */
@@ -4123,6 +4124,26 @@ class Store(val dir: File = dataDir()) {
         return made to null
     }
 
+    /** أمر تركيب بضغطة من فاتورة بيع: مربوط بالعميل والأصناف والسيريالات، وبقيمة مصنعية */
+    fun invoiceToWorkOrder(inv: Invoice, tech: String, dueAt: String, installFee: Double, by: User?): Pair<WorkOrder?, String?> {
+        beginWrite()?.let { return null to it }
+        if (db.workOrders.any { it.sourceInvoiceId == inv.id }) return null to "الفاتورة دي ليها أمر تركيب قبل كده"
+        val fee = Math.round(installFee.coerceAtLeast(0.0) * 100.0) / 100.0
+        val works = inv.lines.joinToString("، ") { l ->
+            l.name + " × " + l.qty + (if (l.serials.isNotEmpty()) " (سيريال " + l.serials.joinToString("، ") + ")" else "")
+        }
+        val made = addWorkOrder(WorkOrder(
+            kind = "install",
+            customerName = inv.customerName.ifBlank { "عميل فاتورة #" + inv.id },
+            phone = inv.deliveryPhone,
+            technician = tech.trim(), dueAt = dueAt.trim(),
+            works = works, items = inv.lines,
+            value = fee, sourceInvoiceId = inv.id
+        ), by)
+        if (made.no <= 0) return null to (writeBlockReason() ?: writeFailed() ?: "أمر التركيب ماتعملش — حاول تاني")
+        return made to null
+    }
+
     // ---------- أوامر التركيب والشغل الخارجي وعقود الصيانة (كاميرات) ----------
     val workOrderStatuses = listOf("new", "scheduled", "onway", "working", "done", "canceled")
     fun workOrderStatusLabel(s: String): String = when (s) {
@@ -4266,8 +4287,11 @@ class Store(val dir: File = dataDir()) {
             inv = sell(lines = listOf(line), seller = by, method = method, paid = if (Pay.isCash(method)) price else 0.0)
             if (inv <= 0L) return (writeBlockReason() ?: writeFailed() ?: "الفاتورة ماتعملتش — حاول تاني") to 0L
         }
+        val stamp = nowStamp()
+        val rec = ContractRenewal(ts = stamp, byName = by?.name ?: "", amount = price, invoiceId = inv, method = method)
         mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map { if (it.id == id) it.copy(startDate = today(), active = true,
-            invoiceId = if (inv > 0L) inv else it.invoiceId, lastRenewedTs = nowStamp(), lastRenewedByName = by?.name ?: "") else it }) }
+            invoiceId = if (inv > 0L) inv else it.invoiceId, lastRenewedTs = stamp, lastRenewedByName = by?.name ?: "",
+            renewals = it.renewals + rec) else it }) }
         return writeFailed() to inv
     }
 

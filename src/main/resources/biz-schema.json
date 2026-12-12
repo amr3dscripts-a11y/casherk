@@ -259,7 +259,11 @@
         "serial",
         "workorders"
       ],
-      "fields": []
+      "fields": [
+        "device",
+        "project",
+        "serials"
+      ]
     },
     "general": {
       "units": [

@@ -27,7 +27,7 @@ class BizFieldsTest {
         "sweets" to setOf("packs", "mods", "madeInShop"),
         "gold" to emptySet(),
         "vape" to emptySet(),
-        "camera" to emptySet(),
+        "camera" to setOf("device", "project", "serials"),
         "clothes" to setOf("sizes", "colors"),
         "electric" to emptySet(),
         "general" to setOf("madeInShop")

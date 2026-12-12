@@ -82,7 +82,12 @@ data class Item(
     val units: List<ItemUnit> = emptyList(),    // وحدات الصنف بمعامل التحويل (قطعة/علبة/كرتونة)
     // نوع النشاط اللي الصنف اتعمل فيه. فاضي = صنف قديم (قبل التقسيم) وبيظهر في كل الأنواع
     val type: String = "",
-    val tierPrices: List<Double> = emptyList()  // أسعار شرائح الجملة (نص جملة/جملة/جملة خاصة) — 0 = سعر التجزئة
+    val tierPrices: List<Double> = emptyList(), // أسعار شرائح الجملة (نص جملة/جملة/جملة خاصة) — 0 = سعر التجزئة
+    // كاميرات المراقبة: ماركة وموديل ونوع الجهاز، وسعر شريحة المشروع (0 = مفيش شريحة مشروع)
+    val brand: String = "",
+    val modelName: String = "",
+    val deviceKind: String = "",
+    val projectPrice: Double = 0.0
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */
@@ -116,6 +121,12 @@ data class Item(
     /** المحل خلص أو قارب بس في المخزن بضاعة */
     val moveHint: Boolean get() = low && wqty > 0
     val belowCost: Boolean get() = buyPrice > 0 && salePrice < buyPrice
+    /** شريحة المشروع متسجلة؟ */
+    val hasProject: Boolean get() = projectPrice > 0.0
+    /** هامش التجزئة = سعر البيع − التزويد (0 لو التزويد مش مسجل) */
+    val margin: Double get() = if (buyPrice > 0) salePrice - buyPrice else 0.0
+    /** هامش شريحة المشروع = سعر المشروع − التزويد */
+    val projectMargin: Double get() = if (buyPrice > 0 && projectPrice > 0) projectPrice - buyPrice else 0.0
 }
 
 @Serializable
@@ -133,7 +144,8 @@ data class SaleLine(
     val size: String = "",                 // المقاس المختار من المصفوفة (ملابس)
     val color: String = "",                // اللون المختار من المصفوفة
     val karat: Int = 0,                    // عيار الذهب على السطر (0 = مش ذهب)
-    val weightG: Double = 0.0              // وزن القطعة بالجرام
+    val weightG: Double = 0.0,             // وزن القطعة بالجرام
+    val serials: List<String> = emptyList() // كاميرات وأجهزة: سيريال كل قطعة في السطر (فاضي = مفيش سيريال)
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1
@@ -149,7 +161,7 @@ data class SaleLine(
     val specText: String get() = listOf(variantText, goldText).filter { it.isNotBlank() }.joinToString(" · ")
     /** الاسم كامل مع المقاس واللون أو العيار والوزن */
     val fullLabel: String get() = if (specText.isBlank()) label else label + " (" + specText + ")"
-    val lineKey: String get() = itemId + "|" + unit + "|" + mods.joinToString(",") { it.name } + "|" + size + "|" + color
+    val lineKey: String get() = itemId + "|" + unit + "|" + mods.joinToString(",") { it.name } + "|" + size + "|" + color + "|" + serials.joinToString(",")
     /** الإضافات كنص للطباعة: «سكر زيادة، حليب» */
     val modsText: String get() = mods.joinToString("، ") { it.name }
     val qtyText: String get() = if (scale > 1) fmtQty(qty, scale, unitWord) else "$qty"
@@ -825,10 +837,21 @@ data class WorkOrder(
     val createdAt: String = "",
     val by: String = "",
     val invoiceId: Long = 0,           // فاتورة تحصيل قيمة الشغل
-    val collected: Double = 0.0        // اللي اتحصّل فعلاً (أساس العمولة)
+    val collected: Double = 0.0,       // اللي اتحصّل فعلاً (أساس العمولة)
+    val sourceInvoiceId: Long = 0      // فاتورة البيع اللي أمر التركيب اتعمل منها (0 = مش من فاتورة)
 ) {
     val open: Boolean get() = status != "done" && status != "canceled"
 }
+
+/** سطر في سجل تجديد عقد الصيانة */
+@Serializable
+data class ContractRenewal(
+    val ts: String = "",
+    val byName: String = "",
+    val amount: Double = 0.0,
+    val invoiceId: Long = 0,
+    val method: String = "cash"
+)
 
 /** عقد صيانة دوري بيتجدد تلقائي مع تنبيه قبل التجديد */
 @Serializable
@@ -845,7 +868,8 @@ data class MaintenanceContract(
     val note: String = "",
     // مين عمل العقد وامتى، ومين جدد وامتى — العقد فلوس، فلازم يبقى مكتوب عليه مين وامتى
     val byName: String = "", val byId: String = "", val ts: String = "",
-    val lastRenewedTs: String = "", val lastRenewedByName: String = ""
+    val lastRenewedTs: String = "", val lastRenewedByName: String = "",
+    val renewals: List<ContractRenewal> = emptyList()   // سجل التجديد: كل مرة اتجدد، مين، بكام، وعلى أنهي فاتورة
 ) {
     /** تاريخ التجديد = البداية + المدة */
     val renewDate: String get() = runCatching { java.time.LocalDate.parse(startDate).plusMonths(months.toLong()).toString() }.getOrDefault("")

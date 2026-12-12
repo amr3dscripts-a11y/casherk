@@ -41,6 +41,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var variantFor by remember { mutableStateOf<Item?>(null) }
     var vSize by remember { mutableStateOf("") }
     var vColor by remember { mutableStateOf("") }
+    // كاميرات وأجهزة: السيريال بيتطلب وقت البيع، وبيتطبع على الفاتورة، وبيتسجل في سجل السيريال
+    var serialFor by remember { mutableStateOf<Item?>(null) }
+    var serialTxt by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
     var clothesTicketFor by remember { mutableStateOf(0L) }
     // بعد بيع بشيك: (العميل، المبلغ، رقم الفاتورة) — بنسجل الشيك على طول بعد الفاتورة
@@ -141,6 +144,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord))
         return true
     }
+    /** هل الصنف جهاز بيتطلب له سيريال؟ (نشاط بيسجل سيريالات + الصنف جهاز مش كابل أو سويتش) */
+    fun needsSerial(it: Item): Boolean =
+        BusinessTypes.hasField(store.db.settings, "serials") &&
+            (it.deviceKind in setOf("كاميرا", "NVR", "DVR", "هارد") || it.group in setOf("كاميرات", "أجهزة تسجيل"))
+
     fun add(item: Item, unit: Int = 1): Boolean {
         // صنف مش من نشاط المحل مايتباعش، والسبب بيظهر للكاشير مش بيسكت
         pos.data.BizSchema.checkItem(store.db.settings, item)?.let { why -> toast("مايتباعش: " + why); return false }
@@ -162,6 +170,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
+        // جهاز بكاميرات: مفيش بيع من غير سيريال — الرقم بيدخل الفاتورة والسجل
+        if (needsSerial(item)) { serialFor = item; serialTxt = ""; return false }
         if (item.matrix && item.variants.map { it.size }.distinct().size > 1) {
             // لون واحد بس (زي مشروبات الكافيه): بنختاره تلقائي عشان الكاشير يختار المقاس بس
             val cols = item.variants.map { it.color }.distinct()
@@ -397,6 +407,34 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         )
     }
 
+    serialFor?.let { si ->
+        WideAlertDialog(width = 620,
+            onDismissRequest = { serialFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "إضافة للفاتورة", onClick = {
+                    val sn = serialTxt.trim()
+                    if (sn.isBlank()) toast("اكتب سيريال الجهاز الأول")
+                    else {
+                        val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = listOf(sn))
+                        cart.add(line)
+                        store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
+                        serialFor = null
+                    }
+                }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(onClick = { serialFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("سيريال الجهاز", fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
+                    Text(si.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Text("اقرا السيريال بالسكانر أو اكتبه — بيطبع على الفاتورة وبيتسجل في سجل السيريال.",
+                        color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    BigField(serialTxt, { serialTxt = it.filter { c -> !c.isWhitespace() } }, "سيريال الجهاز", Modifier.fillMaxWidth(), height = 58)
+                }
+            }
+        )
+    }
+
     zeroPriceFor?.let { zi ->
         WideAlertDialog(
             width = 218,
@@ -493,7 +531,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 HLine()
                 // شريحة السعر: بتظهر بس لما فيه أصناف ليها سعر فني/مقاول متسجل
                 // الشريحة بتتغير بالصلاحية بس: الكاشير بيبيع بسعر الزبون
-                val hasTiers = store.liveItems.any { it.techPrice > 0 || it.contractorPrice > 0 } &&
+                val projectTier = BusinessTypes.hasField(store.db.settings, "project")
+                val hasTiers = (store.liveItems.any { it.techPrice > 0 || it.contractorPrice > 0 } || (projectTier && store.liveItems.any { it.projectPrice > 0 })) &&
                     (user.role == "manager" || user.allows("price.tier") || tier != "customer")
                 if (hasTiers) {
                     Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
@@ -504,6 +543,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Chip("فني", tier == "tech", { tier = "tech" })
                         Spacer(Modifier.width(dp(6)))
                         Chip("مقاول", tier == "contractor", { tier = "contractor" })
+                        if (projectTier) {
+                            Spacer(Modifier.width(dp(6)))
+                            Chip("مشروع", tier == "project", { tier = "project" })
+                        }
                     }
                 }
                 if (cart.isEmpty()) {

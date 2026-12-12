@@ -678,6 +678,9 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val spare = BusinessTypes.hasField(store.db.settings, "models")
     val packsAllowed = BusinessTypes.hasField(store.db.settings, "packs")
     val sizesAllowed = BusinessTypes.hasField(store.db.settings, "sizes")
+    // كاميرات المراقبة: بيانات الجهاز (ماركة/موديل/نوع/مواصفات/ضمان) وشريحة المشروع — من مخطط النشاط برضه
+    val deviceAllowed = BusinessTypes.hasField(store.db.settings, "device")
+    val projectAllowed = BusinessTypes.hasField(store.db.settings, "project")
     val modsAllowed = BusinessTypes.hasField(store.db.settings, "mods")
     val madeInShopAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
@@ -691,6 +694,24 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     }
     var wholeP by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var warr by remember { mutableStateOf(item?.warrantyMonths?.takeIf { it > 0 }?.toString() ?: "") }
+    // بيانات جهاز الكاميرات: الماركة والموديل والنوع والمواصفات (بتتخزن في خصائص الصنف) وسعر شريحة المشروع
+    var brandTxt by remember { mutableStateOf(item?.brand ?: "") }
+    var modelTxt by remember { mutableStateOf(item?.modelName ?: "") }
+    var kindTxt by remember { mutableStateOf(item?.deviceKind ?: "") }
+    var resTxt by remember { mutableStateOf(item?.specs?.get("الدقة") ?: "") }
+    var nightTxt by remember { mutableStateOf(item?.specs?.get("رؤية ليلية") ?: "") }
+    var chTxt by remember { mutableStateOf(item?.specs?.get("قنوات") ?: "") }
+    var hddTxt by remember { mutableStateOf(item?.specs?.get("سعة الهارد") ?: "") }
+    var projP by remember { mutableStateOf(item?.projectPrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
+    fun camSpecs(): Map<String, String> {
+        val keys = setOf("الدقة", "رؤية ليلية", "قنوات", "سعة الهارد")
+        val m = (item?.specs ?: emptyMap()).filterKeys { it !in keys }.toMutableMap()
+        if (resTxt.isNotBlank()) m["الدقة"] = resTxt.trim()
+        if (nightTxt.isNotBlank()) m["رؤية ليلية"] = nightTxt.trim()
+        if (chTxt.isNotBlank()) m["قنوات"] = chTxt.trim()
+        if (hddTxt.isNotBlank()) m["سعة الهارد"] = hddTxt.trim()
+        return m
+    }
     fun modelList() = models.split("،", ",", "\n").map { it.trim() }.filter { it.isNotBlank() }
     // الكافيه (والصنف المعمول في المحل) بالقطعة بس — مفيش كيلو ولا لتر ولا متر
     val pieceOnly = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
@@ -715,6 +736,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         var ni = ni0
         if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
         if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
+        if (deviceAllowed) ni = ni.copy(brand = brandTxt.trim(), modelName = modelTxt.trim(), deviceKind = kindTxt.trim(), specs = camSpecs())
+        if (projectAllowed) ni = ni.copy(projectPrice = projP.replace(",", "").toDoubleOrNull() ?: 0.0)
         ni = ni.copy(mods = parseMods(), type = itemType)
         if (ni != ni0) store.upsertItem(ni)?.let { why -> toast(why) }
         return ni
@@ -976,6 +999,69 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     Text("لو فاضي: سعر القطعة × $ppNow = ${money(spNow * ppNow)} ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     if (packTooHigh) Text("⛔ سعر العلبة ${money(ppr)} أعلى من سعر القطعة × $ppNow = ${money(spNow * ppNow)}. مينفعش يتحفظ.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     if (packBelowCost) Text("⚠ سعر بيع العلبة أقل من سعر شراءها (هتبيع بخسارة).", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                if (deviceAllowed) {
+                    Spacer(Modifier.height(dp(16)))
+                    lbl("بيانات الجهاز")
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Column(Modifier.weight(1f)) {
+                            lbl("الماركة")
+                            BigField(brandTxt, { brandTxt = it }, "مثلًا Hikvision", Modifier.fillMaxWidth(), height = 58)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            lbl("الموديل")
+                            BigField(modelTxt, { modelTxt = it }, "مثلًا DS-2CE16", Modifier.fillMaxWidth(), height = 58)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    lbl("نوع الجهاز")
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        listOf("كاميرا", "NVR", "DVR", "هارد", "سويتش", "كابل").forEach { k ->
+                            Chip(k, kindTxt == k, { kindTxt = if (kindTxt == k) "" else k })
+                        }
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Column(Modifier.weight(1f)) {
+                            lbl("الدقة")
+                            BigField(resTxt, { resTxt = it }, "مثلًا 2 ميجا / 5MP", Modifier.fillMaxWidth(), height = 58)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            lbl("رؤية ليلية")
+                            BigField(nightTxt, { nightTxt = it }, "مثلًا 30 متر", Modifier.fillMaxWidth(), height = 58)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Column(Modifier.weight(1f)) {
+                            lbl("القنوات (لأجهزة التسجيل)")
+                            BigField(chTxt, { chTxt = it }, "مثلًا 8", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            lbl("سعة الهارد")
+                            BigField(hddTxt, { hddTxt = it }, "مثلًا 1 تيرا", Modifier.fillMaxWidth(), height = 58)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    lbl("الضمان (بالشهور)")
+                    BigField(warr, { warr = it.filter { c -> c.isDigit() } }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                }
+                if (projectAllowed) {
+                    Spacer(Modifier.height(dp(16)))
+                    lbl("سعر شريحة المشروع (ج.م) — اختياري")
+                    BigField(projP, { projP = it.filter { c -> c.isDigit() || c == '.' } }, "سيبه فاضي لو مفيش شريحة مشروع", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    val buyNow = buy.replace(",", "").toDoubleOrNull() ?: 0.0
+                    val projNow = projP.replace(",", "").toDoubleOrNull() ?: 0.0
+                    if (buyNow > 0 && spNow > 0) {
+                        val mg = spNow - buyNow
+                        val pct = Math.round(mg / spNow * 1000.0) / 10.0
+                        Text("هامش التجزئة: ${money(mg)} ج.م (" + pct + "%) — سعر البيع ${money(spNow)} − التزويد ${money(buyNow)}", color = if (mg < 0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                    if (buyNow > 0 && projNow > 0) {
+                        val pmg = projNow - buyNow
+                        val ppct = Math.round(pmg / projNow * 1000.0) / 10.0
+                        Text("هامش شريحة المشروع: ${money(pmg)} ج.م (" + ppct + "%) — سعر المشروع ${money(projNow)} − التزويد ${money(buyNow)}", color = if (pmg < 0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
                 }
                 Spacer(Modifier.height(dp(16)))
                 if (noStockOn) {

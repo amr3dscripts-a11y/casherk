@@ -26,6 +26,8 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var cFrom by remember { mutableStateOf(now.minusDays(6)) }
     var cTo by remember { mutableStateOf(now) }
     var q by remember { mutableStateOf("") }
+    // كاميرات: أمر تركيب بضغطة من فاتورة البيع
+    var woInv by remember { mutableStateOf<Invoice?>(null) }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val (from, to) = when (mode) {
         "today" -> now to now
@@ -109,6 +111,14 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                                     color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                             }
                             Spacer(Modifier.width(dp(12)))
+                            if (BusinessTypes.hasField(store.db.settings, "workorders")) {
+                                val made = store.db.workOrders.firstOrNull { it.sourceInvoiceId == inv.id }
+                                if (made != null) Pill("أمر تركيب #" + made.no, Pal.tealDeep, Pal.tealSoft)
+                                else {
+                                    GhostBtn("أمر تركيب", { woInv = inv }, Modifier.width(dp(140)), height = 46)
+                                    Spacer(Modifier.width(dp(8)))
+                                }
+                            }
                             GhostBtn("إرجاع", { retInv = inv }, Modifier.width(dp(110)), height = 46)
                             if (user.allows("void") && store.voidOf(inv.id) == null) {
                                 Spacer(Modifier.width(dp(8)))
@@ -140,6 +150,32 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                     Text("الفاتورة هتفضل في السجل متعلّم عليها «ملغية» باسمك، والبضاعة هترجع للمخزون والفلوس هترجع بنفس طريقة الدفع (${money(inv.total)} ج.م).", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     BigField(reason, { reason = it.take(120); err = "" }, "سبب الإلغاء (إجباري)", Modifier.fillMaxWidth(), height = 60)
                     if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            }
+        )
+    }
+    woInv?.let { inv ->
+        var tech by remember(inv.id) { mutableStateOf("") }
+        var due by remember(inv.id) { mutableStateOf("") }
+        var fee by remember(inv.id) { mutableStateOf("") }
+        WideAlertDialog(width = 560,
+            onDismissRequest = { woInv = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "أمر تركيب", onClick = {
+                    val (wo, err) = store.invoiceToWorkOrder(inv, tech, due, fee.replace(",", ".").toDoubleOrNull() ?: 0.0, user)
+                    if (err != null) toast(err) else { woInv = null; toast("اتعمل أمر تركيب رقم " + (wo?.no ?: 0) + " — قيمة الشغل " + money(wo?.value ?: 0.0) + " ج.م") }
+                }) { Text("أمر تركيب", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(onClick = { woInv = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("أمر تركيب من فاتورة ${ltr("#${inv.id}")}", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("العميل: " + inv.customerName.ifBlank { "غير مسجل" } + " · " + inv.lines.size + " بند", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    Text(inv.lines.joinToString("، ") { it.fullLabel + (if (it.serials.isNotEmpty()) " (سيريال " + it.serials.joinToString("، ") + ")" else "") },
+                        color = Pal.ink, fontSize = fs(16), fontFamily = Body)
+                    BigField(tech, { tech = it.take(25) }, "الفني المسؤول", Modifier.fillMaxWidth(), height = 56)
+                    BigField(due, { due = it.filter { c -> c.isDigit() || c == '-' }.take(10) }, "الميعاد (يوم-شهر-سنة)", Modifier.fillMaxWidth(), height = 56)
+                    BigField(fee, { fee = it.filter { c -> c.isDigit() || c == '.' }.take(8) }, "قيمة المصنعية (ج.م)", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
                 }
             }
         )

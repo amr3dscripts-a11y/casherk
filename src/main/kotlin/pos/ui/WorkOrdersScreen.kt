@@ -299,6 +299,11 @@ private fun ContractsDialog(store: Store, user: User, toast: (String) -> Unit, o
                                     (if (c.lastRenewedTs.isNotBlank()) " · اتجدد " + fmtDate(c.lastRenewedTs.take(10)) + " — " + c.lastRenewedByName else ""),
                                     color = if (c.renewDate <= java.time.LocalDate.now().plusDays(30).toString()) Pal.amber else Pal.ink2,
                                     fontSize = fs(16), fontFamily = Body)
+                                if (c.renewals.isNotEmpty()) {
+                                    Text("سجل التجديد: " + c.renewals.size + " مرة — " + c.renewals.takeLast(3).joinToString(" · ") {
+                                        fmtDate(it.ts.take(10)) + " " + money(it.amount) + " ج.م" + (if (it.invoiceId > 0L) " (فاتورة " + it.invoiceId + ")" else "") + (if (it.byName.isNotBlank()) " — " + it.byName else "")
+                                    }, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                                }
                             }
                             GhostBtn("تجديد", { renewId = c.id }, Modifier.width(dp(100)), height = 44)
                         }

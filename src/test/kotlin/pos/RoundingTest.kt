@@ -142,7 +142,7 @@ class RoundingTest {
         assertTrue(id > 0, "الفاتورة اترفضت")
         val inv = s.db.invoices.last()
         assertEquals(100.0, inv.total)        // الإيراد من غير التوصيل
-        assertEquals(125.0, inv.grandTotal)   // اللي على العميل شامل التوصيل
+        assertEquals(125.0, inv.grandTotal, "grand=${inv.grandTotal} total=${inv.total} fee=${inv.deliveryFee} delivery=${inv.delivery}")
     }
 
     // ١١) نسبة ضريبة على الصنف بتغلب نسبة المحل، والصنف اللي مالوش نسبة بيورث نسبة المحل

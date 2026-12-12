@@ -111,7 +111,7 @@ fun InvoicesScreen(store: Store, user: User, toast: (String) -> Unit) {
                                     color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                             }
                             Spacer(Modifier.width(dp(12)))
-                            if (BusinessTypes.hasField(store.db.settings, "workorders")) {
+                            if (BusinessTypes.owns(store.db.settings, "workorders")) {
                                 val made = store.db.workOrders.firstOrNull { it.sourceInvoiceId == inv.id }
                                 if (made != null) Pill("أمر تركيب #" + made.no, Pal.tealDeep, Pal.tealSoft)
                                 else {

@@ -745,6 +745,30 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         val m = pickedSizes.flatMap { sz2 -> effColors.map { cl2 -> (sz2 + "|" + cl2) to cellInt(sz2, cl2) } }.toMap()
         store.setMatrixCells(id, pickedSizes, effColors, m)?.let { toast(it) }
     }
+    // اقتراح توزيع المقاسات: من مبيعات القسم في آخر ٩٠ يوم — بيظهر بس لما القسم يبقى باع ٣٠ قطعة على الأقل
+    val groupSales = remember(group, pickedSizes) { if (group.isNotBlank()) store.sizeSalesInGroup(group.trim()) else emptyMap() }
+    val groupSalesTotal = groupSales.values.sum()
+    val suggestOn = groupSalesTotal >= 30 && pickedSizes.size > 1
+    var distTotal by remember { mutableStateOf("") }
+    fun distribute(total: Int) {
+        if (total <= 0 || pickedSizes.isEmpty()) return
+        val shares = pickedSizes.map { s -> groupSales[s] ?: 0 }
+        val sumShares = shares.sum()
+        // توزيع بالتناسب مع الباقي في أكبر خانة (لما فيه مبيعات)، وإلا بالتساوي
+        val perSize = Store.Dist.byShares(total, shares)
+        // اللون جوه كل مقاس بالتساوي (افتراض مكتوب على الشاشة)
+        val m = HashMap<String, String>()
+        pickedSizes.forEachIndexed { i, s ->
+            val q = perSize[i]
+            val each = q / effColors.size
+            var left = q - each * effColors.size
+            effColors.forEach { c ->
+                val add = if (left > 0) { left--; 1 } else 0
+                m[s + "|" + c] = (each + add).toString()
+            }
+        }
+        cellQty = m
+    }
     val qtyPieces = if (isLoose) (parseQ(qty, 1000) ?: 0) else (qty.toIntOrNull() ?: 0) * (if (qtyPacks && ppNow > 1) ppNow else 1)
     val qtyFinal = if (matrixOn) cellsTotal else qtyPieces
     // نوع النشاط اللي الصنف بيظهر فيه — الصنف بيتختم بنوعه وقت الإنشاء، وده بيتيح تحويله لو اتعمل في النوع الغلط
@@ -981,6 +1005,20 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                             }, Modifier.width(dp(90)), height = 48)
                         } else GhostBtn("+ لون", { addingColor = true }, Modifier.width(dp(100)), height = 44)
                         Text(if (pickedColors.isEmpty()) "من غير ألوان — لون واحد افتراضي" else "" + pickedColors.size + " لون مختار", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    }
+                    if (suggestOn) {
+                        Spacer(Modifier.height(dp(12)))
+                        val pct = pickedSizes.joinToString(" · ") { s ->
+                            val sh = groupSales[s] ?: 0
+                            s + " " + (Math.round(sh * 1000.0 / groupSalesTotal) / 10.0) + "%"
+                        }
+                        Text("اللي بيتباع عندك في القسم ده: " + pct, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(6)))
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                            BigField(distTotal, { distTotal = it.filter { c -> c.isDigit() } }, "الإجمالي", Modifier.width(dp(150)), height = 48, keyboardNumbers = true, textSize = 18)
+                            PrimaryBtn("وزّع", { distribute(distTotal.toIntOrNull() ?: 0) }, Modifier.width(dp(110)), height = 48)
+                            Text("اللون مقسوم بالتساوي", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        }
                     }
                     if (matrixOn) {
                         Spacer(Modifier.height(dp(14)))

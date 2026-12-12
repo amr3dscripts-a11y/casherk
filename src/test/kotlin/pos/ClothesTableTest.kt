@@ -5,6 +5,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * ١.١.٧٥ — جدول الصنف في الملابس: صف لكل مقاس وعمود لكل لون،
@@ -91,5 +92,41 @@ class ClothesTableTest {
         assertEquals(3, it2.qty)
         assertEquals(0, it2.cellQty("M", "كحلي"))
         assertEquals(3, it2.cellQty("L", "أبيض"))
+    }
+
+    private fun manager(): User = User(id = "u1", name = "أحمد سالم", role = "manager")
+
+    /** اقتراح التوزيع بيقرا مبيعات القسم الحقيقية، والتوزيع بيطلع مساوي للإجمالي بالظبط. */
+    @Test fun suggestionUsesRealSectionSalesAndTheSplitAddsUpExactly() {
+        val s = store()
+        val it = seed(s)
+        s.sell(lines = listOf(
+            SaleLine(itemId = it.id, name = it.name, price = 890.0, qty = 10, size = "M"),
+            SaleLine(itemId = it.id, name = it.name, price = 890.0, qty = 15, size = "L"),
+            SaleLine(itemId = it.id, name = it.name, price = 890.0, qty = 5, size = "XL")
+        ), seller = manager(), method = Pay.CASH, paid = 0.0)
+        val shares = s.sizeSalesInGroup("رجالي")
+        assertEquals(30, shares.values.sum(), "مبيعات القسم = ٣٠ قطعة")
+        assertEquals(15, shares["L"])
+        val split = Store.Dist.byShares(30, listOf(shares["M"] ?: 0, shares["L"] ?: 0, shares["XL"] ?: 0))
+        assertEquals(30, split.sum(), "التوزيع لازم يساوي الإجمالي بالظبط")
+        assertEquals(15, split[1], "أكبر نصيب للمقاس الأكثر مبيعًا")
+    }
+
+    /** أقل من ٣٠ قطعة = مفيش اقتراح خالص. */
+    @Test fun underThirtyPiecesThereIsNoSuggestion() {
+        val s = store()
+        val it = seed(s)
+        s.sell(lines = listOf(SaleLine(itemId = it.id, name = it.name, price = 890.0, qty = 29, size = "M")),
+            seller = manager(), method = Pay.CASH, paid = 0.0)
+        assertTrue(s.sizeSalesInGroup("رجالي").values.sum() < 30, "٢٩ قطعة مش كفاية للاقتراح")
+    }
+
+    /** من غير أي مبيعات: التوزيع بالتساوي والمجموع لسه مساوي للإجمالي. */
+    @Test fun splitWithoutSalesIsEqualAndStillExact() {
+        val split = Store.Dist.byShares(10, listOf(0, 0, 0))
+        assertEquals(10, split.sum())
+        assertEquals(4, split[0])
+        assertEquals(3, split[2])
     }
 }

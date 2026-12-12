@@ -1544,6 +1544,49 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
+    object Dist {
+        /** توزيع إجمالي على نسب: الباقي بيروح لأكبر الخانات، والمجموع لازم يساوي الإجمالي بالظبط */
+        fun byShares(total: Int, shares: List<Int>): List<Int> {
+            if (shares.isEmpty() || total <= 0) return shares.map { 0 }
+            val sumShares = shares.sum()
+            if (sumShares <= 0) {
+                val each = total / shares.size
+                val out = MutableList(shares.size) { each }
+                var left = total - out.sum()
+                var k = 0
+                while (left > 0) { out[k % out.size] = out[k % out.size] + 1; left--; k++ }
+                return out
+            }
+            val exact = shares.map { sh -> total.toDouble() * sh / sumShares }
+            val out = exact.map { Math.floor(it).toInt() }.toMutableList()
+            var left = total - out.sum()
+            val order = exact.indices.sortedByDescending { exact[it] - out[it] }
+            var k = 0
+            while (left > 0 && order.isNotEmpty()) { out[order[k % order.size]] = out[order[k % order.size]] + 1; left--; k++ }
+            return out
+        }
+    }
+
+    /**
+     * مبيعات كل مقاس في قسم معيّن من آخر N يوم — من سطور الفواتير الموجودة، مفيش تخزين جديد.
+     * بترجع المقاس → عدد القطع المبيعة (المرتجع مش داخل، لأنه status = return).
+     */
+    fun sizeSalesInGroup(group: String, days: Int = 90): Map<String, Int> {
+        val g = group.trim()
+        if (g.isBlank()) return emptyMap()
+        val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
+        val ids = db.items.filter { it.group.trim() == g }.map { it.id }.toSet()
+        val out = LinkedHashMap<String, Int>()
+        for (inv in db.invoices) {
+            if (inv.status != "sale" || inv.ts.take(10) < since) continue
+            for (l in inv.lines) {
+                if (l.size.isBlank() || l.itemId !in ids) continue
+                out[l.size] = (out[l.size] ?: 0) + l.pieces
+            }
+        }
+        return out
+    }
+
     /**
      * حفظ المصفوفة كاملة بكمياتها مرة واحدة (شاشة الصنف): المقاسات والألوان والخانات.
      * الخانة اللي كانت موجودة بيفضل سعرها وباركودها، والكمية بتيجي من الخانة الجديدة.

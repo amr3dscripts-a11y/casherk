@@ -112,7 +112,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var kbCols by remember { mutableStateOf(2) }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving ||
-        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen || discAsk != null
+        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen || discAsk != null || discLineKey != null
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             try { searchFocus.requestFocus() } catch (_: Throwable) {}

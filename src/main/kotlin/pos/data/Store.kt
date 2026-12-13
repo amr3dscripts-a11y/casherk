@@ -526,11 +526,14 @@ class Store(val dir: File = dataDir()) {
 
     /** كتابة مع fsync عشان قطع الكهربا ما يسيبش ملف فاضي أو ناقص */
     private fun writeDurable(f: File, text: String) {
-        java.io.FileOutputStream(f).use { out ->
+        // DIAG: كتابة ذرية — مؤقت في نفس المجلد ثم ATOMIC_MOVE
+        val w = File(f.parentFile, f.name + ".w")
+        java.io.FileOutputStream(w).use { out ->
             out.write(text.toByteArray(Charsets.UTF_8))
             out.flush()
             out.fd.sync()
         }
+        java.nio.file.Files.move(w.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
 
     /** نسخة كل ساعة (آخر 48) + نسخة كل يوم (آخر 60) */

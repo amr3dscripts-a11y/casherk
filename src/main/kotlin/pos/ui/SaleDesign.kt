@@ -66,7 +66,12 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
     // المقاسات الفعلية بتاعة الصنف بترتيبها اللي اتسجلت بيه — مش S/M/L/XL ثابتة (الأحذية أرقام بأنصاف)
-    val sizeList = item.variants.map { it.size }.filter { it.isNotBlank() }.distinct()
+    // المقاسات الرقمية بتترتب تصاعدي (30 32 34 36) — عرض بس، المحفوظ مايتغيرش. المجموعة المخلوطة تفضل بترتيب الإدخال
+    val sizeList = run {
+        val raw = item.variants.map { it.size }.filter { it.isNotBlank() }.distinct()
+        val nums = raw.map { it.trim().replace(',', '.').toDoubleOrNull() }
+        if (raw.isNotEmpty() && nums.all { it != null }) raw.sortedBy { it.trim().replace(',', '.').toDouble() } else raw
+    }
     val sizeQty = item.variants.groupBy { it.size }.mapValues { e -> e.value.sumOf { it.qty } }
     // مقياس المرجع 1440×900 هو الأساس: اسم ٢٥ / سعر ٣٤ / «ج.م» ١٨ / سطر ١٦ عند كارت ٢٤٢.
     // ولما الكارت يقصر (نافذة أصغر) الخط بيكبر وينقص مع الكارت، بس **ماينزلش تحت** المقاس اللي كان قبل كده
@@ -122,9 +127,9 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             .padding(start = dp(16), end = dp(16), top = dp(if (shortTile) 7 else 12), bottom = dp(if (shortTile) 7 else 14))
     ) {
         Text(
-            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs(nameFs), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = when { heightDp >= 150 -> 3; compactTile -> 1; heightDp >= 110 -> 2; else -> 1 },
-            overflow = TextOverflow.Ellipsis, lineHeight = fs(nameFs + 4),
+            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs(if (compactTile) 14 else nameFs), fontWeight = FontWeight.Bold, fontFamily = Body,
+            maxLines = when { heightDp >= 150 -> 3; compactTile -> 2; heightDp >= 110 -> 2; else -> 1 },
+            overflow = TextOverflow.Ellipsis, lineHeight = fs(if (compactTile) 17 else nameFs + 4),
             modifier = Modifier.align(Alignment.TopStart)
         )
         if (item.hasPack) {

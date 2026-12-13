@@ -72,4 +72,33 @@ class RestoreOrderTest {
         assertEquals("clothes", BusinessTypes.effective(b.db.settings), "نشاط المحل ماتغيّرش")
         assertTrue(b.db.items.none { it.name == "طماطم" }, "مفيش صنف من النسخة اتسجل")
     }
+
+    /**
+     * جهاز بيرفض الاستبدال الذري: الاسترجاع لازم يفشل **مُغلق** — مفيش أي كتابة على shop.json،
+     * مفيش ملف `shop.json.restore` سايب، ورسالة صريحة. التست ده بيفشل على الكود اللي كان
+     * بيعمل بديل غير ذري (كان بيستبدل الملف فعلًا).
+     */
+    @Test fun restoreFailsClosedWhenTheSystemRefusesAtomicReplace() {
+        val a = source()
+        val file = ExcelExport.saveAll(a, "1111") ?: error("التصدير الكامل فشل")
+        val b = store()
+        manager(b)
+        b.updateSettings { it.copy(shopName = "محل البرهان") }
+        val shop = java.io.File(b.dir, "shop.json")
+        assertTrue(shop.exists(), "لازم يكون فيه shop.json على القرص قبل التجربة")
+        val before = sha256(shop)
+        val oldMover = ExcelImport.atomicMover
+        ExcelImport.atomicMover = { from, to ->
+            throw java.nio.file.AtomicMoveNotSupportedException(from.toString(), to.toString(), "الجهاز مش بيدعم الاستبدال الذري")
+        }
+        val r = try { ExcelImport.restoreAll(b, file, "1111") } finally { ExcelImport.atomicMover = oldMover }
+        assertTrue(r.issues.any { it.row == 0 && it.text.contains("بأمان") },
+            "لازم يفشل برسالة صريحة — اللي رجع: ${r.issues.map { it.text }}")
+        assertEquals(before, sha256(shop), "shop.json لازم يفضل بايت ببايت زي ما هو")
+        assertTrue(!java.io.File(b.dir, "shop.json.restore").exists(), "مفيش ملف استبدال سايب")
+        assertTrue(b.db.items.none { it.name == "طماطم" }, "مفيش صنف من النسخة اتسجل في المحل")
+    }
+
+    private fun sha256(f: java.io.File): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
 }

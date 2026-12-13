@@ -786,6 +786,16 @@ object ExcelImport {
      * shop.json في مجلد مؤقت، ولو أي قسم اترفض (صف ٠) المتجر الحقيقي مابيتلمسش خالص.
      * شبكة الأمان: لو الملف نشاطه مختلف عن محل **فيه بيانات بالفعل**، بنرفض قبل أي كتابة.
      */
+    /**
+     * الاستبدال الفعلي لملف المحل في الاسترجاع — ATOMIC_MOVE بس.
+     * `mover` مش إعداد للمستخدم: ده خطّاف للتست عشان يحاكي جهاز بيرفض الاستبدال الذري
+     * ويتأكد إن الملف الأصلي مااتلمسش. الإنتاج بيستخدم القيمة الافتراضية.
+     */
+    internal var atomicMover: (java.nio.file.Path, java.nio.file.Path) -> Unit = { from, to ->
+        java.nio.file.Files.move(from, to,
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+
     fun restoreAll(store: Store, file: File, managerPin: String): ImportResult {
         val gate = store.managerGate(managerPin)
         if (gate != null) return ImportResult("all", file.name, issues = listOf(ImportIssue(0, gate + " — مفيش حاجة اتستوردت، والملف ماتقريش.")))
@@ -832,11 +842,15 @@ object ExcelImport {
             val staging = File(store.dir, "shop.json.restore")
             File(tmp, "shop.json").copyTo(staging, overwrite = true)
             java.io.FileOutputStream(staging, true).use { it.fd.sync() }
-            runCatching {
-                java.nio.file.Files.move(staging.toPath(), target.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            }.getOrElse {
-                java.nio.file.Files.move(staging.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            // استبدال ذري بس، ومفيش بديل. البديل العادي (REPLACE_EXISTING من غير ATOMIC) كان بيقطع
+            // shop.json في النص لو الجهاز قطع في اللحظة دي — والاسترجاع هو اللحظة اللي فيها المحل أصغر
+            // بياناته، فالقطع هنا أسوأ من العيب اللي بنصلحه. النظام رفض الاستبدال الذري = مفيش كتابة خالص.
+            if (!runCatching { atomicMover(staging.toPath(), target.toPath()) }.isSuccess) {
+                runCatching { staging.delete() }
+                return ImportResult("all", file.name, issues = listOf(ImportIssue(0,
+                    "مش قادر أستبدل ملف المحل بأمان على الجهاز ده — مفيش حاجة اتغيرت. " +
+                        "الملف القديم زي ما هو، والنسخة الاحتياطية (shop.json.bak) محفوظة.")),
+                    notes = listOf("الاسترجاع اتوقف قبل أي كتابة على shop.json."))
             }
             store.reloadFromDisk()
             return ImportResult("all", file.name,

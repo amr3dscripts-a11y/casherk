@@ -2251,7 +2251,9 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                 val needPin = needReason && refund + priorRefunds > retLimit
                 val reasonOk = reason.isNotBlank() && (reason != "أخرى" || otherReason.isNotBlank())
                 val ageNote = if (inv == null || failed) null else store.returnAgeProblem(inv.ts, if (reason == "أخرى") otherReason else reason)
-                val canConfirm = ageNote == null && picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reasonOk) && (!needPin || retMgr != null)
+                // مبلغ يدوي مكتوب ومش مفهوم = يمنع التأكيد برسالة، زي سعر المقاس بالظبط (مفيش رجوع صامت للمقترح)
+                val ovrBad = ovr.isNotBlank() && ovrVal == null
+                val canConfirm = !ovrBad && ageNote == null && picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reasonOk) && (!needPin || retMgr != null)
                 TextButton(enabled = canConfirm, onClick = {
                 val err = store.returnItems(inv.id, picks, if (refund > 0) rMethod else Pay.CASH, user, ovrVal, failed, if (failed) lossVal else 0.0, if (reason == "أخرى") otherReason.trim() else reason.trim(), damaged, if (needPin) retMgr?.name ?: "" else "")
                 if (err != null) onDone(err)
@@ -2298,7 +2300,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                                 Text("اتباع ${l.qtyText}" + (if (l.scale > 1) " · ${money(l.price)} ج.م للـ${l.unitWord}" else "") + (if (max < l.qty) " · اترجع ${if (l.scale > 1) fmtQ(l.qty - max, l.scale) else (l.qty - max).toString()}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             if (max > 0 && l.scale > 1) {
-                                BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v -> val t = v.filter { c -> c.isDigit() || c == '.' }.take(7); qtxt[key(l)] = t; qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0) }, "ال${l.unitWord} (حتى ${fmtQty(max, l.scale, l.unitWord)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})
+                                BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v -> val raw = v.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(9); val t = parseNum(raw).let { p -> if (p.value == null) raw else plainNum(p.value) }; qtxt[key(l)] = t; qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0) }, "ال${l.unitWord} (حتى ${fmtQty(max, l.scale, l.unitWord)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})
                             } else if (max > 0) {
                                 StepBtn("−") { if (cur > 0) qtys[key(l)] = cur - 1 }
                                 Text("$cur", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)

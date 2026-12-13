@@ -576,7 +576,7 @@ private fun TxnDialog(store: Store, onDismiss: () -> Unit) {
 
 @Composable
 internal fun ReceiptDialog(inv: Invoice, store: Store, onDismiss: () -> Unit, toast: (String) -> Unit) {
-    val img = remember(inv.id) { Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null, opts = pos.print.PrintOpts.of(store.db.settings)) }
+    val img = remember(inv.id) { Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null, opts = pos.print.PrintOpts.of(store.db.settings), taxRateOf = { id -> store.taxRateOf(id) }) }
     val bytes = remember(inv.id) {
         try { Receipt.savePng(img, java.io.File(pos.data.dataDir(), "last-receipt.png")) } catch (_: Throwable) {}
         Receipt.toPngBytes(img)

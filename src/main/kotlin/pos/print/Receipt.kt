@@ -65,23 +65,23 @@ object Receipt {
         return out
     }
 
-    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null, opts: PrintOpts = PrintOpts()): BufferedImage {
+    fun render(inv: Invoice, shopName: String, sub: String = AppInfo.SUB, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null, opts: PrintOpts = PrintOpts(), taxRateOf: ((String) -> Double)? = null): BufferedImage {
         val W = opts.widthPx
         // مرّة قياس عشان نعرف الطول، ومرّة رسم على صورة بالطول المظبوط — مفيش قصّ مهما كانت الفاتورة طويلة
         val mg = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
-        val h = draw(mg, inv, shopName, sub, logo, brandMode, acctBal, opts).coerceAtLeast(120)
+        val h = draw(mg, inv, shopName, sub, logo, brandMode, acctBal, opts, taxRateOf).coerceAtLeast(120)
         mg.dispose()
         val img = BufferedImage(W, h, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.color = Color.WHITE
         g.fillRect(0, 0, W, h)
-        draw(g, inv, shopName, sub, logo, brandMode, acctBal, opts)
+        draw(g, inv, shopName, sub, logo, brandMode, acctBal, opts, taxRateOf)
         g.dispose()
         return img
     }
 
     /** يرسم الإيصال ويرجع الطول المطلوب بالبكسل */
-    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null, opts: PrintOpts = PrintOpts()): Int {
+    private fun draw(g: Graphics2D, inv: Invoice, shopName: String, sub: String, logo: BufferedImage? = null, brandMode: String = "both", acctBal: Double? = null, opts: PrintOpts = PrintOpts(), taxRateOf: ((String) -> Double)? = null): Int {
         val W = opts.widthPx
         val k = W / 576.0
         g.color = Color.BLACK
@@ -261,6 +261,18 @@ object Receipt {
         if (inv.tax > 0.004) {
             rightText(if (opts.taxInclusive) "منها ضريبة" else "ضريبة", y, f(24f, false), maxW = 380)
             leftText((if (opts.taxInclusive) "" else "+") + money(inv.tax), y, f(24f, false)); y += 30
+            // تفصيل الضريبة: الخاضع والمعفى في سطرين قصيرين — العميل بس اللي بيحتاجهم، مش جدول
+            if (taxRateOf != null && gross > 0.0) {
+                val factor = ((gross - inv.discount.coerceAtMost(gross) + inv.service).coerceAtLeast(0.0)) / gross
+                var taxable = 0.0
+                inv.lines.forEach { l -> if (taxRateOf(l.itemId) > 0.0) taxable += l.total * factor }
+                val exempt = Math.round(((gross - inv.discount.coerceAtMost(gross) + inv.service).coerceAtLeast(0.0) - taxable) * 100.0) / 100.0
+                if (exempt > 0.004) {
+                    val tx = Math.round(taxable * 100.0) / 100.0
+                    rightText("منه خاضع للضريبة", y, f(20f, false), maxW = 380); leftText(money(tx), y, f(20f, false)); y += 26
+                    rightText("ومنه معفى", y, f(20f, false), maxW = 380); leftText(money(exempt), y, f(20f, false)); y += 26
+                }
+            }
         }
         y += 6
         // مربع المطلوب بإطار مزدوج

@@ -2373,7 +2373,7 @@ private fun autoPrintReceipt(store: Store, invId: Long, toast: (String) -> Unit,
     if (!store.db.settings.autoPrint) return
     val inv = store.db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return
     Thread {
-        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null, opts = pos.print.PrintOpts.of(store.db.settings)), store.db.settings, silent = true, noPrinter = saveNote ?: pos.print.Printers.NO_PRINTER)
+        val err = pos.print.Printers.print(pos.print.Receipt.render(inv, store.db.settings.shopName, logo = Logo.buffered(store.db.settings.logoPng), brandMode = store.db.settings.brandMode, acctBal = if (inv.customerId.isNotBlank()) store.balanceAsOf(inv.customerId, inv.ts) else null, opts = pos.print.PrintOpts.of(store.db.settings), taxRateOf = { id -> store.taxRateOf(id) }), store.db.settings, silent = true, noPrinter = saveNote ?: pos.print.Printers.NO_PRINTER)
         // الطباعة التلقائية في السكات: لو مفيش طابعة بنقولها مرة واحدة في الجلسة، مش مع كل بيعة
         lastPrintMsg = err ?: "طبعت الفاتورة ${ltr("#${inv.id}")} على الطابعة"
         if (err != null && !autoPrintWarned) { autoPrintWarned = true; toast(err) }

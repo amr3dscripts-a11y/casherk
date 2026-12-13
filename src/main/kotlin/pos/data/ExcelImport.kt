@@ -822,8 +822,22 @@ object ExcelImport {
                     "النسخة دي لنشاط «${BusinessTypes.of(activityFile).label}» والمحل نشاطه «${BusinessTypes.of(activityNow).label}» وفيه بيانات بالفعل — " +
                         "الاسترجاع مرفوض قبل أي كتابة. رجّع النسخة على محل فاضي، أو استخدم نسخة من نفس النشاط.")))
             }
-            // كله عدّى على النسخة التجريبية: نطبّقه على الحقيقي مرة واحدة
-            File(tmp, "shop.json").copyTo(File(store.dir, "shop.json"), overwrite = true)
+            // كله عدّى على النسخة التجريبية: نطبّقه على الحقيقي مرة واحدة — **كتابة ذرّية**.
+            // الكتابة المباشرة فوق shop.json كانت بتخلي أي قطع في نصها يضيّع بيانات المحل
+            // في نفس اللحظة اللي هو بيرجّع فيها نسخة احتياطية. الترتيب:
+            // نسخة من القديم (shop.json.bak) → كتابة الملف الجديد في ملف مؤقت + fsync → ATOMIC_MOVE.
+            val target = File(store.dir, "shop.json")
+            val backup = File(store.dir, "shop.json.bak")
+            if (target.exists()) target.copyTo(backup, overwrite = true)
+            val staging = File(store.dir, "shop.json.restore")
+            File(tmp, "shop.json").copyTo(staging, overwrite = true)
+            java.io.FileOutputStream(staging, true).use { it.fd.sync() }
+            runCatching {
+                java.nio.file.Files.move(staging.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }.getOrElse {
+                java.nio.file.Files.move(staging.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
             store.reloadFromDisk()
             return ImportResult("all", file.name,
                 added = results.sumOf { it.added }, skipped = results.sumOf { it.skipped },

@@ -1,5 +1,7 @@
 package pos
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import pos.data.*
 import java.io.File
 import java.nio.file.Files
@@ -48,6 +50,11 @@ class RestoreOrderTest {
         val tomatoB = b.db.items.firstOrNull { it.name == "طماطم" } ?: error("الطماطم اتخطت في الاسترجاع")
         assertEquals("kg", tomatoB.unitType, "وحدة الطماطم بعد الاسترجاع")
         assertEquals("super", BusinessTypes.effective(b.db.settings), "النشاط بعد الاسترجاع")
+        // الكتابة الذرّية: نسخة من shop.json القديم محفوظة، ومفيش ملف مؤقت سايبه
+        val bak = java.io.File(b.dir, "shop.json.bak")
+        assertTrue(bak.exists(), "لازم تتحفظ نسخة من shop.json القديم قبل الاستبدال")
+        assertTrue(Json.parseToJsonElement(bak.readText()).jsonObject.isNotEmpty(), "نسخة الاحتياطي لازم تكون ملف محل صالح")
+        assertTrue(!java.io.File(b.dir, "shop.json.restore").exists(), "مفيش ملف مؤقت سايب بعد الاسترجاع")
     }
 
     @Test fun aDifferentActivityOnANonEmptyShopIsRefusedBeforeAnyWrite() {

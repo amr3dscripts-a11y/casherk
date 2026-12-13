@@ -157,7 +157,10 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                     RLine("بضاعة اتشترت", m(r.purchases), sub = "مش بتتخصم من الربح، التكلفة محسوبة فوق عند البيع")
                     if (r.purchasesCafe > 0.004) RLine("منها مشتريات كافيه", m(r.purchasesCafe), sub = "المشتريات الموسومة «كافيه» بس")
                 }
-                if (store.meterItems().isNotEmpty() || store.db.items.any { it.rollSize > 0 }) RCard("الكهرباء واللفات", Modifier.fillMaxWidth()) {
+                // قرار الوالد: أقسام التقرير جزء من **تصميم النشاط** مش نتيجة وجود بيانات.
+                // «الكهرباء واللفات» بتظهر للنشاط اللي وحداته فيها متر (كهرباء/كاميرات)، ومابتظهرش
+                // لنشاط مابيبيعش بالمتر (بلايستيشن/كافيه/موبايلات) — بدل ما كانت مربوطة بوجود أصناف متر.
+                if (pos.data.BizSchema.unitsOf(store.db.settings).contains("m")) RCard("الكهرباء واللفات", Modifier.fillMaxWidth()) {
                     val fromIso = from.toString()
                     val toIso = to.toString() + " 23:59:59"
                     val meters = store.meterItems()

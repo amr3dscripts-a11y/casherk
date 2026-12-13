@@ -726,7 +726,31 @@ object ExcelImport {
                     val g = v.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
                     if (g.isNotEmpty() && s.groups != g) { note(label, s.groups.joinToString("، "), g.joinToString("، ")); s = s.copy(groups = g) } else hit = false
                 }
-                "حجم الواجهة" -> { val n = num(v)?.toFloat(); if (n != null && s.uiScale != n) { note(label, s.uiScale.toString(), n.toString()); s = s.copy(uiScale = n) } else hit = false }
+                // حجم الواجهة: المدى المعروض ٠٫٩ لـ ١٫٤ بس (نفس مدى أزرار A+/A−، ونفس قصّ القراءة في App.kt).
+                // ملف إعدادات جاي من جهاز بشاشة أكبر ممكن يكون فيه ٢٫٥ — كان بيتخزن ويتصدّر زي ما هو
+                // والبرنامج بيعرض ١٫٤، فبنقصّه هنا والقص بيتسجل في الملاحظات.
+                // NaN/لا نهاية (شيت متبوظ أو معادلة غلط) بنرفضها: coerceIn بتمرّر NaN زي ما هي،
+                // وتخزينها معناه شاشة مش قابلة للاستخدام.
+                // ملاحظة مهمة: العمود ده مش بيدعم الفاصلة العشرية — num() بتشيل «,» فـ«1,2» تتحوّل 12.
+                // الملفات الجاية بإعداد أوروبي/عربي لازم تكتب 1.2 بنقطة.
+                "حجم الواجهة" -> {
+                    val n = num(v)?.toFloat()
+                    when {
+                        n == null || !n.isFinite() -> {
+                            if (n != null) note(label, s.uiScale.toString(), "مرفوض: الرقم الجاي $n مش رقم صالح")
+                            hit = false
+                        }
+                        else -> {
+                            val c = n.coerceIn(0.9f, 1.4f)
+                            val clamped = c != n
+                            val storedChanged = s.uiScale != c
+                            if (clamped) note(label, n.toString(), "$c (اتقصّت للمدى المعروض)")
+                            if (storedChanged) s = s.copy(uiScale = c)
+                            // القص نفسه تغيير مسجّل، حتى لو المخزّن هو نفسه المقصوص — المستخدم لازم يشوف أثر
+                            hit = clamped || storedChanged
+                        }
+                    }
+                }
                 "الوضع الداكن" -> { if (s.darkMode != yes(v)) { note(label, onOff(s.darkMode), onOff(yes(v))); s = s.copy(darkMode = yes(v)) } else hit = false }
                 else -> { issues += ImportIssue(rowNo, "إعداد مش معروف في النسخة دي: «$label» — اتخطى"); hit = false }
             }

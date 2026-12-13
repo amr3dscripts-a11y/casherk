@@ -673,6 +673,8 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             while (true) {
                 try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@Thread }
                 tick++
+                // نبضة محلية كل دقيقة: ملف صغير مستقل، بيدي «آخر حركة محفوظة» لو البرنامج اتقفل فجأة
+                try { store.writeHeartbeat() } catch (_: Throwable) {}
                 try {
                     if (signedIn && hasClient && (poDirty || tick % 2 == 0)) syncOrders()
                 } catch (_: Throwable) {}

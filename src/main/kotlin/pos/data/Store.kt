@@ -1003,19 +1003,112 @@ class Store(val dir: File = dataDir()) {
     /** حضور تلقائي: أول ما الموظف يسجل دخول بحسابه (قاعدة أمر: الحضور مش محتاج كود تاني) */
     fun attAutoIn(user: User): String? {
         lastLoginUserId = user.id
-        if (attOpenOf(user.id) != null) return null
+        // أي يوم سابق سايب فترة مفتوحة = البرنامج اتقفل من غير خروج. بنحاول نقفلها على آخر نبضة
+        attRecoverOpenSpans()
+        // صف قديم مفتوح من يوم تاني مايمنعش حضور النهاردة (attOpenOf مفيهوش فلتر تاريخ)
+        if (attOpenOf(user.id)?.date == today()) return null
+        if (attDayOf(user.id)?.open == true) return null
         beginWrite()?.let { return it }
+        val now = nowStamp()
+        val day = today()
         mutate { d ->
-            d.copy(attendance = d.attendance + Attendance(
-                id = d.nextAtt, userId = user.id, userName = user.name, date = today(),
-                inTs = nowStamp(), byName = "تسجيل دخول", note = "تلقائي مع الدخول"
-            ), nextAtt = d.nextAtt + 1)
+            val exists = d.attDays.any { it.userId == user.id && it.date == day }
+            val days = if (exists) d.attDays.map {
+                if (it.userId == user.id && it.date == day) it.copy(spans = it.spans + AttSpan(inTs = now)) else it
+            } else d.attDays + AttDay(
+                id = d.nextAttDay, userId = user.id, userName = user.name, date = day, spans = listOf(AttSpan(inTs = now))
+            )
+            d.copy(attDays = days, nextAttDay = if (exists) d.nextAttDay else d.nextAttDay + 1)
         }
+        writeHeartbeat()
         return writeFailed()
+    }
+
+    /** يوم حضور موظف في تاريخ معيّن (آخر صف لو اتكرر) */
+    fun attDayOf(userId: String, date: String = today()): AttDay? =
+        db.attDays.lastOrNull { it.userId == userId && it.date == date }
+
+    /** دقايق فترة واحدة. الفترة المفتوحة بتتحسب لحد دلوقتي، والمفتوحة اللي عليها unresolved مابتتحسبش */
+    fun attSpanMinutes(sp: AttSpan): Int {
+        if (sp.unresolved) return 0
+        return try {
+            val from = LocalDateTime.parse(sp.inTs)
+            val to = if (sp.outTs.isNotBlank()) LocalDateTime.parse(sp.outTs) else LocalDateTime.parse(nowStamp())
+            ChronoUnit.MINUTES.between(from, to).toInt().coerceAtLeast(0)
+        } catch (_: Throwable) { 0 }
+    }
+
+    /** إجمالي اليوم = مجموع الفترات بس — الوقت اللي البرنامج كان مقفول فيه مش داخل */
+    fun attDayMinutes(d: AttDay): Int = d.spans.sumOf { attSpanMinutes(it) }
+
+    /** الفجوات بين الفترات: (من، لـ، دقايق) — للعرض بس، مش بتتحسب */
+    fun attDayGaps(d: AttDay): List<Triple<String, String, Int>> {
+        val out = ArrayList<Triple<String, String, Int>>()
+        val closed = d.spans.filter { it.outTs.isNotBlank() }
+        for (i in 0 until closed.size - 1) {
+            val a = closed[i]; val b = closed[i + 1]
+            val m = try {
+                ChronoUnit.MINUTES.between(LocalDateTime.parse(a.outTs), LocalDateTime.parse(b.inTs)).toInt()
+            } catch (_: Throwable) { 0 }
+            if (m > 0) out.add(Triple(a.outTs, b.inTs, m))
+        }
+        return out
+    }
+
+    /** ملف النبضة: ملف صغير مستقل، مش shop.json — بيكتبه الثريد الدوري كل دقيقة */
+    private fun heartbeatFile() = File(dir, "att-heartbeat.txt")
+
+    fun writeHeartbeat() {
+        try { heartbeatFile().writeText(System.currentTimeMillis().toString()) } catch (_: Throwable) {}
+    }
+
+    private fun lastHeartbeat(): LocalDateTime? = try {
+        val ms = heartbeatFile().readText().trim().toLong()
+        if (ms <= 0) null else LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(ms), java.time.ZoneId.systemDefault())
+    } catch (_: Throwable) { null }
+
+    /**
+     * قفل الفترات اللي فضلت مفتوحة من تشغيل سابق (قفل مفاجئ).
+     * فرق لحد ٣ دقايق بين آخر نبضة والآن = القفل كان قريب، فبنقفلها على آخر نبضة وبنعلّمها estimated.
+     * أي حاجة أكبر، أو مفيش نبضة، = «غير محسوم»: مفيش وقت بنخترعه، والفترة بتفضل مفتوحة وعليها العلامة.
+     */
+    fun attRecoverOpenSpans() {
+        val openDays = db.attDays.filter { it.open }
+        if (openDays.isEmpty()) return
+        val hb = lastHeartbeat()
+        val now = LocalDateTime.now()
+        beginWrite()?.let { return }
+        mutate { d ->
+            d.copy(attDays = d.attDays.map { day ->
+                if (!day.open) day else {
+                    val sp = day.spans.last()
+                    val diff = if (hb == null) Long.MAX_VALUE else ChronoUnit.MINUTES.between(hb, now)
+                    if (hb != null && diff in 0..3 && hb.toString() >= sp.inTs) {
+                        day.copy(spans = day.spans.dropLast(1) + sp.copy(
+                            outTs = hb.toString(), closedBy = "نبضة", estimated = true
+                        ))
+                    } else {
+                        day.copy(spans = day.spans.dropLast(1) + sp.copy(unresolved = true, closedBy = "غير محسوم"))
+                    }
+                }
+            })
+        }
     }
 
     /** انصراف تلقائي: عند خروج الموظف من حسابه أو قفل ورديته */
     fun attAutoOut(user: User): String? {
+        val day = attDayOf(user.id)
+        if (day != null && day.open) {
+            beginWrite()?.let { return it }
+            val now = nowStamp()
+            mutate { d ->
+                d.copy(attDays = d.attDays.map {
+                    if (it.id == day.id) it.copy(spans = it.spans.dropLast(1) + it.spans.last().copy(outTs = now, closedBy = "قفل طبيعي")) else it
+                })
+            }
+            return writeFailed()
+        }
+        // مسار قديم: صف attendance مفتوح من نسخة أقدم
         val open = attOpenOf(user.id) ?: return null
         beginWrite()?.let { return it }
         mutate { d ->

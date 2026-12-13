@@ -1032,6 +1032,10 @@ data class Db(
     // الحضور والانصراف بكود الموظف — إضافة جديدة، النسخ القديمة بتتجاهلها
     val attendance: List<Attendance> = emptyList(),
     val nextAtt: Long = 1,
+    // يوم حضور واحد لكل (موظف + يوم) بفتراته — إضافة بس: الملفات القديمة بتفتح فاضية،
+    // وساعتها القراءة بترجع لـattendance القديمة زي ما هي
+    val attDays: List<AttDay> = emptyList(),
+    val nextAttDay: Long = 1,
     // حجوزات الأجهزة المسبقة — إضافة جديدة، النسخ القديمة بتتجاهلها
     val psBookings: List<PsBooking> = emptyList(),
     val nextPsBooking: Long = 1,
@@ -1440,6 +1444,36 @@ data class Attendance(
     val manual: Boolean = false     // تسجيل يدوي من المدير (مش بكود الموظف)
 ) {
     val open: Boolean get() = inTs.isNotBlank() && outTs.isBlank()
+}
+
+/** فترة عمل واحدة جوه اليوم: بداية ونهاية. نهاية فاضية = الفترة لسه مفتوحة */
+@Serializable
+data class AttSpan(
+    val inTs: String = "",
+    val outTs: String = "",
+    val closedBy: String = "",        // قفل طبيعي / نبضة / يدوي
+    val estimated: Boolean = false,   // اتقفلت على آخر نبضة، مش على قفل طبيعي
+    val unresolved: Boolean = false   // مفيش نبضة صالحة — الوقت مش محسوم ومش بنخترعه
+) {
+    val open: Boolean get() = inTs.isNotBlank() && outTs.isBlank()
+}
+
+/**
+ * يوم عمل موظف واحد. الفجوات بين الفترات مش محسوبة في الإجمالي بطبيعتها،
+ * لأن كل فترة ليها بداية ونهاية والفترة اللي بينهم مالهاش وجود هنا.
+ */
+@Serializable
+data class AttDay(
+    val id: Long = 0,
+    val userId: String = "",
+    val userName: String = "",
+    val date: String = "",
+    val spans: List<AttSpan> = emptyList()
+) {
+    // الفترة غير المحسومة (نبضة قديمة/مفيش نبضة) مابتقفلش اليوم: بتفضل معلّمة ومش محسوبة،
+    // والموظف يقدر يفتح فترة جديدة عادي — وإلا كان يومه اتقفل على فترة مش محسومة
+    val open: Boolean get() = spans.lastOrNull()?.let { it.open && !it.unresolved } == true
+    val unresolved: Boolean get() = spans.any { it.unresolved }
 }
 
 /** إلغاء فاتورة بيع غلط: تصحيح مسجّل باسم المدير (الفاتورة نفسها بتفضل في السجل). التفاصيل المالية في ReturnRec المرتبط. */

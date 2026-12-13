@@ -181,9 +181,9 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
             Modifier.clip(RoundedCornerShape(dp(10))).background(if (enabled) Pal.white else Pal.chipBg)
                 .border(BorderStroke(dp(1.5f), if (enabled) Pal.hair else Pal.ink2.copy(alpha = 0.35f)), RoundedCornerShape(dp(10)))
                 .then(if (enabled) Modifier.clickable { on() } else Modifier)
-                .padding(horizontal = dp(if (compact) 10 else 11), vertical = dp(if (compact) 5 else 8)),
+                .padding(horizontal = dp(if (compact) 7 else 11), vertical = dp(if (compact) 5 else 8)),
             contentAlignment = Alignment.Center
-        ) { Text(t, color = if (enabled) Pal.ink else Pal.ink2.copy(alpha = 0.45f), fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
+        ) { Text(t, color = if (enabled) Pal.ink else Pal.ink2.copy(alpha = 0.45f), fontSize = fs(if (compact) 13 else 17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(dp(if (compact) 6 else 8)), verticalAlignment = Alignment.CenterVertically) {
         btn("A−", { onScale((scale - 0.1f).coerceAtLeast(minScale)) }, enabled = !atMin)

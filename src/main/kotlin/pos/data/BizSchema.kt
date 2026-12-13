@@ -46,13 +46,13 @@ object BizSchema {
     /** المخطط الافتراضي — نسخة مطابقة للملف، عشان البرنامج مايقفش لو الملف اتشال أو اتكسر */
     private val fallback: Map<String, BizTypeSchema> = mapOf(
         "super" to BizTypeSchema(listOf("piece", "kg", "l"), listOf("ألبان وأجبان", "بقالة جافة", "زيوت وسمن", "مشروبات", "شاي وقهوة", "مخبوزات", "لحوم ودواجن", "أسماك", "خضار وفاكهة", "ديلي", "مجمدات", "سناكس وبسكويت", "حلويات ومكسرات", "منظفات", "عناية شخصية", "مستلزمات منزل وورقيات", "أدوات ومطبخ", "سجاير وكروت وخدمات", "أخرى"), listOf("common")),
-        "wholesale" to BizTypeSchema(listOf("piece"), listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية", "أخرى"), listOf("common")),
+        "wholesale" to BizTypeSchema(listOf("piece"), listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية", "أخرى"), listOf("common", "cheques")),
         "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serial")),
         "spare" to BizTypeSchema(listOf("piece"), listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى"), listOf("common", "testing", "serial")),
         "restaurant" to BizTypeSchema(listOf("piece"), listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس", "أخرى"), listOf("common")),
         "play" to BizTypeSchema(listOf("piece"), listOf("مشروبات", "سناكس", "أخرى"), listOf("common", "ps")),
         "sweets" to BizTypeSchema(listOf("piece", "kg"), listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا", "أخرى"), listOf("common", "preorders")),
-        "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common"), stock = false),
+        "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common", "cheques"), stock = false),
         "vape" to BizTypeSchema(listOf("piece"), listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات", "أخرى"), listOf("common", "coils", "liquids")),
         "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders"), listOf("device", "project", "serials")),
         "clothes" to BizTypeSchema(listOf("piece", "kg"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common", "exchange"), listOf("sizes", "colors")),

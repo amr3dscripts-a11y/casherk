@@ -59,7 +59,8 @@
         "أخرى"
       ],
       "tabs": [
-        "common"
+        "common",
+        "cheques"
       ],
       "fields": []
     },
@@ -184,7 +185,8 @@
         "أخرى"
       ],
       "tabs": [
-        "common"
+        "common",
+        "cheques"
       ],
       "fields": [],
       "stock": false

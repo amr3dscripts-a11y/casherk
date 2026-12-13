@@ -1025,6 +1025,7 @@ class Store(val dir: File = dataDir()) {
                 id = d.nextAttDay, userId = user.id, userName = user.name, date = day, spans = listOf(AttSpan(inTs = now))
             )
             d.copy(attDays = days, nextAttDay = if (exists) d.nextAttDay else d.nextAttDay + 1)
+                .withAttSummary(user.id, day)
         }
         writeHeartbeat()
         return writeFailed()
@@ -1033,6 +1034,27 @@ class Store(val dir: File = dataDir()) {
     /** يوم حضور موظف في تاريخ معيّن (آخر صف لو اتكرر) */
     fun attDayOf(userId: String, date: String = today()): AttDay? =
         db.attDays.lastOrNull { it.userId == userId && it.date == date }
+
+    /**
+     * ملخص `attendance` بيتحدّث **مشتق** من `attDays`: صف واحد لكل (موظف، يوم) بيتعاد بناؤه من الفترات.
+     * الشاشة والتقارير بتقرا `attendance` (فالنسخ القديمة والرجوع لورا بيفضلوا شغالين)، والفترات الخام في `attDays`.
+     * أي كتابة على `attDays` بتعدّي من هنا، فالاتنين مستحيل يختلفوا. الصف اليدوي (manual) مابنلمسوش.
+     */
+    private fun Db.withAttSummary(userId: String, date: String): Db {
+        val day = attDays.lastOrNull { it.userId == userId && it.date == date } ?: return this
+        if (day.spans.isEmpty()) return this
+        val inTs = day.spans.first().inTs
+        val outTs = if (day.spans.all { it.outTs.isNotBlank() }) day.spans.last().outTs else ""
+        val existing = attendance.lastOrNull { it.userId == userId && it.date == date && !it.manual }
+        return if (existing != null) {
+            copy(attendance = attendance.map { if (it.id == existing.id) it.copy(inTs = inTs, outTs = outTs) else it })
+        } else {
+            copy(attendance = attendance + Attendance(
+                id = nextAtt, userId = userId, userName = day.userName, date = date,
+                inTs = inTs, outTs = outTs, byName = "تلقائي"
+            ), nextAtt = nextAtt + 1)
+        }
+    }
 
     /** دقايق فترة واحدة. الفترة المفتوحة بتتحسب لحد دلوقتي، والمفتوحة اللي عليها unresolved مابتتحسبش */
     fun attSpanMinutes(sp: AttSpan): Int {
@@ -1084,8 +1106,9 @@ class Store(val dir: File = dataDir()) {
         val hb = lastHeartbeat()
         val now = LocalDateTime.now()
         beginWrite()?.let { return }
+        val touched = openDays.map { it.userId to it.date }
         mutate { d ->
-            d.copy(attDays = d.attDays.map { day ->
+            var nd = d.copy(attDays = d.attDays.map { day ->
                 if (!day.open) day else {
                     val sp = day.spans.last()
                     val diff = if (hb == null) Long.MAX_VALUE else ChronoUnit.MINUTES.between(hb, now)
@@ -1098,6 +1121,8 @@ class Store(val dir: File = dataDir()) {
                     }
                 }
             })
+            touched.forEach { (u, dt) -> nd = nd.withAttSummary(u, dt) }
+            nd
         }
     }
 
@@ -1110,7 +1135,7 @@ class Store(val dir: File = dataDir()) {
             mutate { d ->
                 d.copy(attDays = d.attDays.map {
                     if (it.id == day.id) it.copy(spans = it.spans.dropLast(1) + it.spans.last().copy(outTs = now, closedBy = "قفل طبيعي")) else it
-                })
+                }).withAttSummary(day.userId, day.date)
             }
             return writeFailed()
         }

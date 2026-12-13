@@ -211,7 +211,8 @@ fun LicenceBanner(phase: LicPhase, onOpen: () -> Unit, scale: Float = 1f) {
             maxLines = if (compactBanner) 1 else Int.MAX_VALUE, softWrap = !compactBanner,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(dp(10)))
-        KeyBtn("تجديد / تفعيل", "", onOpen, Modifier.width(dp(if (compactBanner) 118 else 170)), height = if (compactBanner) 30 else 38)
+        // الزرار بياخد عرض كلمته بدل عرض ثابت — «تجديد / تفعيل» كان بيتقص على التكبير العالي
+        KeyBtn("تجديد / تفعيل", "", onOpen, Modifier.height(dp(if (compactBanner) 30 else 38)), height = if (compactBanner) 30 else 38)
     }
 }
 

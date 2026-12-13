@@ -188,10 +188,11 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
     Row(horizontalArrangement = Arrangement.spacedBy(dp(if (compact) 6 else 8)), verticalAlignment = Alignment.CenterVertically) {
         btn("A−", { onScale((scale - 0.1f).coerceAtLeast(minScale)) }, enabled = !atMin)
         btn("A+", { onScale((scale + 0.1f).coerceAtMost(maxScale)) }, enabled = !atMax)
+        // سبب القفل جنب A+ بالظبط، صغير وباهت — عشان يبان تابع للزرار مش لافتة سايبة في السطر
+        if (atMax) Text("أقصى تكبير للنافذة دي", color = Pal.ink2.copy(alpha = 0.7f), fontSize = fs(if (compact) 11 else 12), fontFamily = Body, maxLines = 1)
+        else if (atMin) Text("أصغر تكبير", color = Pal.ink2.copy(alpha = 0.7f), fontSize = fs(if (compact) 11 else 12), fontFamily = Body, maxLines = 1)
         // الوضع المضغوط (جوه القائمة): كلمة واحدة قصيرة — مفيش حرف بيتقسم على عمود
         btn(if (compact) (if (ThemeState.dark) "فاتح" else "داكن") else (if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن"), on = { onDark(!ThemeState.dark) })
-        if (atMax) Text("أقصى تكبير للنافذة دي", color = Pal.ink2, fontSize = fs(if (compact) 12 else 14), fontFamily = Body, maxLines = 1)
-        else if (atMin) Text("أصغر تكبير", color = Pal.ink2, fontSize = fs(if (compact) 12 else 14), fontFamily = Body, maxLines = 1)
     }
 }
 

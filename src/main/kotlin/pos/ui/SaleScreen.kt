@@ -88,6 +88,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var qaBarcode by remember { mutableStateOf("") }
     var qaPrice by remember { mutableStateOf("") }
     var discLineKey by remember { mutableStateOf<String?>(null) }   // السطر اللي بنعدّل خصمه دلوقتي
+    var discAsk by remember { mutableStateOf<Pair<Int, Double>?>(null) }   // خصم فوق حد المستخدم: مستني موافقة شخص تاني
+    var discAskNote by remember { mutableStateOf("") }
     var selKey by remember { mutableStateOf<String?>(null) }  // السطر المختار للاختصارات
     var searchFocused by remember { mutableStateOf(false) }
     var showPrinter by remember { mutableStateOf(false) }
@@ -110,7 +112,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var kbCols by remember { mutableStateOf(2) }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving ||
-        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen
+        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen || discAsk != null
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             try { searchFocus.requestFocus() } catch (_: Throwable) {}
@@ -1420,13 +1422,63 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 confirmButton = {
                     TextButton(tip = "طبّق", onClick = {
                         val v = (txt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, capNow)
-                        cart[idx] = lineNow.copy(discount = Math.round(v * 100.0) / 100.0)
-                        discLineKey = null
+                        if (store.discountNeedsApproval(user, v) && store.approvers(user.id).isNotEmpty()) {
+                            // فوق الحد: لازم موافقة شخص تاني عنده تيك approve.other
+                            discAsk = idx to Math.round(v * 100.0) / 100.0; discAskNote = ""
+                            discLineKey = null
+                        } else {
+                            cart[idx] = lineNow.copy(discount = Math.round(v * 100.0) / 100.0)
+                            // فوق الحد ومفيش حد عنده تيك الموافقة: بينفّذ ويتسجل (K10)
+                            if (store.discountNeedsApproval(user, v)) store.logException(
+                                "discount", user.name, "", lineNow.discount, v,
+                                "فوق حد ${money(user.discountLimit)} ج.م ومفيش شخص عنده تيك الموافقة — نفّذ واتسجل", ""
+                            )
+                            discLineKey = null
+                        }
                     }) { Text("طبّق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
                 },
                 dismissButton = { TextButton(tip = "إلغاء", onClick = { discLineKey = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } }
             )
         } else discLineKey = null
+    }
+
+    discAsk?.let { (idx, amount) ->
+        val lineNow = cart.getOrNull(idx)
+        if (lineNow == null) discAsk = null else {
+            var pin by remember { mutableStateOf("") }
+            WideAlertDialog(
+                width = 560,
+                onDismissRequest = { discAsk = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+                confirmButton = {
+                    TextButton(tip = "الموافقة والخصم", onClick = {
+                        val who = store.userByCode(pin)
+                        val ok = who != null && store.approvers(user.id).any { it.id == who.id }
+                        when {
+                            pin.isBlank() -> discAskNote = "اكتب كود الشخص اللي بيوافق"
+                            !ok -> discAskNote = "الكود ده مش لشخص معاه تيك الموافقة"
+                            else -> {
+                                cart[idx] = lineNow.copy(discount = amount)
+                                store.logException("discount", user.name, who!!.name, lineNow.discount, amount,
+                                    "خصم فوق حد ${money(user.discountLimit)} ج.م — موافقة ${who.name}", "")
+                                discAsk = null
+                            }
+                        }
+                    }) { Text("الموافقة والخصم", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+                },
+                dismissButton = { TextButton(tip = "إلغاء", onClick = { discAsk = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+                title = { Text("خصم فوق الحد", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+                text = {
+                    Column {
+                        Text("حدك ${money(user.discountLimit)} ج.م، والخصم المطلوب ${money(amount)} ج.م.", color = Pal.red, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(8)))
+                        Text("فوق الحد محتاج كود شخص تاني معاه تيك «الموافقة على استثناء شخص تاني»، والموافقة بتتسجل في سجل الاستثناءات.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        Spacer(Modifier.height(dp(10)))
+                        BigField(pin, { v -> pin = v.filter { it.isDigit() }.take(8); discAskNote = "" }, "كود اللي بيوافق", Modifier.fillMaxWidth(), height = 50, keyboardNumbers = true)
+                        if (discAskNote.isNotEmpty()) { Spacer(Modifier.height(dp(6))); Text(discAskNote, color = Pal.red, fontSize = fs(16), fontFamily = Body) }
+                    }
+                }
+            )
+        }
     }
 
     if (showReturn) {

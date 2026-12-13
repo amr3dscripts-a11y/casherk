@@ -5452,6 +5452,30 @@ class Store(val dir: File = dataDir()) {
      */
     fun managerGate(pin: String): String? = if (tryManagerPin(pin) != null) null else "كود المدير غلط"
 
+    // ---------- سجل الاستثناءات ----------
+    /** يسجّل استثناء (خصم فوق الحد، مخزون سالب، مرتجع، استكمال مسودة، فرق وردية).
+     *  السجل محدود بـ٢٠٠٠ صف — الاستثناءات قليلة بطبيعتها، والحد بيمنع إن الملف يكبر بلا نهاية. */
+    fun logException(kind: String, askedBy: String, approvedBy: String, before: Double, after: Double, reason: String, doc: String = ""): Boolean =
+        mutate { d ->
+            val e = ExceptionLog(
+                id = d.nextExc, ts = nowStamp(), kind = kind, askedBy = askedBy, approvedBy = approvedBy,
+                before = Math.round(before * 100.0) / 100.0, after = Math.round(after * 100.0) / 100.0,
+                reason = reason, doc = doc
+            )
+            d.copy(exceptions = (d.exceptions + e).takeLast(2000), nextExc = d.nextExc + 1)
+        }
+
+    /** آخر الاستثناءات، الأحدث الأول، بفلتر نوع وتاريخ (اختياريين) */
+    fun exceptionList(kind: String = "", fromDate: String = ""): List<ExceptionLog> =
+        db.exceptions.asReversed().filter { (kind.isBlank() || it.kind == kind) && (fromDate.isBlank() || it.ts >= fromDate) }
+
+    /** اللي معاهم تيك الموافقة على استثناء شخص تاني — غير صاحب الطلب نفسه */
+    fun approvers(userId: String): List<User> =
+        db.users.filter { it.id != userId && (it.role == "manager" || it.perms.contains("approve.other")) }
+
+    /** الخصم محتاج موافقة شخص تاني؟ (حد صفر = مفيش حد، والسلوك الحالي زي ما هو) */
+    fun discountNeedsApproval(u: User, amount: Double): Boolean = u.discountLimit > 0.004 && amount > u.discountLimit + 0.004
+
     /** سجل المسح/العكس لمصروف، أو السجل كله */
     fun expenseHistory(id: Long = 0): List<ExpenseLog> =
         db.expenseLog.filter { id == 0L || it.expenseId == id }.sortedByDescending { it.id }

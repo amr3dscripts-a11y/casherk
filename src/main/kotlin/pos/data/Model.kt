@@ -282,7 +282,8 @@ data class User(
     val canStocktake: Boolean = false,   // جرد (لسه مفيش شاشة مقيّدة)
     val canReceive: Boolean = false,  // موظف مسموحله يستلم بضاعة ويعمل مرتجع لمورد (للأصناف المسجلة بس، السعر تلقائي)
     val perms: List<String> = emptyList(),   // صلاحيات إضافية بيديها المدير للموظف (مفاتيح Perm.all). إضافة جديدة، النسخ القديمة بتتجاهلها
-    val approvalPin: String = ""            // كود موافقة المدير (منفصل عن كود الدخول). فاضي = بيستخدم كود الدخول
+    val approvalPin: String = "",           // كود موافقة المدير (منفصل عن كود الدخول). فاضي = بيستخدم كود الدخول
+    val discountLimit: Double = 0.0         // أقصى خصم على السطر بالجنيه من غير موافقة شخص تاني. صفر = مفيش حد
 )
 
 /** كل الصلاحيات اللي المدير يقدر يدّيها لموظف. المدير نفسه معاه كلها دايمًا. */
@@ -315,6 +316,7 @@ object Perm {
         "gold.price" to "تعديل سعر جرام الذهب",
         "gold.waste" to "تسجيل هالك الذهب بالجرام",
         "price.tier" to "تغيير شريحة سعر العميل (فني/مقاول)",
+        "approve.other" to "الموافقة على استثناء شخص تاني (خصم فوق الحد وغيره)",
         "cheque" to "الدفع بشيك",
         "serial.report" to "سجل السيريال والضمان",
         "workorder.close" to "إقفال أوامر الشغل",
@@ -984,6 +986,21 @@ data class DeliveryOrder(
     val open: Boolean get() = status != "delivered" && status != "returned"
 }
 
+/** سجل الاستثناءات: كل حركة عدّت بقرار شخص تاني — مين طلب، مين وافق، القيمة قبل وبعد، والسبب.
+ *  سجل زيادة مش بديل: حقول overrideBy اللي على المستندات بتفضل زي ما هي. */
+@Serializable
+data class ExceptionLog(
+    val id: Long = 0,
+    val ts: String = "",
+    val kind: String = "other",      // discount | stock | return | draft_takeover | shift_diff | other
+    val askedBy: String = "",        // مين طلب الاستثناء
+    val approvedBy: String = "",     // مين وافق (فاضي = نفّذ من غير موافقة، لعدم وجود شخص عنده التيك)
+    val before: Double = 0.0,        // القيمة قبل
+    val after: Double = 0.0,         // القيمة بعد
+    val reason: String = "",
+    val doc: String = ""             // رقم الفاتورة/المستند لو موجود
+)
+
 @Serializable
 data class Db(
     val version: Int = 1,
@@ -994,6 +1011,8 @@ data class Db(
     val settings: Settings = Settings(),
     val users: List<User> = emptyList(),
     val offers: List<Offer> = emptyList(),
+    val exceptions: List<ExceptionLog> = emptyList(),
+    val nextExc: Long = 1,
     val txns: List<Txn> = emptyList(),
     val nextTxn: Long = 1,
     val suppliers: List<Supplier> = emptyList(),

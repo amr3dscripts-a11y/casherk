@@ -26,18 +26,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: CI memory settings (build agent has 16 GB; gradle.properties is tuned for the shop PC)
-        shell: pwsh
+        shell: powershell
         run: |
           $lines = Get-Content gradle.properties | Where-Object { $_ -notmatch '^\s*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs)\s*=' }
           $lines += 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g'
           $lines += 'kotlin.daemon.jvmargs=-Xmx6g'
-          Set-Content -Path gradle.properties -Value $lines -Encoding utf8
+          # PS 5.1 writes a BOM with utf8, and a BOM breaks gradle.properties — write UTF-8 without BOM
+          [System.IO.File]::WriteAllLines((Resolve-Path gradle.properties), $lines, (New-Object System.Text.UTF8Encoding($false)))
 
       # jpackage محتاج WiX Toolset 3 عشان يعمل msi/exe (وثائق Oracle: «WiX 3.0 or later is required»).
       # صورة جيت هاب فيها WiX جاهز، فالخطوة دي بتتخطى عليها. على جهاز شخصي بتنزّله من المصدر الرسمي.
       # مابتطلبش صلاحية أدمن: فك ضغط + إضافة للمسار في الـjob بس (مفيش تسطيب على النظام).
       - name: WiX Toolset 3 (skip if present)
-        shell: pwsh
+        shell: powershell
         run: |
           $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
           if ($candle) { Write-Host "WiX already present: $($candle.Source)"; exit 0 }
@@ -46,16 +47,9 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile $zip -UseBasicParsing
           Expand-Archive -Path $zip -DestinationPath $dir -Force
           if (-not (Test-Path (Join-Path $dir "candle.exe"))) { Write-Error "WiX extract failed — candle.exe مش موجود في $dir"; exit 1 }
-          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          Add-Content -Path $env:GITHUB_PATH -Value $dir -Encoding ascii
           Write-Host "WiX installed to $dir and added to PATH"
 
-      # gh مش موجود على أي جهاز شخصي (موجود على صورة جيت هاب بس). بنقولها بكلام واضح بدل فشل غامض.
-      - name: gh CLI (needed by the test-build attach step)
-        shell: pwsh
-        run: |
-          if (Get-Command gh -ErrorAction SilentlyContinue) { Write-Host "gh present"; exit 0 }
-          Write-Error "gh CLI مش موجود على الجهاز. سطّبه بـ: winget install --id GitHub.cli -e  (وبعدها افتح شل جديد)"
-          exit 1
 
       - uses: actions/setup-java@v4
         with:
@@ -67,7 +61,7 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Add Google client (optional, from repo secrets)
-        shell: pwsh
+        shell: powershell
         env:
           GID: ${{ secrets.CASHERK }}
           GSEC: ${{ secrets.CASHERK2 }}
@@ -80,10 +74,10 @@ jobs:
 
       - name: Build flags
         id: flags
-        shell: pwsh
+        shell: powershell
         run: |
-          if ("${{ inputs.testBuild }}" -eq "true") { "EXTRA=-PtestBuild=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
-          else { "EXTRA=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          if ("${{ inputs.testBuild }}" -eq "true") { Add-Content -Path $env:GITHUB_ENV -Value "EXTRA=-PtestBuild=true" -Encoding ascii }
+          else { Add-Content -Path $env:GITHUB_ENV -Value "EXTRA=" -Encoding ascii }
 
       - name: Run tests
         run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
@@ -96,7 +90,7 @@ jobs:
       # مفيش أي نشر: لا casherk-releases ولا latest.json ولا إصدار عام — الريبو خاص ومحدش بيشوفه غير صاحبه.
       - name: Attach test build to a private release (no publish, no latest.json)
         if: github.event_name == 'workflow_dispatch' && inputs.testBuild
-        shell: pwsh
+        shell: powershell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -106,7 +100,17 @@ jobs:
           $size = $exe.Length
           $tag = "build-" + "${{ github.sha }}".Substring(0,7)
           $notes = "نسخة اختبار (testBuild) من الكوميت ${{ github.sha }} — run ${{ github.run_number }}.`nمش موقّعة (no code signing).`nSHA256: $sha`nSize: $size bytes"
-          gh release create $tag $exe.FullName --repo ${{ github.repository }} --title "Odycash test build $tag" --notes $notes
+          # REST instead of gh: the runner then needs Git only (Invoke-WebRequest/RestMethod ship with PS 5)
+          $repo = "${{ github.repository }}"
+          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+          $rel = $null
+          try { $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $h } catch { $rel = $null }
+          if (-not $rel) {
+            $body = @{ tag_name = $tag; name = "Odycash test build $tag"; body = $notes; draft = $false } | ConvertTo-Json -Compress
+            $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $h -Body $body -ContentType "application/json"
+          }
+          $r = Invoke-WebRequest -Method Post -UseBasicParsing -Uri ("https://uploads.github.com/repos/$repo/releases/" + $rel.id + "/assets?name=" + $exe.Name) -Headers $h -InFile $exe.FullName -ContentType "application/octet-stream"
+          if ($r.StatusCode -ne 201) { Write-Error "asset upload failed: HTTP $($r.StatusCode)"; exit 1 }
           Write-Host "EXE_NAME=$($exe.Name)"
           Write-Host "EXE_SHA256=$sha"
           Write-Host "EXE_SIZE=$size"
@@ -115,7 +119,7 @@ jobs:
 
       - name: Show jpackage logs on failure
         if: failure()
-        shell: pwsh
+        shell: powershell
         run: |
           Get-ChildItem -Path build/compose/logs -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Host "===== $($_.FullName) ====="
@@ -124,7 +128,7 @@ jobs:
 
       - name: Publish release + latest.json (public releases repo)
         if: ${{ inputs.release }}
-        shell: pwsh
+        shell: powershell
         env:
           REL: ${{ secrets.RELEASE_TOKEN }}
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -137,8 +141,15 @@ jobs:
           cmd /c "git log -1 --pretty=%B > rel-notes.txt"
           $notes = (Get-Content -Raw -Encoding UTF8 rel-notes.txt).Trim()
           git clone https://x-access-token:$env:REL@github.com/amr3dscripts-a11y/casherk-releases.git rel
-          gh release create "v$env:VER" $exe.FullName --repo amr3dscripts-a11y/casherk-releases --title "Odycash $env:VER" --notes "$notes" --latest
-          @{ version = ${{ github.run_number }}; url = "https://github.com/amr3dscripts-a11y/casherk-releases/releases/download/v$env:VER/$($exe.Name)"; sha256 = $sha; size = $size; notes = $notes } | ConvertTo-Json | Set-Content rel\latest.json -Encoding UTF8
+          $repo2 = "amr3dscripts-a11y/casherk-releases"
+          $h2 = @{ Authorization = "Bearer $env:REL"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+          $tag2 = "v$env:VER"
+          $body2 = @{ tag_name = $tag2; name = "Odycash $env:VER"; body = $notes; draft = $false; prerelease = $false; make_latest = "true" } | ConvertTo-Json -Compress
+          $rel2 = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo2/releases" -Headers $h2 -Body $body2 -ContentType "application/json"
+          $r2 = Invoke-WebRequest -Method Post -UseBasicParsing -Uri ("https://uploads.github.com/repos/$repo2/releases/" + $rel2.id + "/assets?name=" + $exe.Name) -Headers $h2 -InFile $exe.FullName -ContentType "application/octet-stream"
+          if ($r2.StatusCode -ne 201) { Write-Error "release asset upload failed: HTTP $($r2.StatusCode)"; exit 1 }
+          $json = @{ version = ${{ github.run_number }}; url = "https://github.com/$repo2/releases/download/$tag2/$($exe.Name)"; sha256 = $sha; size = $size; notes = $notes } | ConvertTo-Json
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "rel\latest.json"), $json, (New-Object System.Text.UTF8Encoding($false)))
           cd rel
           git config user.email "ci@casherk.local"; git config user.name "casherk-ci"
           git add latest.json; git commit -m "v$env:VER" -q; git push -q

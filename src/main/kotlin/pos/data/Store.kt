@@ -1094,7 +1094,16 @@ class Store(val dir: File = dataDir()) {
     private fun heartbeatFile() = File(dir, "att-heartbeat.txt")
 
     fun writeHeartbeat() {
-        try { heartbeatFile().writeText(System.currentTimeMillis().toString()) } catch (_: Throwable) {}
+        // كتابة ذرية زي shop.json بالظبط: ملف مؤقت + fsync + ATOMIC_MOVE.
+        // قبل كده كانت writeText عادية، وقتل في نص الكتابة كان بيسيب ملف مقطوع →
+        // lastHeartbeat() ترجّع null → فترات الحضور تفضل «غير محسوم» بلا داعي.
+        try {
+            val tmp = File(dir, "att-heartbeat.tmp")
+            writeDurable(tmp, System.currentTimeMillis().toString())
+            java.nio.file.Files.move(tmp.toPath(), heartbeatFile().toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Throwable) {}
     }
 
     private fun lastHeartbeat(): LocalDateTime? = try {

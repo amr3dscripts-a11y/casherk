@@ -84,7 +84,8 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     // البلاطة القصيرة (110–150): نسخة مدمجة — سعر أصغر وصف مقاسات في سطر واحد، وسطر الرصيد هو الوحيد اللي بيتشال
     val compactTile = heightDp in 110 until 150
     // معطّل = مفيش حاجة تتباع فعلًا (الكارت اللي فيه علب ليه أزراره لوحده). الصنف اللي مابيتتبعش مخزون (مطعم/كافيه) مابيتقفلش بالكمية
-    val dead = have <= 0 && !item.hasPack && !item.noStock
+    // صنف اتعمل من الكاشير (tillCreated) مابيتعلمش «خلص» — الكاشير لسه عامله بإيده ورصيده صفر بحكم الإنشاء
+    val dead = have <= 0 && !item.hasPack && !item.noStock && !item.tillCreated
     // ثلاث حالات مختلفة الشكل، مش لون واحد لكل حاجة:
     //   hover = حدود برتقالية واضحة (مفيش تعبئة رمادية)
     //   focus الكيبورد = حدود غامقة أتخن، عشان تبان مختلفة عن الـhover
@@ -174,7 +175,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                 // البلاطة القصيرة أوي: سطر الرصيد بيتشال بدل ما يتقص، ويرجع أول ما الارتفاع يكفي
                 // سطر الرصيد/الشارة بيحتاج ٣٠dp زيادة على السعر: الكارت القصير بيشيله خالص
                 // بدل ما يتراكب مع السعر (كان بيحصل على 900×600)
-                if (!item.noStock && heightDp >= 150 && !compactTile) {
+                if (!item.noStock && !item.tillCreated && heightDp >= 150 && !compactTile) {
                     if (have <= 0 && !item.hasPack) {
                         Box(
                             Modifier.height(dp(30)).widthIn(min = dp(55)).clip(RoundedCornerShape(dp(9)))

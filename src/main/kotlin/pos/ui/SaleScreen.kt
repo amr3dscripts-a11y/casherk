@@ -894,10 +894,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             val longestChip = chips.maxOfOrNull { it.first.length } ?: 0
                             val gridFits = (maxWidth.value / 4f) >= (longestChip * 15f * sc * 0.55f + 18f * sc)
                             if (!gridFits) {
-                                Row(
-                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
-                                ) { chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) } }
+                                // صف واحد بيسكرول، وتلاشي على الحافتين يقول إن فيه باقي (مفيش شيب ثابت دلوقتي:
+                                // جرّبناه وخد ٤٠٪ من العمود وخلّى الباقي مقصوص — سايبينه للمصمم)
+                                Box(Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
+                                    ) { chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) } }
+                                    Box(Modifier.align(Alignment.CenterStart).width(dp(18)).height(dp(38))
+                                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.sand, Pal.sand.copy(alpha = 0f)))))
+                                    Box(Modifier.align(Alignment.CenterEnd).width(dp(18)).height(dp(38))
+                                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.sand.copy(alpha = 0f), Pal.sand))))
+                                }
                             } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                                 slots.chunked(4).forEach { r ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {

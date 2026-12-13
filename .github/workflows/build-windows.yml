@@ -141,6 +141,11 @@ jobs:
           cmd /c "git log -1 --pretty=%B > rel-notes.txt"
           $notes = (Get-Content -Raw -Encoding UTF8 rel-notes.txt).Trim()
           git clone https://x-access-token:$env:REL@github.com/amr3dscripts-a11y/casherk-releases.git rel
+          # فخ التحقق: Update.kt:118 بيتخطى التحقق بالكامل لو sha256 فاضي. فمنكتبش latest.json
+          # من غير هاش وحجم صالحين — الفشل هنا أرحم من نسخة بتتثبّت من غير تحقق.
+          if (-not $sha -or $sha.Length -ne 64) { Write-Error "sha256 غلط أو فاضي ($sha) — مفيش نشر ومفيش latest.json"; exit 1 }
+          if (-not $size -or [int64]$size -le 0) { Write-Error "حجم الملف غلط ($size) — مفيش نشر ومفيش latest.json"; exit 1 }
+          if ($notes -match "sha256:\s*$") { Write-Error "الملاحظات فيها سطر sha256 فاضي"; exit 1 }
           $repo2 = "amr3dscripts-a11y/casherk-releases"
           $h2 = @{ Authorization = "Bearer $env:REL"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
           $tag2 = "v$env:VER"

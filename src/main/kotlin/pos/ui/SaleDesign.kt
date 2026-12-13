@@ -306,6 +306,11 @@ fun SaleLineRow(
                 Text("+ إضافات", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (line.discount > 0.004) Text("خصم ${money(line.discount)} ج.م", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+            // K11: «قبل/بعد» على السطر — السعر قبل العرض مشطوب جنب اللي اتحاسب بيه
+            if (line.priceBefore > line.price + 0.004) Text(
+                "قبل ${money(line.priceBefore)} ج.م", color = Pal.ink2, fontSize = fs(14), fontFamily = Body,
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, maxLines = 1
+            )
         }
         Spacer(Modifier.width(dp(6)))
         Text(

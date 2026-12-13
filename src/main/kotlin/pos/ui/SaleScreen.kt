@@ -160,6 +160,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     /** بترجع true لو اتضاف فعلًا للفاتورة، عشان السكانر مايقولش «اتضاف» وهو مضافش */
     /** سعر الصنف حسب شريحة العميل المختارة (فني/مقاول ليهم سعرهم لو متسجل) */
     fun priceOf(it: Item): Double = store.priceFor(it, tier)
+    /** سعر القايمة قبل العرض/سعر الفئة — بيتكتب على السطر بس لو اتحاسب بأقل منه (K11: قبل/بعد) */
+    fun beforeOf(it: Item, charged: Double): Double = if (charged < it.salePrice - 0.004) it.salePrice else 0.0
 
     /** بتحفظ السلة على القرص دلوقتي (مسودة أو طاولة) وبترجع سبب الفشل أو null */
     fun persistCartNow(): String? {
@@ -187,7 +189,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         return commitCart {
             val i = cart.indexOfFirst { it.itemId == item.id && it.unit == 1 }
             if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + q)
-            else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord))
+            else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord, priceBefore = beforeOf(item, priceOf(item))))
         }
     }
     /** هل الصنف جهاز بيتطلب له سيريال؟ (نشاط بيسجل سيريالات + الصنف جهاز مش كابل أو سويتش) */
@@ -231,7 +233,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (item.mods.isNotEmpty()) { modsFor = item; modsUnit = u; modsPick = emptySet(); return false }
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
-        else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else priceOf(item), 1, u))
+        else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else priceOf(item), 1, u, priceBefore = beforeOf(item, if (u > 1) item.packSale else priceOf(item))))
         return true
     }
 
@@ -257,7 +259,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (left == 0) cart.removeAt(pi) else cart[pi] = cart[pi].copy(qty = left)
         val ki = cart.indexOfFirst { it.itemId == itemId && it.unit == item.perPack }
         if (ki >= 0) cart[ki] = cart[ki].copy(qty = cart[ki].qty + packs)
-        else cart.add(SaleLine(item.id, item.name, item.packSale, packs, item.perPack))
+        else cart.add(SaleLine(item.id, item.name, item.packSale, packs, item.perPack, priceBefore = beforeOf(item, item.packSale)))
     }
 
     /** الإضافة السريعة: صنف جديد من الكاشير — الاسم والباركود والسعر، وبيدخل السلة على طول */
@@ -391,7 +393,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             onDismissRequest = { modsFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "إضافة للفاتورة", onClick = {
-                    val line = SaleLine(mi.id, mi.name, if (modsUnit > 1) mi.packSale else mi.salePrice, 1, modsUnit, mods = chosen)
+                    val line = SaleLine(mi.id, mi.name, if (modsUnit > 1) mi.packSale else mi.salePrice, 1, modsUnit, mods = chosen, priceBefore = beforeOf(mi, if (modsUnit > 1) mi.packSale else mi.salePrice))
                     if (commitCart {
                             val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
                             if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
@@ -494,7 +496,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     else if (!vi.noStock && c.qty <= 0) toast("⚠️ «" + vi.name + " " + c.size + "/" + c.color + "» خلص من المخزون")
                     else if (!vi.noStock && left <= 0) toast("⚠️ مقاس " + c.size + " / " + c.color + " فاضل " + left + " بس — كله في السلة")
                     else {
-                        val line = SaleLine(vi.id, vi.name, cellPrice, 1, 1, size = c.size, color = c.color)
+                        val line = SaleLine(vi.id, vi.name, cellPrice, 1, 1, size = c.size, color = c.color, priceBefore = beforeOf(vi, cellPrice))
                         if (commitCart {
                                 val ex = cart.indexOfFirst { it.lineKey == line.lineKey }
                                 if (ex >= 0) cart[ex] = cart[ex].copy(qty = cart[ex].qty + 1) else cart.add(line)
@@ -544,7 +546,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     val sn = serialTxt.trim()
                     if (sn.isBlank()) toast("اكتب سيريال الجهاز الأول")
                     else {
-                        val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = listOf(sn))
+                        val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = listOf(sn), priceBefore = beforeOf(si, priceOf(si)))
                         if (commitCart { cart.add(line) }) {
                             store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
                             serialFor = null

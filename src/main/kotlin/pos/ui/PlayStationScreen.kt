@@ -421,7 +421,7 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
     var lines by remember { mutableStateOf(emptyList<SaleLine>()) }
     val sub = Math.round(lines.sumOf { it.price * it.qty } * 100.0) / 100.0
     val total = Math.round((sub + store.taxOnAmountAdd(sub)) * 100.0) / 100.0
-    val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
+    val all = store.itemsForCurrentType().filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
     val list = if (q.isBlank()) all else all.filter { it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true) }
     // المقاس جزء من السطر: شاي سنجل وشاي دبل سطرين مختلفين بسعرين
     fun add(it0: Item, sz: String = "", price: Double = it0.salePrice) {
@@ -545,7 +545,7 @@ internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String)
     // مين طلب الصنف: الجلسة كلها، أو لاعب معين (0 = الجلسة). بيحدد نصيبه لو حاسب لوحده
     var dPlayer by remember { mutableStateOf(0) }
     val playersNow = store.psPlayers(session)
-    val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
+    val all = store.itemsForCurrentType().filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
     val list = if (q.isBlank()) all else all.filter {
         it.name.contains(q.trim(), true) || it.barcode.contains(q.trim(), true)
     }

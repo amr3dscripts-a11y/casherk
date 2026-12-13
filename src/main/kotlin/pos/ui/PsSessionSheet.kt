@@ -217,7 +217,7 @@ fun PsSessionSheet(store: Store, user: User, session: PsSession, toast: (String)
                 // قايمة الكافيه بتفتح جوه الشيت نفسه — مفيش نافذة فوق نافذة
                 if (addOpen) {
                     Spacer(Modifier.height(dp(8)))
-                    val all = store.liveItems.filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
+                    val all = store.itemsForCurrentType().filter { it.salePrice > 0 }.sortedByDescending { it.soldCount }
                     val list = if (drinkQ.isBlank()) all else all.filter {
                         it.name.contains(drinkQ.trim(), true) || it.barcode.contains(drinkQ.trim(), true)
                     }

@@ -1424,6 +1424,8 @@ class Store(val dir: File = dataDir()) {
         // «عام» بيظهر في أي نشاط: لو الصنف متسجل عام مايتشالش من شاشة البيع لما المحل يكون نشاط معين
         return liveItems.filter { it.type.isBlank() || it.type == t || it.type == "general" }
     }
+    /** كام صنف ظاهر في الشاشة من غير نوع نشاط (قديم أو مش متحدد) — بيتعرض وعليه علامة «بلا نشاط» */
+    fun blankTypeCount(): Int = itemsForCurrentType().count { it.type.isBlank() }
     /** كام صنف مخفي عن النوع الحالي لأنه معمول في نوع تاني */
     fun itemsOfOtherTypes(): Int {
         val t = BusinessTypes.effective(db.settings)

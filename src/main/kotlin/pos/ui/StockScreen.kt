@@ -52,7 +52,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var gwWeight by remember { mutableStateOf("") }
     var gwReason by remember { mutableStateOf("") }
 
-    val all = store.liveItems
+    // قرار الوالد: شاشة المخزون والبحث بتعرض أصناف **النشاط الحالي** بس. الصنف اللي نوعه فاضي
+    // مايختفيش (بيتعرض وعليه «بلا نشاط»)، والفلتر عرض بس — مفيش أي كتابة على بيانات الأصناف.
+    val all = store.itemsForCurrentType()
+    val blankType = store.blankTypeCount()
+    val otherType = store.itemsOfOtherTypes()
     val shown = if (query.isBlank()) all else run {
         val q = query.trim()
         val base = searchItems(all, q, 200)
@@ -205,8 +209,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(6)))
         }
         // العنوان الفرعي بيتقصّر على الشاشة الضيقة بدل ما يتقطع بـ«...»
-        val sub = if (narrow) "${all.size} صنف · ${money(stockValue)} ج.م"
-                  else "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.showsWarehouse) " · المخزن ${money(whValue)} ج.م" else "")
+        val typeNote = (if (blankType > 0) " · $blankType بلا نشاط" else "") +
+            (if (otherType > 0) " · $otherType نشاط تاني مش ظاهرين" else "")
+        val sub = if (narrow) "${all.size} صنف · ${money(stockValue)} ج.م$typeNote"
+                  else "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.showsWarehouse) " · المخزن ${money(whValue)} ج.م" else "") + typeNote
         ScreenHeader("المخزون", sub) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
@@ -288,6 +294,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             Text(item.name, color = Pal.ink, fontSize = fs(if (narrow) 16 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)
+                            // صنف من غير نوع نشاط: ظاهر دايماً، وبيتعلم عشان صاحب المحل يحدده
+                            if (item.type.isBlank()) Pill("بلا نشاط", Pal.amber, Pal.amberSoft)
                             if (narrow) Text(item.code + (if (store.showGroups) " · " + item.group else ""), color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
                         }
                         if (!narrow) Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),

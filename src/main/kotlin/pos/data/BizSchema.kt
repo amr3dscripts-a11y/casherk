@@ -19,7 +19,10 @@ data class BizTypeSchema(
     val fields: List<String> = emptyList(),
     // النشاط ليه مخزون؟ الافتراضي أيوه. الذهب لأ: مالوش رصيد بالمعنى ده (عيار ووزن ومصنعية).
     // لما تقفل، كل تابات المخزون بتختفي من النشاط ده، ومفيش أي حساب بيفترض رصيد.
-    val stock: Boolean = true
+    val stock: Boolean = true,
+    // أقسام بتفسد: تاريخ الصلاحية إجباري على بند استلامها. أي قسم مش هنا = اختياري،
+    // والصنف من غير قسم = اختياري كمان. القايمة في الملف مش في الكود.
+    val perishable: List<String> = emptyList()
 )
 
 @Serializable
@@ -33,7 +36,8 @@ data class BizRule(
     val groups: List<String>,
     val tabs: Set<String>,
     val fields: Set<String> = emptySet(),
-    val stock: Boolean = true
+    val stock: Boolean = true,
+    val perishable: Set<String> = emptySet()
 )
 
 object BizSchema {
@@ -83,7 +87,7 @@ object BizSchema {
         // مفتاح المخزون: نشاط مالوش مخزون مابيشوفش تابات المخزون ولا الجرد ولا الراكد،
         // حتى لو كتبها في «common» — الشرط واحد ومكانه واحد.
         if (!t.stock) tabs = tabs - BizTabs.stockTabs
-        return BizRule(t.units.toSet(), t.groups, tabs, t.fields.toSet(), t.stock)
+        return BizRule(t.units.toSet(), t.groups, tabs, t.fields.toSet(), t.stock, t.perishable.toSet())
     }
 
     fun of(s: Settings): BizRule = of(BusinessTypes.effective(s))
@@ -92,6 +96,9 @@ object BizSchema {
     fun tabsOf(s: Settings): Set<String> = of(s).tabs
     /** الشرط الواحد اللي كل الشاشات والحسابات بتقراه: النشاط ليه مخزون؟ */
     fun stockOn(s: Settings): Boolean = of(s).stock
+
+    /** الأقسام اللي بتفسد في النشاط ده — الاستلام بيطلب تاريخ صلاحية لبندها بس */
+    fun perishableOf(s: Settings): Set<String> = of(s).perishable
 
     /** حقول شاشة الصنف المسموحة للنشاط ده — المقاسات مش لكل نشاط، والإضافات بتاعة المطعم والكافيه. */
     fun fieldsOf(s: Settings): Set<String> = of(s).fields

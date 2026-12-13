@@ -3533,9 +3533,17 @@ class Store(val dir: File = dataDir()) {
         val creditUse = if (isEmp(by)) 0.0 else creditUse0
         val real = lines.filter { it.units > 0 }
         // صلاحية الدفعة: لو مكتوبة لازم تكون تاريخ صح (وبتتحفظ على الطبقة عشان FEFO)
+        val perishable = pos.data.BizSchema.perishableOf(db.settings)
         real.forEach { l ->
-            val nm = db.items.firstOrNull { it.id == l.itemId }?.name ?: "صنف"
+            val it0 = db.items.firstOrNull { it.id == l.itemId }
+            val nm = it0?.name ?: "صنف"
             dateProblem(l.expiry, allowFuture = true, what = "صلاحية «$nm»")?.let { return it }
+            // الأقسام اللي بتفسد: التاريخ إجباري على الاستلام الجديد بس (الملف ٠٤ §٢.١).
+            // قسم مش في القايمة، أو صنف من غير قسم = اختياري ومفيش رفض.
+            val grp = it0?.group ?: ""
+            if (l.expiry.isBlank() && grp.isNotBlank() && grp in perishable) {
+                return "قسم «$grp» بيطلب تاريخ صلاحية — بند «$nm» من غير تاريخ"
+            }
         }
         if (real.isEmpty()) return "ضيف صنف وكمية"
         val total = real.sumOf { it.total }

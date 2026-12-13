@@ -56,3 +56,28 @@ mkdir -p $RD && cp -a <fixture>/MobileShopPOS $RD/
 
 ## إحداثيات درج «القائمة» بتتحرك بين التشغيلات
 درج القائمة (القائمة ☰) موضعه العمودي بيتغيّر من تشغيل لتشغيل (شريط الترخيص وشارة «أصناف راكدة» بيغيّروا ارتفاع الهيدر). **مفيش إحداثي ثابت لعناصره.** القاعدة: خد لقطة للدرج مفتوح في نفس التشغيل، وحدّد الصف من اللقطة؛ ولو ضغطت على إحداثي محفوظ من تشغيل قديم، الضغطة بتضيع في صمت.
+
+## biz-schema.json على الـclasspath: التست بيقرا نسخة قديمة ويكدب
+`BizSchema` بيقرا `/biz-schema.json` من الـclasspath. في التشغيل المحلي (مش Gradle) لو النسخة اللي في `build/resources/main`
+جاية قبل `src/main/resources`، التست بيشتغل على مخطط قديم — والتست بتاع قاعدة جديدة **يفشل** أو **يعدّي** على غير الحقيقة.
+حصل فعلًا مع `perishable`: `ExpiryRequiredTest` رفض يقبل التاريخ الناقص لأن القايمة مكانتش موجودة في النسخة القديمة.
+**القاعدة:** قبل أي تشغيل تست محلي بيقيس حاجة في المخطط، حط `src/main/resources` (أو نسخة منه) **أول** حاجة على الـclasspath:
+`TCP="/tmp/res:/tmp/tout:..."` بعد `cp src/main/resources/biz-schema.json /tmp/res/`.
+
+## الرنر المحلي الكامل (بديل CI لما جيت هاب يقع)
+الملف: `/tmp/alltests.sh` — بيبني المين كامل (pass1 + pass2) وبعدها بيترجم **كل** ملفات التست (٦١ ملف) وبيشغّلهم بمشغّل JUnit Platform (نفس اللي Gradle بيستخدمه)، مش بالـreflection.
+
+الاستخدام (٤ خطوات، كل واحدة في استدعاء لوحدها عشان الوقت):
+```
+bash /tmp/alltests.sh <worktree> <out-dir> main1
+bash /tmp/alltests.sh <worktree> <out-dir> main2
+bash /tmp/alltests.sh <worktree> <out-dir> tests
+bash /tmp/alltests.sh <worktree> <out-dir> run
+```
+٣ حاجات لو نقصت التستات بتفشل أو النتيجة بتكدب:
+1. `-Xfriend-paths=<out>` على ترجمة التست — من غيره التستات اللي بتقرا `internal` (زي `Licence.phase` و`resetForTest`) مابتترجمش.
+2. `<worktree>/src/main/resources` **أول** حاجة على الـclasspath — من غيره `biz-schema.json` بيجي من نسخة قديمة.
+3. `-Dfile.encoding=UTF-8` — من غيره رسائل الفشل العربية بتطلع `????` ومش بتتقري.
+4. `POS_TEST_SHOP=/nonexistent/...` — `RestoreTest` بيتخطى لما المسار مش موجود (زي CI). لو على الجهاز محل تجربة في `/tmp/ps1` التست بيشتغل بجد وممكن يفشل.
+
+**إثبات التكافؤ (١٣-١٢-٢٠٢٦، الكوميت d9653d5):** الرنر المحلي طلع **311 تست، 309 نجحوا، 2 فشلوا** — نفس رقم CI بالحرف (`311 tests completed, 2 failed`) ونفس التستين ونفس الرسايل.

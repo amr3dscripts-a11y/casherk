@@ -61,17 +61,36 @@ class IsolationTest {
     @Test fun commonScreensReachEveryActivity() {
         BusinessTypes.all.forEach { t ->
             val tabs = BizSchema.of(t.id).tabs
-            val must = if (t.id == "general") BizTabs.common - "offers" else BizTabs.common
+            // مفتاح المخزون (ملف ٠٦): النشاط اللي مالوش مخزون مابيشوفش تابات المخزون — الاستثناء صريح هنا
+            var must = BizTabs.common
+            if (t.id == "general") must = must - "offers"
+            if (!BizSchema.of(t.id).stock) must = must - BizTabs.stockTabs
             val missing = must.filter { it !in tabs }
             assertTrue(missing.isEmpty(), "نشاط ${t.id} ناقصه شاشات مشتركة: $missing")
             if (t.id == "general") assertFalse("offers" in tabs, "«عام» من غير عروض زي ما هو مكتوب")
         }
     }
 
+    // مفتاح المخزون (ملف ٠٦): تأكيدين بالاسم على السلوك نفسه، من غير أي حساب استثناء —
+    // عشان لو قاعدة الاستثناء في of() اتغيّرت، التست يمسكها بدل ما يحسبها بنفس الطريقة.
+    @Test fun goldShowsNoStockTab() {
+        assertTrue(BizTabs.stockTabs.isNotEmpty(), "قايمة تابات المخزون فاضية — التأكيد تحت هيبقى فاضي")
+        val tabs = BizSchema.of("gold").tabs
+        BizTabs.stockTabs.forEach { assertTrue(it !in tabs, "الذهب مالوش «$it»") }
+    }
+
+    @Test fun supermarketShowsEveryStockTab() {
+        assertTrue(BizTabs.stockTabs.isNotEmpty(), "قايمة تابات المخزون فاضية — التأكيد تحت هيبقى فاضي")
+        val tabs = BizSchema.of("super").tabs
+        BizTabs.stockTabs.forEach { assertTrue(it in tabs, "السوبر ماركت لازم يشوف «$it»") }
+    }
+
     // ٤) الكود والملف متطابقين: قسم النشاط في Kotlin لازم يساوي الشاشات اللي الملف بيديها
     @Test fun codeAndFileAgreeOnEveryActivity() {
         BusinessTypes.all.forEach { t ->
-            assertEquals(BizSchema.of(t.id).tabs, t.sections, "نشاط ${t.id}: الكود والملف مختلفين")
+            // تابات المخزون بتتشال في of() لما النشاط مالوش مخزون — فالمقارنة بتشيلها من طرف الكود كمان
+            val expected = if (BizSchema.of(t.id).stock) t.sections else t.sections - BizTabs.stockTabs
+            assertEquals(BizSchema.of(t.id).tabs, expected, "نشاط ${t.id}: الكود والملف مختلفين")
         }
     }
 

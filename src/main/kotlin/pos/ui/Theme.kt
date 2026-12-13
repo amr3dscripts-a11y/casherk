@@ -314,7 +314,12 @@ private fun AutoDialog(
     val w = minOf(dp(width), maxW)
     androidx.compose.runtime.DisposableEffect(Unit) {
         DialogLayer.depth += 1
-        onDispose { DialogLayer.depth = (DialogLayer.depth - 1).coerceAtLeast(0) }
+        // النافذة وهي بتتشال: لو لوحة الأرقام كانت مفتوحة على حقل جواها، الحقل ده بيختفي معاها.
+        // من غير التصفير ده اللوحة بتفضل شغالة على حقل ميت وبتترسم فوق النافذة اللي بعدها (شوفناها فوق تقرير الاسترجاع).
+        onDispose {
+            DialogLayer.depth = (DialogLayer.depth - 1).coerceAtLeast(0)
+            if (Kb.active != null) Kb.active = null
+        }
     }
     androidx.compose.ui.window.Popup(
         alignment = Alignment.Center,
@@ -450,7 +455,12 @@ fun BigField(
     // كل حقل بيقدر ياخد الفوكس بنفسه لما تدوس عليه — قبل كده كان فيه حالات الدوسة مش بتنقل الفوكس
     // (خصوصًا خانة الكود في تسجيل الدخول) فالكتابة تروح لحقل تاني أو تضيع خالص
     val ownFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.DisposableEffect(kbId) { onDispose { FieldFocus.set(kbId, false) } }
+    androidx.compose.runtime.DisposableEffect(kbId) { onDispose {
+        FieldFocus.set(kbId, false)
+        // الحقل اختفى من الشاشة (نافذة اتقفلت أو تاب اتغيّر): لوحة الأرقام بتاعته تتقفل معاه،
+        // وإلا تفضل مفتوحة على حقل مش موجود وتترسم فوق اللي بعده
+        if (Kb.active?.id == kbId) Kb.active = null
+    } }
     val focusTarget = focusRequester ?: ownFocus
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
     val fieldShape = shape ?: RoundedCornerShape(dp(14))

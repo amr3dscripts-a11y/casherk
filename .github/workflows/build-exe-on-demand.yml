@@ -39,6 +39,30 @@ jobs:
           $lines += 'kotlin.daemon.jvmargs=-Xmx6g'
           Set-Content -Path gradle.properties -Value $lines -Encoding utf8
 
+      # jpackage محتاج WiX Toolset 3 عشان يعمل msi/exe (وثائق Oracle: «WiX 3.0 or later is required»).
+      # صورة جيت هاب فيها WiX جاهز، فالخطوة دي بتتخطى عليها. على جهاز شخصي بتنزّله من المصدر الرسمي.
+      # مابتطلبش صلاحية أدمن: فك ضغط + إضافة للمسار في الـjob بس (مفيش تسطيب على النظام).
+      - name: WiX Toolset 3 (skip if present)
+        shell: pwsh
+        run: |
+          $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
+          if ($candle) { Write-Host "WiX already present: $($candle.Source)"; exit 0 }
+          $zip = Join-Path $env:RUNNER_TEMP "wix314-binaries.zip"
+          $dir = Join-Path $env:RUNNER_TEMP "wix314"
+          Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile $zip -UseBasicParsing
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          if (-not (Test-Path (Join-Path $dir "candle.exe"))) { Write-Error "WiX extract failed — candle.exe مش موجود في $dir"; exit 1 }
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          Write-Host "WiX installed to $dir and added to PATH"
+
+      # gh مش موجود على أي جهاز شخصي (موجود على صورة جيت هاب بس). بنقولها بكلام واضح بدل فشل غامض.
+      - name: gh CLI (needed by the draft-release step)
+        shell: pwsh
+        run: |
+          if (Get-Command gh -ErrorAction SilentlyContinue) { Write-Host "gh present"; exit 0 }
+          Write-Error "gh CLI مش موجود على الجهاز. سطّبه بـ: winget install --id GitHub.cli -e  (وبعدها افتح شل جديد)"
+          exit 1
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

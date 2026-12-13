@@ -327,7 +327,18 @@ object Receipt {
         y += 52 + 22
         if (bw > 0) centerText(inv.id.toString(), y, f(17f, false))
         y += 30
-        centerText("الاستبدال أو الإرجاع خلال ${opts.returnDays} يوم بفاتورة الشراء", y, f(19f, false)); y += 26
+        if (opts.returnDays <= 0) {
+            centerText("مفيش استبدال ولا إرجاع", y, f(19f, false)); y += 26
+        } else {
+            centerText("الاستبدال أو الإرجاع خلال ${opts.returnDays} يوم بفاتورة الشراء", y, f(19f, false)); y += 26
+            if (opts.returnDaysDefective > 0) { centerText("والمعيب خلال ${opts.returnDaysDefective} يوم", y, f(16f, false)); y += 22 }
+        }
+        // الاستثناءات: سطر قصير يعرف العميل قبل ما يشتري
+        val exc = buildList {
+            if (opts.excludeUnderwear) add("الملابس الداخلية")
+            if (opts.excludeWeddingDress) add("فستان الزفاف لو الغلاف اتشال")
+        }
+        if (exc.isNotEmpty() && opts.returnDays > 0) { centerText("مفيش استبدال: " + exc.joinToString(" و"), y, f(15f, false)); y += 20 }
         y += 6
         doubleRule(y); y += 30
         }

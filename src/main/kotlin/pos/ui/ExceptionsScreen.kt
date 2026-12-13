@@ -79,8 +79,12 @@ fun ExceptionsScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(dp(18), 0.dp)) {
-        ScreenHeader("الاستثناءات", if (total == 0) "مفيش استثناءات في الفترة دي" else "$total استثناء · الأحدث الأول") {
-            Text("بيظهر " + rows.size + " من " + total, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+        ScreenHeader("الاستثناءات", "") {
+            Text(
+                if (total == 0) "مفيش استثناءات في الفترة دي"
+                else "$total استثناء · الأحدث الأول · بيظهر " + rows.size,
+                color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+            )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
             DropChip("الفترة: " + dateName) { pick = "date" }

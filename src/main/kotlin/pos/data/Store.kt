@@ -3326,7 +3326,10 @@ class Store(val dir: File = dataDir()) {
     }
 
     /** مدة المرتجع بالأيام (إعداد واحد للإيصال وشاشة المرتجع) */
-    fun returnDays(): Int = db.settings.returnDays.coerceIn(1, 365)
+    /** مدة المرتجع بالأيام. صفر = الاستبدال والإرجاع مقفولين (مش «يوم واحد») */
+    fun returnDays(): Int = db.settings.returnDays.coerceIn(0, 365)
+    fun returnsClosed(): Boolean = returnDays() == 0
+    fun returnDaysDefective(): Int = db.settings.returnDaysDefective.coerceIn(0, 365)
 
     /** يوم العمل: قبل ساعة قفل اليوم لسه على يوم أمس، والوردية المفتوحة بتمسك يومها */
     fun workDay(): String {
@@ -5474,7 +5477,7 @@ class Store(val dir: File = dataDir()) {
      * الشاشة بتطلب صفحة صفحة، فالسجل مايتحمّلش كله في الذاكرة ولا بيترسم مرة واحدة.
      */
     fun exceptionPage(kind: String = "", fromTs: String = "", toTs: String = "", offset: Int = 0, limit: Int = 60): Pair<List<ExceptionLog>, Int> {
-        val hit = db.exceptions.asReversed().filter {
+        val hit = db.exceptions.sortedByDescending { it.ts }.filter {
             (kind.isBlank() || it.kind == kind) && (fromTs.isBlank() || it.ts >= fromTs) && (toTs.isBlank() || it.ts <= toTs)
         }
         return hit.drop(offset.coerceAtLeast(0)).take(limit.coerceAtLeast(1)) to hit.size
@@ -6467,7 +6470,8 @@ class Store(val dir: File = dataDir()) {
 
     /** المدة المسموحة للمرتجع: نفس مدة المرتجع في الإعدادات، وبعدها مفيش مرتجع */
     fun clothesReturnAgeProblem(days: Int): String? =
-        if (days > returnDays()) "عدّى " + returnDays() + " يوم على التيكيت ($days يوم) — مفيش مرتجع" else null
+        if (returnsClosed()) "الاستبدال والإرجاع مقفولين من الإعدادات — مفيش مرتجع"
+        else if (days > returnDays()) "عدّى " + returnDays() + " يوم على التيكيت ($days يوم) — مفيش مرتجع" else null
 
     /** تقفيل يوم الملابس: تيكيتات اليوم والفرق والمرتجعات والرصيد والاستبدال، وفواتير فيها مقاسات من غير تيكيت */
     fun clothesDayClose(day: String = reportDay()): ClothesDayClose {
@@ -6552,6 +6556,7 @@ class Store(val dir: File = dataDir()) {
         if (newLines.isEmpty()) return 0L to "اختار الأصناف الجديدة الأول"
         val days = daysSinceTs(inv.ts)
         var mgr = ""
+        if (returnsClosed()) return 0L to "الاستبدال والإرجاع مقفولين من الإعدادات"
         if (days > returnDays()) {
             val m = managerByApprovalPin(managerCode) ?: return 0L to "الاستبدال بعد ${returnDays()} يوم محتاج كود مدير"
             mgr = m.name

@@ -180,9 +180,22 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             Text("عدد الأيام اللي العميل يقدر يرجع فيها البضاعة بفاتورة الشراء. الرقم ده بيظهر على الإيصال وفي شاشة المرتجع — رقم واحد للاتنين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
             Spacer(Modifier.height(dp(10)))
             var rd by remember { mutableStateOf(store.returnDays().toString()) }
-            BigField(rd, { v -> rd = v.filter { it.isDigit() }.take(3); rd.toIntOrNull()?.let { d -> if (d in 1..365) store.updateSettings { st -> st.copy(returnDays = d) } } }, "عدد الأيام", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+            var rdd by remember { mutableStateOf(store.returnDaysDefective().toString()) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("السليم", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                BigField(rd, { v -> rd = v.filter { it.isDigit() }.take(3); rd.toIntOrNull()?.let { d -> if (d in 0..365) store.updateSettings { st -> st.copy(returnDays = d) } } }, "أيام السليم", Modifier.width(dp(170)), height = 54, keyboardNumbers = true)
+                Text("المعيب", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                BigField(rdd, { v -> rdd = v.filter { it.isDigit() }.take(3); rdd.toIntOrNull()?.let { d -> if (d in 0..365) store.updateSettings { st -> st.copy(returnDaysDefective = d) } } }, "أيام المعيب", Modifier.width(dp(170)), height = 54, keyboardNumbers = true)
+            }
             Spacer(Modifier.height(dp(10)))
-            Text("دلوقتي: ${store.returnDays()} يوم", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text(if (store.returnsClosed()) "دلوقتي: مفيش استبدال ولا إرجاع (صفر = مقفول)" else "دلوقتي: السليم ${store.returnDays()} يوم · المعيب ${store.returnDaysDefective()} يوم", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            Text("الاستثناءات (بتتكتب على الإيصال كسطر قصير):", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+            Spacer(Modifier.height(dp(6)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Chip("الملابس الداخلية مستثناة", store.db.settings.excludeUnderwear, { store.updateSettings { it.copy(excludeUnderwear = !it.excludeUnderwear) } })
+                Chip("فستان الزفاف لو الغلاف اتشال", store.db.settings.excludeWeddingDressIfOpened, { store.updateSettings { it.copy(excludeWeddingDressIfOpened = !it.excludeWeddingDressIfOpened) } })
+            }
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {

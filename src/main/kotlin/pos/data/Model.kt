@@ -462,6 +462,9 @@ data class Settings(
     val labelMm: Int = 40,                    // عرض ليبل الباركود بالمم
     val dayCloseHour: Int = -1,               // ساعة قفل اليوم: -1 = افتراضي حسب النشاط (٥ الصبح للبلايستيشن والكافيه، ٠ لغيره)
     val returnDays: Int = 14,                 // مدة المرتجع بالأيام: رقم واحد يظهر على الإيصال وفي شاشة المرتجع
+    val returnDaysDefective: Int = 30,        // مدة مرتجع المعيب بالأيام (رقم تاني جنب مدة السليم)
+    val excludeUnderwear: Boolean = true,     // استثناء الملابس الداخلية من الاستبدال
+    val excludeWeddingDressIfOpened: Boolean = true,  // استثناء فستان الزفاف لو الغلاف اتشال
     val changeWarnCap: Double = 200.0,        // سقف تحذيري للفكة المسجلة لكل كاشير في اليوم (المدير بيعدّله)
     val taxEnabled: Boolean = false,          // الضريبة اختيارية: مقفولة افتراضيًا، والمدير بيفعّلها
     val taxPct: Double = 0.0,                 // نسبة الضريبة %

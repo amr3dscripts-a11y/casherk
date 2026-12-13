@@ -18,7 +18,10 @@ data class PrintOpts(
     val footer: Boolean = true,
     val footerText: String = "",
     val subText: String = "",      // سطر تحت اسم المحل: تليفون المحل من الإعدادات
-    val returnDays: Int = 14,      // مدة المرتجع اللي تتطبع على الإيصال (نفس إعداد شاشة المرتجع)
+    val returnDays: Int = 14,      // مدة المرتجع اللي تتطبع على الإيصال (نفس إعداد شاشة المرتجع). صفر = مقفول
+    val returnDaysDefective: Int = 30,   // مدة مرتجع المعيب
+    val excludeUnderwear: Boolean = true,        // استثناء الملابس الداخلية
+    val excludeWeddingDress: Boolean = true,     // استثناء فستان الزفاف لو الغلاف اتشال
     val taxInclusive: Boolean = false // الضريبة شاملة جوه السعر ولا بتتضاف على الإجمالي (للطباعة بس)
 ) {
     /** عرض الصورة بالنقط — الورق مقاسه بالمم والطابعة 203 نقطة/بوصة */
@@ -43,6 +46,9 @@ data class PrintOpts(
             footerText = s.printFooterText,
             subText = s.shopPhone,
             returnDays = s.returnDays,
+            returnDaysDefective = s.returnDaysDefective,
+            excludeUnderwear = s.excludeUnderwear,
+            excludeWeddingDress = s.excludeWeddingDressIfOpened,
             taxInclusive = s.taxInclusive
         )
     }

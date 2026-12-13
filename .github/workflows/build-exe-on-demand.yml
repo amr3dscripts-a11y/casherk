@@ -16,6 +16,10 @@ on:
         description: 'نسخة معاينة (عنوان النافذة وشريط بيقولوا معاينة — مش للاستخدام في المحل)'
         type: boolean
         default: false
+      skipRelease:
+        description: 'بناء اختباري: من غير رفع artifact ومن غير مسودة release (الافتراضي false = زي ما هو)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # عشان نقدر نعلّق الـexe على draft release لما مساحة الـartifacts تخلص
@@ -79,6 +83,7 @@ jobs:
       # فالفشل هنا مش فشل بناء: بنكمل ونعلّق الملف على draft release بدالها.
       - name: Upload EXE artifact
         id: artifact
+        if: ${{ !inputs.skipRelease }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -89,7 +94,7 @@ jobs:
 
       # مساحة release assets مش بتتحسب من مساحة الـartifacts. draft بس — مش منشور ولا تاج إصدار.
       - name: Attach EXE to a draft release
-        if: always()
+        if: ${{ always() && !inputs.skipRelease }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -108,6 +113,7 @@ jobs:
       # مساحة الـartifacts بترجع «نجاح» من غير ما تخزن حاجة، فالبوابة دي هي اللي بتضمن
       # إن الملف موجود فعلًا على الـdraft release قبل ما نقول إن البناء خلص.
       - name: Verify the installer is attached
+        if: ${{ !inputs.skipRelease }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

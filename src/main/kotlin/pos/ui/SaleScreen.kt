@@ -81,6 +81,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showShortcuts by remember { mutableStateOf(false) }
     var showDiscount by remember { mutableStateOf(false) }
     var discountOff by remember { mutableStateOf(false) }   // المدير شال الخصم من الفاتورة دي
+    // الإضافة السريعة: باركود مجهول → مربع تلات خانات تحت السلة (وحوار فوق شريط الدفع لو اللوحة مضغوطة)
+    var qaOpen by remember { mutableStateOf(false) }
+    var qaName by remember { mutableStateOf("") }
+    var qaBarcode by remember { mutableStateOf("") }
+    var qaPrice by remember { mutableStateOf("") }
     var discLineKey by remember { mutableStateOf<String?>(null) }   // السطر اللي بنعدّل خصمه دلوقتي
     var selKey by remember { mutableStateOf<String?>(null) }  // السطر المختار للاختصارات
     var searchFocused by remember { mutableStateOf(false) }
@@ -104,7 +109,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var kbCols by remember { mutableStateOf(2) }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving ||
-        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow
+        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             try { searchFocus.requestFocus() } catch (_: Throwable) {}
@@ -139,7 +144,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     fun canTake(id: String, name: String, wantPieces: Int): Boolean {
         val it0 = itemOf(id)
         // صنف معمول في المحل (مطعم/كافيه) مابيتتبعش مخزون: يتاع بالكمية اللي عنده وبس
-        if (it0?.noStock == true) return true
+        // صنف اتعمل من الكاشير: بيتباع من غير فحص رصيد (نفس قاعدة البيع)
+        if (it0?.noStock == true || it0?.tillCreated == true) return true
         val have = stockOf(id)
         if (wantPieces <= have) return true
         val it = itemOf(id)
@@ -253,6 +259,23 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         else cart.add(SaleLine(item.id, item.name, item.packSale, packs, item.perPack))
     }
 
+    /** الإضافة السريعة: صنف جديد من الكاشير — الاسم والباركود والسعر، وبيدخل السلة على طول */
+    fun quickAddSubmit() {
+        if (!store.canTillAdd(user)) { toast("الإضافة السريعة مقفولة — المدير يقفلها أو يفتحها من الصلاحيات"); return }
+        val nm = qaName.trim()
+        val pr = qaPrice.trim().replace(",", ".").toDoubleOrNull()
+        if (nm.isBlank()) { toast("اكتب اسم الصنف"); return }
+        if (pr == null || pr <= 0) { toast("اكتب سعر صحيح"); return }
+        // القسم من آخر صنف، الوحدة قطعة، والتكلفة والصلاحية فاضيين — نص المواصفة C6
+        val grp = items.lastOrNull()?.group?.takeIf { it.isNotBlank() } ?: "أخرى"
+        val made = store.addItem(nm, grp, pr, 0.0, java.time.LocalDate.now().toString(), 0, 0, qaBarcode.trim(), tillCreated = true)
+        val ok = add(made)
+        if (ok) {
+            toast("اتسجل واتضاف: " + made.name)
+            qaOpen = false; qaName = ""; qaBarcode = ""; qaPrice = ""; query = ""
+        }
+    }
+
     /** باركود أو رقم ميزان أو اسم: اللي في الخانة يتنفذ على طول (Enter أو ضغطة السكانر) */
     fun scanEnter() {
         val q0 = query
@@ -265,7 +288,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             // مش باركود: نجرب الاسم — أول نتيجة في البحث
             val hit = searchItems(items, q0, 1).firstOrNull()
             if (hit != null) { val ok = add(hit); query = ""; if (ok) toast("اتضاف: ${hit.name}") }
-            else if (q0.trim().all { it.isDigit() } && q0.trim().length >= 6) toast("الباركود ده مش مسجل على أي صنف")
+            else if (q0.trim().all { it.isDigit() } && q0.trim().length >= 6) {
+                // باركود مجهول: نفتح الإضافة السريعة والباركود متعبّي، بدل رسالة توقف الكاشير
+                qaBarcode = q0.trim(); qaName = ""; qaPrice = ""; qaOpen = true; query = ""
+                toast("الباركود مش مسجل — اكتب الاسم والسعر واضغط Enter")
+            }
         }
     }
 
@@ -753,6 +780,16 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Text("اتشال: ${ul.name}", color = Pal.tealDeep, fontSize = fs(18), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
                         Text("تراجع ↩", color = Pal.tealDeep, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
+                }
+                // الإضافة السريعة جوه اللوحة — تحت السلة وفوق الإجمالي، بعيد عن البلاطات وشرايط الأقسام
+                if (qaOpen) {
+                    QuickAddBox(
+                        name = qaName, barcode = qaBarcode, price = qaPrice,
+                        onName = { qaName = it }, onBarcode = { qaBarcode = it }, onPrice = { qaPrice = it },
+                        onSubmit = { quickAddSubmit() },
+                        onCancel = { qaOpen = false }
+                    )
+                    Spacer(Modifier.height(dp(6)))
                 }
                 // فوق ١٫١: الإجمالي على زرار الدفع، والاختصارات (تعليق/خصم/مسح) في شاشة F1 —
                 // عشان شريط الدفع يفضل ملزوق في القاع وثابت من غير ما يتقطع
@@ -1380,6 +1417,39 @@ private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false,
             }
         }
     } }
+}
+
+/**
+ * الإضافة السريعة للباركود المجهول: تلات خانات بس — الاسم، الباركود، السعر.
+ * Enter أو الزرار بيعمل الصنف ويحطه في السلة. مفيش صور ولا خطوات زيادة.
+ */
+@Composable
+private fun QuickAddBox(
+    name: String, barcode: String, price: String,
+    onName: (String) -> Unit, onBarcode: (String) -> Unit, onPrice: (String) -> Unit,
+    onSubmit: () -> Unit, onCancel: () -> Unit,
+    compact: Boolean = false
+) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14)))
+            .background(Pal.amberSoft)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.amber), RoundedCornerShape(dp(14)))
+            .padding(horizontal = dp(12), vertical = dp(10)),
+        verticalArrangement = Arrangement.spacedBy(dp(8))
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("صنف جديد — إضافة سريعة", color = Pal.amber, fontSize = fs(if (compact) 17 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+            Box(Modifier.clip(RoundedCornerShape(dp(10))).clickable { onCancel() }.padding(horizontal = dp(8), vertical = dp(4))) {
+                Text("إلغاء ✕", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+            BigField(name, onName, "الاسم", Modifier.weight(1.5f), height = if (compact) 46 else 52, textSize = if (compact) 16 else 18, onEnter = onSubmit, kbIcon = false)
+            BigField(barcode, onBarcode, "الباركود", Modifier.weight(1.1f), height = if (compact) 46 else 52, keyboardNumbers = true, textSize = if (compact) 16 else 18, onEnter = onSubmit, kbIcon = false)
+            BigField(price, onPrice, "السعر", Modifier.weight(0.8f), height = if (compact) 46 else 52, keyboardNumbers = true, textSize = if (compact) 16 else 18, onEnter = onSubmit, kbIcon = false)
+        }
+        PrimaryBtn("أضف وبيع (Enter)", onSubmit, Modifier.fillMaxWidth(), height = if (compact) 46 else 52)
+    }
 }
 
 @Composable

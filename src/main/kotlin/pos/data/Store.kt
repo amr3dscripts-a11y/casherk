@@ -919,6 +919,9 @@ class Store(val dir: File = dataDir()) {
     /** كود مدير صح؟ بيرجع اسم المدير أو null. للفحص بس (من غير عدّ محاولات) — لإدخال الكود استخدم tryManagerPin */
     fun managerByPin(pin: String): User? = if (pin.isBlank()) null else db.users.firstOrNull { it.role == "manager" && Pins.verify(pin, it.pin) }
 
+    /** الإضافة السريعة من الكاشير: مسموحة افتراضيًا؛ المدير بيقفلها بمفتاح till.add.off */
+    fun canTillAdd(u: User?): Boolean = u == null || u.role == "manager" || "till.add.off" !in u.perms
+
     /** كود موافقة المدير: لو متسجل بيستخدمه، ولو فاضي بيرجع لكود الدخول */
     fun managerByApprovalPin(pin: String): User? {
         if (pin.isBlank()) return null
@@ -1618,7 +1621,7 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
-    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false): Item {
+    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false, tillCreated: Boolean = false): Item {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
@@ -1626,7 +1629,7 @@ class Store(val dir: File = dataDir()) {
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
             buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim(),
-            addedAt = today(), noStock = noStock
+            addedAt = today(), noStock = noStock, tillCreated = tillCreated
         )
         mutate { d -> d.copy(items = d.items + item, nextCode = d.nextCode + 1) }
         return item
@@ -5878,7 +5881,8 @@ class Store(val dir: File = dataDir()) {
         val need = LinkedHashMap<String, Int>()
         lines.forEach { l ->
             val it0 = db.items.firstOrNull { it.id == l.itemId } ?: return@forEach
-            if (it0.noStock) return@forEach
+            // صنف اتعمل من الكاشير (tillCreated) بيتاع من غير فحص رصيد — قاعدة C11 بشكل أضيق
+            if (it0.noStock || it0.tillCreated) return@forEach
             need[l.itemId] = (need[l.itemId] ?: 0) + l.pieces
         }
         need.forEach { (id, n) ->

@@ -64,8 +64,14 @@ fun cutShape(cut: Dp, corner: Dp = 14.dp, at: CutAt = CutAt.BottomLeft): Shape =
 fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, heightDp: Int = 138, onClick: (Int) -> Unit) {
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
-    // كارت أطول = خط أكبر جواه، عشان الكارت الكبير يبقى أسهل في القراءة والضرب، مش فراغ حوالين نفس الخط
-    val grow = (heightDp / 138f).coerceIn(1f, 1.35f)
+    // مقياس المرجع 1440×900 هو الأساس: اسم ٢٥ / سعر ٣٤ / «ج.م» ١٨ / سطر ١٦ عند كارت ٢٤٢.
+    // ولما الكارت يقصر (نافذة أصغر) الخط بيكبر وينقص مع الكارت، بس **ماينزلش تحت** المقاس اللي كان قبل كده
+    // (١٨/٣٠/١٥/١٤)، عشان الشاشة الصغيرة ماتبقاش أسوأ من الأول.
+    val k = (heightDp / 242f).coerceIn(0f, 1f)
+    val nameFs = Math.max(18, Math.round(25 * k))
+    val priceFs = Math.max(30, Math.round(34 * k))
+    val unitFs = Math.max(15, Math.round(18 * k))
+    val subFs = Math.max(14, Math.round(16 * k))
     // معطّل = مفيش حاجة تتباع فعلًا (الكارت اللي فيه علب ليه أزراره لوحده). الصنف اللي مابيتتبعش مخزون (مطعم/كافيه) مابيتقفلش بالكمية
     val dead = have <= 0 && !item.hasPack && !item.noStock
     // ثلاث حالات مختلفة الشكل، مش لون واحد لكل حاجة:
@@ -98,6 +104,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     Box(
         modifier
             .height(dp(heightDp))
+            .then(if (selected) Modifier.shadow(dp(10), shape, ambientColor = Pal.teal.copy(alpha = 0.45f), spotColor = Pal.teal.copy(alpha = 0.45f)) else Modifier)
             .clip(shape)
             .background(bg)
             .border(androidx.compose.foundation.BorderStroke(dp(ringW), ringC), shape)
@@ -109,9 +116,9 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             .padding(start = dp(16), end = dp(16), top = dp(if (shortTile) 7 else 12), bottom = dp(if (shortTile) 7 else 14))
     ) {
         Text(
-            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs((18 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body,
+            nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs(nameFs), fontWeight = FontWeight.Bold, fontFamily = Body,
             maxLines = when { heightDp >= 150 -> 3; heightDp >= 110 -> 2; else -> 1 },
-            overflow = TextOverflow.Ellipsis, lineHeight = fs((21 * grow).toInt()),
+            overflow = TextOverflow.Ellipsis, lineHeight = fs(nameFs + 4),
             modifier = Modifier.align(Alignment.TopStart)
         )
         if (item.hasPack) {
@@ -119,21 +126,37 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         } else {
             Column(Modifier.align(Alignment.BottomStart)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs((30 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs(priceFs), lineHeight = fs(if (shortTile) priceFs else priceFs + 4), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(5)))
-                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs((15 * grow).toInt()), fontFamily = Body)
+                    // الوحدة بتترفع ٤ نقط عن حرف الكارت في البلاطة القصيرة: الصناديق متحاذية من تحت،
+                    // وخط السعر الكبير نازل بمسافة أكبر، فالوحدة كانت بتتقص من تحت. الرفع ده مايلمسش المقاس العادي
+                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(unitFs), fontFamily = Body,
+                        modifier = if (shortTile) Modifier.padding(bottom = dp(4)) else Modifier)
                 }
                 Spacer(Modifier.height(dp(3)))
                 // الصنف اللي مابيتتبعش مخزون (معمول في المحل) مابيتكتبش تحته رصيد خالص — الكاشير مايقراهاش «خلص»
                 // البلاطة القصيرة أوي: سطر الرصيد بيتشال بدل ما يتقص، ويرجع أول ما الارتفاع يكفي
                 if (!item.noStock && heightDp >= 118) {
-                    if (item.low) {
+                    // الشارة الكاملة (ارتفاع ٣٠) بتحتاج مكان: في الكارت القصير بنكتب «خلص» نص أحمر بدلها
+                    // عشان سطر الشارة مايزاحمش السعر والاسم
+                    if (have <= 0 && !item.hasPack && heightDp >= 150) {
+                        Box(
+                            Modifier.height(dp(30)).widthIn(min = dp(55)).clip(RoundedCornerShape(dp(9)))
+                                .background(Pal.redSoft)
+                                .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(9))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("خلص", color = Pal.red, fontSize = fs(Math.max(15, subFs)), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                        }
+                    } else if (have <= 0 && !item.hasPack) {
+                        Text("خلص", color = Pal.red, fontSize = fs(subFs), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                    } else if (item.low) {
                         Text(
-                            if (have <= 0) "خلص من المخزون" else "باقي ${item.stockText(have)}",
-                            color = Pal.red, fontSize = fs((15 * grow).toInt()), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                            "باقي ${item.stockText(have)}",
+                            color = Pal.red, fontSize = fs(subFs), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
                         )
                     } else {
-                        Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs((14 * grow).toInt()), fontFamily = Body, maxLines = 1)
+                        Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs(subFs), fontFamily = Body, maxLines = 1)
                     }
                 }
             }

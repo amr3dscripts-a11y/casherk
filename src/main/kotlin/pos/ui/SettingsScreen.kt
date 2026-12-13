@@ -739,7 +739,10 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         ImportPickDialog(store, section, onClose = { pickFor = null }, onPicked = { file ->
             pickFor = null
             Thread {
-                val r = pos.data.ExcelImport.run(store, section, file, gatePin)
+                // لو الملف نسخة كاملة (فيه أكتر من قسم): استرجاع كامل — الإعدادات الأول، وكامل أو مرفوض.
+                // ملف قسم واحد بيفضل زي ما هو بالحرف.
+                val r = if (pos.data.ExcelImport.isFullBackup(file)) pos.data.ExcelImport.restoreAll(store, file, gatePin)
+                        else pos.data.ExcelImport.run(store, section, file, gatePin)
                 importResult = r
             }.start()
         })

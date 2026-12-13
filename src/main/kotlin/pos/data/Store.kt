@@ -187,6 +187,9 @@ class Store(val dir: File = dataDir()) {
     var db: Db by mutableStateOf(load())
         private set
 
+    /** يعيد قراءة shop.json من القرص — بيستخدمه الاسترجاع الكامل بعد ما يكتب الملف مرة واحدة */
+    fun reloadFromDisk() { db = load() }
+
     private fun hashUser(u: User): User {
         val withPin = if (u.pin.isBlank() || Pins.isHashed(u.pin)) u else u.copy(pin = Pins.new(u.pin))
         return if (withPin.approvalPin.isBlank() || Pins.isHashed(withPin.approvalPin)) withPin else withPin.copy(approvalPin = Pins.new(withPin.approvalPin))

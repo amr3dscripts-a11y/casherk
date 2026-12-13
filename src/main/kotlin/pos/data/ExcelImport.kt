@@ -186,6 +186,9 @@ object ExcelImport {
                 return@forEachIndexed
             }
             if (code.isNotBlank() && (db.items.any { it.code.equals(code, true) } || toAdd.any { it.code.equals(code, true) })) {
+                // الكود بيتولّد لكل محل لوحده، فاسترجاع محل في محل فيه أصناف بيصطدم.
+                // قبل كده كان بيتخطى في صمت — والمحل لازم يعرف الصنف اللي اتنط وليه.
+                issues += ImportIssue(rowNo, "الكود $code مستخدم بالفعل لصنف تاني، فالصف «$name» اتخطى")
                 skipped++; return@forEachIndexed
             }
             if (bc.isNotBlank()) {
@@ -770,6 +773,68 @@ object ExcelImport {
     }
 
     /** استيراد قسم. محتاج كود مدير — والمراجعة قبل ما الملف يتقرأ خالص. كود غلط = مفيش حاجة بتحصل. */
+    /** الملف ده نسخة كاملة (فيه أكتر من قسم) ولا ملف قسم واحد؟ */
+    fun isFullBackup(file: File): Boolean {
+        val names = sheetsOf(file)
+        val known = sheetBySection.values.filter { it in names }
+        return known.size >= 3
+    }
+
+    /**
+     * استرجاع كامل من نسخة واحدة: الإعدادات (ونوع النشاط) بتتطبق **الأول** قبل أي فلترة لأي قسم تاني،
+     * مهما كان ترتيب الأقسام. والاسترجاع **كامل أو مرفوض**: كل حاجة بتتنفّذ الأول على نسخة تجريبية من
+     * shop.json في مجلد مؤقت، ولو أي قسم اترفض (صف ٠) المتجر الحقيقي مابيتلمسش خالص.
+     * شبكة الأمان: لو الملف نشاطه مختلف عن محل **فيه بيانات بالفعل**، بنرفض قبل أي كتابة.
+     */
+    fun restoreAll(store: Store, file: File, managerPin: String): ImportResult {
+        val gate = store.managerGate(managerPin)
+        if (gate != null) return ImportResult("all", file.name, issues = listOf(ImportIssue(0, gate + " — مفيش حاجة اتستوردت، والملف ماتقريش.")))
+        val names = sheetsOf(file)
+        if (names.isEmpty()) return ImportResult("all", file.name, issues = listOf(ImportIssue(0, "الملف مش مقروء أو مفيش فيه صفحات — مفيش حاجة اتستوردت")))
+        if ("الإعدادات" !in names) return ImportResult("all", file.name, issues = listOf(ImportIssue(0,
+            "الملف ده مش نسخة كاملة (مفيش صفحة «الإعدادات») — استورد الأقسام واحد واحد، أو استخدم ملف النسخة الكاملة")))
+        // ترتيب الاسترجاع: الهوية الأول، وبعدها البيانات
+        val order = listOf("settings", "items", "customers", "suppliers", "invoices", "purchases", "returns",
+            "expenses", "debts", "wastes", "shifts", "cashtakes")
+        val sections = order.filter { sec -> sheetBySection[sec]?.let { it in names } ?: false }
+        if (sections.isEmpty()) return ImportResult("all", file.name, issues = listOf(ImportIssue(0, "الملف فيه الإعدادات بس — مفيش أقسام بيانات")))
+        // نسخة تجريبية: نفس shop.json في مجلد مؤقت، فالمتجر الحقيقي مايتلمسش لو حاجة وقعت
+        val tmp = runCatching { java.nio.file.Files.createTempDirectory("restore-trial").toFile() }.getOrNull()
+            ?: return ImportResult("all", file.name, issues = listOf(ImportIssue(0, "معرفتش أجهّز نسخة تجريبية للاسترجاع")))
+        try {
+            File(store.dir, "shop.json").takeIf { it.exists() }?.copyTo(File(tmp, "shop.json"), overwrite = true)
+            val trial = Store(tmp)
+            val results = sections.map { sec -> run(trial, sec, file, managerPin) }
+            // صفحة موجودة وفاضية = مفيش بيانات، مش فشل. أي رفض تاني = فشل
+            fun isEmptySheet(r: ImportResult) = r.issues.size == 1 && r.issues[0].row == 0 && r.issues[0].text.contains("فاضية")
+            val refused = results.filter { r -> r.issues.any { it.row == 0 } && !isEmptySheet(r) }
+            if (refused.isNotEmpty()) {
+                // المتجر الحقيقي زي ما هو — بنرجع الأسباب كلها
+                return ImportResult("all", file.name, added = 0, skipped = 0,
+                    issues = refused.flatMap { r -> r.issues.map { i -> if (i.row == 0) ImportIssue(0, "قسم ${sectionTitle(r.section)}: ${i.text}") else i } },
+                    notes = listOf("مفيش حاجة اتستوردت — الاسترجاع كامل أو مرفوض."))
+            }
+            val activityFile = BusinessTypes.effective(trial.db.settings)
+            val activityNow = BusinessTypes.effective(store.db.settings)
+            val shopHasData = store.db.items.isNotEmpty() || store.db.invoices.isNotEmpty() || store.db.customers.isNotEmpty()
+            if (shopHasData && activityFile != activityNow) {
+                return ImportResult("all", file.name, issues = listOf(ImportIssue(0,
+                    "النسخة دي لنشاط «${BusinessTypes.of(activityFile).label}» والمحل نشاطه «${BusinessTypes.of(activityNow).label}» وفيه بيانات بالفعل — " +
+                        "الاسترجاع مرفوض قبل أي كتابة. رجّع النسخة على محل فاضي، أو استخدم نسخة من نفس النشاط.")))
+            }
+            // كله عدّى على النسخة التجريبية: نطبّقه على الحقيقي مرة واحدة
+            File(tmp, "shop.json").copyTo(File(store.dir, "shop.json"), overwrite = true)
+            store.reloadFromDisk()
+            return ImportResult("all", file.name,
+                added = results.sumOf { it.added }, skipped = results.sumOf { it.skipped },
+                issues = results.flatMap { r -> r.issues.filter { it.row != 0 }.map { i -> ImportIssue(i.row, "قسم ${sectionTitle(r.section)}: ${i.text}", i.itemId, i.itemName) } },
+                notes = results.flatMap { it.notes } + listOf("الاسترجاع خلص كامل: ${results.size} قسم، والإعدادات اتطبقت الأول."),
+                updated = results.sumOf { it.updated })
+        } finally {
+            runCatching { File(tmp, "shop.json").delete(); tmp.delete() }
+        }
+    }
+
     fun run(store: Store, section: String, file: File, managerPin: String): ImportResult {
         val gate = store.managerGate(managerPin)
         if (gate != null) return ImportResult(section, file.name, issues = listOf(ImportIssue(0, gate + " — مفيش حاجة اتستوردت، والملف ماتقريش.")))

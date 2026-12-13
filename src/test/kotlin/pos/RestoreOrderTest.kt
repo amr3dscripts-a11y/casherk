@@ -1,0 +1,68 @@
+package pos
+
+import pos.data.*
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * الاسترجاع من ملف تصدير حقيقي: محل عنده صنف بالكيلو وفاتورة عليه، نصدّر الأقسام ونستوردها
+ * في محل فاضي. لازم الاسترجاع يكمّل من غير ما يرفض قسم.
+ *
+ * العيب اللي التست ده بيمسكه (RestoreTest.fullRoundTrip بيفشل عليه على جهاز فيه محل تجربة):
+ * قسم «الأصناف» بيتفلتر بوحدات **النشاط الحالي للمحل الفاضي**، وقسم «الإعدادات» بييجي آخر واحد.
+ * فالأصناف اللي بالكيلو بتتخطى، وبعدها الفواتير بتترفض «أصناف مش موجودة» — يعني استرجاع ناقص صامت.
+ */
+class RestoreOrderTest {
+
+    private fun store(): Store = Store(Files.createTempDirectory("restore-order").toFile())
+    private fun manager(s: Store) = User("m1", "مدير", "manager", "1111", "manager").also { s.upsertUser(it) }
+
+    /** محل مصدر: سوبر ماركت فيه صنف بالكيلو وصنف بالقطعة، وفاتورة على الاتنين */
+    private fun source(): Store {
+        val s = store()
+        s.updateSettings { it.copy(businessType = "super") }
+        val m = manager(s)
+        s.startShift(m, 5000.0)
+        val tomato = s.addItem("طماطم", "خضار وفاكهة", 12.0, 8.0, "", 0, 2)
+        s.upsertItem(s.db.items.first { it.id == tomato.id }.copy(unitType = "kg"))
+        val rice = s.addItem("رز", "بقالة جافة", 30.0, 25.0, "", 0, 2)
+        s.receiveGoods(listOf(GoodsLine(tomato.id, 10, 1, 8.0, expiry = "2027-01-01"),
+            GoodsLine(rice.id, 10, 1, 25.0)), "مورد", "", Pay.OUTSIDE, m)
+        s.sell(listOf(SaleLine(tomato.id, tomato.name, 12.0, 2), SaleLine(rice.id, rice.name, 30.0, 1)), m, null, Pay.CASH, 100.0)
+        return s
+    }
+
+    @Test fun aFullBackupRestoresInOneGoWithSettingsFirst() {
+        val a = source()
+        val b = store()
+        manager(b)
+        val file = ExcelExport.saveAll(a, "1111") ?: error("التصدير الكامل فشل")
+        val r = ExcelImport.restoreAll(b, file, "1111")
+        assertTrue(r.issues.none { it.row == 0 }, "الاسترجاع اترفض: ${r.issues.filter { it.row == 0 }.map { it.text }}")
+        assertEquals(a.db.items.size, b.db.items.size, "عدد الأصناف بعد الاسترجاع — المتخطى: ${r.issues.map { it.text }}")
+        assertEquals(a.db.invoices.count { it.status == "sale" }, b.db.invoices.count { it.status == "sale" }, "عدد الفواتير بعد الاسترجاع")
+        // الصنف اللي بالكيلو لازم يفضل بالكيلو — ده اللي كان بيتخطى قبل الإصلاح
+        val tomatoB = b.db.items.firstOrNull { it.name == "طماطم" } ?: error("الطماطم اتخطت في الاسترجاع")
+        assertEquals("kg", tomatoB.unitType, "وحدة الطماطم بعد الاسترجاع")
+        assertEquals("super", BusinessTypes.effective(b.db.settings), "النشاط بعد الاسترجاع")
+    }
+
+    @Test fun aDifferentActivityOnANonEmptyShopIsRefusedBeforeAnyWrite() {
+        val a = source()
+        val file = ExcelExport.saveAll(a, "1111") ?: error("التصدير الكامل فشل")
+        // محل فيه بيانات بالفعل بنشاط تاني
+        val b = store()
+        b.updateSettings { it.copy(businessType = "clothes") }
+        val m = manager(b)
+        b.addItem("تيشيرت", "تيشيرتات", 200.0, 120.0, "", 5, 2)
+        val itemsBefore = b.db.items.size
+        val r = ExcelImport.restoreAll(b, file, "1111")
+        assertTrue(r.issues.any { it.row == 0 }, "لازم يترفض بكلام واضح — اللي رجع: ${r.issues.map { it.text }}")
+        assertEquals(itemsBefore, b.db.items.size, "مفيش أي كتابة في المحل بعد الرفض")
+        assertEquals("clothes", BusinessTypes.effective(b.db.settings), "نشاط المحل ماتغيّرش")
+        assertTrue(b.db.items.none { it.name == "طماطم" }, "مفيش صنف من النسخة اتسجل")
+    }
+}

@@ -26,7 +26,9 @@ class AttendanceDayTest {
         assertEquals(3, day.spans.size, "تلات فترات")
         assertTrue(day.open, "آخر فترة مفتوحة")
         assertEquals(0, s.attDayMinutes(day), "كل الفترات لحظية فالإجمالي صفر")
-        assertEquals(0, s.db.attendance.count { it.userId == m.id }, "مفيش صفوف attendance قديمة جديدة")
+        // من إصلاح الملخص: attendance بقى فيه صف واحد مشتق من الفترات (ده اللي الشاشة بتقراه)
+        assertEquals(1, s.db.attendance.count { it.userId == m.id }, "لازم صف ملخص واحد بس، مش صف لكل فترة")
+        assertEquals(day.spans.first().inTs, s.db.attendance.last().inTs, "بداية الملخص مش بداية أول فترة")
     }
 
     // ad2) قفل مفاجئ بنبضة قريبة = الفترة تتقفل على النبضة وبتتعلم estimated

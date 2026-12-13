@@ -19,6 +19,9 @@ import java.util.UUID
 /** سبب المرتجع اللي بيتحاسب على مدة المعيب */
 const val DEFECTIVE_RETURN_REASON = "عيب في المنتج"
 
+/** علامة صف الحضور المشتق من attDays — بنعرف بيه صفوفنا ومابنلمسش صفوف النسخ الأقدم */
+const val AUTO_ATT_MARK = "تلقائي"
+
 val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
 /** أكواد الدخول: SHA-256 بملح عشوائي لكل حساب. الصيغة s$<salt16>$<hash64>؛ أي قيمة تانية = نص قديم بيترحّل عند التحميل */
@@ -1011,8 +1014,9 @@ class Store(val dir: File = dataDir()) {
         lastLoginUserId = user.id
         // أي يوم سابق سايب فترة مفتوحة = البرنامج اتقفل من غير خروج. بنحاول نقفلها على آخر نبضة
         attRecoverOpenSpans()
-        // صف قديم مفتوح من يوم تاني مايمنعش حضور النهاردة (attOpenOf مفيهوش فلتر تاريخ)
-        if (attOpenOf(user.id)?.date == today()) return null
+        // صف قديم مفتوح من يوم تاني مايمنعش حضور النهاردة (attOpenOf مفيهوش فلتر تاريخ).
+        // وصف الملخص المشتق (AUTO_ATT_MARK) مش «تسجيل حضور قديم» — الفترات هي اللي بتحكم، مش الملخص.
+        if (db.attendance.lastOrNull { it.userId == user.id && it.open && it.byName != AUTO_ATT_MARK }?.date == today()) return null
         if (attDayOf(user.id)?.open == true) return null
         beginWrite()?.let { return it }
         val now = nowStamp()
@@ -1045,13 +1049,16 @@ class Store(val dir: File = dataDir()) {
         if (day.spans.isEmpty()) return this
         val inTs = day.spans.first().inTs
         val outTs = if (day.spans.all { it.outTs.isNotBlank() }) day.spans.last().outTs else ""
-        val existing = attendance.lastOrNull { it.userId == userId && it.date == date && !it.manual }
-        return if (existing != null) {
-            copy(attendance = attendance.map { if (it.id == existing.id) it.copy(inTs = inTs, outTs = outTs) else it })
-        } else {
-            copy(attendance = attendance + Attendance(
+        val sameDay = attendance.filter { it.userId == userId && it.date == date }
+        val mine = sameDay.lastOrNull { it.byName == AUTO_ATT_MARK }
+        return when {
+            // صف الملخص بتاعنا: بيتحدّث في مكانه
+            mine != null -> copy(attendance = attendance.map { if (it.id == mine.id) it.copy(inTs = inTs, outTs = outTs) else it })
+            // صف قديم لنفس اليوم (من نسخة أقدم أو تسجيل يدوي): مابنلمسوش ومابنضيفش صف تاني جنبه
+            sameDay.isNotEmpty() -> this
+            else -> copy(attendance = attendance + Attendance(
                 id = nextAtt, userId = userId, userName = day.userName, date = date,
-                inTs = inTs, outTs = outTs, byName = "تلقائي"
+                inTs = inTs, outTs = outTs, byName = AUTO_ATT_MARK
             ), nextAtt = nextAtt + 1)
         }
     }
@@ -1139,8 +1146,8 @@ class Store(val dir: File = dataDir()) {
             }
             return writeFailed()
         }
-        // مسار قديم: صف attendance مفتوح من نسخة أقدم
-        val open = attOpenOf(user.id) ?: return null
+        // مسار قديم: صف attendance مفتوح من نسخة أقدم (مش صف الملخص المشتق)
+        val open = db.attendance.lastOrNull { it.userId == user.id && it.open && it.byName != AUTO_ATT_MARK } ?: return null
         beginWrite()?.let { return it }
         mutate { d ->
             d.copy(attendance = d.attendance.map {
@@ -6386,13 +6393,15 @@ class Store(val dir: File = dataDir()) {
     fun refundsVia(method: String, date: String = reportDay()): Double = returnRecs(date).filter { it.refundMethod == method }.sumOf { it.refund }
     fun returnedOrig(method: String, date: String = reportDay()): Double = returnRecs(date).filter { it.origMethod == method }.sumOf { it.amount }
 
-    fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?, overrideAmount: Double? = null, failedDelivery: Boolean = false, deliveryLoss: Double = 0.0, reason: String = "", damaged: Boolean = false, overrideBy: String = ""): String? {
+    fun returnItems(invId: Long, picks: List<SaleLine>, refundMethod: String, by: User?, overrideAmount: Double? = null, failedDelivery: Boolean = false, deliveryLoss: Double = 0.0, reason: String = "", damaged: Boolean = false, overrideBy: String = "", enforceAge: Boolean = true): String? {
         beginWrite()?.let { return it }
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
         val real = picks.filter { it.qty > 0 }
         if (real.isEmpty()) return "اختار كمية الأول"
-        // المدة: المعيب له مدته، وغيره له مدة السليم — والقرار في طبقة البيانات مش في الشاشة بس
-        if (!failedDelivery) returnAgeProblem(inv.ts, reason)?.let { return it }
+        // المدة: المعيب له مدته، وغيره له مدة السليم — والقرار في طبقة البيانات مش في الشاشة بس.
+        // مسار الاستبدال (exchangeItems) عنده سياسته الخاصة (مدة + كود مدير)، فبيمرّر enforceAge=false
+        // عشان مايتقفلش بالقاعدة دي مرتين.
+        if (!failedDelivery && enforceAge) returnAgeProblem(inv.ts, reason)?.let { return it }
         // الملابس: التيكيت شرط، والمدة من تاريخ التيكيت، والرد استبدال أو رصيد على العميل — مفيش كاش
         clothesReturnProblem(inv.id, refundMethod)?.let { return it }
         for ((k, g) in real.groupBy { it.itemId to (if (it.fromUnit > 0) it.fromUnit else it.unit) }) {
@@ -6626,8 +6635,8 @@ class Store(val dir: File = dataDir()) {
         val why = if (reason.isBlank()) "استبدال" else "استبدال: " + reason.trim()
         // الجديد أغلى أو يساوي: القيمة بتتحول للفاتورة الجديدة (مفيش كاش خارج)، والعميل بيدفع الفرق بس
         // الجديد أرخص: القديم بيتردّ كاش/تحويل زي أي مرتجع، والجديد بيتحصل بكامل سعره — الصافي = الفرق
-        val retErr = if (diff >= 0) returnItems(oldInvId, real, "exchange", seller, reason = why, overrideBy = mgr)
-                     else returnItems(oldInvId, real, if (Pay.isCash(method)) Pay.CASH else method, seller, reason = why, overrideBy = mgr)
+        val retErr = if (diff >= 0) returnItems(oldInvId, real, "exchange", seller, reason = why, overrideBy = mgr, enforceAge = false)
+                     else returnItems(oldInvId, real, if (Pay.isCash(method)) Pay.CASH else method, seller, reason = why, overrideBy = mgr, enforceAge = false)
         if (retErr != null) return 0L to retErr
         val pre = if (diff >= 0) Math.min(oldValue, newTotal) else 0.0
         val cashIn = if (diff >= 0) diff else newTotal

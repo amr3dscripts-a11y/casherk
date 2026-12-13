@@ -24,12 +24,15 @@ class MutationGuardTest {
         val out = ArrayList<Fn>()
         var i = 0
         while (i < lines.size) {
-            val m = Regex("^    fun ([A-Za-z0-9_]+)\\(").find(lines[i]) ?: run { i++; null } ?: continue
+            val m = Regex("^    (?:private |internal )?fun ([A-Za-z0-9_]+)\\(").find(lines[i]) ?: run { i++; null } ?: continue
             val name = m.groupValues[1]
             var j = i
             var depth = 0
             var bodyStart = -1
             while (j < lines.size) {
+                // دالة بتعبير واحد (fun x() = mutate { ... }) مالهاش قوس فتح لوحدها —
+                // من غير السطر ده البارسر بياكل الدالة اللي بعدها ويعزوها للدالة دي
+                if (j > i && Regex("^    (?:private |internal )?fun ").containsMatchIn(lines[j])) break
                 for (c in lines[j]) { if (c == '(') depth++ else if (c == ')') depth-- }
                 if (depth <= 0 && lines[j].trimEnd().endsWith("{")) { bodyStart = j; break }
                 j++
@@ -111,7 +114,9 @@ class MutationGuardTest {
         // noteLicenceGraceStart/clearLicenceGraceStart هم أنكور الترخيص: لازم يشتغلوا والترخيص موقوف،
         // وإلا مسح licence.json كل أسبوع يرجّع السماح من الأول
         // noteLicenceTrialStart: أنكور التجربة — زيه زي أنكور السماح، لازم يشتغل حتى والترخيص موقوف
-        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart", "noteLicenceSeen", "noteLicenceTrialStart")
+        // setDisplayPref: تفضيلات العرض (uiScale/darkMode) مش بيانات محل — بتتحفظ والترخيص مقفول،
+        // والاستثناء مقفول على الحقلين دول (DisplayPrefsTest بيحرسه).
+        val allow = setOf("mutate", "retryLoad", "markLicenceActivated", "noteLicenceGraceStart", "clearLicenceGraceStart", "noteLicenceSeen", "noteLicenceTrialStart", "setDisplayPref")
         val bad = functions(File("src/main/kotlin/pos/data/Store.kt")).filter { f ->
             val writes = f.body.contains("synchronized(lock)") &&
                 (Regex("\\bdb = ").containsMatchIn(f.body) || f.body.contains("save("))

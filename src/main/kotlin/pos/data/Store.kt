@@ -3357,6 +3357,16 @@ class Store(val dir: File = dataDir()) {
     /** مدة المرتجع بالأيام. صفر = الاستبدال والإرجاع مقفولين (مش «يوم واحد») */
     fun returnDays(): Int = db.settings.returnDays.coerceIn(0, 365)
     fun returnsClosed(): Boolean = returnDays() == 0
+
+    /** الوردية إجبارية قبل أي بيعة؟ الإعداد الصريح بيمشي، وإلا الافتراضي: سوبر ماركت بس. */
+    fun shiftRequiredForSale(): Boolean =
+        db.settings.shiftRequiredForSale ?: (BusinessTypes.effective(db.settings) == "super")
+
+    /** سبب منع البيع لو الوردية إجبارية ومفيش وردية مفتوحة — null = البيع مسموح */
+    fun saleShiftProblem(): String? =
+        if (shiftRequiredForSale() && anyOpenShift() == null)
+            "محتاج تفتح وردية الأول — الدرج لازم يكون مفتوح قبل أي بيعة، عشان الفلوس تتحاسب في القفلة."
+        else null
     fun returnDaysDefective(): Int = db.settings.returnDaysDefective.coerceIn(0, 365)
 
     /** سبب «معيب» — المدة بتتحسب من إعداد أيام المعيب، ومستقل عن مدة السليم */
@@ -5992,6 +6002,9 @@ class Store(val dir: File = dataDir()) {
         if (lines.isEmpty()) return 0
         // أي رقم مش منطقي في السطور (سعر/كمية/خصم/مدفوع) بيرفض الفاتورة كلها، والسبب بيظهر للكاشير
         if (sellNumProblem(lines, paid, owed, manualDiscount, service) != null) return 0
+        // الوردية إجبارية (سوبر ماركت افتراضيًا): مفيش بيعة على درج مقفول.
+        // الفواتير القديمة اللي اتعملت من غير وردية مش بتتلمس — الشرط على الجديد بس.
+        if (saleShiftProblem() != null) return 0
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
         if (minCutProblem(lines) != null) return 0
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {

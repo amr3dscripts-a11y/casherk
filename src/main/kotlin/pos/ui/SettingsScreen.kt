@@ -199,6 +199,20 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
+            Text("الوردية قبل البيع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text(
+                "لما يكون مقفول: مفيش أي بيعة من غير وردية مفتوحة، والكاشير بيشوف رسالة وزرار يفتح الوردية من نفس الشاشة. " +
+                    "الافتراضي: مقفول للسوبر ماركت بس، ومفتوح لباقي الأنشطة. الفواتير القديمة اللي اتعملت من غير وردية مش بتتلمس.",
+                color = Pal.ink2, fontSize = fs(16), fontFamily = Body
+            )
+            Spacer(Modifier.height(dp(10)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Chip("إجباري قبل أي بيعة", store.shiftRequiredForSale(), { store.updateSettings { it.copy(shiftRequiredForSale = !store.shiftRequiredForSale()) }; toast(if (store.shiftRequiredForSale()) "الوردية بقت إجبارية قبل البيع" else "البيع بقى من غير وردية زي الأول") })
+            }
+        }
+        Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
             Text("ساعة قفل اليوم", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("الساعة اللي بعدها اليوم بيتقفل: أي فاتورة بعدها بتتحسب على اليوم اللي بعده. الافتراضي ٥ الصبح للبلايستيشن والكافيه، و١٢ بالليل لغيره — وتقدر تغيّرها من هنا (من ٠ لـ ٢٣).", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

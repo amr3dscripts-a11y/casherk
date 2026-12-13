@@ -55,6 +55,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var serialFor by remember { mutableStateOf<Item?>(null) }
     var serialTxt by remember { mutableStateOf("") }
     var showPay by remember { mutableStateOf(false) }
+    // الوردية إجبارية (سوبر ماركت افتراضيًا): الكاشير بيشوف رسالة وزرار يفتح الوردية من نفس المكان
+    var shiftAsk by remember { mutableStateOf(false) }
     // فاتورة اتقال إنها بيعت بس الحفظ فشل: السلة مابتتفضّاش غير لما الحفظ ينجح فعلاً (زر «حاول تاني»)
     var pendingSaleId by remember { mutableStateOf(0L) }
     var clothesTicketFor by remember { mutableStateOf(0L) }
@@ -1290,9 +1292,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             toast("تمت الفاتورة ${ltr("#$id")} — اتحفظت على الجهاز")
         }
     }
+    if (shiftAsk) {
+        if (store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast(it) }
+        else LaunchedEffect(Unit) { shiftAsk = false }
+    }
     if (showPay) {
         PayDialog(store, total, cart.toList(), user.role == "manager", svc, svcPct, discountOff = discountOff,
             chequeOk = (user.role == "manager" || user.allows("cheque")) && store.isMethodOn(Pay.CHEQUE), onDismiss = { showPay = false }, onConfirm = { received, offer, method, commission, customerId, overrideBy, dv, owed, keep, keepKind ->
+            // الوردية إجبارية: مفيش بيعة على درج مقفول — بنقفل الدفع وبنفتحله نافذة الوردية
+            if (store.saleShiftProblem() != null) {
+                showPay = false
+                shiftAsk = true
+                return@PayDialog
+            }
             // رصيد على العميل محتاج عميل معروف، وإلا الفكة تتسجل معلّقة — مفيش مبلغ يضيع
             if (keep > 0.004 && keepKind == "credit" && customerId.isBlank()) {
                 toast("اختار العميل اللي هيتسجل باسمه الرصيد، أو خلّي الباقي معلّق على المحل.")

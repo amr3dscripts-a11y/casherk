@@ -32,6 +32,9 @@ object BizTabs {
      * الأقسام الخاصة (تجربة القطع، البلايستيشن، السيريال، الصيانة، الطلبات المسبقة، الكويلات والسوائل،
      * أوامر الشغل) كل نوع بيضيفها لنفسه، عشان نوع مايورّثش قسم مش بتاعه ويبان في قايمته.
      */
+    /** التابات اللي بتختفي لما النشاط مالوش مخزون (مفتاح stock في مخطط النشاط) */
+    val stockTabs: Set<String> = setOf("stock", "stocktake", "deadstock")
+
     val common: Set<String> = setOf(
         "sale", "stock", "purchases", "stocktake", "deadstock", "orders", "suppliers", "expenses",
         "customers", "day", "invoices", "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise",

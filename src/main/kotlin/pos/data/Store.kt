@@ -5998,6 +5998,8 @@ class Store(val dir: File = dataDir()) {
     }
 
     fun stockSaleProblem(lines: List<SaleLine>): String? {
+        // نشاط مالوش مخزون (الذهب): مفيش فحص رصيد أصلًا — مش فحص بيرجع صفر
+        if (!pos.data.BizSchema.stockOn(db.settings)) return null
         val need = LinkedHashMap<String, Int>()
         lines.forEach { l ->
             val it0 = db.items.firstOrNull { it.id == l.itemId } ?: return@forEach

@@ -16,7 +16,10 @@ data class BizTypeSchema(
     val groups: List<String> = listOf("أخرى"),
     val tabs: List<String> = listOf("common"),
     // حقول شاشة الصنف: sizes / colors / mods / madeInShop / packs / models
-    val fields: List<String> = emptyList()
+    val fields: List<String> = emptyList(),
+    // النشاط ليه مخزون؟ الافتراضي أيوه. الذهب لأ: مالوش رصيد بالمعنى ده (عيار ووزن ومصنعية).
+    // لما تقفل، كل تابات المخزون بتختفي من النشاط ده، ومفيش أي حساب بيفترض رصيد.
+    val stock: Boolean = true
 )
 
 @Serializable
@@ -29,7 +32,8 @@ data class BizRule(
     val units: Set<String>,
     val groups: List<String>,
     val tabs: Set<String>,
-    val fields: Set<String> = emptySet()
+    val fields: Set<String> = emptySet(),
+    val stock: Boolean = true
 )
 
 object BizSchema {
@@ -44,7 +48,7 @@ object BizSchema {
         "restaurant" to BizTypeSchema(listOf("piece"), listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس", "أخرى"), listOf("common")),
         "play" to BizTypeSchema(listOf("piece"), listOf("مشروبات", "سناكس", "أخرى"), listOf("common", "ps")),
         "sweets" to BizTypeSchema(listOf("piece", "kg"), listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا", "أخرى"), listOf("common", "preorders")),
-        "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common")),
+        "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common"), stock = false),
         "vape" to BizTypeSchema(listOf("piece"), listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات", "أخرى"), listOf("common", "coils", "liquids")),
         "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders"), listOf("device", "project", "serials")),
         "clothes" to BizTypeSchema(listOf("piece", "kg"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common", "exchange"), listOf("sizes", "colors")),
@@ -73,16 +77,21 @@ object BizSchema {
         // كده الملف يقدر يستثني شاشة مشتركة من نشاط واحد من غير if في الكود.
         val add = t.tabs.filterNot { it.startsWith("-") }
         val del = t.tabs.filter { it.startsWith("-") }.map { it.removePrefix("-") }.toSet()
-        val tabs = add.flatMap { k ->
+        var tabs = add.flatMap { k ->
             if (k == "common") BizTabs.common else setOf(k)
         }.toSet() - del
-        return BizRule(t.units.toSet(), t.groups, tabs, t.fields.toSet())
+        // مفتاح المخزون: نشاط مالوش مخزون مابيشوفش تابات المخزون ولا الجرد ولا الراكد،
+        // حتى لو كتبها في «common» — الشرط واحد ومكانه واحد.
+        if (!t.stock) tabs = tabs - BizTabs.stockTabs
+        return BizRule(t.units.toSet(), t.groups, tabs, t.fields.toSet(), t.stock)
     }
 
     fun of(s: Settings): BizRule = of(BusinessTypes.effective(s))
     fun unitsOf(s: Settings): Set<String> = of(s).units
     fun groupsOf(s: Settings): List<String> = of(s).groups
     fun tabsOf(s: Settings): Set<String> = of(s).tabs
+    /** الشرط الواحد اللي كل الشاشات والحسابات بتقراه: النشاط ليه مخزون؟ */
+    fun stockOn(s: Settings): Boolean = of(s).stock
 
     /** حقول شاشة الصنف المسموحة للنشاط ده — المقاسات مش لكل نشاط، والإضافات بتاعة المطعم والكافيه. */
     fun fieldsOf(s: Settings): Set<String> = of(s).fields

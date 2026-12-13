@@ -45,14 +45,22 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
         ScreenHeader("الحضور", "الحضور بيتسجل تلقائي مع دخول كل موظف بحسابه، والانصراف عند خروجه أو قفل الوردية — والمدير يشوف السجل") {
             if (isManager) GhostBtn("تسجيل يدوي", { manual = true }, Modifier.width(dp(190)), height = 54)
         }
-        Spacer(Modifier.height(dp(14)))
+        Spacer(Modifier.height(dp(10)))
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(dp(14))) {
             AutoAttCard(store, user, tick, Modifier.width(dp(452)).fillMaxHeight(), toast)
             CardBox(Modifier.weight(1f).fillMaxHeight(), pad = 14) {
+                // سطر واحد لكل حاجة: العنوان لوحده، والتاريخ لوحده، والأقراص مع بعض — مفيش كلمة بتتقسم
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("النهاردة · $today", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
+                    Text("النهاردة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, modifier = Modifier.weight(1f))
                     Pill("${inside.size} في الشغل الآن", Pal.tealDeep, Pal.tealSoft)
-                    Spacer(Modifier.width(dp(8)))
+                }
+                Spacer(Modifier.height(dp(4)))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // التاريخ كامل بكلام عربي — «2026-12-13» كان بيتقطع
+                    Text(
+                        runCatching { dateAr(java.time.LocalDate.parse(today)) }.getOrDefault(today),
+                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f)
+                    )
                     Pill("${totalMin / 60} س ${totalMin % 60} د مسجلة", Pal.ink2, Pal.sand)
                 }
                 Spacer(Modifier.height(dp(10)))
@@ -96,24 +104,21 @@ private fun AutoAttCard(store: Store, user: User, tick: Long, modifier: Modifier
     val mins = mine.sumOf { store.attMinutes(it) }
     CardBox(modifier, pad = 16) {
         Text("حضورك", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-        Spacer(Modifier.height(dp(6)))
-        Text("الحضور بيتسجل تلقائي أول ما تسجل دخول بحسابك، والانصراف عند خروجك أو قفل الوردية.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-        Spacer(Modifier.height(dp(16)))
+        Spacer(Modifier.height(dp(10)))
         if (open != null) {
             Pill("مسجل حضور من ${open.inTs.substringAfter('T').take(5)}", Pal.tealDeep, Pal.tealSoft)
             Spacer(Modifier.height(dp(12)))
             Text("${mins / 60} ساعة ${mins % 60} دقيقة النهاردة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(16)))
+            Spacer(Modifier.height(dp(12)))
             GhostBtn("تسجيل انصراف دلوقتي", { toast(store.attAutoOut(user) ?: "اتسجل انصرافك") }, Modifier.fillMaxWidth(), height = 54)
         } else {
             Pill("مش مسجل حضور", Pal.red, Pal.amberSoft)
             Spacer(Modifier.height(dp(12)))
             Text("${mins / 60} ساعة ${mins % 60} دقيقة النهاردة", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(16)))
+            Spacer(Modifier.height(dp(12)))
             PrimaryBtn("تسجيل حضور دلوقتي", { toast(store.attAutoIn(user) ?: "اتسجل حضورك") }, Modifier.fillMaxWidth(), height = 54)
         }
-        Spacer(Modifier.height(dp(14)))
-        Text("الحركة اليدوية للمدير بس، وبتتسجل بسببها — عشان السجل مايتلعبش فيه.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+
     }
 }
 

@@ -60,8 +60,16 @@ class AttendanceSummaryTest {
         st.attAutoIn(u)   // دخول تاني في نفس اليوم = فترة جديدة
         val row = st.db.attendance.lastOrNull { it.userId == u.id }!!
         val day = st.attDayOf(u.id)!!
-        assertEquals(day.spans.first().inTs, row.inTs, "بداية الملخص مش بداية أول فترة")
-        assertTrue(row.outTs.isBlank(), "فيه فترة مفتوحة فاليوم المفروض يبان مفتوح")
         assertEquals(2, day.spans.size, "الفترتين المفروض متسجلين")
+        // الشكل النهائي للملخص: بداية اليوم = أول فترة، ومفتوح لأن آخر فترة لسه مفتوحة
+        assertEquals(day.spans.first().inTs, row.inTs, "بداية الملخص مش بداية أول فترة")
+        assertEquals("", row.outTs, "فيه فترة مفتوحة فاليوم المفروض يبان مفتوح في الملخص")
+        // ولما الفترة التانية تتقفل، الملخص لازم يقفل على نهاية آخر فترة بالظبط
+        st.attAutoOut(u)
+        val day2 = st.attDayOf(u.id)!!
+        val row2 = st.db.attendance.lastOrNull { it.userId == u.id }!!
+        assertTrue(day2.spans.all { it.outTs.isNotBlank() }, "الفترتين المفروض مقفولين")
+        assertEquals(day2.spans.first().inTs, row2.inTs)
+        assertEquals(day2.spans.last().outTs, row2.outTs, "نهاية الملخص مش نهاية آخر فترة")
     }
 }

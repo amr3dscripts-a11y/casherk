@@ -885,16 +885,31 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }
                     Spacer(Modifier.height(dp(12)))
                     if (query.isBlank() && items.isEmpty()) {
-                        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("لسه مفيش أصناف", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
-                            Spacer(Modifier.height(dp(6)))
-                            Text(if (user.role == "manager") "روح على المخزون واضغط «+ صنف جديد» وابدأ سجّل أصنافك." else "المدير هيضيف الأصناف من شاشة المخزون.",
-                                color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-                            val other = store.itemsOfOtherTypes()
-                            if (other > 0) {
-                                Spacer(Modifier.height(dp(10)))
-                                Text("فيه $other صنف تبع نوع نشاط تاني، مش بيظهروا في البيع هنا. موجودين في المخزون.",
-                                    color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        // قرار الوالد: الشاشة الفاضية تعرض **نفس الهيكل** — شريط الأقسام موجود،
+                        // والرسالة بتاخد مكان البلاطات مش مكان الشاشة. قبل كده كانت الشاشة كلها
+                        // بتتبدّل برسالة، والمستخدم كان بيقراها «الخانات ناقصة» بدل «مفيش أصناف».
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            SaleChip("الأكثر مبيعًا", true, {}, wide = false, nav = false)
+                            SaleChip("الكل", false, {}, wide = false, nav = false)
+                        }
+                        Spacer(Modifier.height(dp(10)))
+                        Box(
+                            Modifier.weight(1f).fillMaxWidth()
+                                .clip(RoundedCornerShape(dp(14)))
+                                .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Text("لسه مفيش أصناف", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+                                Spacer(Modifier.height(dp(6)))
+                                Text(if (user.role == "manager") "روح على المخزون واضغط «+ صنف جديد» وابدأ سجّل أصنافك." else "المدير هيضيف الأصناف من شاشة المخزون.",
+                                    color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                                val other = store.itemsOfOtherTypes()
+                                if (other > 0) {
+                                    Spacer(Modifier.height(dp(10)))
+                                    Text("فيه $other صنف تبع نوع نشاط تاني، مش بيظهروا في البيع هنا. موجودين في المخزون.",
+                                        color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
                             }
                         }
                     } else if (query.isBlank()) {

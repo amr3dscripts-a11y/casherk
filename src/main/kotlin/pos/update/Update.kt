@@ -19,7 +19,15 @@ import java.time.Duration
  * ملف التثبيت المؤقت بيتمسح بعد التشغيل وعند كل تشغيل للبرنامج، فحجم البرنامج مابيزيدش.
  */
 object Update {
-    private const val LATEST_URL = "https://raw.githubusercontent.com/amr3dscripts-a11y/casherk-releases/main/latest.json"
+    /**
+     * مصادر latest.json بالترتيب: بنجرّب الأول، ولو فشل (نت/404/ملف بايظ) بنجرّب اللي بعده.
+     * الرابط القديم بيفضل في القايمة لحد ما نتأكد إن مفيش نسخة متسطبة عند أي حد بتقراه —
+     * التغيير في القايمة سطر واحد، والقايمة نفسها هي اللي بتحدد الترتيب.
+     */
+    private val LATEST_URLS: List<String> = listOf(
+        // الجديد (ريبو الإصدارات بعد النقل) — بيتضاف هنا أول ما الريبو يبقى موجود
+        "https://raw.githubusercontent.com/amr3dscripts-a11y/casherk-releases/main/latest.json"
+    )
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -52,10 +60,8 @@ object Update {
         return false
     }
 
-    /** بيرجع آخر نسخة منشورة، أو null لو مفيش نت أو مفيش نسخة */
-    fun fetchLatest(): Latest? = try {
-        val req = HttpRequest.newBuilder(URI.create(LATEST_URL)).timeout(Duration.ofSeconds(15)).GET().build()
-        val body = http.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8)).body()
+    /** يقرا نص latest.json. بيرجع null لو النص ناقص حقل أو مش JSON — مفيش استثناء بيطلع بره */
+    fun parseLatest(body: String): Latest? = try {
         val o = json.parseToJsonElement(body).jsonObject
         val vt = o.getValue("version").jsonPrimitive.content
         Latest(
@@ -67,6 +73,21 @@ object Update {
             o["notes"]?.jsonPrimitive?.content ?: ""
         )
     } catch (_: Throwable) { null }
+
+    /** بيرجع آخر نسخة منشورة من أول مصدر بيرد، أو null لو كل المصادر فشلت */
+    fun fetchLatest(): Latest? {
+        for (u in LATEST_URLS) {
+            val l = try {
+                val req = HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(15)).GET().build()
+                parseLatest(http.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8)).body())
+            } catch (_: Throwable) { null }
+            if (l != null) return l
+        }
+        return null
+    }
+
+    /** المصادر المتاحة للفحص — للعرض في الإعدادات واختبار الترتيب */
+    fun sources(): List<String> = LATEST_URLS
 
     /** في نسخة أحدث منشورة؟ null = مقدرناش نتحقق */
     fun check(): Latest? = fetchLatest()?.takeIf { isNewer(it.versionText, currentText()) }

@@ -64,6 +64,9 @@ fun cutShape(cut: Dp, corner: Dp = 14.dp, at: CutAt = CutAt.BottomLeft): Shape =
 fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, heightDp: Int = 138, onClick: (Int) -> Unit) {
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
+    // المقاسات الفعلية بتاعة الصنف بترتيبها اللي اتسجلت بيه — مش S/M/L/XL ثابتة (الأحذية أرقام بأنصاف)
+    val sizeList = item.variants.map { it.size }.filter { it.isNotBlank() }.distinct()
+    val sizeQty = item.variants.groupBy { it.size }.mapValues { e -> e.value.sumOf { it.qty } }
     // مقياس المرجع 1440×900 هو الأساس: اسم ٢٥ / سعر ٣٤ / «ج.م» ١٨ / سطر ١٦ عند كارت ٢٤٢.
     // ولما الكارت يقصر (نافذة أصغر) الخط بيكبر وينقص مع الكارت، بس **ماينزلش تحت** المقاس اللي كان قبل كده
     // (١٨/٣٠/١٥/١٤)، عشان الشاشة الصغيرة ماتبقاش أسوأ من الأول.
@@ -132,6 +135,30 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                     // وخط السعر الكبير نازل بمسافة أكبر، فالوحدة كانت بتتقص من تحت. الرفع ده مايلمسش المقاس العادي
                     Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(unitFs), fontFamily = Body,
                         modifier = if (shortTile) Modifier.padding(bottom = dp(4)) else Modifier)
+                }
+                if (sizeList.isNotEmpty() && heightDp >= 150) {
+                    // صف المقاسات: شيب صغير لكل مقاس بترتيبه، والخلصان شيب أحمر. بيلتف على أكتر من سطر بدل ما يتقص
+                    Spacer(Modifier.height(dp(4)))
+                    Column(verticalArrangement = Arrangement.spacedBy(dp(2))) {
+                        sizeList.chunked(6).forEach { chunk ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(2))) {
+                                chunk.forEach { sz ->
+                                    val left = sizeQty[sz] ?: 0
+                                    val out = left <= 0
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(dp(6)))
+                                            .background(if (out) Pal.redSoft else Pal.chipBg)
+                                            .padding(horizontal = dp(5), vertical = dp(2))
+                                    ) {
+                                        Text(
+                                            sz, color = if (out) Pal.red else Pal.ink2, fontSize = fs(14),
+                                            fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(dp(3)))
                 // الصنف اللي مابيتتبعش مخزون (معمول في المحل) مابيتكتبش تحته رصيد خالص — الكاشير مايقراهاش «خلص»

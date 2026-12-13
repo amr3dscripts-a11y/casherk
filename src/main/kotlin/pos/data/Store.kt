@@ -840,12 +840,23 @@ class Store(val dir: File = dataDir()) {
     fun methodsFor(biz: String): List<String> {
         val s = db.settings
         val explicit = s.payByBiz[biz]
-        val nonCash = explicit ?: listOfNotNull(
+        val raw = explicit ?: listOfNotNull(
             Pay.VODAFONE.takeIf { s.payVodafone },
             Pay.INSTAPAY.takeIf { s.payInstapay },
             Pay.VISA.takeIf { s.payVisa })
+        // الشيك للنشاطين اللي بيشتغلوا بيه بس (الذهب والجملة) — قاعدة أمر. حتى لو المفتاح اتكتب
+        // لنشاط تاني في بيانات قديمة، مايظهرش في شاشة الدفع.
+        val nonCash = if (chequesAllowed(biz)) raw else raw.filter { it != Pay.CHEQUE }
         return (listOf(Pay.CASH) + nonCash.filter { it != Pay.CASH }).distinct()
     }
+
+    /** النشاط ده من الأنشطة اللي الشيك جزء منها؟ (ذهب وجملة بس) */
+    fun chequesAllowed(biz: String = BusinessTypes.effective(db.settings)): Boolean =
+        biz == "gold" || biz == "wholesale"
+
+    /** تاب «الشيكات» يظهر؟ لازم النشاط يشتغل بالشيك والمفتاح مفتوح — أو يكون فيه شيكات مسجّلة
+     *  أصلًا، عشان بيانات محل ما تختفيش لو المفتاح اتقفل. */
+    fun chequesTabOn(): Boolean = (chequesAllowed() && activityMethodOn(Pay.CHEQUE)) || db.cheques.isNotEmpty()
 
     /** طرق الدفع للنشاط الحالي (اللي المحل شغال بيه) */
     fun enabledMethods(): List<String> = methodsFor(BusinessTypes.effective(db.settings))

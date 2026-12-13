@@ -343,12 +343,15 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 HLine()
                 MethodRow("فيزا", "ماكينة الكارت — للمحلات اللي عندها ماكينة", s.payVisa) { toggle(Pay.VISA, !s.payVisa) }
                 HLine()
-                MethodRow(
-                    "شيك",
-                    "للنشاط الحالي بس (" + BusinessTypes.of(BusinessTypes.effective(s)).label + ") — الافتراضي مقفول، والمدير بيفتحه للنشاط اللي بيشتغل بالشيكات",
-                    store.activityMethodOn(Pay.CHEQUE)
-                ) { toggleCheque(!store.activityMethodOn(Pay.CHEQUE)) }
-                HLine()
+                // الشيك للنشاطين اللي بيشتغلوا بيه بس — المفتاح مايظهرش في نشاط تاني
+                if (store.chequesAllowed()) {
+                    MethodRow(
+                        "شيك",
+                        "للنشاط الحالي بس (" + BusinessTypes.of(BusinessTypes.effective(s)).label + ") — الافتراضي مقفول، والمدير بيفتحه للنشاط اللي بيشتغل بالشيكات",
+                        store.activityMethodOn(Pay.CHEQUE)
+                    ) { toggleCheque(!store.activityMethodOn(Pay.CHEQUE)) }
+                    HLine()
+                }
                 MethodRow("طباعة تلقائية بعد البيع", "الفاتورة بتتطبع على طابعة ويندوز الافتراضية بعد كل بيع ناجح", s.autoPrint) { store.updateSettings { it.copy(autoPrint = !it.autoPrint) } }
             }
             Spacer(Modifier.width(dp(16)))

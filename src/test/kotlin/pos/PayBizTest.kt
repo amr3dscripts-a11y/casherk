@@ -27,12 +27,13 @@ class PayBizTest {
     // ٢) المدير يفتحه لنشاط واحد: التاني مايتأثرش
     @Test fun openingChequeForOneActivityLeavesTheOthersClosed() {
         val s = store()
-        s.setActivityMethod("super", Pay.CHEQUE, true)
-        assertTrue(s.methodsFor("super").contains(Pay.CHEQUE), "السوبر ماركت المفروض الشيك اتفتح فيه")
-        listOf("wholesale", "play", "restaurant", "mobile", "clothes", "gold").forEach {
+        // العزل الحقيقي: الشيك بيتفتح في الذهب، ومايتفتحش في الجملة ولا في أي نشاط تاني
+        s.setActivityMethod("gold", Pay.CHEQUE, true)
+        assertTrue(s.methodsFor("gold").contains(Pay.CHEQUE), "الذهب المفروض الشيك اتفتح فيه")
+        listOf("wholesale", "super", "play", "restaurant", "mobile", "clothes").forEach {
             assertFalse(s.methodsFor(it).contains(Pay.CHEQUE), "الشيك مافتحش في $it")
         }
-        assertTrue(s.methodsFor("super").contains(Pay.CASH), "الكاش لسه موجود")
+        assertTrue(s.methodsFor("gold").contains(Pay.CASH), "الكاش لسه موجود")
     }
 
     // ٣) نشاطين مفتوحين، وقفل واحد مايقفلش التاني
@@ -48,11 +49,13 @@ class PayBizTest {
     // ٤) النشاط الحالي هو اللي بيحدد طرق الدفع في شاشة البيع
     @Test fun theCurrentActivityDecidesWhatTheSaleScreenShows() {
         val s = store()
+        // الشيك في الذهب والجملة بس (قرار أمر 122390977): السوبر ماركت مايظهرش فيه حتى لو المفتاح اتفتح
         s.setActivityMethod("super", Pay.CHEQUE, true)
         s.switchBusinessType("super")
-        assertTrue(s.isMethodOn(Pay.CHEQUE), "في السوبر ماركت الشيك المفروض يظهر")
-        s.switchBusinessType("play")
-        assertFalse(s.isMethodOn(Pay.CHEQUE), "في البلايستيشن الشيك المفروض مايظهرش")
+        assertFalse(s.isMethodOn(Pay.CHEQUE), "في السوبر ماركت الشيك مايظهرش حتى لو المفتاح اتفتح")
+        s.setActivityMethod("gold", Pay.CHEQUE, true)
+        s.switchBusinessType("gold")
+        assertTrue(s.isMethodOn(Pay.CHEQUE), "في الذهب الشيك المفروض يظهر لما المفتاح يتفتح")
     }
 
     // ٥) الكاش مايتشالش من النشاط: القفل بيشيل التحويلات، والكاش بيفضل

@@ -76,6 +76,8 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     val priceFs = Math.max(30, Math.round(34 * k))
     val unitFs = Math.max(15, Math.round(18 * k))
     val subFs = Math.max(14, Math.round(16 * k))
+    // البلاطة القصيرة (110–150): نسخة مدمجة — سعر أصغر وصف مقاسات في سطر واحد، وسطر الرصيد هو الوحيد اللي بيتشال
+    val compactTile = heightDp in 110 until 150
     // معطّل = مفيش حاجة تتباع فعلًا (الكارت اللي فيه علب ليه أزراره لوحده). الصنف اللي مابيتتبعش مخزون (مطعم/كافيه) مابيتقفلش بالكمية
     val dead = have <= 0 && !item.hasPack && !item.noStock
     // ثلاث حالات مختلفة الشكل، مش لون واحد لكل حاجة:
@@ -121,7 +123,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     ) {
         Text(
             nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs(nameFs), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = when { heightDp >= 150 -> 3; heightDp >= 110 -> 2; else -> 1 },
+            maxLines = when { heightDp >= 150 -> 3; compactTile -> 1; heightDp >= 110 -> 2; else -> 1 },
             overflow = TextOverflow.Ellipsis, lineHeight = fs(nameFs + 4),
             modifier = Modifier.align(Alignment.TopStart)
         )
@@ -131,18 +133,18 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             Column(Modifier.fillMaxWidth().align(Alignment.BottomStart), horizontalAlignment = Alignment.Start) {
                 // السعر والوحدة على نفس الخط (baseline) — مش متحاذيين من تحت، عشان «ج.م / كيلو» ما تطلع فوق الرقم
                 Row {
-                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs(priceFs), lineHeight = fs(if (shortTile) priceFs else priceFs + 4), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.alignByBaseline())
+                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs(if (compactTile) 24 else priceFs), lineHeight = fs(if (compactTile) 26 else (if (shortTile) priceFs else priceFs + 4)), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.alignByBaseline())
                     Spacer(Modifier.width(dp(5)))
                     // الوحدة بتترفع ٤ نقط عن حرف الكارت في البلاطة القصيرة: الصناديق متحاذية من تحت،
                     // وخط السعر الكبير نازل بمسافة أكبر، فالوحدة كانت بتتقص من تحت. الرفع ده مايلمسش المقاس العادي
-                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(unitFs), fontFamily = Body,
+                    Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(if (compactTile) 14 else unitFs), fontFamily = Body,
                         modifier = Modifier.alignByBaseline())
                 }
-                if (sizeList.isNotEmpty() && heightDp >= 150) {
+                if (sizeList.isNotEmpty() && (heightDp >= 150 || compactTile)) {
                     // صف المقاسات: شيب صغير لكل مقاس بترتيبه، والخلصان شيب أحمر. بيلتف على أكتر من سطر بدل ما يتقص
-                    Spacer(Modifier.height(dp(4)))
+                    Spacer(Modifier.height(dp(if (compactTile) 2 else 4)))
                     Column(verticalArrangement = Arrangement.spacedBy(dp(2))) {
-                        sizeList.chunked(6).forEach { chunk ->
+                        sizeList.chunked(if (compactTile) 8 else 6).forEach { chunk ->
                             Row(horizontalArrangement = Arrangement.spacedBy(dp(2))) {
                                 chunk.forEach { sz ->
                                     val left = sizeQty[sz] ?: 0
@@ -150,7 +152,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                                     Box(
                                         Modifier.clip(RoundedCornerShape(dp(6)))
                                             .background(if (out) Pal.redSoft else Pal.chipBg)
-                                            .padding(horizontal = dp(5), vertical = dp(2))
+                                            .padding(horizontal = dp(if (compactTile) 4 else 5), vertical = dp(if (compactTile) 1 else 2))
                                     ) {
                                         Text(
                                             sz, color = if (out) Pal.red else Pal.ink2, fontSize = fs(14),
@@ -167,7 +169,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                 // البلاطة القصيرة أوي: سطر الرصيد بيتشال بدل ما يتقص، ويرجع أول ما الارتفاع يكفي
                 // سطر الرصيد/الشارة بيحتاج ٣٠dp زيادة على السعر: الكارت القصير بيشيله خالص
                 // بدل ما يتراكب مع السعر (كان بيحصل على 900×600)
-                if (!item.noStock && heightDp >= 150) {
+                if (!item.noStock && heightDp >= 150 && !compactTile) {
                     if (have <= 0 && !item.hasPack) {
                         Box(
                             Modifier.height(dp(30)).widthIn(min = dp(55)).clip(RoundedCornerShape(dp(9)))

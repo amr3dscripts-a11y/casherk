@@ -2185,7 +2185,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
 
 @Composable
 internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, onDismiss: () -> Unit, onDone: (String) -> Unit) {
-    val cutoff = java.time.LocalDate.now().minusDays(store.returnDays().toLong()).toString()
+    // الفواتير اللي ممكن ترجع: أطول مدة من الاتنين (المعيب أو السليم)، والرفض بيتقرر بعد اختيار السبب
+    val cutoff = java.time.LocalDate.now().minusDays(Math.max(store.returnDays(), store.returnDaysDefective()).toLong()).toString()
     val recent = store.db.invoices.filter { it.status == "sale" && it.ts.take(10) >= cutoff && !store.fullyReturned(it) }.sortedByDescending { it.id }
     var sel by remember { mutableStateOf<Invoice?>(preselect) }
     var pickQ by remember { mutableStateOf("") }
@@ -2236,7 +2237,8 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                 val needReason = !isManager && !failed
                 val needPin = needReason && refund + priorRefunds > retLimit
                 val reasonOk = reason.isNotBlank() && (reason != "أخرى" || otherReason.isNotBlank())
-                val canConfirm = picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reasonOk) && (!needPin || retMgr != null)
+                val ageNote = if (inv == null || failed) null else store.returnAgeProblem(inv.ts, if (reason == "أخرى") otherReason else reason)
+                val canConfirm = ageNote == null && picks.isNotEmpty() && (failed || refund <= 0 || method.isNotBlank()) && (!needReason || reasonOk) && (!needPin || retMgr != null)
                 TextButton(enabled = canConfirm, onClick = {
                 val err = store.returnItems(inv.id, picks, if (refund > 0) rMethod else Pay.CASH, user, ovrVal, failed, if (failed) lossVal else 0.0, if (reason == "أخرى") otherReason.trim() else reason.trim(), damaged, if (needPin) retMgr?.name ?: "" else "")
                 if (err != null) onDone(err)
@@ -2335,6 +2337,22 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                         if (reason == "أخرى") {
                             Spacer(Modifier.height(dp(6)))
                             BigField(otherReason, { otherReason = it.take(80) }, "اكتب السبب", Modifier.fillMaxWidth(), height = 54, onEnter = {})
+                        }
+                        // المدة حسب السبب: المعيب ليه مدة تانية، ولو الاتنين مقفولين مفيش مرتجع خالص
+                        run {
+                            val note = if (failed) null else store.returnAgeProblem(inv.ts, if (reason == "أخرى") otherReason else reason)
+                            Spacer(Modifier.height(dp(6)))
+                            // الصفر معناه «مقفول» — بنكتبها بالكلام بدل «٠ يوم»
+                            val dDay = store.returnDaysDefective()
+                            val sDay = store.returnDays()
+                            val dTxt = if (dDay <= 0) "مقفول" else "$dDay يوم"
+                            val sTxt = if (sDay <= 0) "مقفول" else "$sDay يوم"
+                            Text("المدة: المعيب $dTxt · غيره $sTxt",
+                                color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            if (note != null) {
+                                Spacer(Modifier.height(dp(4)))
+                                Text("✕ " + note, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            }
                         }
                         run {
                             val needReason2 = !isManager && !failed

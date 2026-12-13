@@ -16,6 +16,9 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
+/** سبب المرتجع اللي بيتحاسب على مدة المعيب */
+const val DEFECTIVE_RETURN_REASON = "عيب في المنتج"
+
 val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
 /** أكواد الدخول: SHA-256 بملح عشوائي لكل حساب. الصيغة s$<salt16>$<hash64>؛ أي قيمة تانية = نص قديم بيترحّل عند التحميل */
@@ -3331,6 +3334,22 @@ class Store(val dir: File = dataDir()) {
     fun returnsClosed(): Boolean = returnDays() == 0
     fun returnDaysDefective(): Int = db.settings.returnDaysDefective.coerceIn(0, 365)
 
+    /** سبب «معيب» — المدة بتتحسب من إعداد أيام المعيب، ومستقل عن مدة السليم */
+    fun isDefectiveReason(reason: String): Boolean = reason.trim() == DEFECTIVE_RETURN_REASON
+    fun returnAllowedDays(reason: String): Int = if (isDefectiveReason(reason)) returnDaysDefective() else returnDays()
+
+    /** رفض المرتجع بسبب المدة، حسب السبب: رسالة مختلفة للمعيب المقفول، وللمعيب اللي عدّى، وللسليم اللي عدّى */
+    fun returnAgeProblem(invTs: String, reason: String): String? {
+        val defective = isDefectiveReason(reason)
+        val allowed = returnAllowedDays(reason)
+        val days = daysSinceTs(invTs).toInt()
+        if (allowed <= 0) return if (defective) "استبدال المعيب مقفول من الإعدادات — مفيش مرتجع معيب"
+                            else "الاستبدال والإرجاع مقفولين من الإعدادات — مفيش مرتجع"
+        if (days > allowed) return if (defective) "المعيب مسموح خلال $allowed يوم بس — الفاتورة عدّى عليها $days يوم"
+                              else "المرتجع مسموح خلال $allowed يوم بس — الفاتورة عدّى عليها $days يوم"
+        return null
+    }
+
     /** يوم العمل: قبل ساعة قفل اليوم لسه على يوم أمس، والوردية المفتوحة بتمسك يومها */
     fun workDay(): String {
         anyOpenShift()?.let { return it.startTs.take(10) }
@@ -6334,6 +6353,8 @@ class Store(val dir: File = dataDir()) {
         val inv = db.invoices.firstOrNull { it.id == invId && it.status == "sale" } ?: return "الفاتورة مش موجودة"
         val real = picks.filter { it.qty > 0 }
         if (real.isEmpty()) return "اختار كمية الأول"
+        // المدة: المعيب له مدته، وغيره له مدة السليم — والقرار في طبقة البيانات مش في الشاشة بس
+        if (!failedDelivery) returnAgeProblem(inv.ts, reason)?.let { return it }
         // الملابس: التيكيت شرط، والمدة من تاريخ التيكيت، والرد استبدال أو رصيد على العميل — مفيش كاش
         clothesReturnProblem(inv.id, refundMethod)?.let { return it }
         for ((k, g) in real.groupBy { it.itemId to (if (it.fromUnit > 0) it.fromUnit else it.unit) }) {

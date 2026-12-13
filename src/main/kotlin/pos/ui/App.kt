@@ -172,19 +172,26 @@ fun App(store: Store) {
 /** حجم الخط والوضع الداكن: ظاهرين دايمًا فوق، مهما كبّر الخط */
 @Composable
 fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, compact: Boolean = false, maxScale: Float = 1.4f) {
-    @Composable fun btn(t: String, on: () -> Unit) {
+    // زرار مش قادر يعمل حاجة = يتقفل ويبان مقفول، والسبب يبان جنبه في نفس المكان
+    val minScale = 0.9f
+    val atMax = scale >= maxScale - 0.001f
+    val atMin = scale <= minScale + 0.001f
+    @Composable fun btn(t: String, on: () -> Unit, enabled: Boolean = true) {
         Box(
-            Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white)
-                .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(10)))
-                .clickable { on() }.padding(horizontal = dp(if (compact) 10 else 11), vertical = dp(if (compact) 5 else 8)),
+            Modifier.clip(RoundedCornerShape(dp(10))).background(if (enabled) Pal.white else Pal.chipBg)
+                .border(BorderStroke(dp(1.5f), if (enabled) Pal.hair else Pal.ink2.copy(alpha = 0.35f)), RoundedCornerShape(dp(10)))
+                .then(if (enabled) Modifier.clickable { on() } else Modifier)
+                .padding(horizontal = dp(if (compact) 10 else 11), vertical = dp(if (compact) 5 else 8)),
             contentAlignment = Alignment.Center
-        ) { Text(t, color = Pal.ink, fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
+        ) { Text(t, color = if (enabled) Pal.ink else Pal.ink2.copy(alpha = 0.45f), fontSize = fs(if (compact) 14 else 17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(dp(if (compact) 6 else 8)), verticalAlignment = Alignment.CenterVertically) {
-        btn("A−") { onScale((scale - 0.1f).coerceAtLeast(0.9f)) }
-        btn("A+") { onScale((scale + 0.1f).coerceAtMost(maxScale)) }
+        btn("A−", { onScale((scale - 0.1f).coerceAtLeast(minScale)) }, enabled = !atMin)
+        btn("A+", { onScale((scale + 0.1f).coerceAtMost(maxScale)) }, enabled = !atMax)
         // الوضع المضغوط (جوه القائمة): كلمة واحدة قصيرة — مفيش حرف بيتقسم على عمود
-        btn(if (compact) (if (ThemeState.dark) "فاتح" else "داكن") else (if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن")) { onDark(!ThemeState.dark) }
+        btn(if (compact) (if (ThemeState.dark) "فاتح" else "داكن") else (if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن"), on = { onDark(!ThemeState.dark) })
+        if (atMax) Text("أقصى تكبير للنافذة دي", color = Pal.ink2, fontSize = fs(if (compact) 12 else 14), fontFamily = Body, maxLines = 1)
+        else if (atMin) Text("أصغر تكبير", color = Pal.ink2, fontSize = fs(if (compact) 12 else 14), fontFamily = Body, maxLines = 1)
     }
 }
 

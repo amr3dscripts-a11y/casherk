@@ -383,6 +383,8 @@ data class SlowItem(
 data class Settings(
     val shopName: String = AppInfo.NAME,
     val shopPhone: String = "",              // تليفون المحل اللي بيطبع في هيدر الفاتورة (إضافة جديدة، الافتراضي فاضي)
+    // ملاحظة: الملف مابيكتبش القيم الافتراضية، فـ uiScale = 1.0 وdarkMode = false بيبقوا مش موجودين في shop.json.
+    // يعني «الحقل مش موجود» معناها القيمة الافتراضية (1.0 / فاتح)، مش إن الحفظ فشل.
     val uiScale: Float = 1f,
     val darkMode: Boolean = false,
     val lastDayClose: String = "",

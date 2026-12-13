@@ -152,8 +152,8 @@ private fun NewPreorderDialog(store: Store, user: User, toast: (String) -> Unit,
                         }
                         Spacer(Modifier.height(dp(8)))
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            BigField(money(l.qty), { v -> lines = lines.mapIndexed { j, x -> if (j == i) x.copy(qty = v.toDoubleOrNull() ?: 1.0) else x } }, "الكمية", Modifier.width(dp(120)), height = 52, keyboardNumbers = true)
-                            BigField(money(l.price), { v -> lines = lines.mapIndexed { j, x -> if (j == i) x.copy(price = v.toDoubleOrNull() ?: 0.0) else x } }, "السعر", Modifier.width(dp(140)), height = 52, keyboardNumbers = true)
+                            BigField(plainNum(l.qty), { v -> val p = parseNum(v); val q = p.value; if (q == null) err = "الكمية «${v.trim()}» مش مفهومة — اكتبها بنقطة عشرية، مثلاً 1.5" else { err = p.note; lines = lines.mapIndexed { j, x -> if (j == i) x.copy(qty = q) else x } } }, "الكمية", Modifier.width(dp(120)), height = 52, keyboardNumbers = true)
+                            BigField(plainNum(l.price), { v -> val p = parseNum(v); val q = p.value; if (q == null) err = "السعر «${v.trim()}» مش مفهوم — اكتبه بنقطة عشرية، مثلاً 12.50" else { err = p.note; lines = lines.mapIndexed { j, x -> if (j == i) x.copy(price = q) else x } } }, "السعر", Modifier.width(dp(140)), height = 52, keyboardNumbers = true)
                             BigField(l.size, { v -> lines = lines.mapIndexed { j, x -> if (j == i) x.copy(size = v.take(20)) else x } }, "المقاس", Modifier.width(dp(150)), height = 52)
                             BigField(if (l.layers > 0) l.layers.toString() else "", { v -> lines = lines.mapIndexed { j, x -> if (j == i) x.copy(layers = v.filter { c -> c.isDigit() }.take(2).toIntOrNull() ?: 0) else x } }, "طبقات", Modifier.width(dp(110)), height = 52, keyboardNumbers = true)
                         }

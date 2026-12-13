@@ -523,17 +523,33 @@ private fun MatrixDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
     var colorsTxt by remember(live.id) { mutableStateOf(colors.joinToString("، ")) }
     var draft by remember(live.variants) { mutableStateOf(live.variants.associate { v -> (v.size + "|" + v.color) to (if (v.qty > 0) v.qty.toString() else "") }) }
     // سعر لكل مقاس: الخلية بتاخد سعر المقاس (0 = سعر الصنف). المحفوظ بيتعرض هنا عشان الحفظ ميمسحوش.
-    var priceDraft by remember(live.variants) { mutableStateOf(sizes.associateWith { sz -> live.variants.firstOrNull { it.size == sz && it.price > 0 }?.price?.let { money(it) } ?: "" }) }
+    var priceDraft by remember(live.variants) { mutableStateOf(sizes.associateWith { sz -> live.variants.firstOrNull { it.size == sz && it.price > 0 }?.price?.let { plainNum(it) } ?: "" }) }
     fun parts(t: String) = t.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
     WideAlertDialog(
         width = 720,
         onDismissRequest = onClose,
         confirmButton = {
             TextButton(tip = "حفظ", onClick = {
+                // أي سعر مش مفهوم بيوقف الحفظ برسالة — مفيش صفر صامت بيدخل المخزون
+                val badPrice = sizes.firstNotNullOfOrNull { sz ->
+                    val raw = (priceDraft[sz] ?: "").trim()
+                    if (raw.isBlank()) null
+                    else if (parseNum(raw).value == null) "سعر المقاس «$raw» مش مفهوم — اكتبه بنقطة عشرية، مثلاً 12.50"
+                    else null
+                }
+                if (badPrice != null) { toast(badPrice); return@TextButton }
                 var bad = ""
                 sizes.forEach { sz -> colors.forEach { c ->
                     val q = (draft[sz + "|" + c] ?: "").trim().toIntOrNull() ?: 0
-                    val pr = (priceDraft[sz] ?: "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
+                    val prRaw = (priceDraft[sz] ?: "").trim()
+                    // ماتلمستش؟ نكتب القيمة الأصلية بدقتها — التنسيق بيرقّر لقرشين، وفتح+حفظ من غير تعديل
+                    // مايخصّرش دقة المخزّن (خسارة بيانات صامتة)
+                    val origPrice = live.variants.firstOrNull { it.size == sz && it.price > 0 }?.price ?: 0.0
+                    val pr = when {
+                        prRaw.isBlank() -> 0.0
+                        prRaw == plainNum(origPrice) -> origPrice
+                        else -> parseNum(prRaw).value ?: 0.0
+                    }
                     val bc = live.variants.firstOrNull { it.size == sz && it.color == c }?.barcode ?: ""
                     store.setVariantQty(live.id, sz, c, q, pr, bc)?.let { bad = it }
                 } }
@@ -685,13 +701,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val madeInShopAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
     // إضافات الصنف: «سكر زيادة، حليب: 5، بدون بصل» — الاسم وبعده سعرها بعد نقطتين (من غير سعر = مجانًا)
-    var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + money(it.price) else it.name } ?: "") }
-    fun parseMods(): List<ItemMod> = modsTxt.split("،", ",", "\n").mapNotNull { raw ->
-        val t = raw.trim(); if (t.isBlank()) return@mapNotNull null
-        val nm = t.substringBefore(':').substringBefore('：').trim()
-        val pr = t.substringAfter(':', "").substringAfter('：', "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
-        if (nm.isBlank()) null else ItemMod(nm, Math.round(pr * 100.0) / 100.0)
-    }
+    var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + plainNum(it.price) else it.name } ?: "") }
+    fun parseMods(): List<ItemMod> = parseModsText(modsTxt)
     var wholeP by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var warr by remember { mutableStateOf(item?.warrantyMonths?.takeIf { it > 0 }?.toString() ?: "") }
     // نسبة ضريبة خاصة بالصنف: فاضي = يورث نسبة المحل (‎-1)، و0 = معفى
@@ -1229,6 +1240,9 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         BigField(modsTxt, { modsTxt = it }, "سكر زيادة، حليب: 5، بدون بصل", Modifier.fillMaxWidth(), height = 58)
                         Text("بفاصلة بين كل إضافة، والسعر بعد نقطتين (من غير سعر = مجانًا). بتظهر للكاشير وقت البيع وتتطبع على الفاتورة وبرقية المطبخ.",
                             color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        // سعر مش مفهوم أو فاصلة غامضة = ملاحظة ظاهرة، مش صفر صامت
+                        val modsNotes = modsTextNotes(modsTxt)
+                        if (modsNotes.isNotEmpty()) Text(modsNotes.first(), color = Pal.red, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body)
                         val mp = parseMods()
                         if (mp.isNotEmpty()) {
                             Spacer(Modifier.height(dp(8)))

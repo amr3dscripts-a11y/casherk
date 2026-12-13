@@ -1782,7 +1782,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
     // أنصبة الأفراد: المجموع لازم يطابق المطلوب بالقرش، وآخر نصيب بياخد فرق التقريب
     val pBase = Math.round((finalTotal - prepaidDep - balApplied) * 100.0) / 100.0
     val personParts = pShares.mapNotNull { r ->
-        val a = Math.round((r.amount.toDoubleOrNull() ?: 0.0) * 100.0) / 100.0
+        val a = Math.round((parseNum(r.amount).value ?: 0.0) * 100.0) / 100.0
         if (a > 0.004) PayPart(r.method, a, if (Pay.isCash(r.method)) 0.0 else commOf(r.method), "", r.person) else null
     }
     val pRem = Math.round((pBase - personParts.sumOf { it.amount }) * 100.0) / 100.0
@@ -2034,7 +2034,7 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                                 val next = methods[(if (i < 0) 0 else (i + 1) % methods.size)]
                                 pShares[idx] = row.copy(method = next)
                             }, Modifier.width(dp(170)), height = 48)
-                            BigField(row.amount, { v -> pShares[idx] = row.copy(amount = v.filter { c -> c.isDigit() || c == '.' }) }, "0", Modifier.width(dp(140)), height = 48, keyboardNumbers = true)
+                            BigField(row.amount, { v -> pShares[idx] = row.copy(amount = v.filter { c -> c.isDigit() || c == '.' || c == ',' }) }, "0", Modifier.width(dp(140)), height = 48, keyboardNumbers = true)
                             Text(if (Pay.isCash(row.method)) "كاش" else "تحويل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                         }
                     }
@@ -2231,7 +2231,7 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
         a + b
     }
     val autoAmount = if (inv == null) 0.0 else store.returnValue(inv, picks)
-    val ovrVal = ovr.replace(",", "").toDoubleOrNull()
+    val ovrVal = if (ovr.isBlank()) null else parseNum(ovr).value
     val amount = ovrVal ?: autoAmount
     val split = if (inv == null) (0.0 to 0.0) else store.creditSplit(inv, amount)
     val refund = split.second
@@ -2395,10 +2395,11 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                     Spacer(Modifier.height(dp(6)))
                     Text("المبلغ اللي هيترد (تقدر تغيّره):", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                        BigField(ovr, { ovr = it.filter { c -> c.isDigit() || c == '.' } }, money(autoAmount), Modifier.weight(1f), height = 54, keyboardNumbers = true, onEnter = {})
+                        BigField(ovr, { ovr = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, money(autoAmount), Modifier.weight(1f), height = 54, keyboardNumbers = true, onEnter = {})
                         if (ovr.isNotBlank()) GhostBtn("الافتراضي", { ovr = "" }, Modifier.width(dp(130)), height = 54)
                     }
                     if (ovrVal != null && ovrVal > inv.total) Text("المبلغ أكبر من قيمة الفاتورة (${money(inv.total)})", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (ovr.isNotBlank() && ovrVal == null) Text("المبلغ «${ovr.trim()}» مش مفهوم — اكتبه بنقطة عشرية، مثلاً 12.50", color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.height(dp(4)))
                     if (inv.payMethod == Pay.CREDIT && amount > 0) {
                         val owed = store.balanceOf(inv.customerId)

@@ -136,10 +136,10 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                 Spacer(Modifier.height(dp(3)))
                 // الصنف اللي مابيتتبعش مخزون (معمول في المحل) مابيتكتبش تحته رصيد خالص — الكاشير مايقراهاش «خلص»
                 // البلاطة القصيرة أوي: سطر الرصيد بيتشال بدل ما يتقص، ويرجع أول ما الارتفاع يكفي
-                if (!item.noStock && heightDp >= 118) {
-                    // الشارة الكاملة (ارتفاع ٣٠) بتحتاج مكان: في الكارت القصير بنكتب «خلص» نص أحمر بدلها
-                    // عشان سطر الشارة مايزاحمش السعر والاسم
-                    if (have <= 0 && !item.hasPack && heightDp >= 150) {
+                // سطر الرصيد/الشارة بيحتاج ٣٠dp زيادة على السعر: الكارت القصير بيشيله خالص
+                // بدل ما يتراكب مع السعر (كان بيحصل على 900×600)
+                if (!item.noStock && heightDp >= 150) {
+                    if (have <= 0 && !item.hasPack) {
                         Box(
                             Modifier.height(dp(30)).widthIn(min = dp(55)).clip(RoundedCornerShape(dp(9)))
                                 .background(Pal.redSoft)

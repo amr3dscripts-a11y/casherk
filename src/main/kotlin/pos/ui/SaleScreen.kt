@@ -712,12 +712,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // مساحة تحت آخر سطر = باقي قسمة ارتفاع اللوحة على ارتفاع السطر، فآخر القائمة بتبان بسطور كاملة
                     val invDens = androidx.compose.ui.platform.LocalDensity.current
                     var invPadB by remember { mutableStateOf(28.dp) }
+                    // ارتفاع اللوحة بيتقفل على عدد سطور كاملة: مفيش سطر نصّه مقطوع عند الإجماليات
+                    var invH by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
                     LaunchedEffect(invState) {
                         snapshotFlow {
                             val li = invState.layoutInfo
                             Triple(li.visibleItemsInfo.firstOrNull()?.size ?: 0, li.viewportSize.height, invState.isScrollInProgress)
                         }.collect { (rh, vh, moving) ->
-                            if (rh > 0 && vh > 0) with(invDens) { invPadB = (vh % rh).toDp() }
+                            if (rh > 0 && vh > 0) {
+                                with(invDens) { invPadB = (vh % rh).toDp() }
+                                val rows = vh / rh
+                                if (rows >= 1) with(invDens) { invH = (rows * rh - 1).toDp() }
+                            }
                             if (!moving) {
                                 val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
                                 if (v != null && v.size > 0 && v.offset != 0) {
@@ -726,7 +732,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             }
                         }
                     }
-                    LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState, padBottom = invPadB) {
+                    // الارتفاع بيتقفل على عدد سطور كاملة بعد أول قياس (السطر اللي تحت بيتشال كله بدل ما يتقطع)
+                    val rowsH = invH
+                    LazyCol(
+                        (if (rowsH != null) Modifier.height(rowsH) else Modifier.weight(1f)).fillMaxWidth().clipToBounds(),
+                        state = invState, padBottom = invPadB
+                    ) {
                         items(cart.toList(), key = { it.lineKey }) { line ->
                             val stp = if (line.scale > 1) 250 else 1
                             val k = cartScale(cart.size)
@@ -797,7 +808,26 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 val payTiny = LocalScale.current > 1.1f
                 if (!payTiny) {
                 Spacer(Modifier.height(dp(if (tight) 2 else 4)))
-                TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
+                if (veryTight) {
+                    // ٦٠٠ بكسل: الضريبة والخصم والإجمالي في سطر واحد (~٣٠ بكسل بدل ~٦٠)
+                    // عشان سطور الفاتورة تبان، ومن غير ما نشيل أي زرار
+                    Row(Modifier.fillMaxWidth().padding(horizontal = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+                        if (taxNow > 0.004) {
+                            Text("الضريبة ${money(taxNow)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
+                            Spacer(Modifier.width(dp(10)))
+                        }
+                        if (discountNow > 0.004) {
+                            Text("الخصم − ${money(discountNow)} ج.م", color = Pal.red, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
+                            Spacer(Modifier.width(dp(10)))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("الإجمالي ${money(total - discountNow + svc + taxAddNow)} ج.م", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
+                    }
+                    Spacer(Modifier.height(dp(2)))
+                    HLine()
+                } else {
+                    TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
+                }
                 Spacer(Modifier.height(dp(if (tight) 3 else 6)))
                 }
                 PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight, veryTight) {

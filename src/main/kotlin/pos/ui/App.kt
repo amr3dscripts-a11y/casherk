@@ -53,6 +53,12 @@ fun dateAr(d: LocalDate = LocalDate.now()): String =
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
+private fun winHeightDp(): Float = with(androidx.compose.ui.platform.LocalDensity.current) {
+    androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
 fun App(store: Store) {
     var userId by remember { mutableStateOf<String?>(null) }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
@@ -350,7 +356,9 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     if (dsOver && dsCfg.deadStockAlertDate != pos.data.today() && tab != "ps") {
                         val dsBig = dsRows.maxByOrNull { it.value }
                         // فوق ١٫١: تنبيه الراكد سطر واحد — مش بلوك بياكل مساحة البلاطات
-                        val dsTiny = pos.ui.LocalScale.current > 1.1f
+                        // سطر واحد كمان على الشاشة القصيرة: التنبيه ماياكلش مساحة الفاتورة
+                        val hNow = winHeightDp()
+                        val dsTiny = pos.ui.LocalScale.current > 1.1f || hNow < 700.0
                         Box(
                             Modifier.fillMaxWidth().padding(horizontal = dp(if (dsTiny) 6 else 10), vertical = dp(if (dsTiny) 2 else 6))
                                 .clip(RoundedCornerShape(dp(12)))

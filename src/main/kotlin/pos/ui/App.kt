@@ -51,12 +51,23 @@ private val monthsAr = listOf(
 fun dateAr(d: LocalDate = LocalDate.now()): String =
     "${daysAr[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${monthsAr[d.monthValue - 1]} ${d.year}"
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun App(store: Store) {
     var userId by remember { mutableStateOf<String?>(null) }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
     remember { ThemeState.dark = store.db.settings.darkMode; 0 }
-    val onScale: (Float) -> Unit = { scale = it; store.setScale(it) }
+    // سقف التكبير محسوب من عرض النافذة، مش رقم ثابت: التكبير بيضرب الـdp كلها، فاللي بيفضل من العرض
+    // بيتقسم على التكبير. أقل عرض مقروء للفاتورة + الهيدر = 900 وحدة أساسية، فالسقف = العرض ÷ 900،
+    // بينزل لتحت لأقرب عشر، ومش بيعدّي ١٫٤. على ٩٠٠ بكسل السقف ١٫٠، وعلى ١٠٢٤ السقف ١٫١.
+    val winSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val winWdp = with(androidx.compose.ui.platform.LocalDensity.current) { winSize.width.toDp().value }
+    val winHdp = with(androidx.compose.ui.platform.LocalDensity.current) { winSize.height.toDp().value }
+    // السقف لازم يحترم الاتنين: العرض (الفاتورة + الشريط الجانبي) والطول (سطر الفاتورة + الهيدر).
+    // ٩٠٠×٦٠٠ هو أصغر مقاس مقروء، فالسقف = أصغر نسبة من الاتنين، بينزل لأقرب عشر.
+    val capScale = (Math.floor(Math.min(winWdp / 900.0, winHdp / 600.0) * 10.0) / 10.0).toFloat().coerceIn(0.9f, 1.4f)
+    val effScale = Math.min(scale, capScale)
+    val onScale: (Float) -> Unit = { v -> val c = v.coerceIn(0.9f, capScale); scale = c; store.setScale(c) }
     val onDark: (Boolean) -> Unit = { ThemeState.dark = it; store.setDark(it) }
     // تحديث البرنامج بيتظبط من شاشة الإعدادات (كارت «تحديث البرنامج»)، فمفيش فحص تاني هنا:
     // الفحص هنا كان بيفتح نافذة التحديث مع كل تسجيل دخول، حتى لو المستخدم داخل يبيع بس.
@@ -106,8 +117,8 @@ fun App(store: Store) {
         }
     }
     if (store.loadFailed) {
-        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
-            AppTheme(scale) { RecoveryScreen(store) }
+        CompositionLocalProvider(LocalScale provides effScale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(effScale) { RecoveryScreen(store) }
         }
         return
     }
@@ -116,13 +127,13 @@ fun App(store: Store) {
     // البيانات تبقى موجودة والحالة تتحول TRIAL، فالنظام بيشتغل كامل بالشريط لحد ما يتفعّل.
     val licPhase = pos.licence.Licence.phase
     if (store.needsSetup || uid == null) {
-        CompositionLocalProvider(LocalScale provides scale, LocalLayoutDirection provides LayoutDirection.Rtl) {
-            AppTheme(scale) {
+        CompositionLocalProvider(LocalScale provides effScale, LocalLayoutDirection provides LayoutDirection.Rtl) {
+            AppTheme(effScale) {
                 Column(Modifier.fillMaxSize().background(Pal.sand)) {
-                    pos.licence.LicenceBanner(licPhase, { showLic = true }, scale)
+                    pos.licence.LicenceBanner(licPhase, { showLic = true }, effScale)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (store.needsSetup) FirstRunSetup(store) else LoginScreen(store) { u -> store.attAutoIn(u); userId = u.id }
-                        Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(scale, onScale, onDark) }
+                        Box(Modifier.align(Alignment.TopEnd).padding(dp(14))) { DisplayControls(effScale, onScale, onDark, maxScale = capScale) }
                     }
                     DialogScrim()
                 }
@@ -137,7 +148,7 @@ fun App(store: Store) {
                 pos.licence.LicenceBanner(pos.licence.Licence.phase, { showLic = true }, scale)
                 Box(Modifier.weight(1f)) {
                     key(uid) {
-                        AppMain(store, uid, scale, onScale = onScale, onDark = onDark, onLogout = { store.db.users.firstOrNull { it.id == uid }?.let { u -> store.attAutoOut(u) }; userId = null })
+                        AppMain(store, uid, effScale, onScale = onScale, onDark = onDark, onLogout = { store.db.users.firstOrNull { it.id == uid }?.let { u -> store.attAutoOut(u) }; userId = null })
                     }
                 }
             }
@@ -154,7 +165,7 @@ fun App(store: Store) {
 
 /** حجم الخط والوضع الداكن: ظاهرين دايمًا فوق، مهما كبّر الخط */
 @Composable
-fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, compact: Boolean = false) {
+fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, compact: Boolean = false, maxScale: Float = 1.4f) {
     @Composable fun btn(t: String, on: () -> Unit) {
         Box(
             Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white)
@@ -165,7 +176,7 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
     }
     Row(horizontalArrangement = Arrangement.spacedBy(dp(if (compact) 6 else 8)), verticalAlignment = Alignment.CenterVertically) {
         btn("A−") { onScale((scale - 0.1f).coerceAtLeast(0.9f)) }
-        btn("A+") { onScale((scale + 0.1f).coerceAtMost(1.4f)) }
+        btn("A+") { onScale((scale + 0.1f).coerceAtMost(maxScale)) }
         // الوضع المضغوط (جوه القائمة): كلمة واحدة قصيرة — مفيش حرف بيتقسم على عمود
         btn(if (compact) (if (ThemeState.dark) "فاتح" else "داكن") else (if (ThemeState.dark) "الوضع الفاتح" else "الوضع الداكن")) { onDark(!ThemeState.dark) }
     }

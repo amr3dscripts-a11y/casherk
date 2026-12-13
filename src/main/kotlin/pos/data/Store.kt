@@ -2169,6 +2169,13 @@ class Store(val dir: File = dataDir()) {
 
     // ---------- جرد ----------
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
+
+    /**
+     * عمود المخزن في شاشة المخزون بيظهر حسب **تصميم النشاط** (نشاط ليه مخزون) مش حسب وجود بضاعة.
+     * قبل كده كان مربوط بـ`hasWarehouse`، فمحل جديد أو مخزن فاضي = العمود وزرار «نقل» يختفوا،
+     * والمستخدم يفتكر إن حد شال شغله. العمود الفاضي بعنوانه صح؛ الشاشة اللي بتقص عمود هي الغلط.
+     */
+    val showsWarehouse: Boolean get() = BizSchema.stockOn(db.settings)
     fun qtyAt(i: Item, place: String): Int = when (place) { "wh" -> i.wqty; "van" -> i.vqty; else -> i.qty }
     /** اسم المكان بالعربي — المحل / المخزن / العربية */
     fun placeName(p: String): String = when (p) { "wh" -> "المخزن"; "van" -> "العربية"; else -> "المحل" }

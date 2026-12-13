@@ -206,7 +206,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         }
         // العنوان الفرعي بيتقصّر على الشاشة الضيقة بدل ما يتقطع بـ«...»
         val sub = if (narrow) "${all.size} صنف · ${money(stockValue)} ج.م"
-                  else "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")
+                  else "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.showsWarehouse) " · المخزن ${money(whValue)} ج.م" else "")
         ScreenHeader("المخزون", sub) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
@@ -258,13 +258,13 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-            Text(if (store.hasWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
-            if (!narrow && store.hasWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
+            Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
+            if (!narrow && store.showsWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
             if (!narrow && hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
             if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-            Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
+            Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.showsWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
         }
         Spacer(Modifier.height(dp(6)))
         if (all.isEmpty()) {
@@ -296,7 +296,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
                     }
-                    if (!narrow && store.hasWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
+                    if (!narrow && store.showsWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
                         if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
                     }
                     if (!narrow && hasVan) Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
@@ -308,12 +308,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp(if (narrow) 164 else (if (store.hasWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp(if (narrow) 164 else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (narrow) {
                             if (adj && sizesRowAllowed) { GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
                             if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(56)), height = 40)
                         } else {
-                        if (store.hasWarehouse) {
+                        if (store.showsWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
                         }
@@ -1420,8 +1420,8 @@ private fun MoveDialog(store: Store, user: User?, item: Item, onClose: () -> Uni
     var n by remember { mutableStateOf("") }
     var packs by remember { mutableStateOf(live.hasPack) }
     val places = listOf("shop", "wh", "van")
-    var from by remember { mutableStateOf(if (store.hasWarehouse) "wh" else "shop") }
-    var to by remember { mutableStateOf(if (store.hasWarehouse) "shop" else "van") }
+    var from by remember { mutableStateOf(if (store.showsWarehouse) "wh" else "shop") }
+    var to by remember { mutableStateOf(if (store.showsWarehouse) "shop" else "van") }
     if (to == from) to = places.first { it != from }
     val unit = if (packs && live.hasPack) live.perPack else 1
     val k = (n.toIntOrNull() ?: 0) * unit

@@ -59,6 +59,17 @@ fun cutShape(cut: Dp, corner: Dp = 14.dp, at: CutAt = CutAt.BottomLeft): Shape =
     }
 }
 
+/**
+ * شكل سطر الرصيد في بلاطة البيع: الظهور **دايمًا** — الضيق بيصغّر الخط ويحوّله سطر واحد،
+ * مش بيشيل السطر. (كان بيختفي خالص تحت ١٥٠dp، فالمستخدم قراها «خانات ناقصة».)
+ */
+internal data class StockLine(val tight: Boolean, val fontSize: Int)
+
+internal fun stockLineStyle(heightDp: Int, compactTile: Boolean, baseFont: Int = 16): StockLine {
+    val tight = heightDp < 150 || compactTile
+    return StockLine(tight = tight, fontSize = if (tight) Math.max(12, baseFont - 3) else baseFont)
+}
+
 /** كارت صنف: اسم واضح، سعر كبير، والمخزون تحته (علامة حمرا واضحة لو قرب يخلص) */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -175,25 +186,31 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                 // البلاطة القصيرة أوي: سطر الرصيد بيتشال بدل ما يتقص، ويرجع أول ما الارتفاع يكفي
                 // سطر الرصيد/الشارة بيحتاج ٣٠dp زيادة على السعر: الكارت القصير بيشيله خالص
                 // بدل ما يتراكب مع السعر (كان بيحصل على 900×600)
-                if (!item.noStock && !item.tillCreated && heightDp >= 150 && !compactTile) {
+                // قرار الوالد: سطر «متاح/باقي/خلص» **مايختفيش أبدًا** لما المساحة تضيق — بيتصغّر
+                // وبيتحوّل لسطر واحد. قبل كده كان بيختفي خالص تحت ١٥٠dp، والمستخدم كان بيقراها
+                // «الخانات ناقصة» بدل «البلاطة قصيرة».
+                val stockLine = stockLineStyle(heightDp, compactTile)
+                if (!item.noStock && !item.tillCreated) {
                     if (have <= 0 && !item.hasPack) {
-                        Box(
-                            Modifier.height(dp(30)).widthIn(min = dp(55)).clip(RoundedCornerShape(dp(9)))
-                                .background(Pal.redSoft)
-                                .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(9))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("خلص", color = Pal.red, fontSize = fs(Math.max(15, subFs)), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                        if (stockLine.tight) {
+                            Text("خلص", color = Pal.red, fontSize = fs(stockLine.fontSize), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                        } else {
+                            Box(
+                                Modifier.height(dp(30)).widthIn(min = dp(55)).clip(RoundedCornerShape(dp(9)))
+                                    .background(Pal.redSoft)
+                                    .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(9))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("خلص", color = Pal.red, fontSize = fs(Math.max(15, subFs)), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
+                            }
                         }
-                    } else if (have <= 0 && !item.hasPack) {
-                        Text("خلص", color = Pal.red, fontSize = fs(subFs), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                     } else if (item.low) {
                         Text(
                             "باقي ${item.stockText(have)}",
-                            color = Pal.red, fontSize = fs(subFs), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                            color = Pal.red, fontSize = fs(stockLine.fontSize), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
                         )
                     } else {
-                        Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs(subFs), fontFamily = Body, maxLines = 1)
+                        Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs(stockLine.fontSize), fontFamily = Body, maxLines = 1)
                     }
                 }
             }

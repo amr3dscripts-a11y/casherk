@@ -192,6 +192,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         }
     )
     val adj = user?.allows("stock.adjust") != false
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // شاشة ضيقة/قصيرة (٩٠٠×٦٠٠): القايمة أهم من الأرقام — الكروت بتتشال والأعمدة العريضة بتختفي
+    // عشان تبان ٣ صفوف كاملة على الأقل ومن غير نص متقطع
+    val narrow = maxWidth < 1000.dp || maxHeight < 700.dp
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         if (foreign.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.red.copy(alpha = 0.10f)).padding(horizontal = dp(12), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +204,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
             Spacer(Modifier.height(dp(6)))
         }
-        ScreenHeader("المخزون", "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")) {
+        // العنوان الفرعي بيتقصّر على الشاشة الضيقة بدل ما يتقطع بـ«...»
+        val sub = if (narrow) "${all.size} صنف · ${money(stockValue)} ج.م"
+                  else "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.hasWarehouse) " · المخزن ${money(whValue)} ج.م" else "")
+        ScreenHeader("المخزون", sub) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
                 Spacer(Modifier.width(dp(10)))
@@ -220,14 +227,16 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(6)))
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-            StatCard("أصناف قربت تخلص", "$lowCount", "", Modifier.weight(1f), if (lowCount > 0) Pal.red else Pal.ink)
-            StatCard("تحت تكلفة الاستبدال", "$belowCost", "", Modifier.weight(1f), if (belowCost > 0) Pal.red else Pal.ink)
-            StatCard("كل الأصناف", "${all.size}", "", Modifier.weight(1f))
+        if (!narrow) {
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                StatCard("أصناف قربت تخلص", "$lowCount", "", Modifier.weight(1f), if (lowCount > 0) Pal.red else Pal.ink)
+                StatCard("تحت تكلفة الاستبدال", "$belowCost", "", Modifier.weight(1f), if (belowCost > 0) Pal.red else Pal.ink)
+                StatCard("كل الأصناف", "${all.size}", "", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(dp(8)))
         }
-        Spacer(Modifier.height(dp(8)))
-        BigField(query, { query = it }, "ابحث بالاسم أو الكود…", Modifier.fillMaxWidth(), height = 54)
-        Spacer(Modifier.height(dp(6)))
+        BigField(query, { query = it }, if (narrow) "ابحث… (قربت تخلص $lowCount · تحت التكلفة $belowCost)" else "ابحث بالاسم أو الكود…", Modifier.fillMaxWidth(), height = if (narrow) 44 else 54)
+        Spacer(Modifier.height(dp(if (narrow) 4 else 6)))
         // طلبات أصناف جديدة من الموبايل: المدير يكمل التفاصيل ويعتمد أو يتجاهل
         val drafts = store.db.newItemDrafts.filter { it.status == "pending" }
         if (drafts.isNotEmpty()) {
@@ -250,12 +259,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
             Text(if (store.hasWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
-            if (store.hasWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
-            if (hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
-            Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-            Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-            Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-            Spacer(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
+            if (!narrow && store.hasWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
+            if (!narrow && hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
+            if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
+            if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
+            if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
+            Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.hasWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
         }
         Spacer(Modifier.height(dp(6)))
         if (all.isEmpty()) {
@@ -272,33 +281,38 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         .clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
                         .clickable { if (user?.allows("item.edit") != false) editing = item }
-                        .padding(horizontal = dp(14), vertical = dp(12)),
+                        .padding(horizontal = dp(14), vertical = dp(if (narrow) 7 else 12)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            Text(item.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text(item.name, color = Pal.ink, fontSize = fs(if (narrow) 16 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)
+                            if (narrow) Text(item.code + (if (store.showGroups) " · " + item.group else ""), color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
                         }
-                        Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
+                        if (!narrow) Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
                     }
-                    if (store.hasWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
+                    if (!narrow && store.hasWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
                         if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
                     }
-                    if (hasVan) Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
+                    if (!narrow && hasVan) Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         Pill(item.stockText(item.vqty), if (item.vqty > 0) Pal.ink else Pal.ink2, Pal.sand)
                     }
-                    Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
+                    if (!narrow) Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
                         fontFamily = Head, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-                    Text(if (item.hasPack && !item.loose) "${money(Math.round(item.buyPrice * item.perPack * 100.0) / 100.0)} /علبة" else "${money(item.buyPrice)}", color = Pal.ink2, fontSize = fs(17),
+                    if (!narrow) Text(if (item.hasPack && !item.loose) "${money(Math.round(item.buyPrice * item.perPack * 100.0) / 100.0)} /علبة" else "${money(item.buyPrice)}", color = Pal.ink2, fontSize = fs(17),
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-                    Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
+                    if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp((if (store.hasWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp(if (narrow) 164 else (if (store.hasWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
+                        if (narrow) {
+                            if (adj && sizesRowAllowed) { GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
+                            if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(56)), height = 40)
+                        } else {
                         if (store.hasWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
                             Spacer(Modifier.width(dp(8)))
@@ -346,10 +360,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         GhostBtn("وصفة", { recipeFor = item }, Modifier.width(dp(84)), height = 40)
                         Spacer(Modifier.width(dp(8)))
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
+                        }
                     }
                 }
             }
         }
+    }
     }
 
     if (bulkAdd) BulkItemsDialog(store, { bulkAdd = false }, toast)

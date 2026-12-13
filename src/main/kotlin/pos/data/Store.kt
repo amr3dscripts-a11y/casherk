@@ -1229,6 +1229,23 @@ class Store(val dir: File = dataDir()) {
         val to = if (a.outTs.isNotBlank()) LocalDateTime.parse(a.outTs) else LocalDateTime.parse(nowStamp())
         ChronoUnit.MINUTES.between(from, to).toInt().coerceAtLeast(0)
     } catch (_: Throwable) { 0 }
+    /**
+     * الفترة «مش معروفة»: صف مفتوح من يوم فات (البرنامج اتقفل قبل الانصراف ومفيش نبضة قريبة)،
+     * أو ملخص يوم فيه فترة عليها `unresolved`. **النهاردة المفتوح معروف** — الموظف لسه في الشغل.
+     * الصفر معناها «ماشتغلش»؛ الحالة دي معناها «مش عارف» — والاتنين مش حاجة واحدة.
+     */
+    fun attUnknown(a: Attendance): Boolean {
+        val day = db.attDays.lastOrNull { it.userId == a.userId && it.date == a.date }
+        if (a.byName == AUTO_ATT_MARK && day != null && day.unresolved) return true
+        return a.outTs.isBlank() && a.date != today()
+    }
+
+    /** دقايق الشغل، أو null لو مش معروفة. أي مجموع بيجمع اللي معروف بس وبيعدّ المش معروف لوحده */
+    fun attMinutesOrNull(a: Attendance): Int? = if (attUnknown(a)) null else attMinutes(a)
+
+    /** الفترة اتقفلت على آخر نبضة (تقدير) مش على انصراف حقيقي — لازم تتعلّم في العرض والتصدير */
+    fun attEstimated(a: Attendance): Boolean =
+        db.attDays.lastOrNull { it.userId == a.userId && it.date == a.date }?.spans?.any { it.estimated } == true
 
     fun activeOffers(date: String = today()): List<Offer> = db.offers.filter {
         it.active && (it.startDate.isBlank() || it.startDate <= date) && (it.endDate.isBlank() || it.endDate >= date)

@@ -305,17 +305,28 @@ object ExcelExport {
 
     /** الحضور والانصراف: كل حركة بكود الموظف أو بتسجيل المدير */
     private fun attendanceSheet(x: Xlsx, store: Store) {
-        x.sheet("الحضور", listOf(10.0, 22.0, 12.0, 10.0, 10.0, 10.0, 10.0, 18.0, 30.0))
-        x.head("رقم الحركة", "الموظف", "التاريخ", "الحضور", "الانصراف", "الساعات", "يدوي", "سجّلها", "ملاحظة")
+        x.sheet("الحضور", listOf(10.0, 22.0, 12.0, 10.0, 10.0, 10.0, 10.0, 10.0, 18.0, 30.0))
+        x.head("رقم الحركة", "الموظف", "التاريخ", "الحضور", "الانصراف", "الساعات", "مش محسوم", "تقدير", "يدوي", "سجّلها", "ملاحظة")
+        var unknown = 0
         store.db.attendance.sortedBy { it.inTs }.forEach { a ->
-            val hours = runCatching {
+            // الساعات: فاضية لما الفترة مش معروفة (مفيش انصراف ومفيش نبضة قريبة). **صفر** معناها
+            // «ماشتغلش» — ودي معلومة مختلفة تمامًا عن «مش عارف»، فمابنكتبش صفر مكان المجهول.
+            val unknownRow = store.attUnknown(a)
+            val hours: Any? = if (unknownRow) {
+                unknown++; ""
+            } else runCatching {
                 if (a.inTs.isBlank() || a.outTs.isBlank()) 0.0 else {
                     val m = java.time.Duration.between(LocalDateTime.parse(a.inTs), LocalDateTime.parse(a.outTs)).toMinutes()
                     Math.round(m / 6.0) / 10.0
                 }
             }.getOrDefault(0.0)
             x.row(a.id, a.userName, a.date.ifBlank { a.inTs.take(10) }, timeOf(a.inTs), timeOf(a.outTs), hours,
+                if (unknownRow) "نعم" else "لا",
+                if (store.attEstimated(a)) "مقدّر من آخر نبضة" else "",
                 if (a.manual) "نعم" else "لا", a.byName, a.note)
+        }
+        if (unknown > 0) {
+            x.row("", "فيه $unknown فترة مش محسومة — خانة الساعات فاضية ومش داخلة في أي مجموع", "", "", "", "", "", "", "", "", "")
         }
     }
 

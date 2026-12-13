@@ -29,7 +29,10 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
     val today = today()
     val rows = store.attOfDay(today).sortedBy { it.inTs }
     val inside = rows.filter { it.open }
-    val totalMin = rows.sumOf { store.attMinutes(it) }
+    // مجموع النهاردة: اللي معروف بس. فترة مش معروفة ماتدخلش أي مجموع — وبنقول كام واحدة
+    val minsToday = rows.map { store.attMinutesOrNull(it) }
+    val totalMin = minsToday.filterNotNull().sum()
+    val unknownToday = minsToday.count { it == null }
     var manual by remember { mutableStateOf(false) }
 
     // عدّاد بسيط عشان دقايق اللي لسه في الشغل تتحدّث من غير ما تلمس حاجة
@@ -62,6 +65,10 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
                         color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, modifier = Modifier.weight(1f)
                     )
                     Pill("${totalMin / 60} س ${totalMin % 60} د مسجلة", Pal.ink2, Pal.sand)
+                    if (unknownToday > 0) {
+                        Spacer(Modifier.width(dp(6)))
+                        Pill("$unknownToday مش محسوم", Pal.amber, Pal.amberSoft)
+                    }
                 }
                 Spacer(Modifier.height(dp(10)))
                 if (rows.isEmpty()) {
@@ -82,10 +89,13 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Spacer(Modifier.height(dp(8)))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             Text("آخر ٧ أيام", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            // الأسبوع: الصفوف اللي مش معروفة (فترة مفتوحة من يوم فات أو غير محسومة) بتتشال من المجموع
+                            val weekUnknown = week.count { store.attUnknown(it) }
                             week.groupBy { it.userName }.entries.take(4).forEach { (n, list) ->
-                                val m = list.sumOf { store.attMinutes(it) }
+                                val m = list.filter { !store.attUnknown(it) }.sumOf { store.attMinutes(it) }
                                 Pill("$n ${m / 60} س ${m % 60} د", Pal.ink2, Pal.sand)
                             }
+                            if (weekUnknown > 0) Pill("$weekUnknown مش محسوم", Pal.amber, Pal.amberSoft)
                         }
                     }
                 }
@@ -101,7 +111,8 @@ fun AttendanceScreen(store: Store, user: User, toast: (String) -> Unit) {
 private fun AutoAttCard(store: Store, user: User, tick: Long, modifier: Modifier, toast: (String) -> Unit) {
     val open = store.attOpenOf(user.id)
     val mine = store.attOfDay().filter { it.userId == user.id }
-    val mins = mine.sumOf { store.attMinutes(it) }
+    val mins = mine.mapNotNull { store.attMinutesOrNull(it) }.sum()
+    val mineUnknown = mine.count { store.attUnknown(it) }
     CardBox(modifier, pad = 16) {
         // قرار: جملة الشرح («الحضور بيتسجل تلقائي…») وجملة «الحركة اليدوية للمدير بس» اتشالوا من الكارت ده
         // عشان زرار الحضور/الانصراف مايتقصش على ٩٠٠×٦٠٠. المعلومة موجودة في عنوان الشاشة،
@@ -111,7 +122,10 @@ private fun AutoAttCard(store: Store, user: User, tick: Long, modifier: Modifier
         if (open != null) {
             Pill("مسجل حضور من ${open.inTs.substringAfter('T').take(5)}", Pal.tealDeep, Pal.tealSoft)
             Spacer(Modifier.height(dp(12)))
-            Text("${mins / 60} ساعة ${mins % 60} دقيقة النهاردة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text(
+                "${mins / 60} ساعة ${mins % 60} دقيقة النهاردة" + (if (mineUnknown > 0) " · وفيه $mineUnknown فترة مش محسومة" else ""),
+                color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head
+            )
             Spacer(Modifier.height(dp(12)))
             GhostBtn("تسجيل انصراف دلوقتي", { toast(store.attAutoOut(user) ?: "اتسجل انصرافك") }, Modifier.fillMaxWidth(), height = 54)
         } else {
@@ -214,7 +228,7 @@ private fun PunchCard(store: Store, user: User, modifier: Modifier, toast: (Stri
 
 @Composable
 private fun AttRow(store: Store, a: Attendance, tick: Long) {
-    val mins = store.attMinutes(a)
+    val mins = store.attMinutesOrNull(a)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12)))
             .background(if (a.open) Pal.tealSoft else Pal.sand)
@@ -238,7 +252,12 @@ private fun AttRow(store: Store, a: Attendance, tick: Long) {
             )
         }
         Spacer(Modifier.width(dp(10)))
-        Text(minsText(mins), color = if (a.open) Pal.tealDeep else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+        // «مش معروف» ≠ «صفر»: الصفر معناها ماشتغلش، والحالة دي معناها مفيش انصراف مسجّل ومفيش نبضة قريبة
+        Text(
+            if (mins == null) "مش معروف" else minsText(mins),
+            color = if (mins == null) Pal.amber else if (a.open) Pal.tealDeep else Pal.ink,
+            fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head
+        )
     }
 }
 

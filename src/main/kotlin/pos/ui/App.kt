@@ -225,7 +225,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         "القاعة" to listOf("ps" to "البلايستيشن"),
         "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة") + (if (store.db.settings.deliveryEnabled) listOf("van" to "العربية") else emptyList())),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
-        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "cheques" to "الشيكات", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير"),
+        "الفلوس" to listOf("expenses" to expLabel, "customers" to "العملاء", "cheques" to "الشيكات", "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير", "exceptions" to "الاستثناءات"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
     ) else listOf("البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serial" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null)) + (if (pos.data.BusinessTypes.effective(store.db.settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (spare) listOf("بيتجرب" to listOf("testing" to "بيتجرب دلوقتي")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
@@ -239,7 +239,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (user.allows("collect") || user.allows("cheque")) "cheques" to "الشيكات" else null,
                 if (user.allows("invoices")) "invoices" to "الفواتير" else null,
                 if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
-                if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null),
+                if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null,
+                if (user.allows("reports")) "exceptions" to "الاستثناءات" else null),
             // الحضور للمدير بس — الموظف مابيشوفهوش خالص
             "الفريق" to listOfNotNull(
                 if (user.allows("staff")) "staff" to "ترتيب الموظفين" else null, if (user.allows("offers")) "offers" to "العروض" else null,
@@ -447,7 +448,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }
                         "perms" -> if (user.allows("settings")) PermissionsScreen(store) { toast = it }
                         "summary" -> if (user.allows("reports")) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "reports" -> if (user.allows("reports")) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "reports" -> if (user.allows("reports")) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }, onExceptions = { tab = "exceptions" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "exceptions" -> if (user.allows("reports")) ExceptionsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "day" -> if (user.allows("reports")) DayScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "invoices" -> if (user.allows("invoices")) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "exchange" -> ExchangeScreen(store, user) { toast = it }

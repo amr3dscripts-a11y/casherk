@@ -5469,6 +5469,17 @@ class Store(val dir: File = dataDir()) {
     fun exceptionList(kind: String = "", fromDate: String = ""): List<ExceptionLog> =
         db.exceptions.asReversed().filter { (kind.isBlank() || it.kind == kind) && (fromDate.isBlank() || it.ts >= fromDate) }
 
+    /**
+     * صفحة من الاستثناءات، الأحدث الأول: بترجع صفوف الصفحة والعدد الكلي مع بعض.
+     * الشاشة بتطلب صفحة صفحة، فالسجل مايتحمّلش كله في الذاكرة ولا بيترسم مرة واحدة.
+     */
+    fun exceptionPage(kind: String = "", fromTs: String = "", toTs: String = "", offset: Int = 0, limit: Int = 60): Pair<List<ExceptionLog>, Int> {
+        val hit = db.exceptions.asReversed().filter {
+            (kind.isBlank() || it.kind == kind) && (fromTs.isBlank() || it.ts >= fromTs) && (toTs.isBlank() || it.ts <= toTs)
+        }
+        return hit.drop(offset.coerceAtLeast(0)).take(limit.coerceAtLeast(1)) to hit.size
+    }
+
     /** اللي معاهم تيك الموافقة على استثناء شخص تاني — غير صاحب الطلب نفسه */
     fun approvers(userId: String): List<User> =
         db.users.filter { it.id != userId && (it.role == "manager" || it.perms.contains("approve.other")) }

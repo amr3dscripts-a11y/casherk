@@ -13,7 +13,7 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils", "liquids", "workorders",
+        "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils", "liquids", "workorders",
         // الأقسام اللي القايمة بتبنيها لكل الأنواع: العربية والتوصيل واستلام الموردين.
         // كانت بره القايمة دي فالفلتر كان بيرميها، فالتلات شاشات مكانتش بتوصل من أي نوع.
         "van", "delivery", "receive", "exchange", "cheques"
@@ -23,7 +23,7 @@ object BizTabs {
     val usedByMenu: Set<String> = setOf(
         "sale", "repairs", "serial", "preorders", "delivery", "coils", "liquids", "workorders",
         "ps", "testing", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
-        "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "staff", "attendance",
+        "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "exceptions", "staff", "attendance",
         "offers", "raise", "settings", "perms", "receive", "exchange", "cheques"
     )
 
@@ -34,7 +34,7 @@ object BizTabs {
      */
     val common: Set<String> = setOf(
         "sale", "stock", "purchases", "stocktake", "deadstock", "orders", "suppliers", "expenses",
-        "customers", "day", "invoices", "shifts", "summary", "reports", "staff", "offers", "raise",
+        "customers", "day", "invoices", "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise",
         "settings", "perms", "attendance", "van", "delivery", "receive", "cheques"
     )
 }

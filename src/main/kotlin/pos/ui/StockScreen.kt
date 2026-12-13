@@ -1034,7 +1034,8 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         Spacer(Modifier.height(dp(6)))
                         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             BigField(distTotal, { distTotal = it.filter { c -> c.isDigit() } }, "الإجمالي", Modifier.width(dp(150)), height = 48, keyboardNumbers = true, textSize = 18)
-                            if (effColors.size == 1) PrimaryBtn("وزّع", { distAsk = distTotal.toIntOrNull() ?: 0 }, Modifier.width(dp(110)), height = 48)
+                            // الزرار بيظهر مع أي عدد ألوان: التوزيع على المقاسات بس، وخانات الألوان بتتساب زي ما هي
+                            PrimaryBtn("وزّع", { distAsk = distTotal.toIntOrNull() ?: 0 }, Modifier.width(dp(110)), height = 48)
                         }
                         if (distAsk > 0) WideAlertDialog(
                             onDismissRequest = { distAsk = 0 },

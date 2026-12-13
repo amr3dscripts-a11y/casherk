@@ -133,6 +133,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     val matchedOffers = store.matchingOffers(cart.toList())
     val autoOffer = if (discountOff) null else matchedOffers.firstOrNull()
     val discountNow = store.discountFor(autoOffer, cart.toList())
+    // نصيب كل سطر من خصم العرض — بالتناسب، ومجموع الأنصبة = الخصم بالظبط (قبل/بعد على السطر)
+    val offerShares = remember(autoOffer, cart.toList()) { store.offerShares(autoOffer, cart.toList()) }
     val taxNow = store.taxOf(cart.toList(), discountNow, svc)          // الضريبة (اختيارية، والفيب معفى)
     val taxAddNow = store.taxAdd(cart.toList(), discountNow, svc)      // اللي بيتزاد على الإجمالي (صفر لو شاملة)
 
@@ -766,6 +768,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 qtyText = qp.first + (if (qp.second.isNotEmpty()) " " + qp.second else ""),
                                 unitWord = line.unitWord,
                                 modsText = if (line.mods.isNotEmpty()) line.modsText else "",
+                                offerShare = offerShares[line.lineKey] ?: 0.0,
                                 onDiscount = { discLineKey = line.lineKey }
                             )
                             val it0 = itemOf(line.itemId)

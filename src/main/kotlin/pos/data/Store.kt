@@ -1218,6 +1218,18 @@ class Store(val dir: File = dataDir()) {
         return Math.round(d.coerceIn(0.0, base) * 100.0) / 100.0
     }
 
+    /** نصيب كل سطر من خصم العرض (بالجنيه) — بالتناسب على إجمالي السطر، ومجموع الأنصبة = الخصم بالظبط.
+     *  ده اللي بيخلي «قبل/بعد» على السطر يطابق إجمالي الفاتورة، والمرتجع الجزئي يتحسب صح. */
+    fun offerShares(offer: Offer?, lines: List<SaleLine>): Map<String, Double> {
+        val d = discountFor(offer, lines)
+        if (d <= 0.0) return emptyMap()
+        val elig = offerLines(offer!!, lines)
+        val parts = allocateProportional(elig.map { it.total }, d)
+        val out = LinkedHashMap<String, Double>()
+        elig.forEachIndexed { i, l -> out[l.lineKey] = parts[i] }
+        return out
+    }
+
     /** هل العرض هيخلي الفاتورة دي تحت تكلفة الشراء */
     fun offerBelowCost(offer: Offer?, lines: List<SaleLine>): Boolean {
         if (offer == null) return false

@@ -173,6 +173,22 @@ data class SaleLine(
     val qtyText: String get() = if (scale > 1) fmtQty(qty, scale, unitWord) else "$qty"
 }
 
+/** توزيع مبلغ على أوزان بالتناسب: أقرب قرش لكل وزن، والباقي بيتحمّل على آخر وزن.
+ *  الضمان: مجموع الناتج = المبلغ بالظبط، مفيش قرش يضيع ولا يزيد. */
+fun allocateProportional(weights: List<Double>, amount: Double): List<Double> {
+    if (weights.isEmpty() || amount <= 0.0) return weights.map { 0.0 }
+    val sum = weights.sum()
+    if (sum <= 0.0) return weights.map { 0.0 }
+    val out = ArrayList<Double>(weights.size)
+    var given = 0.0
+    weights.forEachIndexed { i, w ->
+        val v = if (i == weights.size - 1) Math.round((amount - given) * 100.0) / 100.0
+                else Math.round(amount * (w / sum) * 100.0) / 100.0
+        out.add(v); given += v
+    }
+    return out
+}
+
 @Serializable
 data class Invoice(
     val id: Long,

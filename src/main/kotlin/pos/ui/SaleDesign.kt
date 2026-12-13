@@ -278,8 +278,10 @@ fun SaleLineRow(
     qtyText: String,
     unitWord: String,
     modsText: String = "",
-    onDiscount: (() -> Unit)? = null   // خصم على السطر نفسه — بيظهر لما السطر يتحدد
+    onDiscount: (() -> Unit)? = null,  // خصم على السطر نفسه — بيظهر لما السطر يتحدد
+    offerShare: Double = 0.0           // نصيب السطر من خصم العرض (بالجنيه) — بيتعرض «قبل/بعد» على السطر
 ) {
+    val shownTotal = Math.round((line.total - offerShare).coerceAtLeast(0.0) * 100.0) / 100.0
     val rowShape = RoundedCornerShape(dp(12))
     Row(
         Modifier.fillMaxWidth()
@@ -313,10 +315,16 @@ fun SaleLineRow(
             )
         }
         Spacer(Modifier.width(dp(6)))
-        Text(
-            money(line.total), color = Pal.ink, fontSize = fs(24),
-            fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            if (offerShare > 0.004) Text(
+                "قبل ${money(line.total)}", color = Pal.ink2, fontSize = fs(14), fontFamily = Body,
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, maxLines = 1
+            )
+            Text(
+                money(shownTotal), color = Pal.ink, fontSize = fs(24),
+                fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1
+            )
+        }
         Spacer(Modifier.width(dp(8)))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(5))) {
             if (selected && onDiscount != null) {

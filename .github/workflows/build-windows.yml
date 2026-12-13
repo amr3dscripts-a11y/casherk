@@ -61,13 +61,27 @@ jobs:
       - name: Build EXE installer
         run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
 
-      - name: Upload test build (manual run only, no release)
+      # نسخة الاختبار بتتحط كـrelease asset على الريبو **الخاص** نفسه.
+      # السبب: حصة الـActions artifacts في الحساب مليانة، ومساحة الـrelease assets منفصلة.
+      # مفيش أي نشر: لا casherk-releases ولا latest.json ولا إصدار عام — الريبو خاص ومحدش بيشوفه غير صاحبه.
+      - name: Attach test build to a private release (no publish, no latest.json)
         if: github.event_name == 'workflow_dispatch' && inputs.testBuild
-        uses: actions/upload-artifact@v4
-        with:
-          name: Odycash-testbuild-1.0.${{ github.run_number }}
-          path: build/compose/binaries/main/exe/*.exe
-          if-no-files-found: error
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exe = Get-ChildItem build/compose/binaries/main/exe -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { Write-Error "مفيش EXE في build/compose/binaries/main/exe"; exit 1 }
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          $size = $exe.Length
+          $tag = "build-" + "${{ github.sha }}".Substring(0,7)
+          $notes = "نسخة اختبار (testBuild) من الكوميت ${{ github.sha }} — run ${{ github.run_number }}.`nمش موقّعة (no code signing).`nSHA256: $sha`nSize: $size bytes"
+          gh release create $tag $exe.FullName --repo ${{ github.repository }} --title "Odycash test build $tag" --notes $notes
+          Write-Host "EXE_NAME=$($exe.Name)"
+          Write-Host "EXE_SHA256=$sha"
+          Write-Host "EXE_SIZE=$size"
+          Write-Host "RELEASE_URL=https://github.com/${{ github.repository }}/releases/tag/$tag"
+          Write-Host "DOWNLOAD_URL=https://github.com/${{ github.repository }}/releases/download/$tag/$($exe.Name)"
 
       - name: Show jpackage logs on failure
         if: failure()

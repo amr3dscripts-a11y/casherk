@@ -616,13 +616,15 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF07B26), Color(0xFF8A3A0A)))),
                 contentAlignment = Alignment.Center
             ) { Text(AppInfo.NAME.take(1), color = Color(0xFFFFF3E8), fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head) }
+            // VERSION_LABEL نفسها بتبدأ بـ«نسخة» في بناء التطوير، فكانت بتطلع «نسخة نسخة تطوير»
+            val versionLine = if (AppInfo.VERSION_LABEL.startsWith("نسخة")) AppInfo.VERSION_LABEL else "نسخة " + AppInfo.VERSION_LABEL
             if (showName || !showLogo) {
                 if (showLogo || bm != "name") Spacer(Modifier.width(dp(8)))
                 Column {
                     Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
-                    if (!compact) Text(AppInfo.SUB + " · نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
+                    if (!compact) Text(AppInfo.SUB + " · " + versionLine, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
                 }
-            } else Text("نسخة " + AppInfo.VERSION_LABEL, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
+            } else Text(versionLine, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark, compact)
             Spacer(Modifier.width(dp(8)))

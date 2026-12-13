@@ -421,9 +421,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // رسالة القاعة: طايرة فوق الشاشة ٥ ثواني، مش شريط بيزحزح الكروت
+                    // رسالة القاعة: طايرة ٥ ثواني، مش شريط بيزحزح الكروت — و**تحت** مش فوق،
+                    // لأن فوق بتغطي سطر أرقام القاعة على ٩٠٠×٦٠٠ (كان بيركب عليه).
                     if (tab == "ps" && toast.isNotEmpty()) Box(
-                        Modifier.align(Alignment.TopCenter).padding(top = dp(6)).clip(RoundedCornerShape(dp(12)))
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = dp(10)).clip(RoundedCornerShape(dp(12)))
                             .background(if (toast.startsWith("⚠️")) Color(0xFFD41F2D) else Pal.tealBtn)
                             .clickable { toast = "" }.padding(horizontal = dp(16), vertical = dp(7))
                     ) { Text(toast, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1) }

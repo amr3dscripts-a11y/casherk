@@ -313,6 +313,9 @@ fun SaleLineRow(
                 ) { Text("خصم", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body) }
             }
             RoundStep("+", onPlus)
+            // الكمية بين + و− : الكاشير لازم يشوفها، مش يستنتجها من الإجمالي
+            Text(qtyText, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body,
+                maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = dp(30)))
             RoundStep("−", onMinus)
             Box(
                 Modifier.size(dp(38)).clip(RoundedCornerShape(dp(10))).background(Pal.redSoft)

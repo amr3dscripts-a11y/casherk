@@ -172,16 +172,16 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
 
 /** تقرير وردية مقفولة للمدير: نفس أرقام قفلة الشيفت (بيعرضها التقارير عند العجز، وشاشة الورديات بالضغط على أي وردية) */
 @Composable
-fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: () -> Unit) {
+fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: Boolean = false, onClose: () -> Unit) {
     var mgrCount by remember { mutableStateOf("") }
     val f = store.shiftFigures(sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs, sh.openFloat)
     WideAlertDialog(width = 608, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(tip = "تمام", onClick = onClose) { Text("تمام", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
-        title = { Text("وردية ${sh.userName} · ${fmtDate(sh.startTs.take(10))}", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text((if (sh.endTs.isBlank()) "تقرير نص الوردية (X) · " else "وردية ") + sh.userName + " · " + fmtDate(sh.startTs.take(10)), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(470)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
-                Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " (لسه شغال") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " · الشيفت لسه مفتوح — ده تقرير نص الوردية (X)، مفيش أي تقفيل") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 (f.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                 HLine()
                 Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
@@ -204,6 +204,11 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: ()
                     Line("اللي اتعدّ", "${money(sh.counted)} ج.م", bold = true)
                     val v = sh.variance
                     Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                }
+                else if (readOnly) {
+                    // تقرير نص الوردية (X): قراءة بس — مفيش عدّ ولا تقفيل ولا أي تغيير في أي رقم
+                    HLine()
+                    Text("ده تقرير قراءة بس — مفيش عدّ ومفيش تقفيل. للتقفيل اضغط على الوردية نفسها من القايمة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }
                 else {
                     // وردية لسه مفتوحة (الموظف نسي يقفلها): المدير يقفلها بعدّ الدرج
@@ -228,7 +233,9 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, onClose: ()
 fun ShiftsScreen(store: Store, user: User? = null) {
     val list = store.db.shifts.sortedByDescending { it.id }
     var report by remember { mutableStateOf<Shift?>(null) }
+    var xreport by remember { mutableStateOf<Shift?>(null) }
     report?.let { ShiftReportDialog(store, it, user) { report = null } }
+    xreport?.let { ShiftReportDialog(store, it, user, readOnly = true) { xreport = null } }
     val d = today()
     val todayShifts = list.filter { it.startTs.take(10) == d }
     val cashToday = todayShifts.sumOf { it.cashSales }
@@ -247,6 +254,11 @@ fun ShiftsScreen(store: Store, user: User? = null) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("الورديات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
+            // تقرير نص الوردية (X): على الوردية المفتوحة بس — قراءة من غير أي تقفيل ولا تغيير في أي رقم
+            if (open != null) {
+                GhostBtn("تقرير نص الوردية (X)", { xreport = open }, Modifier.width(dp(230)), height = 44)
+                Spacer(Modifier.width(dp(10)))
+            }
             Text("${list.size} ${if (list.size == 1) "وردية" else "ورديات"}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
         if (list.isEmpty()) {

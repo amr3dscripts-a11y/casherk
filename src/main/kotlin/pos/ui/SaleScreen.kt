@@ -1293,7 +1293,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         }
     }
     if (shiftAsk) {
-        if (store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast(it) }
+        // «رجوع» بيقفل النافذة ويرجع للسلة زي ما هي — العملية اتلغت، والشرط لسه شغال
+        if (store.openShiftOf(user) == null) StartShiftDialog(store, user, toast = { toast(it) }, onBack = { shiftAsk = false })
         else LaunchedEffect(Unit) { shiftAsk = false }
     }
     if (showPay) {

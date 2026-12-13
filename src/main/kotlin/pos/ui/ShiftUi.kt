@@ -18,7 +18,7 @@ private fun signed(v: Double) = ltr((if (v > 0) "+" else if (v < 0) "−" else "
 
 /** بداية شيفت: رصيد أول الدرج (الافتراضي آخر عدّ) */
 @Composable
-fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
+fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: (() -> Unit)? = null) {
     val lastCount = store.lastCounted()
     var float by remember { mutableStateOf(lastCount.let { if (it > 0) money(it).replace(",", "") else "" }) }
     var confirmMismatch by remember { mutableStateOf(false) }
@@ -29,6 +29,13 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit) {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     WideAlertDialog(width = 568, 
         onDismissRequest = {}, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        // مخرج آمن: بيرجع للشاشة ويلغي العملية اللي فتحت النافذة. مابيبدأش شيفت ومابيبيعش،
+        // والشرط لسه مكانه — لو دوس دفع تاني النافذة هتظهر تاني. مفيش احتجاز ومفيش تخطي.
+        dismissButton = {
+            if (onBack != null) TextButton(tip = "رجوع — يلغي العملية ويرجع للشاشة", onClick = onBack) {
+                Text("رجوع", fontSize = fs(18), fontFamily = Body)
+            }
+        },
         confirmButton = {
             TextButton(tip = "ابدأ الشيفت", onClick = {
                 val v = float.toDoubleOrNull()

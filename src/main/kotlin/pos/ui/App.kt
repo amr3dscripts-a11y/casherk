@@ -392,7 +392,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         }
                     }
                 }
-                if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user) { toast = it }
+                // نافذة أول الدخول للموظف من غير شيفت: زي ما هي بالحرف، من غير «رجوع» — الشيفت شرط قبل أي شغل
+                if (!isManager && !ending && store.openShiftOf(user) == null) StartShiftDialog(store, user, toast = { toast = it })
                 if (ending) EndShiftDialog(store, user, onCancel = { ending = false }, onDone = { ending = false; onLogout() }) { toast = it }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     // شريط تحت الهيدر: بيظهر بس لما فيه حاجة تتقال — رسالة للمستخدم، أو مشكلة طباعة حقيقية.

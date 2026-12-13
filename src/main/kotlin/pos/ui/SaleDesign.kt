@@ -128,14 +128,15 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
         if (item.hasPack) {
             Box(Modifier.align(Alignment.BottomStart)) { PackBtns(item, onClick) }
         } else {
-            Column(Modifier.align(Alignment.BottomStart)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs(priceFs), lineHeight = fs(if (shortTile) priceFs else priceFs + 4), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Column(Modifier.fillMaxWidth().align(Alignment.BottomStart), horizontalAlignment = Alignment.Start) {
+                // السعر والوحدة على نفس الخط (baseline) — مش متحاذيين من تحت، عشان «ج.م / كيلو» ما تطلع فوق الرقم
+                Row {
+                    Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs(priceFs), lineHeight = fs(if (shortTile) priceFs else priceFs + 4), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.alignByBaseline())
                     Spacer(Modifier.width(dp(5)))
                     // الوحدة بتترفع ٤ نقط عن حرف الكارت في البلاطة القصيرة: الصناديق متحاذية من تحت،
                     // وخط السعر الكبير نازل بمسافة أكبر، فالوحدة كانت بتتقص من تحت. الرفع ده مايلمسش المقاس العادي
                     Text(if (item.loose) "ج.م / ${item.unitWord}" else "ج.م", color = Pal.ink2, fontSize = fs(unitFs), fontFamily = Body,
-                        modifier = if (shortTile) Modifier.padding(bottom = dp(4)) else Modifier)
+                        modifier = Modifier.alignByBaseline())
                 }
                 if (sizeList.isNotEmpty() && heightDp >= 150) {
                     // صف المقاسات: شيب صغير لكل مقاس بترتيبه، والخلصان شيب أحمر. بيلتف على أكتر من سطر بدل ما يتقص

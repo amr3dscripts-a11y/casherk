@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.input.key.*
@@ -861,13 +862,16 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val loose = items.filter { it.loose }.sortedBy { it.name }
                         // الشرايط بتتزحلق: تلاشي عند الطرف عشان يبان إن فيه باقي، مش كلمة مقطوعة
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val chips: List<Triple<String, Boolean, () -> Unit>> = buildList {
+                            val allOn = tab == "__all"
+                            // قرار الـpeer: «الكل» شيب مثبّت، وباقي الشرايط بأسمائها الكاملة (من غير اختصار)
+                            val scroller: List<Triple<String, Boolean, () -> Unit>> = buildList {
                                 if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty())
                                     add(Triple("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" }))
                                 add(Triple("الأكثر مبيعًا", tab == "", { tab = "" }))
-                                groupsShown.forEach { g -> add(Triple(shortGroup(g), tab == g, { tab = g })) }
-                                add(Triple("كل المجموعات", tab == "__all", { tab = "__all" }))
+                                groupsShown.forEach { g -> add(Triple(g, tab == g, { tab = g })) }
                             }
+                            val chips: List<Triple<String, Boolean, () -> Unit>> =
+                                scroller + Triple("كل المجموعات", allOn, { tab = "__all" })
                             // قرار الوالد النهائي: شبكة ٢×٤ = ٨ خانات بالظبط، وعرض ثابت وقسمة متساوية.
                             // أكتر من ٨: الخانة التامنة «المزيد ›» تنقل لصفحة تانية، وأول خانة فيها «‹ السابق».
                             // الزرار جزء من الشبكة بشكل ولون مختلفين عن شريحة القسم. مفيش قطع نص ومفيش أسهم عايمة.
@@ -894,17 +898,76 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             val longestChip = chips.maxOfOrNull { it.first.length } ?: 0
                             val gridFits = (maxWidth.value / 4f) >= (longestChip * 15f * sc * 0.55f + 18f * sc)
                             if (!gridFits) {
-                                // صف واحد بيسكرول، وتلاشي على الحافتين يقول إن فيه باقي (مفيش شيب ثابت دلوقتي:
-                                // جرّبناه وخد ٤٠٪ من العمود وخلّى الباقي مقصوص — سايبينه للمصمم)
-                                Box(Modifier.fillMaxWidth()) {
-                                    Row(
-                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically
-                                    ) { chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) } }
-                                    Box(Modifier.align(Alignment.CenterStart).width(dp(18)).height(dp(38))
-                                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.sand, Pal.sand.copy(alpha = 0f)))))
-                                    Box(Modifier.align(Alignment.CenterEnd).width(dp(18)).height(dp(38))
-                                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.sand.copy(alpha = 0f), Pal.sand))))
+                                // قرار الـpeer: «الكل» شيب مثبّت بعرضه الطبيعي (مش نسبة من العمود) واسمه الكامل
+                                // في التلميح، وباقي الشرايط بأسمائها الكاملة. النافذة بتتحرك **شرايح كاملة بس**
+                                // والسهم المستقل بيبان لما يبقى فيه باقي في الاتجاه ده — فمفيش شريحة ولا كلمة
+                                // بتتقطع عند الحافة (مفيش تلاشي بيعتمد على العرض).
+                                val den = androidx.compose.ui.platform.LocalDensity.current
+                                val meas = androidx.compose.ui.text.rememberTextMeasurer()
+                                val chipStyle = androidx.compose.ui.text.TextStyle(
+                                    fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = fs(17), lineHeight = fs(17)
+                                )
+                                val padPx = with(den) { dp(18).toPx() }
+                                fun chipPx(t: String): Float = meas.measure(
+                                    androidx.compose.ui.text.AnnotatedString(t), style = chipStyle, maxLines = 1, softWrap = false
+                                ).size.width + padPx * 2f
+                                val gapPx = with(den) { dp(8).toPx() }
+                                val arrowPx = with(den) { dp(34).toPx() }
+                                val availPx = with(den) { maxWidth.toPx() } - chipPx("الكل") - with(den) { dp(21.5f).toPx() }
+                                var start by remember { mutableStateOf(0) }
+                                val selIdx = scroller.indexOfFirst { it.second }
+                                fun fit(avail: Float, from: Int): Int {
+                                    var used = 0f; var k = 0
+                                    for (i in from until scroller.size) {
+                                        val w = chipPx(scroller[i].first)
+                                        val need = if (k == 0) w else used + gapPx + w
+                                        if (k > 0 && need > avail) break
+                                        used = need; k++
+                                    }
+                                    return k
+                                }
+                                val st = start.coerceIn(0, (scroller.size - 1).coerceAtLeast(0))
+                                // نافذة من شرايح كاملة: الشريحة الأعرض من النافذة بتاخد عرض النافذة وبتلف
+                                // على سطرين بكامل اسمها — مفيش قص كلمة ومفيش تصغير خط.
+                                fun buildWin(avail: Float, from: Int): Pair<MutableList<Pair<Triple<String, Boolean, () -> Unit>, Float>>, Float> {
+                                    val out = ArrayList<Pair<Triple<String, Boolean, () -> Unit>, Float>>()
+                                    var used = 0f; var i = from
+                                    while (i < scroller.size) {
+                                        val w = chipPx(scroller[i].first)
+                                        val eff = if (w > avail) avail else w
+                                        val need = if (out.isEmpty()) eff else used + gapPx + eff
+                                        if (out.isNotEmpty() && need > avail) break
+                                        out.add(scroller[i] to eff); used = need; i++
+                                    }
+                                    return out to used
+                                }
+                                var reserve = if (st > 0) arrowPx + gapPx else 0f
+                                var win = buildWin(availPx - reserve, st)
+                                if (st + win.first.size < scroller.size) { reserve += arrowPx + gapPx; win = buildWin(availPx - reserve, st) }
+                                val k = win.first.size.coerceAtLeast(1)
+                                // الشريحة المختارة تتدخل مجال الرؤية أوتوماتيك لو كانت بره النافذة
+                                LaunchedEffect(selIdx) {
+                                    if (selIdx >= 0 && (selIdx < st || selIdx >= st + k)) start = selIdx
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Tip("كل المجموعات") { SaleChip("الكل", allOn, { tab = "__all" }, wide = false, nav = false) }
+                                    Spacer(Modifier.width(dp(10)))
+                                    Box(Modifier.width(dp(1.5f)).height(dp(30)).background(Pal.hair))
+                                    Spacer(Modifier.width(dp(10)))
+                                    if (st > 0) ChipArrow(true, Modifier.padding(end = dp(8))) { start = (st - k).coerceAtLeast(0) }
+                                    Box(Modifier.width(with(den) { (win.second + 1f).toDp() }).clipToBounds()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                            win.first.forEach { (c, w) ->
+                                                if (w < chipPx(c.first) - 0.5f) {
+                                                    Box(Modifier.width(with(den) { w.toDp() })) {
+                                                        SaleChip(c.first, c.second, c.third, wide = true, nav = false)
+                                                    }
+                                                } else SaleChip(c.first, c.second, c.third, wide = false, nav = false)
+                                            }
+                                        }
+                                    }
+                                    if (st + k < scroller.size) ChipArrow(false, Modifier.padding(start = dp(8))) { start = (st + k).coerceAtMost(scroller.size - 1) }
+                                    Spacer(Modifier.weight(1f))
                                 }
                             } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                                 slots.chunked(4).forEach { r ->
@@ -2498,6 +2561,25 @@ private fun PrinterDialog(store: Store, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/** سهم صغير مستقل لتحريك نافذة الشرايط شريحة كاملة — مش شريحة مقطوعة */
+@Composable
+private fun ChipArrow(right: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(dp(10))
+    Box(modifier.size(dp(34)).clip(sh).background(Pal.chipBg)
+        .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), sh)
+        .clickable { onClick() }, contentAlignment = Alignment.Center) {
+        // المثلث مرسوم مش حرف: الحروف بتتعكس في الاتجاه العربي فالسهم يبان عكس اللي بيعمله
+        androidx.compose.foundation.Canvas(Modifier.size(dp(9))) {
+            val w = size.width; val h = size.height
+            val path = androidx.compose.ui.graphics.Path()
+            if (right) { path.moveTo(0f, 0f); path.lineTo(w, h / 2f); path.lineTo(0f, h) }
+            else { path.moveTo(w, 0f); path.lineTo(0f, h / 2f); path.lineTo(w, h) }
+            path.close()
+            drawPath(path, color = Pal.ink)
+        }
+    }
 }
 
 /** شريحة مقاس/لون في اختيار الخانة: الفاضل مكتوب جنبها، واللي خلص مقفول ومكتوب عليه «خلص» */

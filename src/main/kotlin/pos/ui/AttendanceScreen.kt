@@ -103,6 +103,9 @@ private fun AutoAttCard(store: Store, user: User, tick: Long, modifier: Modifier
     val mine = store.attOfDay().filter { it.userId == user.id }
     val mins = mine.sumOf { store.attMinutes(it) }
     CardBox(modifier, pad = 16) {
+        // قرار: جملة الشرح («الحضور بيتسجل تلقائي…») وجملة «الحركة اليدوية للمدير بس» اتشالوا من الكارت ده
+        // عشان زرار الحضور/الانصراف مايتقصش على ٩٠٠×٦٠٠. المعلومة موجودة في عنوان الشاشة،
+        // وزرار «تسجيل يدوي» بيظهر للمدير بس.
         Text("حضورك", color = Pal.ink, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
         Spacer(Modifier.height(dp(10)))
         if (open != null) {

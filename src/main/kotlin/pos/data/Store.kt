@@ -6723,9 +6723,29 @@ class Store(val dir: File = dataDir()) {
 
     fun setBrandMode(m: String) = mutate { d -> d.copy(settings = d.settings.copy(brandMode = m)) }
     fun setLogo(b64: String) = mutate { d -> d.copy(settings = d.settings.copy(logoPng = b64)) }
-    fun setDark(on: Boolean) = mutate { d -> d.copy(settings = d.settings.copy(darkMode = on)) }
+    fun setDark(on: Boolean) = setDisplayPref(darkMode = on)
 
-    fun setScale(s: Float) = mutate { d -> d.copy(settings = d.settings.copy(uiScale = s)) }
+    fun setScale(s: Float) = setDisplayPref(uiScale = s)
+
+    /**
+     * تفضيلات العرض (تكبير الواجهة والوضع الداكن) مش بيانات محل، فقفل الكتابة بتاع الترخيص مابيمنعهمش:
+     * حد قافل الترخيص لسه محتاج يكبّر الخط عشان يشوف الشاشة.
+     * الاستثناء مقفول على الحقلين دول بالظبط: الأساس هو الملف اللي على القرص زي ما هو، والحقلين بس
+     * بيتغيّروا من الذاكرة. أي تعديل تاني في الذاكرة — حتى لو حصل — مش بيوصل الملف من هنا،
+     * لأننا مابنكتبش نسخة الذاكرة، بنكتب نسخة القرص بعد ما نلمس فيها الحقلين.
+     */
+    private fun setDisplayPref(uiScale: Float? = null, darkMode: Boolean? = null): Boolean {
+        if (loadFailed) return false   // ملف مش مقروء: مفيش كتابة فوقه من أي طريق
+        synchronized(lock) {
+            val st = db.settings
+            val prefs = st.copy(uiScale = uiScale ?: st.uiScale, darkMode = darkMode ?: st.darkMode)
+            db = db.copy(settings = prefs)
+            val onDisk = try { json.decodeFromString(Db.serializer(), file.readText()) } catch (_: Throwable) { null }
+            val base = onDisk ?: db
+            save(base.copy(settings = base.settings.copy(uiScale = prefs.uiScale, darkMode = prefs.darkMode)))
+            return saveError.isEmpty()
+        }
+    }
     fun setRound5(b: Boolean) = mutate { d -> d.copy(settings = d.settings.copy(roundTo5 = b)) }
 }
 

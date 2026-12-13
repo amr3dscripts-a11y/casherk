@@ -1,5 +1,6 @@
 package pos
 
+import kotlinx.serialization.json.*
 import pos.data.*
 import java.io.File
 import java.nio.file.Files
@@ -34,7 +35,16 @@ class AttendanceDayTest {
     // ad2) قفل مفاجئ بنبضة قريبة = الفترة تتقفل على النبضة وبتتعلم estimated
     @Test fun crashClosesOnLastHeartbeatWhenRecent() {
         val d = dir()
-        Store(d).let { s -> s.attAutoIn(manager(s)); s.writeHeartbeat() }
+        // نبضة محقونة: بعد بداية الفترة بثانية واحدة بالظبط، مش ساعة الجهاز.
+        // قبل كده كان `writeHeartbeat()` بياخد الوقت الحقيقي، فلو الفتح والنبضة وقعوا في نفس
+        // الثانية كان التست بيروح أحمر عشوائيًا (المقارنة كانت نصية — اتصلحت في Store).
+        val s1 = Store(d)
+        val m1 = manager(s1)
+        s1.attAutoIn(m1)
+        val inTs = s1.db.attDays.first { it.userId == m1.id }.spans.last().inTs
+        val hbMs = java.time.LocalDateTime.parse(inTs).plusSeconds(1)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        File(d, "att-heartbeat.txt").writeText(hbMs.toString())
         val s2 = Store(d)
         s2.attAutoIn(manager(s2))
         val day = s2.attDayOf("m1") ?: error("مفيش صف يوم")

@@ -115,7 +115,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen || discAsk != null || discLineKey != null
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
-            try { searchFocus.requestFocus() } catch (_: Throwable) {}
+            // ماينفعش نسحب التركيز لو فيه خانة كتابة تانية شايلة الفوكس (نافذة فيها حقل، أو أي حقل في الشاشة)
+            if (!FieldFocus.any) try { searchFocus.requestFocus() } catch (_: Throwable) {}
             kotlinx.coroutines.delay(400)
         }
     }
@@ -1452,13 +1453,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 confirmButton = {
                     TextButton(tip = "الموافقة والخصم", onClick = {
                         val who = store.userByCode(pin)
-                        val ok = who != null && store.approvers(user.id).any { it.id == who.id }
                         when {
                             pin.isBlank() -> discAskNote = "اكتب كود الشخص اللي بيوافق"
-                            !ok -> discAskNote = "الكود ده مش لشخص معاه تيك الموافقة"
+                            who == null -> discAskNote = "الكود ده مش معروف"
+                            // اللي طالب الخصم مابيوافقش على طلبه، حتى لو معاه التيك
+                            who.id == user.id -> discAskNote = "مينفعش توافق على طلبك — لازم شخص تاني"
+                            store.approvers(user.id).none { it.id == who.id } -> discAskNote = "الكود ده مش لشخص معاه تيك الموافقة"
                             else -> {
                                 cart[idx] = lineNow.copy(discount = amount)
-                                store.logException("discount", user.name, who!!.name, lineNow.discount, amount,
+                                store.logException("discount", user.name, who.name, lineNow.discount, amount,
                                     "خصم فوق حد ${money(user.discountLimit)} ج.م — موافقة ${who.name}", "")
                                 discAsk = null
                             }

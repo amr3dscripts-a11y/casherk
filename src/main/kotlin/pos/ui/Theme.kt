@@ -409,6 +409,19 @@ fun Pill(text: String, color: Color, bg: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * خانات الكتابة اللي عليها فوكس دلوقتي. شاشة البيع بتسحب الفوكس لخانة الباركود كل ٤٠٠ مللي عشان السكانر
+ * يكتب فيها على طول — بس لو فيه خانة كتابة تانية شايلة الفوكس (نافذة فيها حقل مثلًا) السحب بيلغي الكتابة.
+ * العدد بيتحدث من BigField نفسه، فكل الحقول مشمولة مرة واحدة بدل ما نعدّد النوافذ نافذة نافذة.
+ */
+object FieldFocus {
+    private val holders = androidx.compose.runtime.mutableStateListOf<Any>()
+    val any: Boolean get() = holders.isNotEmpty()
+    fun set(id: Any, on: Boolean) {
+        if (on) { if (!holders.contains(id)) holders.add(id) } else holders.remove(id)
+    }
+}
+
 @Composable
 fun BigField(
     value: String,
@@ -437,6 +450,7 @@ fun BigField(
     // كل حقل بيقدر ياخد الفوكس بنفسه لما تدوس عليه — قبل كده كان فيه حالات الدوسة مش بتنقل الفوكس
     // (خصوصًا خانة الكود في تسجيل الدخول) فالكتابة تروح لحقل تاني أو تضيع خالص
     val ownFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.DisposableEffect(kbId) { onDispose { FieldFocus.set(kbId, false) } }
     val focusTarget = focusRequester ?: ownFocus
     if (Kb.enabled && Kb.active?.id == kbId) KeyboardHost(target)
     val fieldShape = shape ?: RoundedCornerShape(dp(14))
@@ -474,7 +488,7 @@ fun BigField(
             ),
             modifier = Modifier.weight(1f)
                 .focusRequester(focusTarget)
-                .then(if (onFocus != null) Modifier.onFocusChanged { onFocus(it.isFocused) } else Modifier)
+                .onFocusChanged { st -> FieldFocus.set(kbId, st.isFocused); onFocus?.invoke(st.isFocused) }
                 .then(if (onEnter != null) Modifier.onPreviewKeyEvent { e ->
                     if (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) {
                         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onEnter()

@@ -1345,19 +1345,38 @@ private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false,
     val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
     val payShape = cutShape(dp(30), dp(16), CutAt.TopLeft)
-    Tip("دفع", Modifier.fillMaxWidth().height(dp(if (veryTight) 42 else if (tight) 52 else 72))) { Box(
+    val btnH = if (veryTight) 42 else if (tight) 52 else 72
+    Tip("دفع", Modifier.fillMaxWidth().height(dp(btnH))) { Box(
         Modifier.fillMaxSize().clip(payShape).background(brush).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("دفع", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Body)
-            Spacer(Modifier.width(dp(8)))
-            KeyHint("F2", onDark = enabled)
-            if (total > 0.004) {
-                Spacer(Modifier.width(dp(14)))
-                Text(money(total), color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(38), fontWeight = FontWeight.Bold, fontFamily = Head)
-                Spacer(Modifier.width(dp(4)))
-                Text("ج.م", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(19), fontFamily = Body)
+        // الرقم بيتقاس جوه الزرار: بيصغر لحد أدنى مقروء بدل ما يطلع بره الزرار ويغطي صف الاختصارات.
+        // القياس على العرض والطول مع بعض، والحد الأدنى ٢٢ عشان الأرقام الكبيرة (١٢٣٬٤٥٦) تفضل تتقري.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = dp(10))) {
+            val meas = androidx.compose.ui.text.rememberTextMeasurer()
+            val dens2 = androidx.compose.ui.platform.LocalDensity.current
+            val style = androidx.compose.ui.text.TextStyle(fontFamily = Head, fontWeight = FontWeight.Bold)
+            val amount = money(total)
+            val availW = with(dens2) { maxWidth.toPx() } - with(dens2) { dp(210).toPx() }
+            val availH = with(dens2) { maxHeight.toPx() } - with(dens2) { dp(6).toPx() }
+            var amountFs = 38f
+            if (total > 0.004 && availW > 0) {
+                while (amountFs > 22f) {
+                    val r = meas.measure(amount, style.copy(fontSize = fs(amountFs.toInt())), maxLines = 1)
+                    if (r.size.width <= availW && r.size.height <= availH) break
+                    amountFs -= 1f
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("دفع", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.width(dp(8)))
+                KeyHint("F2", onDark = enabled)
+                if (total > 0.004) {
+                    Spacer(Modifier.width(dp(14)))
+                    Text(amount, color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(amountFs.toInt()), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                    Spacer(Modifier.width(dp(4)))
+                    Text("ج.م", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(19), fontFamily = Body)
+                }
             }
         }
     } }

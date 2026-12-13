@@ -15,7 +15,8 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # self-hosted: بياخد كود الريبو وينفّذه على جهاز المحل. مش مفعّل على main — برانش تحضير بس.
+    runs-on: [self-hosted, Windows, X64]
     # صلاحية الكتابة محتاجة لخطوة «Attach test build to a private release» بس (كانت 403: Contents: read).
     # محددة على الـjob لأن الـworkflow كله job واحد — أضيق نطاق متاح من غير تقسيم الـworkflow.
     # القيد زي ما هو: الريبو الخاص casherk بس. مفيش casherk-releases، مفيش latest.json، مفيش إصدار عام.

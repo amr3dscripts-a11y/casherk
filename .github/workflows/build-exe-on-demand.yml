@@ -26,7 +26,8 @@ permissions:
 
 jobs:
   build-exe:
-    runs-on: windows-latest
+    # self-hosted: بياخد كود الريبو وينفّذه على جهاز المحل. مش مفعّل على main — برانش تحضير بس.
+    runs-on: [self-hosted, Windows, X64]
     steps:
       - uses: actions/checkout@v4
 

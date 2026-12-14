@@ -29,6 +29,7 @@ class IsolationTest {
         "workorders" to setOf("camera"),
         "repairs" to setOf("mobile"),
         "serial" to setOf("mobile", "camera", "spare"),
+        "serialunits" to setOf("mobile", "camera", "spare"),
         "testing" to setOf("spare"),
         "exchange" to setOf("clothes")
     )

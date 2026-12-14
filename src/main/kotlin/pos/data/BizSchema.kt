@@ -47,14 +47,14 @@ object BizSchema {
     private val fallback: Map<String, BizTypeSchema> = mapOf(
         "super" to BizTypeSchema(listOf("piece", "kg", "l"), listOf("ألبان وأجبان", "بقالة جافة", "زيوت وسمن", "مشروبات", "شاي وقهوة", "مخبوزات", "لحوم ودواجن", "أسماك", "خضار وفاكهة", "ديلي", "مجمدات", "سناكس وبسكويت", "حلويات ومكسرات", "منظفات", "عناية شخصية", "مستلزمات منزل وورقيات", "أدوات ومطبخ", "سجاير وكروت وخدمات", "أخرى"), listOf("common")),
         "wholesale" to BizTypeSchema(listOf("piece"), listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية", "أخرى"), listOf("common", "cheques")),
-        "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serial")),
-        "spare" to BizTypeSchema(listOf("piece"), listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى"), listOf("common", "testing", "serial")),
+        "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serialunits", "serial")),
+        "spare" to BizTypeSchema(listOf("piece"), listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى"), listOf("common", "testing", "serialunits", "serial")),
         "restaurant" to BizTypeSchema(listOf("piece"), listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس", "أخرى"), listOf("common")),
         "play" to BizTypeSchema(listOf("piece"), listOf("مشروبات", "سناكس", "أخرى"), listOf("common", "ps")),
         "sweets" to BizTypeSchema(listOf("piece", "kg"), listOf("شرقي", "غربي", "تورت", "بتيفور", "كحك وبسكوت", "علب وهدايا", "أخرى"), listOf("common", "preorders")),
         "gold" to BizTypeSchema(listOf("piece"), listOf("خواتم", "سلاسل", "أسورة", "حلقان", "تعليقات", "سبائك", "كسر", "أخرى"), listOf("common", "cheques"), stock = false),
         "vape" to BizTypeSchema(listOf("piece"), listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات", "أخرى"), listOf("common", "coils", "liquids")),
-        "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serial", "workorders"), listOf("device", "project", "serials")),
+        "camera" to BizTypeSchema(listOf("piece", "m"), listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة", "أخرى"), listOf("common", "serialunits", "serial", "workorders"), listOf("device", "project", "serials")),
         "clothes" to BizTypeSchema(listOf("piece", "kg"), listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات", "أخرى"), listOf("common", "exchange", "sizes"), listOf("sizes", "colors")),
         "electric" to BizTypeSchema(listOf("piece", "m"), listOf("أسلاك وكابلات", "مفاتيح وبريزات", "لمبات وإضاءة", "قواطع ولوحات", "أدوات", "تركيبات", "أخرى"), listOf("common")),
         "general" to BizTypeSchema(listOf("piece"), listOf("بقالة", "ألبان وجبن", "مشروبات", "منظفات", "حلويات وسناكس", "خضار وفاكهة", "أدوات منزلية", "أخرى"), listOf("common", "-offers"))

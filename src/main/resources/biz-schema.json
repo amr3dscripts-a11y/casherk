@@ -80,6 +80,7 @@
       "tabs": [
         "common",
         "repairs",
+        "serialunits",
         "serial"
       ],
       "fields": []
@@ -102,6 +103,7 @@
       "tabs": [
         "common",
         "testing",
+        "serialunits",
         "serial"
       ],
       "fields": [
@@ -270,6 +272,7 @@
       ],
       "tabs": [
         "common",
+        "serialunits",
         "serial",
         "workorders"
       ],

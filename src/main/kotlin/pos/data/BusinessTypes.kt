@@ -13,7 +13,7 @@ object BizTabs {
     val all = listOf(
         "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
-        "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serial", "preorders", "coils", "liquids", "workorders",
+        "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serialunits", "serial", "preorders", "coils", "liquids", "workorders",
         // الأقسام اللي القايمة بتبنيها لكل الأنواع: العربية والتوصيل واستلام الموردين.
         // كانت بره القايمة دي فالفلتر كان بيرميها، فالتلات شاشات مكانتش بتوصل من أي نوع.
         "van", "delivery", "receive", "exchange", "cheques", "sizes"
@@ -21,7 +21,7 @@ object BizTabs {
     /** كل مفتاح بتستخدمه القايمة في App.kt. اختبار في src/test بيتأكد إن كل واحد منهم موجود في all،
      *  عشان أي قسم جديد مايتحذفش بالفلتر من غير ما حد ياخد باله. */
     val usedByMenu: Set<String> = setOf(
-        "sale", "repairs", "serial", "preorders", "delivery", "coils", "liquids", "workorders",
+        "sale", "repairs", "serialunits", "serial", "preorders", "delivery", "coils", "liquids", "workorders",
         "ps", "testing", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
         "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "exceptions", "staff", "attendance",
         "offers", "raise", "settings", "perms", "receive", "exchange", "cheques", "sizes"
@@ -52,9 +52,9 @@ object BusinessTypes {
     val all = listOf(
         BizType("super", "سوبر ماركت", "بقالة وبيع بالوزن واللتر والهالك", listOf("ألبان وأجبان", "بقالة جافة", "زيوت وسمن", "مشروبات", "شاي وقهوة", "مخبوزات", "لحوم ودواجن", "أسماك", "خضار وفاكهة", "ديلي", "مجمدات", "سناكس وبسكويت", "حلويات ومكسرات", "منظفات", "عناية شخصية", "مستلزمات منزل وورقيات", "أدوات ومطبخ", "سجاير وكروت وخدمات"), true,
             line1 = "بيع بالقطعة والوزن واللتر، وأقسام جاهزة للبقالة والألبان والمشروبات.", line2 = "بيخصم من المخزون مع كل بيعة، وينبهك على النواقص."),
-        BizType("mobile", "موبايلات وما شابه", "موبايلات وإكسسوارات وكروت، من غير وزن ولا لتر", listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة"), false, BizTabs.common + "repairs" + "serial",
+        BizType("mobile", "موبايلات وما شابه", "موبايلات وإكسسوارات وكروت، من غير وزن ولا لتر", listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة"), false, BizTabs.common + "repairs" + "serialunits" + "serial",
             line1 = "موبايلات وإكسسوارات وكروت، من غير وزن ولا لتر.", line2 = "كروت وشحن وصيانة، وكل صنف بسعره على الشاشة."),
-        BizType("spare", "قطع غيار موبايلات", "أقسام قطع الغيار مربوطة بموديلات الموبايلات", SpareParts.sections, false, BizTabs.common + "testing" + "serial",
+        BizType("spare", "قطع غيار موبايلات", "أقسام قطع الغيار مربوطة بموديلات الموبايلات", SpareParts.sections, false, BizTabs.common + "testing" + "serialunits" + "serial",
             line1 = "أقسام قطع الغيار مربوطة بموديلات الموبايلات.", line2 = "بيع قطعة أو جملة للمحلات، وتجربة القطعة قبل ما تبيعها."),
         BizType("wholesale", "جملة", "بيع بالعلبة والقطعة، وكل واحدة بسعرها", listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية"), true, BizTabs.common + "cheques",
             line1 = "بيع بالعلبة والقطعة، وكل واحدة بسعرها.", line2 = "الوزن واللتر موجودين لو احتجتهم، وتقفلهم من الإعدادات."),
@@ -68,7 +68,7 @@ object BusinessTypes {
             line1 = "بيع بالوزن والعيار، والسعر بيتحسب من سعر جرام اليوم.", line2 = "تحدّث سعر الجرام مرة واحدة، وكل القطع تتسعّر لوحدها."),
         BizType("vape", "فيب", "أجهزة وبودات وكويلات وسوائل — البيع ١٨ سنة وطالع، ومن غير أي سطر ضريبة", listOf("أجهزة", "بودات", "كويلات", "سوائل", "ديسپوزابل", "إكسسوارات"), false, BizTabs.common + "coils" + "liquids",
             line1 = "أجهزة وبودات وكويلات وسوائل، والبيع ١٨ سنة وطالع.", line2 = "الكويل بيتباع بالعلبة والمخزون بيتخصم بالكويل، والسوائل بالزجاجة والمل."),
-        BizType("camera", "كاميرات مراقبة", "أنظمة كاميرات: جملة وتجزئة، سيريال لكل جهاز، تركيبات وضمانات وعقود صيانة", listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة"), false, BizTabs.common + "serial" + "workorders",
+        BizType("camera", "كاميرات مراقبة", "أنظمة كاميرات: جملة وتجزئة، سيريال لكل جهاز، تركيبات وضمانات وعقود صيانة", listOf("كاميرات", "أجهزة تسجيل", "إنتركم", "كابلات ومحولات", "تركيب", "صيانة"), false, BizTabs.common + "serialunits" + "serial" + "workorders",
             line1 = "أنظمة كاميرات: أجهزة وتركيبات وعقود صيانة.", line2 = "سيريال لكل جهاز، وضمان، وتسليم الأجهزة جزء من أمر التركيب."),
         BizType("clothes", "ملابس وأحذية", "مقاس × لون لكل صنف، ورصيد لكل خانة، واستبدال بمدة", listOf("رجالي", "حريمي", "أولادي", "أحذية", "شنط", "إكسسوارات"), false, BizTabs.common + "exchange" + "sizes",
             line1 = "مقاسات وألوان لكل صنف، ورصيد لكل خانة على حدة.", line2 = "الموظف بيفتح المصفوفة ويختار المقاس واللون، والاستبدال بمدة محددة."),

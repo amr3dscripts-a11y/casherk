@@ -71,8 +71,11 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(6)))
         CardBox(Modifier.fillMaxWidth().weight(1f)) {
+          BoxWithConstraints(Modifier.fillMaxSize()) {
+            // على شاشة ضيقة «النوع» بيتدمج جوه «الجهاز» («تركيب · 2 كاميرات») بدل ما الجهاز يتقص
+            val compact = maxWidth < dp(1080)
             Column(Modifier.fillMaxSize()) {
-                WorkOrderTableHeader()
+                WorkOrderTableHeader(compact)
                 Box(Modifier.fillMaxWidth().height(dp(1)).background(Pal.hair))
                 if (shown.isEmpty()) {
                     Text(if (all.isEmpty()) "مفيش أوامر شغل لسه. اضغط «أمر شغل جديد +» واكتب العميل والعنوان والفني والأعمال المطلوبة."
@@ -80,11 +83,12 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
                         color = Pal.ink2, fontSize = fs(18), fontFamily = Body, modifier = Modifier.padding(dp(14)))
                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     shown.forEach { o ->
-                        WorkOrderTableRow(store, o) { openId = o.id }
+                        WorkOrderTableRow(store, o, compact) { openId = o.id }
                         Box(Modifier.fillMaxWidth().height(dp(1)).background(Pal.hair))
                     }
                 }
             }
+          }
         }
     }
     if (openId.isNotBlank()) {
@@ -147,12 +151,22 @@ fun workOrderDueShort(dueAt: String): String {
 }
 
 @Composable
-private fun WorkOrderTableHeader() {
+private fun WorkOrderTableHeader(compact: Boolean) {
+    val labels = if (compact) listOf("الأمر", "العميل", "الجهاز", "الفني", "الموعد", "الحالة", "إجراء")
+                 else listOf("الأمر", "العميل", "النوع", "الجهاز", "الفني", "الموعد", "الحالة", "إجراء")
     Row(Modifier.fillMaxWidth().padding(horizontal = dp(12), vertical = dp(7)),
         horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-        listOf("الأمر", "العميل", "النوع", "الجهاز", "الفني", "الموعد", "الحالة", "إجراء").forEachIndexed { i, t ->
-            // العميل والجهاز بياخدوا باقي العرض: على ١٤٤٠ الأسماء ماتتقصّش والجدول مايبقاش مركون على جنب
-            val m = if (i == 1) Modifier.weight(2.2f) else if (i == 3) Modifier.weight(1.2f) else Modifier.width(dp(WO_COLS[i]))
+        labels.forEach { t ->
+            val m = when (t) {
+                "العميل" -> Modifier.weight(if (compact) 2.4f else 2.2f)
+                "الجهاز" -> Modifier.weight(if (compact) 1.6f else 1.2f)
+                "الأمر" -> Modifier.width(dp(84))
+                "النوع" -> Modifier.width(dp(58))
+                "الفني" -> Modifier.width(dp(82))
+                "الموعد" -> Modifier.width(dp(104))
+                "الحالة" -> Modifier.width(dp(82))
+                else -> Modifier.width(dp(80))
+            }
             Text(t, color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
                  modifier = m, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -160,9 +174,10 @@ private fun WorkOrderTableHeader() {
 }
 
 @Composable
-private fun WorkOrderTableRow(store: Store, o: WorkOrder, onOpen: () -> Unit) {
+private fun WorkOrderTableRow(store: Store, o: WorkOrder, compact: Boolean, onOpen: () -> Unit) {
     val dev = if (o.items.isNotEmpty()) o.items.joinToString(" + ") { it.name + " × " + it.qty }
               else if (o.works.isNotBlank()) o.works else "—"
+    val devCell = if (compact) workOrderKindLabel(o.kind) + " · " + dev else dev
     val whenTxt = workOrderDueShort(o.dueAt)
     val action = when (o.status) {
         "new", "scheduled" -> "بدء"
@@ -173,25 +188,27 @@ private fun WorkOrderTableRow(store: Store, o: WorkOrder, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = dp(12), vertical = dp(3)),
         horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
         Text("#" + o.no, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
-             modifier = Modifier.width(dp(WO_COLS[0])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+             modifier = Modifier.width(dp(84)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(o.customerName.ifBlank { "—" }, color = Pal.ink, fontSize = fs(16), fontFamily = Body,
-             modifier = Modifier.weight(2.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(workOrderKindLabel(o.kind), color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
-             modifier = Modifier.width(dp(WO_COLS[2])), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(dev, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
-             modifier = Modifier.weight(1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+             modifier = Modifier.weight(if (compact) 2.4f else 2.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!compact) {
+            Text(workOrderKindLabel(o.kind), color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+                 modifier = Modifier.width(dp(58)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(devCell, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+             modifier = Modifier.weight(if (compact) 1.6f else 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (o.technician.isBlank()) "مش متعيّن" else o.technician,
              color = if (o.technician.isBlank()) Pal.amber else Pal.ink2, fontSize = fs(15), fontFamily = Body,
-             modifier = Modifier.width(dp(WO_COLS[4])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+             modifier = Modifier.width(dp(82)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(whenTxt, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
-             modifier = Modifier.width(dp(WO_COLS[5])), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.width(dp(WO_COLS[6])).clip(RoundedCornerShape(dp(8)))
+             modifier = Modifier.width(dp(104)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.width(dp(82)).clip(RoundedCornerShape(dp(8)))
             .background(if (o.status == "done") Pal.tealSoft else if (o.status == "canceled") Pal.red.copy(alpha = 0.12f) else Pal.hair)
-            .padding(horizontal = dp(8), vertical = dp(4))) {
+            .padding(horizontal = dp(6), vertical = dp(3))) {
             Text(workOrderShortLabel(o.status), color = Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold,
                  fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        GhostBtn(action, onOpen, Modifier.width(dp(WO_COLS[7])), height = 36)
+        GhostBtn(action, onOpen, Modifier.width(dp(80)), height = 36)
     }
 }
 

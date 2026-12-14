@@ -982,7 +982,7 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
     var newDart by remember { mutableStateOf(false) }
     var nName by remember { mutableStateOf("") }
     var nBarcode by remember { mutableStateOf("") }
-    var nCount by remember { mutableStateOf("1") }
+    var nCount by remember { mutableStateOf("") }
     var breakOf by remember { mutableStateOf<Asset?>(null) }
     var onCustomer by remember { mutableStateOf(true) }
     var price by remember { mutableStateOf("") }
@@ -1028,14 +1028,14 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                     GhostBtn("+ دراع جديد — تسجيل دراعات المحل", {
                         newDart = true; err = ""
                         nName = "دراع " + (store.db.assets.count { it.kind == "controller" } + 1)
-                        nBarcode = ""; nCount = "1"
+                        nBarcode = ""; nCount = ""
                     }, Modifier.fillMaxWidth(), height = 44)
                 }
                 if (newDart) {
                     Text("دراع جديد للمحل", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         BigField(nName, { v -> nName = v.take(40); err = "" }, "الاسم", Modifier.weight(1f), 52)
-                        BigField(nCount, { v -> nCount = v.filter { c -> c.isDigit() }.take(2); err = "" }, "العدد", Modifier.width(dp(96)), 52, keyboardNumbers = true)
+                        BigField(nCount, { v -> nCount = v.filter { c -> c.isDigit() }.take(2); err = "" }, "العدد (افتراضي ١)", Modifier.width(dp(130)), 52, keyboardNumbers = true)
                     }
                     BigField(nBarcode, { v -> nBarcode = v.filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); err = "" }, "الباركود (اختياري — لو فاضي يتولّد DRT-001)", Modifier.fillMaxWidth(), 52)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -1044,7 +1044,7 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                             val e = store.dartsCreate(nName, nBarcode, cnt)
                             if (e != null) err = e else {
                                 toast(if (cnt == 1) "اتسجل دراع جديد في القاعة" else "اتسجل $cnt دراعات في القاعة")
-                                newDart = false; nBarcode = ""; nCount = "1"
+                                newDart = false; nBarcode = ""; nCount = ""
                                 nName = "دراع " + (store.db.assets.count { it.kind == "controller" } + 1)
                             }
                         }, Modifier.weight(1f), color = Pal.tealBtn, height = 54)

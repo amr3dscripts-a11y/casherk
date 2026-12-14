@@ -2815,7 +2815,7 @@ class Store(val dir: File = dataDir()) {
         val made = mutableListOf<Asset>()
         repeat(n) { i ->
             val bc = if (typed.isNotEmpty()) typed else {
-                while (used.contains("DRT-" + nextDrt.toString().padStart(3, '0').lowercase())) nextDrt++
+                while (used.contains(("DRT-" + nextDrt.toString().padStart(3, '0')).lowercase())) nextDrt++
                 "DRT-" + nextDrt.toString().padStart(3, '0')
             }
             used.add(bc.lowercase())

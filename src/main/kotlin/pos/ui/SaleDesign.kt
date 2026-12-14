@@ -248,6 +248,28 @@ fun KeyHint(key: String, onDark: Boolean = false) {
     }
 }
 
+/**
+ * سطر إجماليات واحد مضغوط للشاشات اللي الپانل فيها أقل من ٥٤٠dp:
+ * المجموع · خصم · خدمة · إجمالي — كله في سطر واحد بدل ما التفصيل يختفي ويسيب مكانه فاضي.
+ */
+@Composable
+fun CompactTotals(subtotal: Double, discount: Double, total: Double, service: Double = 0.0, servicePct: Double = 0.0, tax: Double = 0.0) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+        Text("المجموع " + money(subtotal), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1, softWrap = false)
+        if (discount > 0.004) {
+            Text("  ·  خصم " + money(discount), color = Pal.red, fontSize = fs(14), fontFamily = Body, maxLines = 1, softWrap = false)
+        }
+        if (service > 0.004) {
+            Text("  ·  خدمة " + plainNum(servicePct) + "% " + money(service), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1, softWrap = false)
+        }
+        if (tax > 0.004) {
+            Text("  ·  ضريبة " + money(tax), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1, softWrap = false)
+        }
+        Spacer(Modifier.weight(1f))
+        Text("الإجمالي " + money(total) + " ج.م", color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+    }
+}
+
 /** المجموع / الخصم / الإجمالي — قبل زرار الدفع، بأرقام كبيرة تقراها من بعيد */
 @Composable
 fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double = 0.0, compact: Boolean = false, taxPct: Double = 0.0,

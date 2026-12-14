@@ -680,6 +680,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             val tight = maxHeight < dp(620)
             // ضيق جدًا (شاشة قصيرة + تكبير): الكتلة الثابتة تصغر أكتر عشان السلة ونص «الفاتورة فاضية» يفضل لهم مساحة
             val veryTight = maxHeight < dp(540)
+            // سطر الإجماليات المضغوط بيتحط بس لو فيه مساحة فعلاً: على ٦٠٠×٩٠٠ الپانل بيبقى
+            // قد محتواه بالظبط، والسطر الزيادة كان بيزق صف F3/F4/F8 بره الشاشة.
+            val totalsLineFits = maxHeight >= dp(400)
             Column(Modifier.fillMaxSize()) {
                 // كاميرات (cameras-01): أوامر النهاردة — شيب صغير في الهيدر، مش سطر جديد (قرار: ميكلفش بكسل عمودي)
                 val dayOrders0 = if (cameraShop) {
@@ -871,8 +874,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 if (!payTiny) {
                 Spacer(Modifier.height(dp(if (tight) 2 else 4)))
                 if (veryTight) {
-                    // ٦٠٠ بكسل: الإجمالي مكتوب على زرار الدفع نفسه، فالسطر المستقل بيتشال ومساحته تروح لسطور الفاتورة.
-                    // الضريبة والخصم بيفضلوا ظاهرين على زرار الدفع جوه الإجمالي.
+                    // ٦٠٠ بكسل: السطور الكاملة بتتشال، وبيفضل سطر إجماليات مضغوط واحد لو فيه مساحة —
+                    // الشاشة الواسعة كانت بتفضل فاضية والتفصيل كله متكدس على زرار الدفع.
+                    if (totalsLineFits) CompactTotals(subtotal = total, discount = discountNow, service = svc, servicePct = svcPct,
+                        tax = taxNow, total = total - discountNow + svc + taxAddNow)
                 } else {
                     TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight, taxPct = store.db.settings.taxPct, service = svc, servicePct = svcPct)
                 }

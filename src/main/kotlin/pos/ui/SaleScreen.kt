@@ -893,20 +893,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 if (!payTiny) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
                         if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
-                    }, Modifier.weight(0.9f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
-                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(0.9f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
-                    // عرض سعر: يسجّل عرض برقمه ويطبعه — مفيش خصم مخزون ومفيش قفل للفاتورة
-                    KeyBtn("عرض سعر", "", {
-                        if (cart.isNotEmpty()) {
-                            val st0 = store.db.settings
-                            val q = store.quoteFromCart(cart.toList(), by = user)
-                            if (q == null) toast("السلة فاضية") else {
-                                val img = pos.print.QuotePrint.sheet(q, st0.shopName, pos.data.nowStamp(), camTab == "project")
-                                val err = pos.print.Printers.print(img, st0)
-                                toast(if (err == null) "عرض سعر رقم ${q.no} — اتعمل واتطبع (الفاتورة زي ما هي)" else "عرض سعر رقم ${q.no} اتعمل — الطباعة: $err")
-                            }
-                        }
-                    }, Modifier.weight(1.15f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("مسح", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
@@ -919,14 +907,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val tilesPane: @Composable () -> Unit = {
             Column(Modifier.fillMaxSize().padding(bottom = dp(8))) {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val narrowField = maxWidth < dp(430)
+                    val narrowField = maxWidth < dp(560)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         BigField(
                             query, { query = it },
-                            if (!cameraShop) "ابحث أو اقرأ الباركود"
-                            else if (camTab == "serial") "امسح سيريال الكاميرا أو اكتب الموديل"
-                            else if (camTab == "model") "ابحث بالموديل أو الاسم"
-                            else "ابحث في أصناف الباقة",
+                            // الخانة ضاقت (عرض سعر جنب الطابعة): النص بيقصر بدل ما يتقص بنقط
+                            if (!cameraShop) (if (narrowField) "ابحث أو اقرأ الباركود" else "ابحث أو اقرأ الباركود")
+                            else if (camTab == "serial") (if (narrowField) "امسح السيريال" else "امسح سيريال الكاميرا أو اكتب الموديل")
+                            else if (camTab == "model") (if (narrowField) "بالموديل" else "ابحث بالموديل أو الاسم")
+                            else (if (narrowField) "أصناف الباقة" else "ابحث في أصناف الباقة"),
                             Modifier.weight(1f), height = if (LocalScale.current > 1.1f) 64 else if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
                             leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                             shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
@@ -934,6 +923,19 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             phSize = if (narrowField) 15 else 0
                         )
                         Spacer(Modifier.width(dp(10)))
+                        // قرار الوالد: «الطباعة | عرض سعر» جنب بعض — الاتنين مخرجات ورق
+                        QuoteBtn(cart.isNotEmpty(), Modifier.height(if (narrowField) dp(72) else dp(90))) {
+                            if (cart.isNotEmpty()) {
+                                val st0 = store.db.settings
+                                val q = store.quoteFromCart(cart.toList(), by = user)
+                                if (q == null) toast("السلة فاضية") else {
+                                    val img = pos.print.QuotePrint.sheet(q, st0.shopName, pos.data.nowStamp(), camTab == "project")
+                                    val err = pos.print.Printers.print(img, st0)
+                                    toast(if (err == null) "عرض سعر رقم ${q.no} — اتعمل واتطبع (الفاتورة زي ما هي)" else "عرض سعر رقم ${q.no} اتعمل — الطباعة: $err")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(dp(8)))
                         PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
                     }
                     }
@@ -2814,6 +2816,21 @@ private fun LastSoldStrip(recent: List<Item>, invoices: Int, total: Double, modi
             }
         }
         Text("دوس على أي حاجة تبيعها تاني", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+    }
+}
+
+/** «عرض سعر»: جنب الطابعة، بنفس الشكل — بيسجّل عرض برقمه ويطبعه من غير ما يخصم مخزون أو يقفل الفاتورة */
+@Composable
+private fun QuoteBtn(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.width(dp(104)).clip(RoundedCornerShape(dp(16))).background(Pal.white)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(16)))
+            .clickable(enabled = enabled) { onClick() },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("عرض سعر", color = if (enabled) Pal.ink else Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+        Spacer(Modifier.height(dp(4)))
+        Text("مش فاتورة", color = Pal.ink2, fontSize = fs(12), fontFamily = Body, maxLines = 1, softWrap = false)
     }
 }
 

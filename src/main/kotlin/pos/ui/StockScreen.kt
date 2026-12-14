@@ -507,8 +507,9 @@ private fun StationDialog(store: Store, item: Item, onClose: () -> Unit, toast: 
                     listOf("" to "القسم كله مطبخ", "bar" to "القسم كله بار").forEach { (k, nm) ->
                         GhostBtn(nm, {
                             val n = store.setSectionStation(live.group, k)
-                            toast(nm + ": " + n + " صنف في «" + live.group + "»")
-                            onClose()
+                            val err = store.lastWriteError()
+                            toast(if (err != null) err else nm + ": " + n + " صنف في «" + live.group + "»")
+                            if (err == null) onClose()
                         }, Modifier.width(dp(230)), height = 54)
                     }
                 }

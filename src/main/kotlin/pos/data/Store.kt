@@ -4112,7 +4112,8 @@ class Store(val dir: File = dataDir()) {
         val rest = d.tableOrders.filterNot { it.table == table }
         // sentAt بيتنقل مع الطلب: لو الموظف رجع للطاولات بعد ما بعت للمطبخ، الطلب يفضل على شاشة المطبخ.
         // billAt بيتشال لما الطلب يتغيّر: حساب اتدفع/اتطبع وبعده اتضاف صنف = الطاولة رجعت «مشغولة» لوحدها.
-        val sameLines = ex != null && ex.lines.map { it.copy(qty = 0) to it.qty } == lines.map { it.copy(qty = 0) to it.qty }
+        // المحطة مش جزء من «نفس السطور»: snapshot المحطة على التكت القديم مش بيخلي الطلب «اتغير»
+        val sameLines = ex != null && ex.lines.map { it.copy(qty = 0, station = "") to it.qty } == lines.map { it.copy(qty = 0, station = "") to it.qty }
         d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap(), ex?.sentAt ?: "",
             if (sameLines) ex?.billAt ?: "" else "")).sortedBy { it.table })
     }
@@ -4138,7 +4139,8 @@ class Store(val dir: File = dataDir()) {
         val m = HashMap<String, Int>()
         o.lines.forEach { l -> m[lineKey(l)] = (m[lineKey(l)] ?: 0) + l.qty }
         // snapshot لمحطة كل سطر وقت الإرسال: تغيير محطة الصنف بعد كده مش بيحرّك تكت على النار
-        val stations = o.lines.associate { lineKey(it) to stationOf(it.itemId) }
+        // "kitchen" مش سلسلة فاضية: الفاضي معناه «مفيش snapshot» للتكتات القديمة
+        val stations = o.lines.associate { lineKey(it) to (if (stationOf(it.itemId) == "bar") "bar" else "kitchen") }
         d.copy(tableOrders = d.tableOrders.map { if (it.table == table)
             it.copy(sent = m, sentAt = nowStamp(), lines = it.lines.map { l -> l.copy(station = stations[lineKey(l)] ?: l.station) })
         else it })
@@ -4162,7 +4164,8 @@ class Store(val dir: File = dataDir()) {
     fun kitchenBoard(): List<TableOrder> = kitchenTickets().filter { it.servedAt.isBlank() }
 
     /** محطة السطر: المحطة المسجلة وقت الإرسال، ولو مفيش (تكت قديم) بنقرا محطة الصنف الحالية */
-    fun stationOfLine(l: SaleLine): String = if (l.station.isNotBlank()) l.station else stationOf(l.itemId)
+    fun stationOfLine(l: SaleLine): String =
+        if (l.station.isNotBlank()) (if (l.station == "bar") "bar" else "") else stationOf(l.itemId)
 
     /** تكتات محطة معينة: التكت بيتحسب على المحطة لو فيه سطر واحد منها على الأقل */
     fun kitchenBoardByStation(station: String): List<TableOrder> {
@@ -4170,14 +4173,18 @@ class Store(val dir: File = dataDir()) {
         return kitchenBoard().filter { o -> o.lines.any { stationOfLine(it) == st } }
     }
 
-    /** «طبّق على القسم كله»: كل أصناف القسم تاخد نفس المحطة. بيرجع عدد الأصناف اللي اتغيرت */
+    /** «طبّق على القسم كله»: كل أصناف القسم (غير المؤرشفة) تاخد نفس المحطة في عملية واحدة.
+     *  بيرجع عدد الأصناف اللي اتغيرت — صفر لو مفيش حاجة اتغيرت أو الحفظ فشل (شوف lastWriteError). */
     fun setSectionStation(group: String, station: String): Int {
         val v = if (station == "bar") "bar" else ""
         var n = 0
+        beginWrite()?.let { return 0 }
         mutate { d ->
-            d.copy(items = d.items.map { if (it.group == group && it.station != v) { n++; it.copy(station = v) } else it })
+            d.copy(items = d.items.map {
+                if (!it.archived && it.group == group && it.station != v) { n++; it.copy(station = v) } else it
+            })
         }
-        return n
+        return if (writeFailed() != null) 0 else n
     }
 
     fun markTicketStarted(table: Int) = mutate { d ->

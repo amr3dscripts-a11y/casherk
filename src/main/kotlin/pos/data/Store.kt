@@ -5004,7 +5004,7 @@ class Store(val dir: File = dataDir()) {
         if (c.limit <= 0.0) return null
         val bal = balanceAsOf(customerId, nowStamp())
         if (bal + extra <= c.limit + 0.001) return null
-        return "العميل " + c.name + " عدّى حد الائتمان: عليه " + "%.2f".format(bal) + " والحد " + "%.2f".format(c.limit) + " — التجاوز محتاج موافقة المدير"
+        return "العميل " + c.name + " عدّى حد الائتمان: عليه " + "%.2f".format(bal) + " والحد " + "%.2f".format(c.limit) + " — البيع هيكمّل، ده تحذير بس"
     }
 
     // ---------- P0-4: المحافظ الإلكترونية (درج مستقل) ----------

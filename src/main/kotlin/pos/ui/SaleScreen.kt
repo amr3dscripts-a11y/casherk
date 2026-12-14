@@ -1882,17 +1882,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
                             color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                         val avail = store.creditAvailable(customerId)
                         if (avail != null) Text("المتاح للعميل ${money(avail)} ج.م", color = if (over) Pal.red else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        if (over) Text(if (isManager) "تنبيه: العميل هيعدّي حد الآجل بتاعه" else "الفاتورة أكبر من المتاح. محتاجة كود المدير.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        if (over && !isManager) {
-                            Spacer(Modifier.height(dp(8)))
-                            BigField(mgrCode, { v ->
-                                mgrCode = v.filter { c -> c.isDigit() }.take(4)
-                                mgrOk = store.tryManagerPin(mgrCode)
-                            }, "كود المدير", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true, password = true)
-                            if (mgrLockedSec > 0) Text("محاولات كتير غلط. الكود اتقفل $mgrLockedSec ثانية، استنى شوية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            else if (mgrOk != null) Text("تمام، المدير ${mgrOk!!.name} سمح بالفاتورة دي", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                            else if (mgrCode.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
-                        }
+                        // تحذير مش منع (قاعدة أمر): البيع بيكمّل عادي، والتحذير بيقول الرقم والحد
+                        if (over) Text(store.creditWarning(customerId, owedAmt) ?: "", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
     }
     WideAlertDialog(width = 648, 
@@ -1903,8 +1894,8 @@ private fun PayDialog(store: Store, total: Double, lines: List<SaleLine>, isMana
         confirmButton = {
             val blocked = dBad || (splitOn && (splitParts.isEmpty() || splitOver || (balApplied > 0.004 && splitParts.isEmpty()))) ||
                 (byPersons && (personParts.isEmpty() || pOver || kotlin.math.abs(pRem) > 0.011)) || (cash && short > 0 && (!partial || partialBad || askCredit != true)) ||
-                (needCust && (customerId.isBlank() || (!isManager && overL && mgrOk == null))) || (keepAmt > 0 && customerId.isBlank())
-            val ovBy = if (needCust && !isManager && overL) mgrOk?.name ?: "" else ""
+                (needCust && customerId.isBlank()) || (keepAmt > 0 && customerId.isBlank())
+            val ovBy = ""   // تحذير مش منع: مفيش موافقة مدير على تعدّي حد الآجل
             val dInfo = DeliveryInfo(dOn, if (dOn) feeVal else 0.0, dPhone.trim(), dName.trim(), balApplied)
             // قفل بعد أول ضغطة: ضغطتين ورا بعض على بطيء ما يسجلوش فاتورتين
             var busy by remember { mutableStateOf(false) }

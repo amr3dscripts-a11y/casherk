@@ -437,7 +437,8 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
         // ---------- الرأس ----------
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             Text("شاشة المطبخ", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text("· $kitchenCount مطبخ · $barCount بار" + (if (lateCount > 0) " · $lateCount اتأخر" else ""), color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            // الرأس بيعدّ المحطات بس — «متأخر» مكانه الفلتر والملخص، عشان مفيش سطرين بأرقام مختلفة
+            Text("· $kitchenCount مطبخ · $barCount بار", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
             Spacer(Modifier.weight(1f))
             GhostBtn("↑ فوق", { scope.launch { scroll.animateScrollTo(0) } }, Modifier.width(dp(110)), height = 46)
             GhostBtn("الطاولات", onClose, Modifier.width(dp(150)), height = 46)

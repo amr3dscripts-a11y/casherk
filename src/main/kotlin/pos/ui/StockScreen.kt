@@ -204,6 +204,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     // شاشة ضيقة/قصيرة (٩٠٠×٦٠٠): القايمة أهم من الأرقام — الكروت بتتشال والأعمدة العريضة بتختفي
     // عشان تبان ٣ صفوف كاملة على الأقل ومن غير نص متقطع
     val narrow = maxWidth < 1000.dp || maxHeight < 700.dp
+    val restaurant = pos.data.BusinessTypes.effective(store.db.settings) == "restaurant"
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         if (foreign.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(10))).background(Pal.red.copy(alpha = 0.10f)).padding(horizontal = dp(12), vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
@@ -320,8 +321,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
-                    Row(Modifier.width(dp(if (narrow) 164 else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp(if (narrow) (if (restaurant) 248 else 164) else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (narrow) {
+                            // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ
+                            if (adj && restaurant) { GhostBtn(if (item.station == "bar") "بار" else "مطبخ", { stationFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
                             if (adj && sizesRowAllowed) { GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
                             if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(56)), height = 40)
                         } else {
@@ -371,7 +374,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         }
                         GhostBtn("وصفة", { recipeFor = item }, Modifier.width(dp(84)), height = 40)
                         Spacer(Modifier.width(dp(8)))
-                        if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") {
+                        if (restaurant) {
                             GhostBtn(if (item.sizes.isEmpty()) "مقاسات" else "مقاسات (" + item.sizes.size + ")", { sizesFor = item }, Modifier.width(dp(96)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             // محطة التحضير: التكت بيروح لمحطته على شاشة المطبخ

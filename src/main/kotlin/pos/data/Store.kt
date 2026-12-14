@@ -3592,15 +3592,19 @@ class Store(val dir: File = dataDir()) {
         }
         return out.sortedBy { it.ts }
     }
-    fun closeShift(u: User, counted: Double, closer: User? = null, note: String = ""): Shift? {
+    fun closeShift(u: User, counted: Double, closer: User? = null, note: String = "", approver: User? = null): Shift? {
         val sh = openShiftOf(u) ?: return null
         // فرق في الدرج من غير سبب مكتوب = مرفوض (قاعدة أمر): الفرق يتسجل بسبب مش يتخفى
-        if (shiftCloseProblem(u, counted, note) != null) return null
+        if (shiftCloseProblem(u, counted, note, approver) != null) return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
             closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
         mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
+        // فرق فوق الحد: القفلة عدّت بموافقة شخص تاني — بتتسجل في سجل الاستثناءات باسم اللي وافق
+        val vDiff = Math.round((counted - f.expected) * 100.0) / 100.0
+        if (shiftDiffNeedsApproval(vDiff)) logException("shift_diff", u.name, approver?.name ?: "",
+            f.expected, counted, note.trim(), "وردية #${sh.id}")
         // قاعدة أمر: قفل الوردية مايقفلش الحضور — الانصراف بس عند تسجيل الخروج أو إغلاق البرنامج
         return done
     }
@@ -3608,7 +3612,7 @@ class Store(val dir: File = dataDir()) {
      * قاعدة أمر: قفلة وردية عليها فرق مايعتمدش من غير سبب مكتوب.
      * بيرجع رسالة المشكلة أو null لو القفلة مسموحة.
      */
-    fun shiftCloseProblem(u: User, counted: Double, note: String): String? {
+    fun shiftCloseProblem(u: User, counted: Double, note: String, approver: User? = null): String? {
         val sh = openShiftOf(u) ?: return null
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val v = Math.round((counted - f.expected) * 100.0) / 100.0
@@ -3616,7 +3620,21 @@ class Store(val dir: File = dataDir()) {
         if (note.trim().length < 4) {
             return "الدرج فيه " + (if (v < 0) "عجز " else "زيادة ") + money(Math.abs(v)) + " ج.م — اكتب سبب الفرق قبل ما تقفل الوردية"
         }
+        // حد الفرق: فوقه القفلة محتاجة موافقة شخص تاني بكوده، والموافقة بتتسجل في سجل الاستثناءات
+        if (shiftDiffNeedsApproval(v)) {
+            if (approver == null) return "الفرق " + money(Math.abs(v)) + " ج.م فوق حد " + money(db.settings.shiftDiffLimit) + " ج.م — محتاج موافقة شخص تاني بكوده"
+            if (approver.id == u.id) return "مينفعش توافق على فرق ورديتك بنفسك — لازم شخص تاني"
+            if (approvers(u.id).none { it.id == approver.id }) return "الكود ده مش لشخص معاه تيك «الموافقة على استثناء شخص تاني»"
+        }
         return null
+    }
+
+    /** حد الفرق في الدرج: صفر = مفيش حد (السلوك القديم بالظبط) */
+    fun shiftDiffNeedsApproval(diff: Double): Boolean =
+        db.settings.shiftDiffLimit > 0.004 && Math.abs(diff) > db.settings.shiftDiffLimit + 0.004
+
+    fun setShiftDiffLimit(v: Double): Boolean = mutate { d ->
+        d.copy(settings = d.settings.copy(shiftDiffLimit = Math.round(v.coerceAtLeast(0.0) * 100.0) / 100.0))
     }
     fun canReceive(u: User?): Boolean = u == null || u.role == "manager" || u.canReceive
     fun canSupReturn(u: User?): Boolean = u == null || u.role == "manager" || u.canSupReturn
@@ -4980,84 +4998,6 @@ class Store(val dir: File = dataDir()) {
         val bal = balanceAsOf(customerId, nowStamp())
         if (bal + extra <= c.limit + 0.001) return null
         return "العميل " + c.name + " عدّى حد الائتمان: عليه " + "%.2f".format(bal) + " والحد " + "%.2f".format(c.limit) + " — التجاوز محتاج موافقة المدير"
-    }
-
-    // ---------- P0-4: التقسيط ----------
-    fun installmentPlans(): List<InstallmentPlan> = db.installmentPlans.sortedByDescending { it.id }
-    fun installmentPlanOf(invoiceId: Long): InstallmentPlan? = db.installmentPlans.firstOrNull { it.invoiceId == invoiceId && !it.closed }
-    fun installmentLeft(p: InstallmentPlan): Double = Math.round(p.dues.sumOf { it.left } * 100.0) / 100.0
-
-    /** الأقساط اللي عدّى ميعادها ولسه عليها فلوس، الأقدم الأول */
-    fun installmentOverdue(asOf: String = today()): List<Pair<InstallmentPlan, InstallmentDue>> =
-        db.installmentPlans.filter { !it.closed }.flatMap { p ->
-            p.dues.filter { it.left > 0.004 && it.dueDate.isNotBlank() && it.dueDate < asOf }.map { p to it }
-        }.sortedBy { it.second.dueDate }
-
-    /**
-     * فتح عقد تقسيط على فاتورة آجلة: الباقي على الفاتورة بيتقسم شهور، والقسط الأخير بياخد فرق التقريب.
-     * العقد مش مصدر دين جديد — الدين على الفاتورة، والتحصيل بيمشي على نفس مسار التحصيل.
-     * بيرجع (رقم العقد، سبب الرفض).
-     */
-    fun installmentStart(invoiceId: Long, months: Int, guarantorName: String, guarantorPhone: String,
-                         guarantorIdNo: String = "", by: User?, note: String = ""): Pair<Long, String?> {
-        beginWrite()?.let { return 0L to it }
-        if (by == null || !by.allows("installment")) return 0L to "عقود التقسيط مش مسموحة لك — كلم المدير"
-        val inv = db.invoices.firstOrNull { it.id == invoiceId && it.status == "sale" } ?: return 0L to "الفاتورة مش موجودة"
-        if (inv.customerId.isBlank()) return 0L to "الفاتورة مش على عميل مسجل — التقسيط محتاج عميل"
-        if (installmentPlanOf(invoiceId) != null) return 0L to "الفاتورة دي عليها عقد تقسيط شغال بالفعل"
-        val left = Math.round(invoiceDue(inv) * 100.0) / 100.0
-        if (left <= 0.004) return 0L to "مفيش مبلغ متبقي على الفاتورة"
-        if (months < 1 || months > 60) return 0L to "عدد الشهور من ١ لـ٦٠"
-        if (guarantorName.isBlank()) return 0L to "اكتب اسم الكفيل"
-        if (guarantorPhone.isBlank()) return 0L to "اكتب تليفون الكفيل"
-        val monthly = Math.round(left / months * 100.0) / 100.0
-        val start = try { LocalDate.parse(today()) } catch (_: Throwable) { LocalDate.now() }
-        val dues = (1..months).map { i ->
-            val amt = if (i < months) monthly else Math.round((left - monthly * (months - 1)) * 100.0) / 100.0
-            InstallmentDue(i, start.plusMonths(i.toLong()).toString(), amt)
-        }
-        var id = 0L
-        mutate { d ->
-            id = (d.installmentPlans.maxOfOrNull { it.id } ?: 0L) + 1
-            d.copy(installmentPlans = d.installmentPlans + InstallmentPlan(
-                id = id, ts = nowStamp(), invoiceId = inv.id, customerId = inv.customerId,
-                customerName = inv.customerName.ifBlank { customerById(inv.customerId)?.name ?: "" },
-                total = left, months = months, monthly = monthly,
-                guarantorName = guarantorName.trim(), guarantorPhone = guarantorPhone.trim(), guarantorIdNo = guarantorIdNo.trim(),
-                startDate = dues.first().dueDate, dues = dues, byName = by?.name ?: "", workDay = workDay(), note = note.trim()
-            ))
-        }
-        writeFailed()?.let { return 0L to it }
-        return id to null
-    }
-
-    /** تحصيل قسط: الفلوس بتتسجل على مسار التحصيل العادي، والقسط بيتقفل الأقدم الأول */
-    fun installmentPay(planId: Long, amount: Double, method: String, by: User?): String? {
-        beginWrite()?.let { return it }
-        val p = db.installmentPlans.firstOrNull { it.id == planId } ?: return "العقد مش موجود"
-        if (p.closed) return "العقد ده مقفول — كل الأقساط اتقفلت"
-        val amt = Math.round(amount * 100.0) / 100.0
-        if (amt <= 0.004) return "اكتب مبلغ"
-        val left = installmentLeft(p)
-        if (amt > left + 0.004) return "المبلغ أكبر من اللي فاضل على العقد (" + money(left) + " ج.م)"
-        collect(p.customerId, amt, method, by, p.invoiceId)?.let { return it }
-        mutate { d ->
-            var rest = amt
-            val plans = d.installmentPlans.map { pl ->
-                if (pl.id != planId) pl else {
-                    val dues = pl.dues.sortedBy { it.no }.map { due ->
-                        if (rest <= 0.004 || due.left <= 0.004) due else {
-                            val pay = Math.min(rest, due.left)
-                            rest = Math.round((rest - pay) * 100.0) / 100.0
-                            due.copy(paid = Math.round((due.paid + pay) * 100.0) / 100.0, paidTs = nowStamp())
-                        }
-                    }
-                    pl.copy(dues = dues, closed = dues.all { it.left <= 0.004 })
-                }
-            }
-            d.copy(installmentPlans = plans)
-        }
-        return writeFailed()
     }
 
     // ---------- P0-4: المحافظ الإلكترونية (درج مستقل) ----------

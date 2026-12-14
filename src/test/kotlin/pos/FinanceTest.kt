@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * P0-4: التقسيط والمحافظ بدرج مستقل وشراء المستعمل.
+ * P0-4: المحافظ بدرج مستقل وشراء المستعمل.
  * الأرقام هنا هي اللي بتوصل للدرج ولرصيد العميل، فأي غلط فيها فلوس حقيقية.
  */
 class FinanceTest {
@@ -26,54 +26,6 @@ class FinanceTest {
     }
 
     // ١) الجدول بيقسم المبلغ بالقرش: القسط الأخير بياخد فرق التقريب
-    @Test fun installmentSplitsToThePiaster() {
-        val s = store(); val m = manager(s)
-        val inv = creditSale(s, m, 1000.0)
-        assertTrue(inv > 0)
-        val (id, err) = s.installmentStart(inv, 3, "كفيل", "0111", "", m)
-        assertNull(err, "العقد المفروض يفتح: $err")
-        val p = s.installmentPlans().first { it.id == id }
-        assertEquals(3, p.dues.size)
-        assertEquals(1000.0, Math.round(p.dues.sumOf { it.amount } * 100.0) / 100.0, "مجموع الأقساط لازم يساوي المبلغ بالقرش")
-        assertEquals(333.34, p.dues.last().amount, "القسط الأخير بياخد فرق التقريب")
-        assertEquals(1000.0, p.total)
-        assertEquals(p.dues.first().dueDate, p.startDate)
-    }
-
-    // ٢) التحصيل بيقفل الأقدم الأول، والمتبقي بيتحسب صح، والعقد بيقفل لما يخلص
-    @Test fun installmentPayClosesOldestFirst() {
-        val s = store(); val m = manager(s)
-        val inv = creditSale(s, m, 900.0)
-        val (id, err) = s.installmentStart(inv, 3, "كفيل", "0111", "", m)
-        assertNull(err)
-        assertNull(s.installmentPay(id, 400.0, Pay.CASH, m))
-        var p = s.installmentPlans().first { it.id == id }
-        assertEquals(300.0, p.dues[0].paid, "القسط الأول اتقفل")
-        assertEquals(100.0, p.dues[1].paid, "الباقي على القسط التاني")
-        assertEquals(500.0, s.installmentLeft(p), "الفاضل على العقد")
-        assertEquals(500.0, s.balanceOf("c1"), "رصيد العميل لازم ينزل بالتحصيل")
-        assertNull(s.installmentPay(id, 500.0, Pay.CASH, m))
-        p = s.installmentPlans().first { it.id == id }
-        assertTrue(p.closed, "العقد بيقفل لما كل الأقساط تتقفل")
-        assertEquals(0.0, s.installmentLeft(p))
-    }
-
-    // ٣) الكفيل إلزامي، والمبلغ مايتعداش الفاضل، والموظف من غير صلاحية مايفتحش عقد
-    @Test fun installmentNeedsGuarantorAndPermission() {
-        val s = store(); val m = manager(s)
-        val inv = creditSale(s, m, 600.0)
-        assertNotNull(s.installmentStart(inv, 3, "", "0111", "", m).second, "من غير كفيل مايفتحش عقد")
-        assertNotNull(s.installmentStart(inv, 3, "كفيل", "", "", m).second, "من غير تليفون كفيل مايفتحش عقد")
-        assertNotNull(s.installmentStart(inv, 0, "كفيل", "0111", "", m).second, "صفر شهور مرفوض")
-        val e = employee(s)
-        assertNotNull(s.installmentStart(inv, 3, "كفيل", "0111", "", e).second, "الموظف من غير صلاحية التقسيط مايفتحش عقد")
-        val (id, err) = s.installmentStart(inv, 3, "كفيل", "0111", "", m)
-        assertNull(err)
-        assertNotNull(s.installmentStart(inv, 3, "كفيل", "0111", "", m).second, "مايتفتحش عقدين على نفس الفاتورة")
-        assertNotNull(s.installmentPay(id, 5000.0, Pay.CASH, m), "الدفع أكبر من الفاضل مرفوض")
-    }
-
-    // ٤) المحفظة درج مستقل: رصيدها بيتحسب من حركاتها، والسحب مايتعداش الرصيد، والكاش مايتلمسش
     @Test fun walletIsItsOwnDrawer() {
         val s = store(); val m = manager(s)
         s.startShift(m, 500.0)

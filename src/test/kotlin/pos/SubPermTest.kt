@@ -19,7 +19,7 @@ class SubPermTest {
         val keys = Perm.all.map { it.first }.toSet()
         listOf("session.cancel", "session.discount", "gold.price", "price.tier",
             "cheque", "serial.report", "workorder.close", "table.void",
-            "installment", "wallet.drawer", "scrap.buy").forEach {
+            "wallet.drawer", "scrap.buy").forEach {
             assertTrue(it in keys, "المفتاح $it لازم يكون في قايمة الصلاحيات")
         }
         // كل مفتاح ليه اسم عربي ظاهر للمدير

@@ -308,7 +308,6 @@ object Perm {
         "staff" to "ترتيب الموظفين",
         "settings" to "الإعدادات والحسابات والصلاحيات",
         // صلاحيات فرعية (P1-11): باب ضيق لكل حركة بتلمس فلوس أو عقد
-        "installment" to "عقود التقسيط",
         "wallet.drawer" to "المحافظ الإلكترونية (درج مستقل)",
         "scrap.buy" to "شراء كسر ومستعمل",
         "session.cancel" to "إلغاء جلسة بلايستيشن",
@@ -396,6 +395,7 @@ data class Settings(
     val payVodafone: Boolean = true,
     val payInstapay: Boolean = true,
     val payVisa: Boolean = true,
+    val shiftDiffLimit: Double = 0.0,   // أقصى فرق في الدرج يتقفل من غير موافقة شخص تاني. صفر = مفيش حد
     // طرق الدفع المسموحة لكل نشاط على حدة (قاعدة أمر): مفتاح = نوع النشاط، وقيمة = الطرق المسموحة فيه.
     // النشاط اللي مش مذكور بياخد الافتراضي: التحويلات المفتوحة من الإعدادات، والشيك مقفول.
     val payByBiz: Map<String, List<String>> = emptyMap(),
@@ -1082,8 +1082,7 @@ data class Db(
     val consignments: List<Consignment> = emptyList(),
     val delegateRoutes: List<DelegateRoute> = emptyList(),
     val scrapBuys: List<ScrapBuy> = emptyList(),
-    // P0-4: تقسيط، محافظ بدرج مستقل، وشراء مستعمل — إضافة بس، الملفات القديمة بتفتح فاضية
-    val installmentPlans: List<InstallmentPlan> = emptyList(),
+    // P0-4: محافظ بدرج مستقل وشراء مستعمل — إضافة بس، الملفات القديمة بتفتح فاضية
     val walletMoves: List<WalletMove> = emptyList(),
     val usedBuys: List<UsedBuy> = emptyList(),
     val spotChecked: Map<String, String> = emptyMap(),
@@ -1246,26 +1245,6 @@ data class ScrapBuy(val id: Long, val ts: String, val sellerName: String = "", v
                     val gramPrice: Double = 0.0, val amount: Double = 0.0, val note: String = "",
                     val byName: String = "", val workDay: String = "", val settledToSupplier: Boolean = false,
                     val expenseId: Long = 0L)
-
-/**
- * عقد تقسيط على فاتورة آجلة: الباقي على الفاتورة بيتقسم شهور، والكفيل إلزامي،
- * والقسط الأخير بياخد فرق التقريب عشان مجموع الأقساط يساوي المبلغ بالقرش.
- * العقد مش مصدر دين جديد: الدين على الفاتورة، والتحصيل بيمشي على نفس مسار التحصيل العادي.
- */
-@Serializable
-data class InstallmentPlan(
-    val id: Long = 0, val ts: String = "", val invoiceId: Long = 0,
-    val customerId: String = "", val customerName: String = "",
-    val total: Double = 0.0, val months: Int = 1, val monthly: Double = 0.0,
-    val guarantorName: String = "", val guarantorPhone: String = "", val guarantorIdNo: String = "",
-    val startDate: String = "", val dues: List<InstallmentDue> = emptyList(),
-    val byName: String = "", val workDay: String = "", val note: String = "", val closed: Boolean = false
-)
-
-@Serializable
-data class InstallmentDue(val no: Int = 1, val dueDate: String = "", val amount: Double = 0.0, val paid: Double = 0.0, val paidTs: String = "") {
-    val left: Double get() = Math.round((amount - paid).coerceAtLeast(0.0) * 100.0) / 100.0
-}
 
 /** حركة محفظة إلكترونية: درج مستقل عن الكاش، وحركته ما بتلمسش رصيد الدرج خالص */
 @Serializable

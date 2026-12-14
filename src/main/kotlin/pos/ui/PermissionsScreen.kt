@@ -13,17 +13,19 @@ import pos.data.*
 fun PermissionsScreen(store: Store, toast: (String) -> Unit) {
     val emps = store.db.users.filter { it.role == "employee" }
     // الصلاحيات القديمة (أعلام في الحساب) + الجديدة (قايمة perms) في شاشة واحدة
-    class P(val label: String, val get: (User) -> Boolean, val set: (User, Boolean) -> User)
-    fun ps(key: String, label: String) = P(label, { it.perms.contains(key) }, { u, on -> u.copy(perms = if (on) (u.perms + key).distinct() else u.perms - key) })
+    val me = store.db.users.firstOrNull { it.role == "manager" }
+    val biz = BusinessTypes.effective(store.db.settings)
+    class P(val key: String, val label: String, val get: (User) -> Boolean, val set: (User, Boolean) -> User)
+    fun ps(key: String, label: String) = P(key, label, { it.perms.contains(key) }, { u, on -> u.copy(perms = if (on) (u.perms + key).distinct() else u.perms - key) })
     val legacy = listOf(
-        P("البيع بالفاتورة", { true }, { u, _ -> u }),
-        P("مرتجع من عميل", { it.canCustReturn }, { u, on -> u.copy(canCustReturn = on) }),
-        P("جرد المخزون", { it.canStocktake }, { u, on -> u.copy(canStocktake = on) }),
-        P("استلام بضاعة من الموردين", { it.canReceive }, { u, on -> u.copy(canReceive = on) }),
-        P("مرتجع لمورد", { it.canSupReturn }, { u, on -> u.copy(canSupReturn = on) }),
-        P("تسجيل مصروف", { it.canExpense }, { u, on -> u.copy(canExpense = on) })
-    ).filter { it.label != "البيع بالفاتورة" }
-    val all = legacy + Perm.all.map { ps(it.first, it.second) }
+        P("legacy.custReturn", "مرتجع من عميل", { it.canCustReturn }, { u, on -> u.copy(canCustReturn = on) }),
+        P("legacy.stocktake", "جرد المخزون", { it.canStocktake }, { u, on -> u.copy(canStocktake = on) }),
+        P("legacy.receive", "استلام بضاعة من الموردين", { it.canReceive }, { u, on -> u.copy(canReceive = on) }),
+        P("legacy.supReturn", "مرتجع لمورد", { it.canSupReturn }, { u, on -> u.copy(canSupReturn = on) }),
+        P("legacy.expense", "تسجيل مصروف", { it.canExpense }, { u, on -> u.copy(canExpense = on) })
+    )
+    // الكتالوج مقفول بالنشاط: الصلاحية اللي مالهاش معنى في المحل ده مايتعرضش
+    val all = legacy + store.permsForActivity(biz).map { ps(it.first, it.second) }
     fun save(u: User) = store.upsertUser(u)
     ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("الصلاحيات", "كل صلاحية لوحدها. افتح للموظف اللي تحب وقفل اللي مش عايزه. البيع متاح لكل الموظفين.")
@@ -51,13 +53,33 @@ fun PermissionsScreen(store: Store, toast: (String) -> Unit) {
                 all.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         row.forEach { p ->
-                            Chip((if (p.get(e)) "✓ " else "") + p.label, p.get(e), { save(p.set(e, !p.get(e))) }, Modifier.weight(1f))
+                            Chip((if (p.get(e)) "✓ " else "") + p.label, p.get(e), {
+                                val now = !p.get(e)
+                                if (p.key.startsWith("legacy.")) {
+                                    save(p.set(e, now))
+                                    store.logPermChange(e.name, p.key, p.label, now, me)
+                                } else store.setPerm(e.id, p.key, now, me)
+                            }, Modifier.weight(1f))
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
             Spacer(Modifier.height(dp(14)))
+        }
+        // سجل تغيير الصلاحيات: مين غيّر، لمين، وأنهي صلاحية
+        val log = store.permLogOf().take(12)
+        if (log.isNotEmpty()) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("آخر تغييرات الصلاحيات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(8)))
+                log.forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (r.on) "فتح " else "قفل ") + r.label, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(r.userName + " · " + (if (r.byName.isBlank()) "—" else r.byName) + " · " + fmtDate(r.ts.take(10)), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    }
+                }
+            }
         }
     }
 }

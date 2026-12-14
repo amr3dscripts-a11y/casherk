@@ -6405,6 +6405,40 @@ class Store(val dir: File = dataDir()) {
     /** سجل السلات المعلقة — الأحدث الأول */
     fun cartLogAll(): List<CartLogRow> = db.cartLog.sortedByDescending { it.id }
 
+    // ---------- الصلاحيات: كتالوج مقفول بالنشاط + سجل تغيير ----------
+    /** كتالوج الصلاحيات اللي ليها معنى في النشاط الحالي (اللي مش مذكور في الخريطة يظهر في كل الأنشطة) */
+    fun permsForActivity(biz: String = BusinessTypes.effective(db.settings)): List<Pair<String, String>> =
+        Perm.all.filter { (k, _) -> Perm.applies(k, biz) }
+
+    /** فتح/قفل صلاحية لموظف، وبيسجل مين غيّرها وامتى — سجل إضافة بس */
+    fun setPerm(userId: String, key: String, on: Boolean, by: User? = null): Boolean {
+        val u = db.users.firstOrNull { it.id == userId } ?: return false
+        val label = Perm.all.firstOrNull { it.first == key }?.second ?: key
+        val was = u.perms.contains(key)
+        if (was == on) return true
+        mutate { d ->
+            d.copy(
+                users = d.users.map { if (it.id == userId) it.copy(perms = if (on) (it.perms + key).distinct() else it.perms - key) else it },
+                permLog = (d.permLog + PermLogRow(d.nextPermLog, nowStamp(), by?.name ?: "", u.name, key, label, on)).takeLast(1000),
+                nextPermLog = d.nextPermLog + 1
+            )
+        }
+        return writeFailed() == null
+    }
+
+    /** تسجيل تغيير صلاحية قديمة (أعلام الحساب) في نفس السجل */
+    fun logPermChange(userName: String, key: String, label: String, on: Boolean, by: User? = null): Boolean =
+        mutate { d ->
+            d.copy(
+                permLog = (d.permLog + PermLogRow(d.nextPermLog, nowStamp(), by?.name ?: "", userName, key, label, on)).takeLast(1000),
+                nextPermLog = d.nextPermLog + 1
+            )
+        }.let { writeFailed() == null }
+
+    /** سجل تغيير الصلاحيات — الأحدث الأول، وفلتر باسم الموظف لو اتحدد */
+    fun permLogOf(userName: String = ""): List<PermLogRow> =
+        db.permLog.asReversed().filter { userName.isBlank() || it.userName == userName }
+
     /**
      * أرقام تقرير نص الوردية (X) الإضافية — قراءة بس ومابتتخزنش ومابتدخلش التقفيل:
      * إجمالي المبيعات كل الطرق، كل طريقة بعدد فواتيرها ومبلغها، الآجل، المرتجعات، الخصومات.

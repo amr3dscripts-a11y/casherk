@@ -321,6 +321,26 @@ object Perm {
         "workorder.close" to "إقفال أوامر الشغل",
         "table.void" to "إلغاء حجز طاولة"
     )
+    /**
+     * الصلاحيات اللي ليها معنى في نشاط معيّن. أي صلاحية مش مذكورة هنا معناها في كل الأنشطة.
+     * الكتالوج في شاشة الصلاحيات بيتقفل بالنشاط: اللي مالوش لازمة في المحل مايتعرضش.
+     */
+    val byActivity: Map<String, List<String>> = mapOf(
+        "session.cancel" to listOf("play"),
+        "session.discount" to listOf("play"),
+        "table.void" to listOf("restaurant", "sweets"),
+        "gold.price" to listOf("gold"),
+        "gold.waste" to listOf("gold"),
+        "cheque" to listOf("gold", "wholesale"),
+        "serial.report" to listOf("camera", "mobile", "spare"),
+        "workorder.close" to listOf("camera", "electric", "spare"),
+        "price.tier" to listOf("wholesale", "spare", "electric", "camera"),
+        "scrap.buy" to listOf("mobile", "gold"),
+        "wallet.drawer" to listOf("mobile")
+    )
+
+    /** الصلاحية دي ليها معنى في النشاط ده؟ */
+    fun applies(key: String, biz: String): Boolean = byActivity[key]?.contains(biz) ?: true
 }
 /** المدير معاه كل حاجة، والموظف معاه اللي المدير فتحهاله */
 fun User.allows(p: String): Boolean = role == "manager" || p in perms
@@ -1021,6 +1041,13 @@ data class ExceptionLog(
     val doc: String = ""             // رقم الفاتورة/المستند لو موجود
 )
 
+/** سطر في سجل تغيير الصلاحيات: مين غيّر، لمين، أنهي صلاحية، وفتح ولا قفل */
+@Serializable
+data class PermLogRow(
+    val id: Long = 0, val ts: String = "", val byName: String = "",
+    val userName: String = "", val key: String = "", val label: String = "", val on: Boolean = false
+)
+
 @Serializable
 data class Db(
     val version: Int = 1,
@@ -1042,6 +1069,8 @@ data class Db(
     val expenseLog: List<ExpenseLog> = emptyList(),   // سجل المسح/العكس — إضافة بس
     val cartLog: List<CartLogRow> = emptyList(),   // سجل السلات المعلقة — إضافة بس، الملفات القديمة بتتجاهله
     val nextCartLog: Long = 1,
+    val permLog: List<PermLogRow> = emptyList(),   // سجل تغيير الصلاحيات — إضافة بس، الملفات القديمة بتتجاهله
+    val nextPermLog: Long = 1,
     val cashTakes: List<CashTake> = emptyList(),   // سحوبات الإيراد من الدرج (المدير)
     val nextCashTake: Long = 1,
     val drawerDeposits: List<DrawerDeposit> = emptyList(),   // إيداعات في الدرج (عكس مصروف مقفول) — إضافة بس

@@ -29,7 +29,9 @@ import pos.data.*
 fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val hasVan = store.db.items.any { it.vqty > 0 }
     // زراير المقاسات والألوان بتظهر للنشاط اللي بيلبس/بيقاس بس (من مخطط النشاط)
-    val sizesRowAllowed = BusinessTypes.hasField(store.db.settings, "sizes")
+    // وفي وضع البيع بالكيلو بتتقفل من الواجهة بس — الأصناف ومصفوفاتها بتفضل مخزّنة زي ما هي،
+    // ولو المحل رجّع المفتاح بترجع تبان. مفيش أي ترحيل ولا مسح.
+    val sizesRowAllowed = BusinessTypes.hasField(store.db.settings, "sizes") && !store.db.settings.looseItems
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Item?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -717,7 +719,8 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     // الموبايلات مالهاش مقاسات هدوم، والمطعم مالهوش «يركب على موديلات»، والهدوم مالهاش إضافات كافيه.
     val spare = BusinessTypes.hasField(store.db.settings, "models")
     val packsAllowed = BusinessTypes.hasField(store.db.settings, "packs")
-    val sizesAllowed = BusinessTypes.hasField(store.db.settings, "sizes")
+    // نفس قاعدة قايمة المخزون: وضع الكيلو بيقفل المقاسات من الواجهة، والبيانات بتفضل في مكانها
+    val sizesAllowed = BusinessTypes.hasField(store.db.settings, "sizes") && !store.db.settings.looseItems
     // كاميرات المراقبة: بيانات الجهاز (ماركة/موديل/نوع/مواصفات/ضمان) وشريحة المشروع — من مخطط النشاط برضه
     val deviceAllowed = BusinessTypes.hasField(store.db.settings, "device")
     val projectAllowed = BusinessTypes.hasField(store.db.settings, "project")

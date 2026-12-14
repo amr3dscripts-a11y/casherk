@@ -875,7 +875,7 @@ data class ProjectQuote(
 }
 
 /** صلاحية عرض السعر بالأيام من تاريخ إنشائه — شاشة العرض والورقة المطبوعة بيقروا نفس الرقم */
-const val QUOTE_VALID_DAYS = 14
+const val QUOTE_VALID_DAYS = 7
 
 /** جهاز بسيريال: اتباع لمين، اتركب فين، ورجع امتى (كاميرات وأي جهاز بسيريال) */
 @Serializable

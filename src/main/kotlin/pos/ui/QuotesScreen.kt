@@ -95,13 +95,12 @@ fun quoteDaysLeft(q: ProjectQuote): Int {
 private fun quoteDataLine(q: ProjectQuote): String {
     val days = quoteDaysLeft(q)
     val validity = if (days < 0) "منتهي" else "باقي " + days + " يوم"
-    val site = listOf(q.address.area, q.address.governorate).filter { it.isNotBlank() }.joinToString(" — ")
+    // الموقع مش في السطر ده: على ٩٠٠ مكانه پانل «بيانات العرض» في الوضع الواسع، والسطر لازم يفضل سطر واحد
     return listOf(
         if (q.phone.isBlank()) "من غير تليفون" else q.phone,
         "التاريخ " + contractShortDate(q.createdAt),
-        "الصلاحية " + validity,
-        site
-    ).filter { it.isNotBlank() }.joinToString(" · ")
+        "الصلاحية " + validity
+    ).joinToString(" · ")
 }
 
 private fun printQuote(store: Store, q: ProjectQuote, toast: (String) -> Unit) {
@@ -142,8 +141,10 @@ private fun QuoteSheet(store: Store, q: ProjectQuote?, wide: Boolean, toast: (St
     }
     // على ٩٠٠ العنوان بياخد سطره لوحده: مع التلات أزرار في سطر واحد كان بيتقص («عرض سـ...»)
     val title: @Composable () -> Unit = {
-        Text("عرض سعر — " + q.customerName.ifBlank { "من غير عميل" } + " · Q-" + q.no,
-             color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head,
+        // على ٩٠٠ التليفون بييجي في سطر العنوان نفسه بدل سطر بيانات منفصل، عشان التلات بنود يبانوا
+        Text("عرض سعر — " + q.customerName.ifBlank { "من غير عميل" } + " · Q-" + q.no +
+             (if (wide || q.phone.isBlank()) "" else " · " + q.phone),
+             color = Pal.ink, fontSize = fs(if (wide) 20 else 18), fontWeight = FontWeight.Bold, fontFamily = Head,
              maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     val buttons: @Composable () -> Unit = {
@@ -166,10 +167,6 @@ private fun QuoteSheet(store: Store, q: ProjectQuote?, wide: Boolean, toast: (St
             buttons()
         }
         Spacer(Modifier.height(dp(4)))
-        if (!wide) {
-            Text(quoteDataLine(q), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(dp(4)))
-        }
         QuoteHeaderRow(wide)
         Box(Modifier.fillMaxWidth().height(dp(1)).background(Pal.hair))
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
@@ -201,7 +198,7 @@ private fun QuoteHeaderRow(wide: Boolean) {
 @Composable
 private fun QuoteLineRow(ln: QuoteLine, wide: Boolean) {
     val qty = if (ln.qty % 1.0 == 0.0) ln.qty.toLong().toString() else ln.qty.toString()
-    Row(Modifier.fillMaxWidth().height(dp(if (wide) 40 else 34)).padding(horizontal = dp(8)),
+    Row(Modifier.fillMaxWidth().height(dp(if (wide) 40 else 32)).padding(horizontal = dp(8)),
         horizontalArrangement = Arrangement.spacedBy(dp(6)), verticalAlignment = Alignment.CenterVertically) {
         Text(ln.name, color = Pal.ink, fontSize = fs(16), fontFamily = Body,
              modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

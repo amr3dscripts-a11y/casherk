@@ -611,12 +611,12 @@ class Store(val dir: File = dataDir()) {
      * بيستخدم عشان بيانات مستوردة من تركيب قديم ماتجيبش تجربة جديدة: البداية بترجع لأقدم نشاط.
      */
     fun earliestActivitySec(): Long {
-        val days = buildList {
-            db.invoices.forEach { add(it.ts.take(10)) }
-            db.shifts.forEach { add(it.startTs.take(10)) }
-            db.psSessions.forEach { add(it.startTs.take(10)) }
-        }.filter { it.length == 10 }
-        val d = days.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.minOrNull() ?: return 0L
+        val d = licenceActivityDays(db)
+            .mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            // أي تاريخ أقدم من أول إصدار للبرنامج مش نشاط حقيقي: ملف تمبلت أو نسخة تجريبية قديمة
+            // مايحرقش تجربة محل جديد. الأرضية ثابتة في الكود، مش تاريخ النهاردة.
+            .filter { !it.isBefore(LICENCE_ACTIVITY_FLOOR) }
+            .minOrNull() ?: return 0L
         return d.atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
     }
 
@@ -6969,3 +6969,24 @@ data class DeliveryReport(
 
 /** أداء مندوب في فترة */
 data class RepStat(val delivered: Int = 0, val returned: Int = 0, val fees: Double = 0.0)
+
+/**
+ * أرضية النشاط: أقدم يوم ممكن يكون نشاط حقيقي في البرنامج (بداية شهر أول إصدار).
+ * أي تاريخ قبلها بيتجاهل في أنكور التجربة — ملفات التمبلت والنسخ التجريبية فيها تواريخ قديمة.
+ */
+val LICENCE_ACTIVITY_FLOOR: java.time.LocalDate = java.time.LocalDate.of(2026, 11, 1)
+
+/**
+ * الأيام اللي فيها أثر حقيقي إن المحل استخدم البرنامج: بيع، وردية، بلايستيشن،
+ * استلام بضاعة، مرتجع مورد، أمر شغل، حضور موظف. مش لازم يبقى فيه بيع —
+ * محل رفع بضاعة ووصّل أوامر شغل واستخدم البرنامج ده محل مستخدم، مش محل جديد.
+ */
+fun licenceActivityDays(d: Db): List<String> = buildList {
+    d.invoices.forEach { add(it.ts.take(10)) }
+    d.shifts.forEach { add(it.startTs.take(10)) }
+    d.psSessions.forEach { add(it.startTs.take(10)) }
+    d.purchases.forEach { add((if (it.date.isNotBlank()) it.date else it.ts).take(10)) }
+    d.supplierReturns.forEach { add((if (it.date.isNotBlank()) it.date else it.ts).take(10)) }
+    d.workOrders.forEach { add((if (it.createdAt.isNotBlank()) it.createdAt else it.dueAt).take(10)) }
+    d.attendance.forEach { add(it.date.take(10)) }
+}.filter { it.length == 10 }

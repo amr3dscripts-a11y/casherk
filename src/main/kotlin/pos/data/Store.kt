@@ -4717,6 +4717,16 @@ class Store(val dir: File = dataDir()) {
             byName = by?.name ?: "", byId = by?.id ?: "", ts = if (c.ts.isBlank()) nowStamp() else c.ts)) }
         return writeFailed() to inv
     }
+    /** عدد أجهزة العقد وزياراته المتضمنة: اختياري، و٠ = مش محدد (الشاشة بتعرض «—» مش صفر) */
+    fun setContractShape(id: String, devices: Int, visitsIncluded: Int): String? {
+        beginWrite()?.let { return it }
+        if (db.maintenanceContracts.none { it.id == id }) return "العقد مش موجود"
+        mutate { d0 -> d0.copy(maintenanceContracts = d0.maintenanceContracts.map {
+            if (it.id == id) it.copy(devices = devices.coerceAtLeast(0), visitsIncluded = visitsIncluded.coerceAtLeast(0)) else it
+        }) }
+        return writeFailed()
+    }
+
     fun contractsLive(): List<MaintenanceContract> = db.maintenanceContracts.filter { it.active }.sortedBy { it.renewDate }
     /** عقود محتاجة تجديد خلال عدد أيام (تنبيه قبل التجديد) */
     fun contractsDue(days: Int = 30): List<MaintenanceContract> {
@@ -5012,7 +5022,7 @@ class Store(val dir: File = dataDir()) {
         if (c.limit <= 0.0) return null
         val bal = balanceAsOf(customerId, nowStamp())
         if (bal + extra <= c.limit + 0.001) return null
-        return "العميل " + c.name + " عدّى حد الائتمان: عليه " + "%.2f".format(bal) + " والحد " + "%.2f".format(c.limit) + " — البيع هيكمّل، ده تحذير بس"
+        return "العميل " + c.name + " عدّى حد الائتمان: عليه " + String.format(java.util.Locale.ROOT, "%.2f", bal) + " والحد " + String.format(java.util.Locale.ROOT, "%.2f", c.limit) + " — البيع هيكمّل، ده تحذير بس"
     }
 
     // ---------- P0-4: المحافظ الإلكترونية (درج مستقل) ----------
@@ -5304,7 +5314,7 @@ class Store(val dir: File = dataDir()) {
         if (r.isBlank()) return "اكتب اسم المندوب"
         if (amount <= 0) return "اكتب المبلغ"
         val have = repFloatBalance(r)
-        if (amount > have + 0.001) return "العهدة اللي مع " + r + " هي " + "%.2f".format(have) + " ج.م بس"
+        if (amount > have + 0.001) return "العهدة اللي مع " + r + " هي " + String.format(java.util.Locale.ROOT, "%.2f", have) + " ج.م بس"
         mutate { d ->
             d.copy(drawerDeposits = d.drawerDeposits + DrawerDeposit(d.nextDrawerDeposit, nowStamp(), amount,
                     "رجوع عهدة — " + r + (if (note.isBlank()) "" else " · " + note), by?.id ?: "", by?.name ?: "", workDay()),
@@ -5344,7 +5354,7 @@ class Store(val dir: File = dataDir()) {
             )
         }
         if (!ok) return writeFailed() ?: "درج المندوب ماتقفلش — حاول تاني"
-        return "اتقفل درج " + rep + " على " + "%.2f".format(amount) + " ج.م (" + orders.size + " طلب)"
+        return "اتقفل درج " + rep + " على " + String.format(java.util.Locale.ROOT, "%.2f", amount) + " ج.م (" + orders.size + " طلب)"
     }
 
     /** طلب توصيل لطلب مسبق (حلويات): ميعاد التوصيل مربوط بميعاد التسليم، والباقي بيتحصّل عند الاستلام */

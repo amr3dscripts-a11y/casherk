@@ -942,6 +942,8 @@ data class MaintenanceContract(
     val months: Int = 12,
     val price: Double = 0.0,
     val renewDaysBefore: Int = 15,           // تنبيه قبل التجديد بكام يوم
+    val devices: Int = 0,                    // عدد الأجهزة اللي العقد بيغطيها (0 = مش محدد)
+    val visitsIncluded: Int = 0,             // زيارات الصيانة المتضمنة في العقد (0 = مش محدد)
     val active: Boolean = true,
     val invoiceId: Long = 0,                 // آخر فاتورة تحصيل للعقد (إنشاء أو تجديد)
     val note: String = "",

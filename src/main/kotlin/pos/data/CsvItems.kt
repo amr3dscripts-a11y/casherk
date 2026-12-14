@@ -231,7 +231,7 @@ object CsvItems {
         sb.append("\uFEFF").append(HEADER).append("\n")
         store.db.items.filter { !it.archived }.forEach { i ->
             val q = i.qty.toDouble() / scaleOf(i.unitType)
-            val qs = if (q == Math.floor(q)) q.toInt().toString() else String.format("%.3f", q).trimEnd('0').trimEnd('.')
+            val qs = if (q == Math.floor(q)) q.toInt().toString() else String.format(java.util.Locale.ROOT, "%.3f", q).trimEnd('0').trimEnd('.')
             fun esc(s: String) = if (s.contains(',') || s.contains('"')) "\"" + s.replace("\"", "\"\"") + "\"" else s
             sb.append(esc(i.barcode)).append(',')
                 .append(esc(i.name)).append(',')

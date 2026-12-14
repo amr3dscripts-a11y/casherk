@@ -112,6 +112,9 @@ fun money(n: Double): String {
     return if (n < 0 && (whole != 0L || cents != 0)) pos.ltr("-$body") else body
 }
 
+/** إحصاء تحضير محطة: عدد التكتات، متوسط الدقايق، أطول تكت، ومتوسط «من التكت للويتر» */
+data class PrepStat(val count: Int, val avgMin: Int, val maxMin: Int, val servedAvgMin: Int)
+
 class Store(val dir: File = dataDir()) {
     companion object {
         /** رقم شكل البيانات الحالي. أي تغيير محتاج ترقية بياخد رقم أكبر، والترقية بتمشي للأمام بس */
@@ -4202,6 +4205,20 @@ class Store(val dir: File = dataDir()) {
         d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = emptyMap(), sentAt = "") else it })
     }
     /** كام دقيقة عدّت من الوقت اللي اتكتب (وقت الإرسال للمطبخ) — بيرجع 0 لو الوقت مش مفهوم */
+    /** معدل التحضير النهاردة لمحطة: متوسط وأطول مدة من الإرسال لحد «جاهز» (أو دلوقتي لو لسه) */
+    fun prepStatToday(station: String): PrepStat {
+        val today = nowStamp().take(10)
+        val st = if (station == "bar") "bar" else ""
+        val mine = db.tableOrders.filter { o ->
+            o.sentAt.take(10) == today && o.lines.isNotEmpty() && o.lines.any { stationOfLine(it) == st }
+        }
+        val mins = mine.map { o -> if (o.readyAt.isNotBlank()) minutesSince(o.sentAt) - minutesSince(o.readyAt) else minutesSince(o.sentAt) }
+        val served = db.tableOrders.filter { o -> o.servedAt.take(10) == today && o.servedAt.isNotBlank() }
+            .map { o -> minutesSince(o.sentAt) - minutesSince(o.servedAt) }
+        return PrepStat(mins.size, if (mins.isEmpty()) 0 else mins.sum() / mins.size, mins.maxOrNull() ?: 0,
+            if (served.isEmpty()) 0 else served.sum() / served.size)
+    }
+
     fun minutesSince(iso: String): Int = try {
         val t = LocalDateTime.parse(iso)
         java.time.Duration.between(t, LocalDateTime.now()).toMinutes().toInt().coerceAtLeast(0)

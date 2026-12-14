@@ -11,7 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -395,55 +397,176 @@ private fun SplitDialog(store: Store, cart: MutableList<SaleLine>, table: Int, u
 }
 
 /**
- * شاشة المطبخ: كل طلب اتبعت للمطبخ بيظهر هنا بوقت وصوله والوقت اللي عدّى،
- * ووقت التحضير المتوقع من الإعدادات. الأصفر = عدّى الوقت المتوقع، الأحمر = اتأخر كتير.
- * «تم التحضير» بيشيل الطلب من الشاشة والطلب بيفضل مفتوح على الطاولة.
+ * شاشة المطبخ (٣): التكتات بمحطتها (مطبخ / بار) وحالتها.
+ * فلتر المحطة وفلتر الحالة · التكت بيقفل لما الويتر يستلمه · اللي فات وقته بيتعلم متأخر ·
+ * وبانل معدل التحضير النهاردة لكل محطة.
  */
 @Composable
 private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> Unit) {
     var tick by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); kotlinx.coroutines.delay(10000) } }
-    // الساعة دي مقصودة: بتحرّك إعادة الرسم كل ١٠ ثواني عشان عدّاد الدقايق يتحدث لوحده
-    val nowTxt = try { fmtTime(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(tick), java.time.ZoneId.systemDefault()).toString()) } catch (e: Exception) { "" }
     val prep = store.db.settings.kitchenPrepMin.coerceAtLeast(1)
-    val tickets = store.kitchenTickets()
-    Column(Modifier.fillMaxSize().padding(dp(16)), verticalArrangement = Arrangement.spacedBy(dp(12))) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-            Text("المطبخ", color = Pal.tealDeep, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text("وقت التحضير المتوقع: $prep دقيقة", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
-            Text("دلوقتي $nowTxt", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
-            Spacer(Modifier.weight(1f))
-            GhostBtn("الطاولات", onClose, Modifier.width(dp(170)), height = 58)
+    val lateAfter = 12                       // «اللي فات ١٢ دقيقة بيتعلم متأخر»
+    var station by remember { mutableStateOf("all") }    // all | kitchen | bar
+    var status by remember { mutableStateOf("all") }     // all | ready | late | started | served
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    val all = store.kitchenTickets()          // اللي اتبعت ومحدش قال خلص (بما فيهم اللي اتقدم)
+    val live = all.filter { it.servedAt.isBlank() }
+    val ready = live.filter { it.readyAt.isNotBlank() }
+    val servedToday = all.filter { it.servedAt.isNotBlank() }
+    val lateCount = live.count { store.minutesSince(it.sentAt) >= lateAfter }
+    val kitchenCount = live.count { o -> o.lines.any { store.stationOfLine(it) == "" } }
+    val barCount = live.count { o -> o.lines.any { store.stationOfLine(it) == "bar" } }
+
+    fun stationOf(o: pos.data.TableOrder) = if (o.lines.any { store.stationOfLine(it) == "bar" } && o.lines.none { store.stationOfLine(it) == "" }) "bar" else ""
+    fun passes(o: pos.data.TableOrder): Boolean {
+        if (station != "all" && stationOf(o) != station) return false
+        return when (status) {
+            "ready" -> o.readyAt.isNotBlank() && o.servedAt.isBlank()
+            "late" -> o.servedAt.isBlank() && store.minutesSince(o.sentAt) >= lateAfter
+            "started" -> o.startedAt.isNotBlank() && o.servedAt.isBlank()
+            "served" -> o.servedAt.isNotBlank()
+            else -> true
         }
-        if (tickets.isEmpty()) Text("مفيش طلبات عند المطبخ دلوقتي — أي طلب يتبعت من شريط الطاولة هيظهر هنا على طول.", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
-            tickets.forEach { o ->
-                val mins = store.minutesSince(o.sentAt)
-                val late = mins >= prep
-                val veryLate = mins >= prep + prep / 2
-                val bg = if (veryLate) Pal.redSoft else if (late) Pal.amberSoft else Pal.white
-                val edge = if (veryLate) Pal.red else if (late) Pal.amberBtn else Pal.hair
-                val ready = try { fmtTime(java.time.LocalDateTime.parse(o.sentAt).plusMinutes(prep.toLong()).toString()) } catch (e: Exception) { "" }
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(16))).background(bg)
-                    .border(BorderStroke(dp(2f), edge), RoundedCornerShape(dp(16))).padding(dp(14)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-                        Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
-                        Text("وصل " + fmtTime(o.sentAt), color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-                        Text("عدّى $mins دقيقة", color = if (late) (if (veryLate) Pal.red else Pal.amber) else Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        if (ready.isNotBlank()) Text("المتوقع $ready", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-                        if (veryLate) Text("متأخر", color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
-                            modifier = Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.red).padding(horizontal = dp(10), vertical = dp(4)))
-                        Spacer(Modifier.weight(1f))
-                        PrimaryBtn("تم التحضير", { if (store.kitchenDone(o.table)) toast("المطبخ خلّص " + TableState.label(o.table)) else toast(store.writeFailed() ?: "المطبخ مااتعلمش — حاول تاني") }, Modifier.width(dp(200)), height = 52)
+    }
+    val shown = all.filter { passes(it) }
+
+    Column(Modifier.fillMaxSize().padding(dp(14)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+        // ---------- الرأس ----------
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+            Text("شاشة المطبخ", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("· $kitchenCount+$barCount أوردر شغال · $lateCount اتأخر", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            Spacer(Modifier.weight(1f))
+            GhostBtn("↑ فوق", { scope.launch { scroll.animateScrollTo(0) } }, Modifier.width(dp(110)), height = 46)
+            GhostBtn("الطاولات", onClose, Modifier.width(dp(150)), height = 46)
+        }
+        Text("الأوردرات بمحطتها: مطبخ وبار — كل تكت بوقته وحالته", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+
+        // ---------- الفلاتر ----------
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            Text("المحطات", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Chip("الكل", station == "all", { station = "all" })
+            Chip("مطبخ", station == "", { station = "" })
+            Chip("بار", station == "bar", { station = "bar" })
+            Spacer(Modifier.width(dp(14)))
+            Chip("جاهز", status == "ready", { status = if (status == "ready") "all" else "ready" })
+            Chip("تأخير", status == "late", { status = if (status == "late") "all" else "late" })
+            Chip("بدء", status == "started", { status = if (status == "started") "all" else "started" })
+            Chip("اتقدم", status == "served", { status = if (status == "served") "all" else "served" })
+            Spacer(Modifier.weight(1f))
+            Text("$kitchenCount مطبخ · $barCount بار · ${ready.size} جاهز", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        }
+
+        // ---------- التكتات ----------
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+            if (shown.isEmpty()) Text("مفيش تكتات بالفلتر ده — أي طلب يتبعت من شريط الطاولة هيظهر هنا على طول.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.Top) {
+                val cols = if (station == "all") listOf("" to "مطبخ", "bar" to "بار") else listOf(station to (if (station == "bar") "بار" else "مطبخ"))
+                cols.forEach { (st, label) ->
+                    val mine = shown.filter { o -> (st == "bar") == (stationOf(o) == "bar") && o.servedAt.isBlank() }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                            Spacer(Modifier.width(dp(8)))
+                            Pill("${mine.size} تكت", Pal.tealDeep, Pal.tealSoft)
+                            Spacer(Modifier.weight(1f))
+                        }
+                        mine.forEach { o -> TicketCard(store, o, lateAfter, toast) }
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
-                        o.lines.forEach { l ->
-                            Text("${l.name} × ${l.qty}" + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else ""),
-                                color = Pal.ink, fontSize = fs(18), fontFamily = Body,
-                                modifier = Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white).padding(horizontal = dp(10), vertical = dp(6)))
+                }
+            }
+
+            // ---------- جاهز للتقديم ----------
+            if (station == "all" && status == "all" || status == "ready") {
+                val readyShown = shown.filter { it.readyAt.isNotBlank() && it.servedAt.isBlank() }
+                if (readyShown.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(Pal.tealSoft).padding(dp(12)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                        Text("جاهز للتقديم · ${readyShown.size} تكت", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                        readyShown.forEach { o ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                                Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("جاهز · ${o.lines.joinToString("، ") { it.name + " ×" + it.qty }}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(1f))
+                                GhostBtn("اتقدم", {
+                                    store.markTicketServed(o.table)
+                                    val e = store.lastWriteError()
+                                    toast(e ?: ("الويتر استلم " + TableState.label(o.table)))
+                                }, Modifier.width(dp(110)), height = 42)
+                            }
                         }
                     }
                 }
+            }
+
+            // ---------- سطر الشرح ----------
+            Text("التكت بيقفل لما الويتر يستلمه، والوقت بيتحسب من لحظة الإرسال · اللي فات $lateAfter دقيقة بيتعلم متأخر.",
+                color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+
+            // ---------- معدل التحضير ----------
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("معدل التحضير النهاردة", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Text("من أول تكت لآخره", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    listOf("" to "مطبخ", "bar" to "بار").forEach { (st, label) ->
+                        val p = store.prepStatToday(st)
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(dp(10))).background(Pal.sand).padding(dp(10))) {
+                            Text(label, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text(if (p.count == 0) "مفيش تكتات النهاردة" else "${p.avgMin} دقيقة متوسط · أطول ${p.maxMin}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                        }
+                    }
+                    val served = store.prepStatToday("")
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(dp(10))).background(Pal.sand).padding(dp(10))) {
+                        Text("من التكت للويتر", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(if (served.servedAvgMin == 0) "لسه مفيش تكت اتقدم النهاردة" else "${served.servedAvgMin} دقيقة متوسط", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    }
+                }
+                Spacer(Modifier.height(dp(4)))
+                Text("المعدل بيتحسب من لحظة الإرسال لحد ما الويتر يستلم التكت · ${servedToday.size} أوردر النهاردة.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+        }
+    }
+}
+
+/** تكت واحد: المحطة · الوقت اللي عدّى · السطور والملاحظات · أزرار بدء/جاهز */
+@Composable
+private fun TicketCard(store: Store, o: pos.data.TableOrder, lateAfter: Int, toast: (String) -> Unit) {
+    val mins = store.minutesSince(o.sentAt)
+    val late = mins >= lateAfter
+    val st = if (o.lines.any { store.stationOfLine(it) == "bar" }) "بار" else "مطبخ"
+    val bg = when {
+        o.servedAt.isNotBlank() -> Pal.sand
+        o.readyAt.isNotBlank() -> Pal.tealSoft
+        late -> Pal.amberSoft
+        else -> Pal.white
+    }
+    val edge = when {
+        o.servedAt.isNotBlank() -> Pal.hair
+        o.readyAt.isNotBlank() -> Pal.tealDeep
+        late -> Pal.amberBtn
+        else -> Pal.hair
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(bg)
+        .border(BorderStroke(dp(1.6f), edge), RoundedCornerShape(dp(14))).padding(dp(10)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("$mins دقيقة", color = if (late) Pal.amber else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            if (late) Text("متأخر", color = Pal.onAccent, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
+                modifier = Modifier.clip(RoundedCornerShape(dp(8))).background(Pal.amber).padding(horizontal = dp(7), vertical = dp(2)))
+            Spacer(Modifier.weight(1f))
+            Pill(st, Pal.ink2, Pal.sand)
+        }
+        o.lines.forEach { l ->
+            Text(l.name + " ×" + l.qty + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else "") + (if (l.size.isNotBlank()) " · " + l.size else ""),
+                color = Pal.ink, fontSize = fs(16), fontFamily = Body, maxLines = 2)
+        }
+        if (o.note.isNotBlank()) Text("ملاحظة: " + o.note, color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
+        if (o.servedAt.isBlank()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (o.startedAt.isBlank()) GhostBtn("بدء", { store.markTicketStarted(o.table); toast(store.lastWriteError() ?: ("بدأ تحضير " + TableState.label(o.table))) }, Modifier.weight(1f), height = 40)
+                if (o.readyAt.isBlank()) PrimaryBtn("جاهز", { store.markTicketReady(o.table); toast(store.lastWriteError() ?: ("جاهز " + TableState.label(o.table))) }, Modifier.weight(1f), height = 40)
+                else GhostBtn("اتقدم", { store.markTicketServed(o.table); toast(store.lastWriteError() ?: ("اتقدم " + TableState.label(o.table))) }, Modifier.weight(1f), height = 40)
             }
         }
     }

@@ -53,10 +53,12 @@ fun CameraSummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                         openOrders.count { it.status == "scheduled" || it.status == "onway" }.toString() + " متعيّن · " +
                         openOrders.count { it.status == "working" }.toString() + " في التنفيذ",
                         Pal.tealDeep, Modifier.weight(1f), wide)
-                    KpiCard("تركيبات النهاردة", todayOrders.count { it.kind == "install" }.toString(),
-                        todayOrders.count { it.status == "done" }.toString() + " تم · " +
-                        todayOrders.count { it.status == "working" }.toString() + " في التنفيذ · " +
-                        todayOrders.count { it.status == "scheduled" || it.status == "new" }.toString() + " متعيّن",
+                    // السطر تحت الرقم بيعدّ التركيبات بس، زي الرقم — مش كل زيارات النهاردة.
+                    val installsToday = todayOrders.filter { it.kind == "install" }
+                    KpiCard("تركيبات النهاردة", installsToday.size.toString(),
+                        installsToday.count { it.status == "done" }.toString() + " تم · " +
+                        installsToday.count { it.status == "working" }.toString() + " في التنفيذ · " +
+                        installsToday.count { it.status == "scheduled" || it.status == "onway" || it.status == "new" }.toString() + " متعيّن",
                         Pal.ink, Modifier.weight(1f), wide)
                     KpiCard("عقود قرب تنتهي", dueContracts.size.toString(),
                         if (dueContracts.isEmpty()) "مفيش عقد محتاج تجديد"
@@ -68,13 +70,13 @@ fun CameraSummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                         Pal.ink, Modifier.weight(1f), wide)
                 }
             }
-            if (wide) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+            if (wide) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(10))) {
                 kpis()
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     CardBox(Modifier.weight(1f).fillMaxHeight()) { OrdersPanel(store, todayOrders, true) }
                     CardBox(Modifier.weight(1f).fillMaxHeight()) { ContractsPanel(contracts, liveContracts.size, dueContracts, revenue, true) }
                 }
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     CardBox(Modifier.weight(1f).fillMaxHeight()) { SerialsPanel(installedToday, outToday, returnedToday, true) }
                     CardBox(Modifier.weight(1f).fillMaxHeight()) { MovementPanel(store, orders, invoices, quotes, t, true) }
                 }
@@ -89,11 +91,11 @@ fun CameraSummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
 }
 
-// wide mode puts four panels in a fixed-height 2x2 grid: if a panel's list is longer
-// than its card, the card scrolls instead of cutting the last row off at the edge.
+// الوضع الواسع شبكة ٢×٢: ارتفاع كل صف = قد أطول كارت فيه (IntrinsicSize.Min)،
+// فالكارتين في الصف بيبقوا نفس الطول ومفيش صف بيتقطع من تحت ولا سكرول جوّه پانل.
 @Composable
 private fun panelCol(wide: Boolean): Modifier =
-    if (wide) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
+    if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
 
 @Composable
 private fun KpiCard(label: String, value: String, sub: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier, wide: Boolean) {
@@ -182,7 +184,7 @@ private fun MovementPanel(store: Store, orders: List<WorkOrder>, invoices: List<
     quotes.filter { it.createdAt.take(10) == t }.forEach {
         moves += Move(it.createdAt, "Q-" + it.no, it.customerName, "عرض سعر", it.net, quoteState(it))
     }
-    val shown = moves.sortedByDescending { it.at }.take(if (wide) 4 else 3)
+    val shown = moves.sortedByDescending { it.at }.take(3)   // ٣ صفوف في الوضعين — العدد الكلي في العنوان
     val workToday = moves.filter { it.kind != "عرض سعر" }.sumOf { it.value }
     Column(panelCol(wide)) {
         PanelTitle("آخر الحركة النهاردة", moves.size.toString() + " حركة")

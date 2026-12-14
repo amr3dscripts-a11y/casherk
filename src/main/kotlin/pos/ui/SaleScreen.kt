@@ -874,11 +874,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // ٦٠٠ بكسل: الإجمالي مكتوب على زرار الدفع نفسه، فالسطر المستقل بيتشال ومساحته تروح لسطور الفاتورة.
                     // الضريبة والخصم بيفضلوا ظاهرين على زرار الدفع جوه الإجمالي.
                 } else {
-                    TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
+                    TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight, taxPct = store.db.settings.taxPct)
                 }
                 Spacer(Modifier.height(dp(if (tight) 3 else 6)))
                 }
-                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight, veryTight) {
+                PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight, veryTight,
+                    taxNote = if (taxNow > 0.004) "شامل ضريبة" + (if (store.db.settings.taxPct > 0.004) " " + pos.data.plainNum(store.db.settings.taxPct) + "%" else "") + " · ${money(taxNow)} ج.م" else "") {
                     if (pendingSaleId > 0L) toast("فيه فاتورة مش محفوظة — دوس «حاول تاني» في الشريط الأحمر الأول")
                     else if (cart.isNotEmpty()) {
                         when {
@@ -892,9 +893,21 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 if (!payTiny) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
                         if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
-                    }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
-                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
-                    KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
+                    }, Modifier.weight(0.9f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(0.9f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    // عرض سعر: يسجّل عرض برقمه ويطبعه — مفيش خصم مخزون ومفيش قفل للفاتورة
+                    KeyBtn("عرض سعر", "", {
+                        if (cart.isNotEmpty()) {
+                            val st0 = store.db.settings
+                            val q = store.quoteFromCart(cart.toList(), by = user)
+                            if (q == null) toast("السلة فاضية") else {
+                                val img = pos.print.QuotePrint.sheet(q, st0.shopName, pos.data.nowStamp(), camTab == "project")
+                                val err = pos.print.Printers.print(img, st0)
+                                toast(if (err == null) "عرض سعر رقم ${q.no} — اتعمل واتطبع (الفاتورة زي ما هي)" else "عرض سعر رقم ${q.no} اتعمل — الطباعة: $err")
+                            }
+                        }
+                    }, Modifier.weight(1.15f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    KeyBtn("مسح", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
                 if (!veryTight) Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {
@@ -1730,7 +1743,7 @@ private fun scopeBadge(o: Offer): String = when (o.scope) {
 
 /** زرار الدفع: المبلغ جواه بحجم كبير — الرقم اللي الكاشير بيقراه أكتر حاجة، من غير خانة زيادة فوقه */
 @Composable
-private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false, veryTight: Boolean = false, onClick: () -> Unit) {
+private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false, veryTight: Boolean = false, taxNote: String = "", onClick: () -> Unit) {
     val brush = if (enabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))
     else androidx.compose.ui.graphics.SolidColor(Pal.hair)
     val payShape = cutShape(dp(30), dp(16), CutAt.TopLeft)
@@ -1760,6 +1773,11 @@ private fun PayTotalBtn(total: Double, enabled: Boolean, tight: Boolean = false,
                 Text("دفع", color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.width(dp(8)))
                 KeyHint("F2", onDark = enabled)
+                // الضريبة على شمال الرقم في نفس السطر — صفر سطر زيادة
+                if (taxNote.isNotBlank()) {
+                    Spacer(Modifier.width(dp(10)))
+                    Text(taxNote, color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1, softWrap = false)
+                }
                 if (total > 0.004) {
                     Spacer(Modifier.width(dp(14)))
                     Text(amount, color = if (enabled) Pal.onPrimary else Pal.ink2, fontSize = fs(amountFs.toInt()), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)

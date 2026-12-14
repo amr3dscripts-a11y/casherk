@@ -4539,6 +4539,12 @@ class Store(val dir: File = dataDir()) {
         }
         return made
     }
+    /** عرض سعر من سلة البيع: بيسجّل العرض بس — مفيش خصم مخزون ومفيش فاتورة ومفيش قفل للكاشير */
+    fun quoteFromCart(lines: List<SaleLine>, customerName: String = "", phone: String = "", note: String = "", by: User? = null): ProjectQuote? {
+        val ql = lines.map { QuoteLine(name = it.name, qty = it.qty.toDouble(), unit = it.unitWord.ifBlank { "قطعة" }, unitPrice = it.price, itemId = it.itemId) }
+        if (ql.isEmpty()) return null
+        return addQuote(ProjectQuote(customerName = customerName.trim(), phone = phone.trim(), lines = ql, note = note.trim()), by)
+    }
     fun setQuoteStatus(id: String, status: String, by: User?): String? {
         beginWrite()?.let { return it }
         if (db.quotes.none { it.id == id }) return "عرض السعر مش موجود"

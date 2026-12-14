@@ -29,9 +29,9 @@ object HallState {
     const val FREE = "free"
     const val IN_ACCOUNT = "inAccount"
 
-    /** حالة الطاولة من البيانات اللي عندنا بس: طلب مفتوح > حجز النهاردة > فاضية */
-    fun of(hasOrder: Boolean, hasBooking: Boolean): String =
-        if (hasOrder) BUSY else if (hasBooking) RESERVED else FREE
+    /** حالة الطاولة: حساب مطلوب > طلب مفتوح > حجز النهاردة > فاضية */
+    fun of(hasOrder: Boolean, hasBooking: Boolean, hasBill: Boolean = false): String =
+        if (hasOrder && hasBill) IN_ACCOUNT else if (hasOrder) BUSY else if (hasBooking) RESERVED else FREE
 
     fun label(k: String): String = when (k) {
         BUSY -> "مشغولة"; IN_ACCOUNT -> "في الحساب"; RESERVED -> "محجوزة"; else -> "فاضية"
@@ -53,7 +53,9 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
     val cancelled = store.tableBookingsOn().count { it.status == "cancelled" }
     val allBookings = store.tableBookingsOn()
 
-    fun stateOf(t: Int): String = HallState.of(orders.any { it.table == t }, bookings.any { it.table == t })
+    fun stateOf(t: Int): String = HallState.of(
+        orders.any { it.table == t }, bookings.any { it.table == t },
+        orders.firstOrNull { it.table == t }?.billAt?.isNotBlank() == true)
 
     Column(Modifier.fillMaxSize().padding(dp(16))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,14 +94,15 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
             val legend: @Composable () -> Unit = {
                 val busy = (1..n).count { stateOf(it) == HallState.BUSY }
+                val acc = (1..n).count { stateOf(it) == HallState.IN_ACCOUNT }
                 val res = (1..n).count { stateOf(it) == HallState.RESERVED }
-                val free = n - busy - res
+                val free = n - busy - acc - res
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                        HallDot(HallState.BUSY); HallDot(HallState.RESERVED); HallDot(HallState.FREE)
+                        HallDot(HallState.BUSY); HallDot(HallState.IN_ACCOUNT); HallDot(HallState.RESERVED); HallDot(HallState.FREE)
                     }
                     Spacer(Modifier.height(dp(4)))
-                    Text(n.toString() + " طاولة = " + busy + " مشغولة + " + res + " محجوزة + " + free + " فاضية · الفاضي بس هو اللي بيتفتح عليه شيك جديد",
+                    Text(n.toString() + " طاولة = " + busy + " مشغولة + " + acc + " في الحساب + " + res + " محجوزة + " + free + " فاضية · الفاضي بس هو اللي بيتفتح عليه شيك جديد",
                         color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 2)
                 }
             }
@@ -134,7 +137,7 @@ private fun HallChip(text: String, color: androidx.compose.ui.graphics.Color) {
 
 @Composable
 private fun HallDot(k: String) {
-    val c = when (k) { HallState.BUSY -> Pal.tealDeep; HallState.RESERVED -> Pal.amber; else -> Pal.ink2 }
+    val c = when (k) { HallState.BUSY -> Pal.tealDeep; HallState.IN_ACCOUNT -> Pal.amberBtn; HallState.RESERVED -> Pal.amber; else -> Pal.ink2 }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(dp(9)).clip(RoundedCornerShape(dp(5))).background(c))
         Spacer(Modifier.width(dp(5)))
@@ -144,25 +147,27 @@ private fun HallDot(k: String) {
 
 @Composable
 private fun TableCard(t: Int, store: Store, o: TableOrder?, b: TableBooking?, modifier: Modifier, wide: Boolean) {
-    val state = HallState.of(o != null, b != null)
-    val bg = when (state) { HallState.BUSY -> Pal.tealBtn; HallState.RESERVED -> Pal.amberSoft; else -> Pal.white }
-    val fg = if (state == HallState.BUSY) Pal.onAccent else Pal.ink
+    val state = HallState.of(o != null, b != null, o?.billAt?.isNotBlank() == true)
+    val onAccent = state == HallState.BUSY || state == HallState.IN_ACCOUNT
+    val bg = when (state) { HallState.BUSY -> Pal.tealBtn; HallState.IN_ACCOUNT -> Pal.amberBtn; HallState.RESERVED -> Pal.amberSoft; else -> Pal.white }
+    val fg = if (onAccent) Pal.onAccent else Pal.ink
     val sub = when (state) {
         HallState.BUSY -> "شيك مفتوح · " + (o?.lines?.sumOf { it.qty } ?: 0) + " بنود"
+        HallState.IN_ACCOUNT -> "الحساب مطلوب · " + (o?.lines?.sumOf { it.qty } ?: 0) + " بنود"
         HallState.RESERVED -> "محجوزة · " + (b?.time ?: "") + (if (b?.name.isNullOrBlank()) "" else " · " + b.name)
         else -> "فاضية"
     }
-    val amount = when (state) { HallState.BUSY -> money(o?.total ?: 0.0) + " ج.م"; else -> "—" }
+    val amount = when (state) { HallState.BUSY, HallState.IN_ACCOUNT -> money(o?.total ?: 0.0) + " ج.م"; else -> "—" }
     Column(modifier.height(dp(if (wide) 96 else 88)).clip(RoundedCornerShape(dp(14))).background(bg)
         .border(BorderStroke(dp(1.4f), Pal.hair), RoundedCornerShape(dp(14))).padding(horizontal = dp(10), vertical = dp(6)),
         verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("طاولة " + t, color = fg, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
             Spacer(Modifier.weight(1f))
-            Text(amount, color = if (state == HallState.BUSY) Pal.onAccent else Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(amount, color = if (onAccent) Pal.onAccent else Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(dp(2)))
-        Text(sub, color = if (state == HallState.BUSY) Pal.onAccent else Pal.ink2, fontSize = fs(12), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, color = if (onAccent) Pal.onAccent else Pal.ink2, fontSize = fs(12), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -192,7 +197,7 @@ private fun BookingsPanel(all: List<TableBooking>, arrived: Int, cancelled: Int)
         }
         Spacer(Modifier.height(dp(4)))
         if (all.isEmpty()) Text("مفيش حجوزات النهاردة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-        all.take(3).forEach { b ->
+        all.forEach { b ->
             Row(Modifier.fillMaxWidth().padding(vertical = dp(2)), verticalAlignment = Alignment.CenterVertically) {
                 Text(b.time, color = Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(64)))
                 Text("طاولة " + b.table, color = Pal.ink, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(70)))

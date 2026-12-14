@@ -762,7 +762,9 @@ const val TAKE_FROM = 100
  *  sent = اللي اتبعت للمطبخ خلاص لكل سطر (مفتاح السطر: صنف + سعر + وحدة) عشان الإرسال التاني ما يكررش */
 @Serializable
 data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleLine> = emptyList(), val sent: Map<String, Int> = emptyMap(),
-                      val sentAt: String = "") {   // آخر مرة الطلب راح للمطبخ (وقت التحضير بيتحسب منه). فاضي = مفيش حاجة عند المطبخ
+                      val sentAt: String = "",   // آخر مرة الطلب راح للمطبخ (وقت التحضير بيتحسب منه). فاضي = مفيش حاجة عند المطبخ
+                      val billAt: String = "") { // وقت ما الحساب اتطلب/اتطبع على الطاولة. فاضي = الطاولة لسه بتاكل
+
     val total: Double get() = lines.sumOf { it.total }
 }
 

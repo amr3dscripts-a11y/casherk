@@ -13,6 +13,12 @@ import kotlin.test.assertEquals
 class HallStateTest {
 
     @Test
+    fun billRequestedWinsOverBusy() {
+        assertEquals(HallState.IN_ACCOUNT, HallState.of(hasOrder = true, hasBooking = false, hasBill = true))
+        assertEquals(HallState.IN_ACCOUNT, HallState.of(hasOrder = true, hasBooking = true, hasBill = true))
+    }
+
+    @Test
     fun openOrderWinsOverBooking() {
         assertEquals(HallState.BUSY, HallState.of(hasOrder = true, hasBooking = true))
         assertEquals(HallState.BUSY, HallState.of(hasOrder = true, hasBooking = false))

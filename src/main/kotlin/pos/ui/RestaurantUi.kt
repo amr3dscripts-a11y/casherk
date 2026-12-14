@@ -163,6 +163,14 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
         if (t > 0) {
             GhostBtn("نقل", { pick = "move" }, Modifier.width(dp(110)), height = 52)
             GhostBtn("ضم", { pick = "merge" }, Modifier.width(dp(110)), height = 52, enabled = store.db.tableOrders.any { it.table != t })
+            // الحساب: الطاولة بتتحول «في الحساب» على لوحة الصالة لحد ما تتحصّل أو يتضاف صنف جديد
+            GhostBtn("الحساب", {
+                if (t > 0) {
+                    store.saveTableOrder(t, cart.toList())
+                    store.markTableBill(t)
+                    toast("الحساب اتطلب على " + TableState.label(t) + " — " + money(cart.sumOf { it.total }) + " ج.م")
+                }
+            }, Modifier.width(dp(120)), height = 52, enabled = cart.isNotEmpty())
             // تقسيم الفاتورة: تدفع أصناف مختارة لوحدها والباقي يفضل مفتوح على الطاولة
             GhostBtn("تقسيم", { splitOpen = true }, Modifier.width(dp(120)), height = 52, enabled = cart.isNotEmpty())
             GhostBtn("للمطبخ", {

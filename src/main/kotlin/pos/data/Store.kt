@@ -4110,8 +4110,15 @@ class Store(val dir: File = dataDir()) {
     fun saveTableOrder(table: Int, lines: List<SaleLine>) = mutate { d ->
         val ex = d.tableOrders.firstOrNull { it.table == table }
         val rest = d.tableOrders.filterNot { it.table == table }
-        // sentAt بيتنقل مع الطلب: لو الموظف رجع للطاولات بعد ما بعت للمطبخ، الطلب يفضل على شاشة المطبخ
-        d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap(), ex?.sentAt ?: "")).sortedBy { it.table })
+        // sentAt بيتنقل مع الطلب: لو الموظف رجع للطاولات بعد ما بعت للمطبخ، الطلب يفضل على شاشة المطبخ.
+        // billAt بيتشال لما الطلب يتغيّر: حساب اتدفع/اتطبع وبعده اتضاف صنف = الطاولة رجعت «مشغولة» لوحدها.
+        val sameLines = ex != null && ex.lines.map { it.copy(qty = 0) to it.qty } == lines.map { it.copy(qty = 0) to it.qty }
+        d.copy(tableOrders = if (lines.isEmpty()) rest else (rest + TableOrder(table, ex?.ts ?: nowStamp(), lines.map { it.copy() }, ex?.sent ?: emptyMap(), ex?.sentAt ?: "",
+            if (sameLines) ex?.billAt ?: "" else "")).sortedBy { it.table })
+    }
+    /** «الحساب»: العميل طلب الحساب — الطاولة بتتحول «في الحساب» لحد ما تتحصّل أو يتضاف صنف جديد */
+    fun markTableBill(table: Int) = mutate { d ->
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table && it.billAt.isBlank()) it.copy(billAt = nowStamp()) else it })
     }
     /** مفتاح السطر للمطبخ: نفس الصنف بنفس السعر والوحدة = نفس السطر */
     fun lineKey(l: SaleLine): String = l.itemId + "|" + l.price + "|" + l.unit + "|" + l.mods.joinToString(",") { it.name } + "|" + l.size + "|" + l.color

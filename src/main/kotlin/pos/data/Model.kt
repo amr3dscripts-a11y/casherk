@@ -91,7 +91,10 @@ data class Item(
     val brand: String = "",
     val modelName: String = "",
     val deviceKind: String = "",
-    val projectPrice: Double = 0.0
+    val projectPrice: Double = 0.0,
+    val installPrice: Double = 0.0,          // سعر التركيب (كاميرات) — سطر لوحده في الفاتورة، مش مدموج في سعر المشروع
+    val warrantyFrom: String = "",           // بداية الضمان: install (من تاريخ التركيب) | sale (من البيع) | فاضي = مش محدد
+    val serviceKind: String = ""             // صنف خدمة (كاميرات): تركيب | صيانة | تصوير — من غير مخزون
 ) {
     val loose: Boolean get() = unitType == "kg" || unitType == "l" || unitType == "m"
     /** صنف بمصفوفة مقاسات وألوان؟ */

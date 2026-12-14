@@ -743,6 +743,12 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var chTxt by remember { mutableStateOf(item?.specs?.get("قنوات") ?: "") }
     var hddTxt by remember { mutableStateOf(item?.specs?.get("سعة الهارد") ?: "") }
     var projP by remember { mutableStateOf(item?.projectPrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
+    // كاميرات: التركيب سطر لوحده، بداية الضمان، وصنف خدمة (تركيب/صيانة/تصوير)
+    var installP by remember { mutableStateOf(item?.installPrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
+    var warrFrom by remember { mutableStateOf(item?.warrantyFrom ?: "") }
+    var serviceKind by remember { mutableStateOf(item?.serviceKind ?: "") }
+    var wholeC by remember { mutableStateOf(item?.wholePrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
+    var contrC by remember { mutableStateOf(item?.contractorPrice?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     fun camSpecs(): Map<String, String> {
         val keys = setOf("الدقة", "رؤية ليلية", "قنوات", "سعة الهارد")
         val m = (item?.specs ?: emptyMap()).filterKeys { it !in keys }.toMutableMap()
@@ -815,7 +821,13 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
         ni = ni.copy(taxPct = taxTxt.trim().let { if (it.isBlank()) -1.0 else (it.toDoubleOrNull() ?: -1.0) })
         if (deviceAllowed) ni = ni.copy(brand = brandTxt.trim(), modelName = modelTxt.trim(), deviceKind = kindTxt.trim(), specs = camSpecs())
-        if (projectAllowed) ni = ni.copy(projectPrice = projP.replace(",", "").toDoubleOrNull() ?: 0.0)
+        if (projectAllowed) ni = ni.copy(projectPrice = projP.replace(",", "").toDoubleOrNull() ?: 0.0,
+            installPrice = installP.replace(",", "").toDoubleOrNull() ?: 0.0,
+            warrantyFrom = warrFrom,
+            serviceKind = serviceKind,
+            wholePrice = wholeC.replace(",", "").toDoubleOrNull() ?: item?.wholePrice ?: 0.0,
+            contractorPrice = contrC.replace(",", "").toDoubleOrNull() ?: 0.0,
+            noStock = ni.noStock || serviceKind.isNotBlank())
         ni = ni.copy(mods = parseMods(), type = itemType)
         if (ni != ni0) store.upsertItem(ni)?.let { why -> toast(why) }
         return ni
@@ -1159,7 +1171,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                     Spacer(Modifier.height(dp(10)))
                     lbl("نوع الجهاز")
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        listOf("كاميرا", "NVR", "DVR", "هارد", "سويتش", "كابل").forEach { k ->
+                        listOf("كاميرا", "DVR", "NVR", "إكسسوار", "هارد", "سويتش", "كابل").forEach { k ->
                             Chip(k, kindTxt == k, { kindTxt = if (kindTxt == k) "" else k })
                         }
                     }
@@ -1186,8 +1198,21 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         }
                     }
                     Spacer(Modifier.height(dp(10)))
-                    lbl("الضمان (بالشهور)")
-                    BigField(warr, { warr = it.filter { c -> c.isDigit() } }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Column(Modifier.weight(1f)) {
+                            lbl("مدة الضمان (بالشهور)")
+                            BigField(warr, { warr = it.filter { c -> c.isDigit() }.take(3) }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            lbl("بداية الضمان")
+                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                Chip("من تاريخ التركيب", warrFrom == "install", { warrFrom = if (warrFrom == "install") "" else "install" })
+                                Chip("من البيع", warrFrom == "sale", { warrFrom = if (warrFrom == "sale") "" else "sale" })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(dp(6)))
+                    Text("الضمان بيتسجل على السيريال، مش على الصنف — والبداية بتتحدد من هنا.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
                 if (projectAllowed) {
                     Spacer(Modifier.height(dp(16)))
@@ -1205,6 +1230,30 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         val ppct = Math.round(pmg / projNow * 1000.0) / 10.0
                         Text("هامش شريحة المشروع: ${money(pmg)} ج.م (" + ppct + "%) — سعر المشروع ${money(projNow)} − التزويد ${money(buyNow)}", color = if (pmg < 0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
+                    Spacer(Modifier.height(dp(14)))
+                    lbl("شرائح السعر الأربعة (فاضي = سعر البيع)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                        Column(Modifier.weight(1f)) {
+                            lbl("جملة")
+                            BigField(wholeC, { wholeC = it.filter { c -> c.isDigit() || c == '.' } }, money(spNow), Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            lbl("مقاول")
+                            BigField(contrC, { contrC = it.filter { c -> c.isDigit() || c == '.' } }, money(spNow), Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                        }
+                    }
+                    Spacer(Modifier.height(dp(10)))
+                    lbl("سعر التركيب (ج.م) — سطر لوحده في الفاتورة")
+                    BigField(installP, { installP = it.filter { c -> c.isDigit() || c == '.' } }, "فاضي = مفيش تركيب في الفاتورة", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true)
+                    Spacer(Modifier.height(dp(10)))
+                    lbl("صنف خدمة (من غير مخزون)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        listOf("تركيب", "صيانة", "تصوير").forEach { k ->
+                            Chip(k, serviceKind == k, { serviceKind = if (serviceKind == k) "" else k })
+                        }
+                        Chip("مش صنف خدمة", serviceKind.isBlank(), { serviceKind = "" })
+                    }
+                    if (serviceKind.isNotBlank()) Text("الصنف ده بيتباع من غير مخزون، وبيدخل على أمر الشغل.", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 Spacer(Modifier.height(dp(16)))
                 if (noStockOn) {

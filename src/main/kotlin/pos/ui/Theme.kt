@@ -510,7 +510,20 @@ fun BigField(
                 } else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
-                    Text(placeholder, color = Pal.ink2, fontSize = fs(if (phSize > 0) phSize else if (textSize > 20) 20 else 19), fontFamily = Body, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    // النص الإرشادي بيتصغّر لحد ما يدخل كامل — ممنوع يتقص بنقط (قاعدة الوالد: مفيش نص بيتقص)
+                    androidx.compose.foundation.layout.BoxWithConstraints {
+                        val meas0 = androidx.compose.ui.text.rememberTextMeasurer()
+                        val dens0 = androidx.compose.ui.platform.LocalDensity.current
+                        val wpx = with(dens0) { maxWidth.toPx() }
+                        val start = if (phSize > 0) phSize else if (textSize > 20) 20 else 19
+                        var sz = start
+                        while (sz > 11 && wpx > 0) {
+                            val r0 = meas0.measure(placeholder, androidx.compose.ui.text.TextStyle(fontFamily = Body, fontSize = fs(sz)), maxLines = 1)
+                            if (r0.size.width <= wpx) break
+                            sz--
+                        }
+                        Text(placeholder, color = Pal.ink2, fontSize = fs(sz), fontFamily = Body, maxLines = 1, softWrap = false)
+                    }
                 }
                 inner()
             }

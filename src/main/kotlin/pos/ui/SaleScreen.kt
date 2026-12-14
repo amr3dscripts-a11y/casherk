@@ -923,20 +923,23 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             phSize = if (narrowField) 15 else 0
                         )
                         Spacer(Modifier.width(dp(10)))
-                        // قرار الوالد: «الطباعة | عرض سعر» جنب بعض — الاتنين مخرجات ورق
-                        QuoteBtn(cart.isNotEmpty(), Modifier.height(if (narrowField) dp(72) else dp(90))) {
-                            if (cart.isNotEmpty()) {
-                                val st0 = store.db.settings
-                                val q = store.quoteFromCart(cart.toList(), by = user)
-                                if (q == null) toast("السلة فاضية") else {
-                                    val img = pos.print.QuotePrint.sheet(q, st0.shopName, pos.data.nowStamp(), camTab == "project")
-                                    val err = pos.print.Printers.print(img, st0)
-                                    toast(if (err == null) "عرض سعر رقم ${q.no} — اتعمل واتطبع (الفاتورة زي ما هي)" else "عرض سعر رقم ${q.no} اتعمل — الطباعة: $err")
+                        // قرار الوالد: شريط أدوات رأسي ضيق على الشمال — «عرض سعر» فوق «الطباعة»،
+                        // والبحث بياخد باقي عرض العمود. الاتنين مخرجات ورق فمكانهم مع بعض.
+                        val toolH = if (narrowField) dp(33) else dp(42)
+                        Column(Modifier.width(dp(86)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+                            PaperBtn("عرض سعر", toolH, cart.isNotEmpty()) {
+                                if (cart.isNotEmpty()) {
+                                    val st0 = store.db.settings
+                                    val q = store.quoteFromCart(cart.toList(), by = user)
+                                    if (q == null) toast("السلة فاضية") else {
+                                        val img = pos.print.QuotePrint.sheet(q, st0.shopName, pos.data.nowStamp(), camTab == "project")
+                                        val err = pos.print.Printers.print(img, st0)
+                                        toast(if (err == null) "عرض سعر رقم ${q.no} — اتعمل واتطبع (الفاتورة زي ما هي)" else "عرض سعر رقم ${q.no} اتعمل — الطباعة: $err")
+                                    }
                                 }
                             }
+                            PaperBtn("الطباعة", toolH, true) { showPrinter = true }
                         }
-                        Spacer(Modifier.width(dp(8)))
-                        PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
                     }
                     }
                     Spacer(Modifier.height(dp(12)))
@@ -2816,6 +2819,19 @@ private fun LastSoldStrip(recent: List<Item>, invoices: Int, total: Double, modi
             }
         }
         Text("دوس على أي حاجة تبيعها تاني", color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+    }
+}
+
+/** زرار ورق مضغوط لشريط الأدوات الشمال: سطر واحد بس، بنصه الكامل */
+@Composable
+private fun PaperBtn(label: String, height: androidx.compose.ui.unit.Dp, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(dp(12))).background(Pal.white)
+            .border(androidx.compose.foundation.BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(12)))
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (enabled) Pal.ink else Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
     }
 }
 

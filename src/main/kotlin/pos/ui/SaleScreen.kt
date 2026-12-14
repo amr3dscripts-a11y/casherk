@@ -897,29 +897,6 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Spacer(Modifier.width(dp(10)))
                         PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
                     }
-                        if (cameraShop) {
-                            // كاميرات: مفيش باركود في النشاط ده — البحث بالسيريال أو بالموديل أو بيع باقة بسعر المشروع.
-                            // على العمود الضيق: التابات + «المزيد» اللي بيفتح باقي الأزرار، عشان القايمة تفضل شايفة ٣ صفوف كاملة.
-                            Spacer(Modifier.height(dp(8)))
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                Chip("بالسيريال", camTab == "serial", { camTab = "serial"; tier = "customer" })
-                                Chip("بالموديل", camTab == "model", { camTab = "model"; tier = "customer" })
-                                Chip("باقة مشروع", camTab == "project", { camTab = "project"; tier = "project" })
-                                if (narrowField) GhostBtn("المزيد ›", { camMore = true }, height = 44)
-                            }
-                            if (!narrowField) {
-                                Spacer(Modifier.height(dp(8)))
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                                    GhostBtn("قراءة السيريال", { searchFocus.requestFocus() }, height = 44)
-                                    GhostBtn("بحث بالاسم", { searchFocus.requestFocus() }, height = 44)
-                                    GhostBtn("جدول اليوم", { camDayOpen = true }, height = 44)
-                                    GhostBtn("أمر شغل", { camWoOpen = true }, height = 44)
-                                    GhostBtn("تعليق الفاتورة", { if (cart.isNotEmpty()) { holdName = ""; holdOpen = true } }, height = 44, enabled = cart.isNotEmpty())
-                                    if (camTab == "project") Text("الأسعار بسعر المشروع", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                }
-                            }
-                        }
                     }
                     Spacer(Modifier.height(dp(12)))
                     if (query.isBlank() && items.isEmpty()) {
@@ -957,14 +934,25 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val allOn = tab == "__all"
                             // قرار الـpeer: «الكل» شيب مثبّت، وباقي الشرايط بأسمائها الكاملة (من غير اختصار)
-                            val scroller: List<Triple<String, Boolean, () -> Unit>> = buildList {
+                            val groupScroller: List<Triple<String, Boolean, () -> Unit>> = buildList {
                                 if ((superMode || store.db.settings.looseItems) && loose.isNotEmpty())
                                     add(Triple("بالوزن", tab == "__loose", { tab = if (tab == "__loose") "" else "__loose" }))
                                 add(Triple("الأكثر مبيعًا", tab == "", { tab = "" }))
                                 groupsShown.forEach { g -> add(Triple(g, tab == g, { tab = g })) }
                             }
+                            // نشاط الكاميرات: التابات التلاتة بتحل مكان شرايط المجموعات في نفس السطر — مفيش سطر زيادة،
+                            // فالقايمة بتفضل شايفة ٣ صفوف كاملة على ٩٠٠×٦٠٠. وباقي الأزرار جوه «المزيد ›».
+                            // (الاتنين: الشبكة بتقرا chips، والصف اللي بيتزحلق بيقرا scroller — فالتابات لازم تحل مكانهم هما الاتنين)
+                            val camChips: List<Triple<String, Boolean, () -> Unit>> = listOf(
+                                Triple("بالسيريال", camTab == "serial", { camTab = "serial"; tier = "customer" }),
+                                Triple("بالموديل", camTab == "model", { camTab = "model"; tier = "customer" }),
+                                Triple("باقة مشروع", camTab == "project", { camTab = "project"; tier = "project" }),
+                                Triple("المزيد ›", false, { camMore = true })
+                            )
+                            val scroller: List<Triple<String, Boolean, () -> Unit>> = if (cameraShop) camChips else groupScroller
                             val chips: List<Triple<String, Boolean, () -> Unit>> =
-                                scroller + Triple("كل المجموعات", allOn, { tab = "__all" })
+                                if (cameraShop) camChips
+                                else groupScroller + Triple("كل المجموعات", allOn, { tab = "__all" })
                             // قرار الوالد النهائي: شبكة ٢×٤ = ٨ خانات بالظبط، وعرض ثابت وقسمة متساوية.
                             // أكتر من ٨: الخانة التامنة «المزيد ›» تنقل لصفحة تانية، وأول خانة فيها «‹ السابق».
                             // الزرار جزء من الشبكة بشكل ولون مختلفين عن شريحة القسم. مفيش قطع نص ومفيش أسهم عايمة.
@@ -990,7 +978,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             val sc = LocalScale.current
                             val longestChip = chips.maxOfOrNull { it.first.length } ?: 0
                             val gridFits = (maxWidth.value / 4f) >= (longestChip * 15f * sc * 0.55f + 18f * sc)
-                            if (!gridFits) {
+                            // الكاميرات: التابات بعرضها الطبيعي في سطر واحد بيتزحلق — مش شبكة ٤ خانات
+                            // (اللي كانت بتكسر «باقة مشروع» على سطرين) ومش نافذة الأقسام (اللي بتثبّت «الكل»).
+                            if (cameraShop) {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                    chips.forEach { c -> SaleChip(c.first, c.second, c.third, wide = false, nav = false) }
+                                }
+                            } else if (!gridFits) {
                                 // قرار الـpeer: «الكل» شيب مثبّت بعرضه الطبيعي (مش نسبة من العمود) واسمه الكامل
                                 // في التلميح، وباقي الشرايط بأسمائها الكاملة. النافذة بتتحرك **شرايح كاملة بس**
                                 // والسهم المستقل بيبان لما يبقى فيه باقي في الاتجاه ده — فمفيش شريحة ولا كلمة

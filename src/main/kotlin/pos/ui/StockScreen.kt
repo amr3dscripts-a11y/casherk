@@ -133,10 +133,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     gramRows.forEach { r ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
                             Text("عيار " + r.karat, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)))
-                            Text("%.3f".format(r.stockG), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(150)))
-                            Text(if (r.scrapG > 0) "%.3f".format(r.scrapG) else "—", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
-                            Text(if (r.wasteG > 0) "%.3f".format(r.wasteG) else "—", color = if (r.wasteG > 0) Pal.amber else Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
-                            Text(if (r.counted) "%.3f".format(r.countedG) else "مفيش جرد فاتح", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(170)))
+                            Text(String.format(java.util.Locale.ROOT, "%.3f", r.stockG), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(150)))
+                            Text(if (r.scrapG > 0) String.format(java.util.Locale.ROOT, "%.3f", r.scrapG) else "—", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(if (r.wasteG > 0) String.format(java.util.Locale.ROOT, "%.3f", r.wasteG) else "—", color = if (r.wasteG > 0) Pal.amber else Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(if (r.counted) String.format(java.util.Locale.ROOT, "%.3f", r.countedG) else "مفيش جرد فاتح", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(170)))
                             Text(if (!r.counted) "—" else if (r.diffG == 0.0) "مطابق" else (if (r.diffG < 0) "ناقص %.3f".format(-r.diffG) else "زيادة %.3f".format(r.diffG)),
                                 color = if (!r.counted) Pal.ink2 else if (r.diffG == 0.0) Pal.tealDeep else Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)))
                         }
@@ -155,7 +155,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     PrimaryBtn("سجّل الهالك", {
                         val w = gwWeight.toDoubleOrNull() ?: 0.0
                         val err = store.recordGoldWaste(gwKarat.toIntOrNull() ?: 0, w, gwReason, user)
-                        if (err != null) toast(err) else { toast("اتسجل هالك " + "%.3f".format(w) + " جرام عيار " + gwKarat); gwWeight = ""; gwReason = "" }
+                        if (err != null) toast(err) else { toast("اتسجل هالك " + String.format(java.util.Locale.ROOT, "%.3f", w) + " جرام عيار " + gwKarat); gwWeight = ""; gwReason = "" }
                     }, Modifier.width(dp(190)), height = 54)
                 }
                 Spacer(Modifier.height(dp(10)))
@@ -165,7 +165,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     gwList.forEach { w ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(3))) {
                             Text("عيار " + w.karat, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)))
-                            Text("%.3f".format(w.weightG) + " جم", color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(120)))
+                            Text(String.format(java.util.Locale.ROOT, "%.3f", w.weightG) + " جم", color = Pal.ink, fontSize = fs(16), fontFamily = Body, modifier = Modifier.width(dp(120)))
                             Text(w.reason, color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
                             Text(w.byName + " · " + w.ts.take(16), color = Pal.ink2, fontSize = fs(14), fontFamily = Body, modifier = Modifier.width(dp(240)))
                         }
@@ -1607,7 +1607,7 @@ private fun ScrapBuyDialog(store: Store, user: User?, onClose: () -> Unit, toast
             TextButton(tip = "سجّل الشراء", onClick = {
                 val err = store.buyScrap(name, phone, idNo, k, w, gramPrice, user, note)
                 if (err != null) { toast(err); return@TextButton }
-                toast("اتسجل شراء كسر " + "%.3f".format(w) + " جرام عيار " + k + " بـ " + money(amount) + " ج.م")
+                toast("اتسجل شراء كسر " + String.format(java.util.Locale.ROOT, "%.3f", w) + " جرام عيار " + k + " بـ " + money(amount) + " ج.م")
                 onClose()
             }) { Text("سجّل الشراء", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -1615,7 +1615,7 @@ private fun ScrapBuyDialog(store: Store, user: User?, onClose: () -> Unit, toast
         title = { Text("شراء كسر ذهب", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(650)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                Text("الكسر المفتوح اللي لسه مااتسلمش للمورد: " + "%.3f".format(open) + " جرام",
+                Text("الكسر المفتوح اللي لسه مااتسلمش للمورد: " + String.format(java.util.Locale.ROOT, "%.3f", open) + " جرام",
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     BigField(name, { name = it.take(30) }, "اسم البائع", Modifier.weight(1f), height = 52)

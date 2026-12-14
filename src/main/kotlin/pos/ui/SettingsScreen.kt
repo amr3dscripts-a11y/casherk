@@ -267,6 +267,20 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Text("حد الفرق في الدرج", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            Text("لو الفرق في قفلة الوردية عدّى المبلغ ده، القفلة محتاجة كود شخص تاني معاه تيك «الموافقة على استثناء شخص تاني»، والموافقة بتتسجل في سجل الاستثناءات. صفر = مفيش حد.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            Spacer(Modifier.height(dp(10)))
+            var sd by remember { mutableStateOf(if (s.shiftDiffLimit > 0.004) { if (s.shiftDiffLimit == Math.floor(s.shiftDiffLimit)) s.shiftDiffLimit.toInt().toString() else s.shiftDiffLimit.toString() } else "") }
+            if (me.role == "manager")
+                BigField(sd, { v ->
+                    sd = v.filter { c -> c.isDigit() || c == '.' }.take(8)
+                    store.setShiftDiffLimit(sd.toDoubleOrNull() ?: 0.0)
+                }, "الحد بالجنيه (صفر = مفيش حد)", Modifier.width(dp(300)), height = 58, keyboardNumbers = true)
+            else Text("الحد بيتعدّل من المدير بس", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+        }
+        Spacer(Modifier.height(dp(14)))
         // الوزن بيظهر بس في نوع بيسمح بوحدات غير القطعة، والتوصيل بيفضل متاح في كل الأنواع
         val hasWeight = pos.data.BusinessTypes.unitsOf(s).size > 1
         CardBox(Modifier.fillMaxWidth()) {

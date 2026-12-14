@@ -128,13 +128,15 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
     var note by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Shift?>(null) }
     var askOpen by remember { mutableStateOf(false) }   // تنبيه الطاولات المفتوحة قبل القفل
+    var apprAsk by remember { mutableStateOf(false) }   // الفرق فوق الحد: كود شخص تاني بيوافق
+    var apprWho by remember { mutableStateOf<User?>(null) }
     if (sh == null) { onCancel(); return }
     if (askOpen) {
         val open = store.db.tableOrders
         val tot = open.sumOf { it.total }
         WideAlertDialog(width = 568, 
             onDismissRequest = { askOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note); if (pr != null) toast(pr) else result = store.closeShift(user, c, note = note) } }) {
+            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note, apprWho); if (pr != null) toast(pr) else result = store.closeShift(user, c, note = note, approver = apprWho) } }) {
                 Text("اقفل برضه", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
             dismissButton = { TextButton(onClick = { askOpen = false; onCancel() }) { Text("رجوع للطاولات", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text(if (open.size == 1) "فيه طاولة مفتوحة" else "فيه ${open.size} طاولات مفتوحة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -142,6 +144,35 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     Text("إجمالي اللي عليها ${money(tot)} ج.م.", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("لو قفلت الشيفت دلوقتي، الطلبات دي هتفضل مفتوحة ومن غير فاتورة، ومش هتدخل في قفلة الدرج. الأفضل تقفلها الأول.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                }
+            }
+        )
+    }
+    if (apprAsk) {
+        var pin by remember { mutableStateOf("") }
+        var pNote by remember { mutableStateOf("") }
+        WideAlertDialog(width = 560,
+            onDismissRequest = { apprAsk = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "الموافقة", onClick = {
+                    val who = store.userByCode(pin)
+                    when {
+                        pin.isBlank() -> pNote = "اكتب كود الشخص اللي بيوافق"
+                        who == null -> pNote = "الكود ده مش معروف"
+                        who.id == user.id -> pNote = "مينفعش توافق على فرق ورديتك — لازم شخص تاني"
+                        store.approvers(user.id).none { it.id == who.id } -> pNote = "الكود ده مش لشخص معاه تيك «الموافقة على استثناء شخص تاني»"
+                        else -> { apprWho = who; apprAsk = false }
+                    }
+                }) { Text("الموافقة", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "رجوع", onClick = { apprAsk = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("الفرق فوق الحد", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column {
+                    Text("الفرق في الدرج عدّى الحد المسموح. القفلة محتاجة كود شخص تاني معاه تيك الموافقة، والموافقة بتتسجل في سجل الاستثناءات.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Spacer(Modifier.height(dp(10)))
+                    BigField(pin, { v -> pin = v.filter { it.isDigit() }.take(8); pNote = "" }, "كود اللي بيوافق", Modifier.fillMaxWidth(), height = 50, keyboardNumbers = true)
+                    if (pNote.isNotEmpty()) { Spacer(Modifier.height(dp(6))); Text(pNote, color = Pal.red, fontSize = fs(16), fontFamily = Body) }
                 }
             }
         )
@@ -156,9 +187,13 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     val c = counted.toDoubleOrNull()
                     val open = store.db.tableOrders
                     if (c == null) toast("اكتب الكاش اللي عدّيته في الدرج.")
-                    else if (store.shiftCloseProblem(user, c, note) != null) toast(store.shiftCloseProblem(user, c, note) ?: "")
+                    else if (store.shiftCloseProblem(user, c, note, apprWho) != null) {
+                        val pr = store.shiftCloseProblem(user, c, note, apprWho) ?: ""
+                        // الفرق فوق الحد ومفيش موافقة لسه: نطلب كود شخص تاني بدل ما نقفل
+                        if (apprWho == null && store.shiftCloseNeedsApproval(user, c)) apprAsk = true else toast(pr)
+                    }
                     else if (open.isNotEmpty() && !askOpen) askOpen = true      // مش بنقفل من غير ما نقوله
-                    else result = store.closeShift(user, c, note = note)
+                    else result = store.closeShift(user, c, note = note, approver = apprWho)
                 }
             }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -172,6 +207,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     // المتوقع وأرقام الكاش مخفيين لحد ما الموظف يعدّ ويكتب، عشان محدش يكتب الرقم المتوقع من غير عدّ
                     BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته في الدرج", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                     BigField(note, { v -> note = v.take(120) }, "سبب الفرق — إلزامي لو فيه عجز أو زيادة", Modifier.fillMaxWidth(), height = 52)
+                    apprWho?.let { Line("موافقة الفرق", it.name, color = Pal.tealDeep) }
                 } else {
                     (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
                     HLine()

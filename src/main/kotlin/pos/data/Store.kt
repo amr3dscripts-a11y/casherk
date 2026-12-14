@@ -3629,6 +3629,13 @@ class Store(val dir: File = dataDir()) {
         return null
     }
 
+    /** الفرق في الدرج محتاج موافقة شخص تاني؟ (بتحسب الفرق الحالي من العدّ اللي اتكتب) */
+    fun shiftCloseNeedsApproval(u: User, counted: Double): Boolean {
+        val sh = openShiftOf(u) ?: return false
+        val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
+        return shiftDiffNeedsApproval(Math.round((counted - f.expected) * 100.0) / 100.0)
+    }
+
     /** حد الفرق في الدرج: صفر = مفيش حد (السلوك القديم بالظبط) */
     fun shiftDiffNeedsApproval(diff: Double): Boolean =
         db.settings.shiftDiffLimit > 0.004 && Math.abs(diff) > db.settings.shiftDiffLimit + 0.004

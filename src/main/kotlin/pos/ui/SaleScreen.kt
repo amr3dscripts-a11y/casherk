@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -680,11 +681,25 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             // ضيق جدًا (شاشة قصيرة + تكبير): الكتلة الثابتة تصغر أكتر عشان السلة ونص «الفاتورة فاضية» يفضل لهم مساحة
             val veryTight = maxHeight < dp(540)
             Column(Modifier.fillMaxSize()) {
+                // كاميرات (cameras-01): أوامر النهاردة — شيب صغير في الهيدر، مش سطر جديد (قرار: ميكلفش بكسل عمودي)
+                val dayOrders0 = if (cameraShop) {
+                    val t0 = today()
+                    store.workOrdersLive().filter { it.dueAt.take(10) == t0 || it.createdAt.take(10) == t0 }
+                } else emptyList()
                 // سطر واحد: العنوان والعدد والزرارين مع بعض، كل زرار على قد كلامه + تلميحه — مفيش قص ومفيش سطر زيادة
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("الفاتورة", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(6)))
                     Text("${cart.size} سطر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 1)
+                    if (dayOrders0.isNotEmpty()) {
+                        Spacer(Modifier.width(dp(6)))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.amberSoft)
+                                .clickable { camDayOpen = true }.padding(horizontal = dp(8), vertical = dp(3))
+                        ) {
+                            Text("· جدول اليوم ${dayOrders0.size}", color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     if (user.role == "manager" || user.canCustReturn) {
                         KeyBtn("إرجاع", "", { showReturn = true }, Modifier.widthIn(min = dp(76)), height = if (veryTight) 34 else 40)
@@ -693,30 +708,6 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     KeyBtn("حساب عميل", "", { showInquiry = true }, Modifier.widthIn(min = dp(150)), height = if (veryTight) 34 else 40)
                 }
                 Spacer(Modifier.height(dp(4)))
-                // كاميرات (cameras-01): شريط «جدول اليوم» جانب الفاتورة — بيظهر بس لما فيه أوامر النهاردة
-                if (cameraShop) {
-                    val t0 = today()
-                    val dayOrders = store.workOrdersLive().filter { it.dueAt.take(10) == t0 || it.createdAt.take(10) == t0 }
-                    if (dayOrders.isNotEmpty()) {
-                        val first0 = dayOrders.first()
-                        val cnt = dayOrders.size
-                        val cntTxt = when { cnt == 1 -> "أمر واحد"; cnt == 2 -> "أمرين"; cnt <= 10 -> "$cnt أوامر"; else -> "$cnt أمر" }
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.amberSoft)
-                                .clickable { camDayOpen = true }.padding(horizontal = dp(10), vertical = dp(6)),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("جدول اليوم · " + cntTxt, color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
-                            Spacer(Modifier.width(dp(8)))
-                            Text(
-                                "أمر " + first0.no + " · " + (if (first0.technician.isNotBlank()) first0.technician else if (first0.customerName.isNotBlank()) first0.customerName else store.workOrderStatusLabel(first0.status)),
-                                color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(Modifier.height(dp(4)))
-                    }
-                }
                 HLine()
                 // شريحة السعر: بتظهر بس لما فيه أصناف ليها سعر فني/مقاول متسجل
                 // الشريحة بتتغير بالصلاحية بس: الكاشير بيبيع بسعر الزبون
@@ -804,7 +795,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Modifier.fillMaxSize(),
                         state = invState, padBottom = invPadB
                     ) {
-                        items(cart.toList(), key = { it.lineKey }) { line ->
+                        // المفتاح لازم يكون فريد: سطور الخدمة (تركيب/تصليح/عقد) كلها itemId فاضي،
+                        // فسطرين خدمة في نفس الفاتورة كانوا بيكسروا القايمة (Key already used) ويقفلوا الشاشة.
+                        itemsIndexed(cart.toList(), key = { i, l -> l.lineKey + "#" + i }) { _, line ->
                             val stp = if (line.scale > 1) 250 else 1
                             // على ٦٠٠ بكسل: السطر بيصغر شوية عشان يبانوا ٣ سطور كاملة قبل السكرول
                             val k = cartScale(cart.size) * (if (veryTight) 0.70f else 1f)

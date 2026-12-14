@@ -6404,12 +6404,20 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
-    fun hold(lines: List<SaleLine>): Boolean {
+    /** تعليق سلة: الاسم اختياري (لو فاضي «سلة N»)، ومين علّقها بيتسجل، وسطر في cartLog */
+    fun hold(lines: List<SaleLine>, name: String = "", by: User? = null): Boolean {
         if (lines.isEmpty()) return true
         return mutate { d ->
+            val nm = name.trim().ifBlank { "سلة " + (d.invoices.count { it.status == "held" } + 1) }
+            val id = d.nextInvoice
+            val total = lines.sumOf { it.total }
+            val rec = Invoice(id, nowStamp(), lines, total, "held",
+                sellerName = by?.name ?: "", sellerId = by?.id ?: "", customerName = nm)
             d.copy(
                 nextInvoice = d.nextInvoice + 1,
-                invoices = d.invoices + Invoice(d.nextInvoice, nowStamp(), lines, lines.sumOf { it.total }, "held")
+                invoices = d.invoices + rec,
+                cartLog = d.cartLog + CartLogRow(d.nextCartLog, nowStamp(), "hold", id, nm, total, lines.size, by?.name ?: ""),
+                nextCartLog = d.nextCartLog + 1
             )
         }
     }
@@ -6424,7 +6432,31 @@ class Store(val dir: File = dataDir()) {
     }
     fun heldInvoices(): List<Invoice> = db.invoices.filter { it.status == "held" }.sortedBy { it.id }
 
-    fun dropHeld(id: Long) = mutate { d -> d.copy(invoices = d.invoices.filterNot { it.id == id && it.status == "held" }) }
+    /** إلغاء سلة معلقة: بتتشال وبتتسجل في السجل — القطع بترجع متاحة */
+    fun dropHeld(id: Long, by: User? = null) = mutate { d ->
+        val inv = d.invoices.firstOrNull { it.id == id && it.status == "held" }
+        d.copy(
+            invoices = d.invoices.filterNot { it.id == id && it.status == "held" },
+            cartLog = if (inv == null) d.cartLog else d.cartLog + CartLogRow(d.nextCartLog, nowStamp(), "drop", id, inv.customerName, inv.total, inv.lines.size, by?.name ?: ""),
+            nextCartLog = if (inv == null) d.nextCartLog else d.nextCartLog + 1
+        )
+    }
+
+    /** استكمال سلة معلقة من أي كاشير: بترجع بنودها للسلة، والصف بيتشال، وسطر في السجل */
+    fun resumeHeld(id: Long, by: User? = null): Invoice? {
+        val inv = db.invoices.firstOrNull { it.id == id && it.status == "held" } ?: return null
+        mutate { d ->
+            d.copy(
+                invoices = d.invoices.filterNot { it.id == id && it.status == "held" },
+                cartLog = d.cartLog + CartLogRow(d.nextCartLog, nowStamp(), "resume", id, inv.customerName, inv.total, inv.lines.size, by?.name ?: ""),
+                nextCartLog = d.nextCartLog + 1
+            )
+        }
+        return inv
+    }
+
+    /** سجل السلات المعلقة — الأحدث الأول */
+    fun cartLogAll(): List<CartLogRow> = db.cartLog.sortedByDescending { it.id }
 
     // ---------- سجل العمليات ----------
     fun txnsOf(date: String = reportDay()): List<Txn> = db.txns.filter { dayKey(it.workDay, it.ts.take(10)) == date }

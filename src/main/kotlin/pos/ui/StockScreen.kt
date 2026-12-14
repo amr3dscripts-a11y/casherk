@@ -690,6 +690,7 @@ private fun QuickStockDialog(store: Store, item: Item, onClose: () -> Unit, toas
 private fun ppIn(loose: Boolean, t: String): Int = if (loose) 1 else (t.toIntOrNull() ?: 1).coerceAtLeast(1)
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -> Unit, onOpenExisting: (Item) -> Unit = {}, onAddStock: ((Item) -> Unit)? = null, canPrice: Boolean = true, canDelete: Boolean = true, by: User? = null, prefill: Item? = null, onCreated: (Item) -> Unit = {}) {
     var dup by remember { mutableStateOf<Item?>(null) }
     var dupByCode by remember { mutableStateOf(false) }
@@ -839,8 +840,15 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val packBelowCost = ppNow > 1 && ppr > 0 && (buy.replace(",", "").toDoubleOrNull() ?: 0.0) > 0 && ppr < (buy.replace(",", "").toDoubleOrNull() ?: 0.0) - 0.001
     val groups = store.allGroups
 
+    // شاشة كبيرة: الفورم بياخد عرض أوسع وعمودين جنب بعض، عشان مايطولش ويحتاج سكرول على ١٤٤٠×٩٠٠
+    val winWDp = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp()
+    }
+    val wideForm = winWDp >= dp(1100)
+    val contentW = if (wideForm) dp(880) else dp(560)
+
     WideAlertDialog(
-        width = 608,
+        width = if (wideForm) 928 else 608,
         onDismissRequest = onClose,
         containerColor = Pal.white,
         titleContentColor = Pal.ink,
@@ -930,7 +938,7 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
         title = { Text(if (item == null) "صنف جديد" else "تعديل الصنف", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             // جوه نافذة WideAlertDialog اللي هي أصلًا بتعمل سكرول: مينفعش سكرول جوه سكرول (كان بيوقع النافذة)
-            Column(Modifier.width(dp(560))) {
+            Column(Modifier.width(contentW)) {
                 @Composable fun lbl(t: String) { Text(t, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body); Spacer(Modifier.height(dp(6))) }
                 val unitW = if (unitType == "kg") "كيلو" else "لتر"
                 lbl("الاسم")
@@ -1198,17 +1206,30 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                         }
                     }
                     Spacer(Modifier.height(dp(10)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-                        Column(Modifier.weight(1f)) {
-                            lbl("مدة الضمان (بالشهور)")
-                            BigField(warr, { warr = it.filter { c -> c.isDigit() }.take(3) }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            lbl("بداية الضمان")
-                            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                                Chip("من تاريخ التركيب", warrFrom == "install", { warrFrom = if (warrFrom == "install") "" else "install" })
-                                Chip("من البيع", warrFrom == "sale", { warrFrom = if (warrFrom == "sale") "" else "sale" })
+                    if (wideForm) {
+                        // عرض كبير: مدة الضمان وبداية الضمان جنب بعض، والاختيارين بيبانوا بنصهم الكامل
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                            Column(Modifier.weight(1f)) {
+                                lbl("مدة الضمان (بالشهور)")
+                                BigField(warr, { warr = it.filter { c -> c.isDigit() }.take(3) }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                             }
+                            Column(Modifier.weight(1f)) {
+                                lbl("بداية الضمان")
+                                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                    Chip("من تاريخ التركيب", warrFrom == "install", { warrFrom = if (warrFrom == "install") "" else "install" })
+                                    Chip("من تاريخ البيع", warrFrom == "sale", { warrFrom = if (warrFrom == "sale") "" else "sale" })
+                                }
+                            }
+                        }
+                    } else {
+                        // عرض صغير: كل حاجة سطر لوحدها — الاختيار مابيتقصّش لـ«...»
+                        lbl("مدة الضمان (بالشهور)")
+                        BigField(warr, { warr = it.filter { c -> c.isDigit() }.take(3) }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                        Spacer(Modifier.height(dp(10)))
+                        lbl("بداية الضمان")
+                        Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                            Chip("من تاريخ التركيب", warrFrom == "install", { warrFrom = if (warrFrom == "install") "" else "install" })
+                            Chip("من تاريخ البيع", warrFrom == "sale", { warrFrom = if (warrFrom == "sale") "" else "sale" })
                         }
                     }
                     Spacer(Modifier.height(dp(6)))

@@ -228,8 +228,10 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         horizontalArrangement = Arrangement.spacedBy(dp(8))
     ) {
         Text(text, color = if (selected) Pal.tealDeep else Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold,
-            fontFamily = Body, maxLines = 1, softWrap = false,
-            // نص طويل في شيب محصور كان بيبان منه آخره بس («ذهب ومجوهرات» كانت بتظهر «رات»)
+            fontFamily = Body, maxLines = 2, softWrap = true,
+            // نص طويل في شيب محصور كان بيبان منه آخره بس («ذهب ومجوهرات» كانت بتظهر «رات»)،
+            // وبعد كده بقى يتقص لـ«...» لما الشيب يبقى جنبه شيب تاني. القاعدة: الخيار يبان بنصه
+            // الكامل على أصغر مقاس، فالشيب بيكسر سطرين قبل ما يفكر يقص.
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (badge.isNotEmpty()) {
             Text(badge, color = if (selected) Pal.tealDeep else Pal.ink2, fontSize = fs(16), fontFamily = Body)
@@ -310,7 +312,8 @@ private fun AutoDialog(
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val winPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val maxW = with(dens) { winPx.width.toDp() } - dp(24)
-    val maxH = with(dens) { winPx.height.toDp() } - dp(24)
+    // هامش واضح فوق وتحت: على شاشة كبيرة الكارت مايلزقش في حرف الشاشة، والحقل اللي فوق مايبانش مقطوع
+    val maxH = with(dens) { winPx.height.toDp() } - dp(80)
     val w = minOf(dp(width), maxW)
     androidx.compose.runtime.DisposableEffect(Unit) {
         DialogLayer.depth += 1

@@ -60,7 +60,13 @@ private fun winHeightDp(): Float = with(androidx.compose.ui.platform.LocalDensit
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun App(store: Store) {
+    // للتطوير فقط: -Ddev.user=<اسم المستخدم> بيفتح على الشاشة على طول من غير تسجيل دخول (بيتزال في الحزمة النهائية)
     var userId by remember { mutableStateOf<String?>(null) }
+    // (تطوير) -Ddev.user: بيتظبط لما بيانات المحل تكون محمّلة، مش في أول فريم
+    LaunchedEffect(store.db.users.size) {
+        val want = System.getProperty("dev.user") ?: return@LaunchedEffect
+        if (userId == null) store.db.users.firstOrNull { it.username == want || it.name == want }?.let { userId = it.id }
+    }
     var scale by remember { mutableStateOf(store.db.settings.uiScale.coerceIn(0.9f, 1.4f)) }
     remember { ThemeState.dark = store.db.settings.darkMode; 0 }
     // سقف التكبير محسوب من عرض النافذة، مش رقم ثابت: التكبير بيضرب الـdp كلها، فاللي بيفضل من العرض

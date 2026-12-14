@@ -38,6 +38,8 @@ object Pins {
 }
 
 fun dataDir(): File {
+    // للتطوير فقط: -Ddev.shop=<مجلد> يوجّه بيانات المحل على مجلد معيّن (بيتزال في الحزمة النهائية)
+    System.getProperty("dev.shop")?.takeIf { it.isNotBlank() }?.let { return File(it).also { d -> d.mkdirs() } }
     val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")
     return File(base, "MobileShopPOS").also { it.mkdirs() }
 }

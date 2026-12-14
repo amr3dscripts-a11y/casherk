@@ -1210,6 +1210,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             }
                         }
                     } else {
+                        // التابات تفضل ظاهرة في حالة البحث كمان — الكاشير لازم يرجع لتاب تاني من غير ما يمسح الخانة
+                        if (cameraShop) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                                listOf(
+                                    Triple("بالسيريال", camTab == "serial", { camTab = "serial"; tier = "customer" }),
+                                    Triple("بالموديل", camTab == "model", { camTab = "model"; tier = "customer" }),
+                                    Triple("باقة مشروع", camTab == "project", { camTab = "project"; tier = "project" })
+                                ).forEach { s0 -> Box(Modifier.weight(1f)) { SaleChip(s0.first, s0.second, s0.third, wide = true, nav = false) } }
+                            }
+                            Spacer(Modifier.height(dp(10)))
+                        }
                         Text("نتايج البحث", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                         Spacer(Modifier.height(dp(10)))
                         if (results.isEmpty()) {

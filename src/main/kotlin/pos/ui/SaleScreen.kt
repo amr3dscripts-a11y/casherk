@@ -700,14 +700,27 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Row(Modifier.fillMaxWidth().padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
                         Text("السعر", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                         Spacer(Modifier.width(dp(8)))
-                        Chip("زبون", tier == "customer", { tier = "customer" })
-                        Spacer(Modifier.width(dp(6)))
-                        Chip("فني", tier == "tech", { tier = "tech" })
-                        Spacer(Modifier.width(dp(6)))
-                        Chip("مقاول", tier == "contractor", { tier = "contractor" })
-                        if (projectTier) {
+                        if (veryTight) {
+                            // ٦٠٠ بكسل: شرايط السعر بشكل مضغوط عشان القايمة تاخد مساحتها
+                            SaleChip("زبون", tier == "customer", { tier = "customer" })
                             Spacer(Modifier.width(dp(6)))
-                            Chip("مشروع", tier == "project", { tier = "project" })
+                            SaleChip("فني", tier == "tech", { tier = "tech" })
+                            Spacer(Modifier.width(dp(6)))
+                            SaleChip("مقاول", tier == "contractor", { tier = "contractor" })
+                            if (projectTier) {
+                                Spacer(Modifier.width(dp(6)))
+                                SaleChip("مشروع", tier == "project", { tier = "project" })
+                            }
+                        } else {
+                            Chip("زبون", tier == "customer", { tier = "customer" })
+                            Spacer(Modifier.width(dp(6)))
+                            Chip("فني", tier == "tech", { tier = "tech" })
+                            Spacer(Modifier.width(dp(6)))
+                            Chip("مقاول", tier == "contractor", { tier = "contractor" })
+                            if (projectTier) {
+                                Spacer(Modifier.width(dp(6)))
+                                Chip("مشروع", tier == "project", { tier = "project" })
+                            }
                         }
                     }
                 }
@@ -757,14 +770,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         }
                     }
                     // الارتفاع بيتقفل على عدد سطور كاملة بعد أول قياس (السطر اللي تحت بيتشال كله بدل ما يتقطع)
-                    val rowsH = invH
+                    // قايمة السلة بتاخد كل المساحة الفاضلة (flex) وبتتسكرول، والإجمالي وزر الدفع مثبتين تحت.
+                    // قبل كده كان الارتفاع بيتقفل على أول قياس، فأول ما الشاشة تبقى قصيرة القايمة بتتحبس على سطر واحد.
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                     LazyCol(
-                        (if (rowsH != null) Modifier.height(rowsH) else Modifier.weight(1f)).fillMaxWidth().clipToBounds(),
+                        Modifier.fillMaxSize(),
                         state = invState, padBottom = invPadB
                     ) {
                         items(cart.toList(), key = { it.lineKey }) { line ->
                             val stp = if (line.scale > 1) 250 else 1
-                            val k = cartScale(cart.size)
+                            // على ٦٠٠ بكسل: السطر بيصغر شوية عشان يبانوا ٣ سطور كاملة قبل السكرول
+                            val k = cartScale(cart.size) * (if (veryTight) 0.70f else 1f)
                             val qp = qtyParts(line.qty, line.scale, line.unitWord)
                             SaleLineRow(
                                 line = line, scale = k, selected = selKey == line.lineKey,
@@ -802,6 +818,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             HLine()
                         }
                     }
+                    }
                 }
                 undoLine?.let { ul ->
                     Row(
@@ -834,22 +851,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 if (!payTiny) {
                 Spacer(Modifier.height(dp(if (tight) 2 else 4)))
                 if (veryTight) {
-                    // ٦٠٠ بكسل: الضريبة والخصم والإجمالي في سطر واحد (~٣٠ بكسل بدل ~٦٠)
-                    // عشان سطور الفاتورة تبان، ومن غير ما نشيل أي زرار
-                    Row(Modifier.fillMaxWidth().padding(horizontal = dp(4)), verticalAlignment = Alignment.CenterVertically) {
-                        if (taxNow > 0.004) {
-                            Text("الضريبة ${money(taxNow)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
-                            Spacer(Modifier.width(dp(10)))
-                        }
-                        if (discountNow > 0.004) {
-                            Text("الخصم − ${money(discountNow)} ج.م", color = Pal.red, fontSize = fs(15), fontFamily = Body, maxLines = 1, softWrap = false)
-                            Spacer(Modifier.width(dp(10)))
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Text("الإجمالي ${money(total - discountNow + svc + taxAddNow)} ج.م", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
-                    }
-                    Spacer(Modifier.height(dp(2)))
-                    HLine()
+                    // ٦٠٠ بكسل: الإجمالي مكتوب على زرار الدفع نفسه، فالسطر المستقل بيتشال ومساحته تروح لسطور الفاتورة.
+                    // الضريبة والخصم بيفضلوا ظاهرين على زرار الدفع جوه الإجمالي.
                 } else {
                     TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight)
                 }
@@ -874,7 +877,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
-                Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {
+                if (!veryTight) Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {
                     if (!veryTight) Text(if (LocalScale.current > 1.1f) "F1" else "اختصارات الكيبورد (F1)", color = Pal.ink2, fontSize = fs(if (tight) 12 else 14), fontFamily = Body, maxLines = 1, softWrap = false)
                 }
             }

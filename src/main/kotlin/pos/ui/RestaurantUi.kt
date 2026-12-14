@@ -466,9 +466,15 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
             if (shown.isEmpty()) Text("مفيش تكتات بالفلتر ده — أي طلب يتبعت من شريط الطاولة هيظهر هنا على طول.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
             Row(Modifier.fillMaxWidth().padding(end = dp(4)), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.Top) {
                 val cols = if (station == "all") listOf("" to "مطبخ", "bar" to "بار") else listOf(station to (if (station == "bar") "بار" else "مطبخ"))
+                // العمود اللي مفيش فيه تكت بيبقى شريط رفيع، والتاني بياخد العرض كله —
+                // نص الشاشة مايفضلش فاضي في مطبخ شغال (قرار أمر ١٥/١٢).
+                val kitchenShown = shown.count { o -> stationOf(o) != "bar" && o.servedAt.isBlank() }
+                val barShown = shown.count { o -> stationOf(o) == "bar" && o.servedAt.isBlank() }
+                val thin = if (station == "all") stationColumnThin(kitchenShown, barShown) else Pair(false, false)
                 cols.forEach { (st, label) ->
                     val mine = shown.filter { o -> (st == "bar") == (stationOf(o) == "bar") && o.servedAt.isBlank() }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    val isThin = if (st == "bar") thin.second else thin.first
+                    Column(if (isThin) Modifier.width(dp(132)) else Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                             Spacer(Modifier.width(dp(8)))
@@ -684,3 +690,11 @@ fun BookingDialog(store: Store, user: User, toast: (String) -> Unit, onClose: ()
         )
     }
 }
+
+/**
+ * عرض عمود المحطة في شاشة المطبخ: (مطبخ رفيع؟, بار رفيع؟).
+ * محطة معاها صفر تكت = شريط رفيع، والمحطة التانية تاخد العرض كله.
+ * الاتنين فيهم تكتات = متساويين زي التصميم. الاتنين فاضيين = زي التصميم برضه (مفيش تكتات تاخد العرض).
+ */
+internal fun stationColumnThin(kitchen: Int, bar: Int): Pair<Boolean, Boolean> =
+    Pair(kitchen == 0 && bar > 0, bar == 0 && kitchen > 0)

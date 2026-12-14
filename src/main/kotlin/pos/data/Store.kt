@@ -4412,6 +4412,26 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
+    /** «تحديث أسعار الخامات»: تكلفة كل سطر خامة مربوطة بصنف في المخزون بتتحدّث من سعر شرائه.
+     *  بيسيب أي سطر وحدته مختلفة (جم مقابل قطعة) للمراجعة اليدوية. بيرجع (اتحدّث، محتاج مراجعة). */
+    fun refreshRecipeCosts(): Pair<Int, Int> {
+        beginWrite()?.let { return 0 to 0 }
+        var done = 0; var skipped = 0
+        val byId = db.items.associateBy { it.id }
+        mutate { d ->
+            d.copy(items = d.items.map { it0 ->
+                if (it0.recipe.isEmpty()) it0 else it0.copy(recipe = it0.recipe.map { l ->
+                    val src = if (l.itemId.isBlank()) null else byId[l.itemId]
+                    val sameUnit = src != null && (l.unit.isBlank() || l.unit == src.unitWord || (l.unit == "جم" && src.unitWord == "جرام"))
+                    if (src != null && src.buyPrice > 0.004 && sameUnit) {
+                        if (Math.abs(src.buyPrice - l.unitCost) > 0.004) { done++; l.copy(unitCost = src.buyPrice) } else l
+                    } else { if (src != null && src.buyPrice > 0.004 && !sameUnit) skipped++; l }
+                })
+            })
+        }
+        return done to skipped
+    }
+
     /** حفظ وصفة صنف: لازم اسم لكل سطر، والكمية أكبر من صفر. بيرجع رسالة الخطأ أو null */
     fun setRecipe(itemId: String, lines: List<RecipeLine>): String? {
         beginWrite()?.let { return it }

@@ -133,10 +133,16 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             CardBox(Modifier.fillMaxWidth()) {
                 Text("رسوم الخدمة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(6)))
-                Text("نسبة % بتتضاف على الأكل في المطعم بس (الطاولات)، ومش على السفري. بتظهر في الفاتورة سطر لوحدها قبل الإجمالي. سيبها فاضية لو مفيش.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text("اختيارية: المفتاح بيشيلها من الفاتورة خالص. لما يكون شغال، النسبة بتتضاف على الأكل في المطعم بس (الطاولات) ومش على السفري، وبتظهر سطر لوحدها قبل الإجمالي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                MethodRow("رسوم الخدمة", if (s.serviceOn) "شغالة" else "مقفولة", s.serviceOn) {
+                    // لو المفتاح بيتفتح والنسبة فاضية: نبدأ بـ ١٢٪ بدل صفر
+                    store.updateSettings { st -> st.copy(serviceOn = !st.serviceOn, servicePct = if (!st.serviceOn && st.servicePct <= 0) 12.0 else st.servicePct) }
+                }
                 Spacer(Modifier.height(dp(10)))
                 var sp by remember { mutableStateOf(s.servicePct.takeIf { it > 0 }?.let { v -> if (v == Math.floor(v)) v.toInt().toString() else v.toString() } ?: "") }
                 BigField(sp, { sp = it.filter { c -> c.isDigit() || c == '.' }.take(5); store.updateSettings { st -> st.copy(servicePct = (sp.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) } }, "النسبة %", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
+                if (!s.serviceOn) Text("المفتاح مقفول — النسبة محفوظة بس مش بتتحسب ولا بتظهر في أي فاتورة.", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.height(dp(14)))
                 Text("عدد الطاولات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(6)))

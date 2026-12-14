@@ -3366,6 +3366,16 @@ class Store(val dir: File = dataDir()) {
     }
     fun updateSettings(f: (Settings) -> Settings) = mutate { d -> d.copy(settings = f(d.settings)) }
 
+    /** نسبة رسوم الخدمة الفعلية: صفر لو المفتاح مقفول — عشان مفيش مكان يعرض أو يحسب نسبة وهو مقفول */
+    fun servicePctNow(): Double = if (db.settings.serviceOn) db.settings.servicePct else 0.0
+
+    /** رسوم الخدمة على مبلغ — الدالة الوحيدة اللي بتحسبها: المفتاح شغال + النسبة > 0 + على الطاولات بس (مش سفري) */
+    fun serviceFor(base: Double, onTables: Boolean = true): Double {
+        val st = db.settings
+        if (!st.serviceOn || !onTables || st.servicePct <= 0 || base <= 0) return 0.0
+        return Math.round(base * st.servicePct / 100.0 * 100.0) / 100.0
+    }
+
     /** نسبة ضريبة خاصة بالصنف (٪). -1 = يورث نسبة المحل، 0 = معفى */
     fun setItemTax(itemId: String, pct: Double) = mutate { d ->
         d.copy(items = d.items.map { if (it.id == itemId) it.copy(taxPct = pct.coerceIn(-1.0, 100.0)) else it })

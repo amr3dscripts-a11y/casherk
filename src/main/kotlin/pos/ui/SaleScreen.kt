@@ -148,9 +148,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     val quick = remember(items) { items.sortedByDescending { it.soldCount }.take(8) }
     val held = store.heldInvoices()
     val total = cart.sumOf { it.total }
-    // رسوم الخدمة: للأكل في المطعم (طاولة) بس، مش للسفري ولا البيع العادي، ولو النسبة متظبطة في الإعدادات
-    val svcPct = store.db.settings.servicePct
-    val svc = if (TableState.active in 1 until TableState.TAKE && svcPct > 0) Math.round(total * svcPct / 100.0 * 100.0) / 100.0 else 0.0
+    // رسوم الخدمة: للأكل في المطعم (طاولة) بس، مش للسفري ولا البيع العادي — والمفتاح والنسبة من الإعدادات
+    val svcPct = store.servicePctNow()
+    val svc = store.serviceFor(total, TableState.active in 1 until TableState.TAKE)
     // الخصم اللي بيتطبق على الفاتورة (أكبر عرض منطبق)، وبيظهر فوق زرار الدفع
     val matchedOffers = store.matchingOffers(cart.toList())
     val autoOffer = if (discountOff) null else matchedOffers.firstOrNull()

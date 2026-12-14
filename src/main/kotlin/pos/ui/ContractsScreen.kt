@@ -124,6 +124,12 @@ fun daysLeft(c: MaintenanceContract): Int {
     return java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), end).toInt()
 }
 
+/** تاريخ مختصر في الجدول: 01/11/26 — الجدول ضيق والتاريخ الكامل بيتقص */
+fun contractShortDate(iso: String): String {
+    val d = runCatching { java.time.LocalDate.parse(iso.take(10)) }.getOrNull() ?: return "—"
+    return "%02d/%02d/%02d".format(java.util.Locale.ROOT, d.dayOfMonth, d.monthValue, d.year % 100)
+}
+
 @Composable
 private fun ContractHeaderRow() {
     Row(Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(7)),

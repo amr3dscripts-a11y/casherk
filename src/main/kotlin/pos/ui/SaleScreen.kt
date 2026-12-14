@@ -874,12 +874,15 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     // ٦٠٠ بكسل: الإجمالي مكتوب على زرار الدفع نفسه، فالسطر المستقل بيتشال ومساحته تروح لسطور الفاتورة.
                     // الضريبة والخصم بيفضلوا ظاهرين على زرار الدفع جوه الإجمالي.
                 } else {
-                    TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight, taxPct = store.db.settings.taxPct)
+                    TotalsBlock(subtotal = total, discount = discountNow, total = total - discountNow + svc + taxAddNow, tax = taxNow, compact = tight, taxPct = store.db.settings.taxPct, service = svc, servicePct = svcPct)
                 }
                 Spacer(Modifier.height(dp(if (tight) 3 else 6)))
                 }
                 PayTotalBtn(total - discountNow + svc + taxAddNow, cart.isNotEmpty(), tight, veryTight,
-                    taxNote = if (taxNow > 0.004) "شامل ضريبة" + (if (store.db.settings.taxPct > 0.004) " " + pos.data.plainNum(store.db.settings.taxPct) + "%" else "") + " · ${money(taxNow)} ج.م" else "") {
+                    taxNote = (if (taxNow > 0.004) "شامل ضريبة" + (if (store.db.settings.taxPct > 0.004) " " + pos.data.plainNum(store.db.settings.taxPct) + "%" else "") + " · ${money(taxNow)} ج.م" else "") +
+                        // رسوم الخدمة ظاهرة على زرار الدفع كمان: في الشاشات القصيرة سطور الإجماليات بتتشال،
+                        // والرقم لو ظهر بالخدمة من غير ما حد يشوفها = مبلغ مخفي على العميل
+                        (if (svc > 0.004) (if (taxNow > 0.004) " · " else "") + "خدمة " + pos.data.plainNum(svcPct) + "% · ${money(svc)} ج.م" else "")) {
                     if (pendingSaleId > 0L) toast("فيه فاتورة مش محفوظة — دوس «حاول تاني» في الشريط الأحمر الأول")
                     else if (cart.isNotEmpty()) {
                         when {

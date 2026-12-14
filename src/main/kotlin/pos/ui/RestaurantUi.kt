@@ -153,16 +153,16 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
     var pick by remember { mutableStateOf("") }   // "" | move | merge
     var splitOpen by remember { mutableStateOf(false) }
     var confirmMove by remember { mutableStateOf(0) }   // نقل على طاولة مشغولة: رقم الطاولة اللي مستنية تأكيد
-    Row(Modifier.fillMaxWidth().padding(horizontal = dp(14), vertical = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
         GhostBtn("الطاولات", {
             if (t > 0) store.saveTableOrder(t, cart.toList())
             TableState.active = 0
             if (t > 0) cart.clear()
             TableState.onTables = true
-        }, Modifier.width(dp(150)), height = 52)
+        }, Modifier.width(dp(132)), height = 52)
         if (t > 0) {
-            GhostBtn("نقل", { pick = "move" }, Modifier.width(dp(110)), height = 52)
-            GhostBtn("ضم", { pick = "merge" }, Modifier.width(dp(110)), height = 52, enabled = store.db.tableOrders.any { it.table != t })
+            GhostBtn("نقل", { pick = "move" }, Modifier.width(dp(96)), height = 52)
+            GhostBtn("ضم", { pick = "merge" }, Modifier.width(dp(96)), height = 52, enabled = store.db.tableOrders.any { it.table != t })
             // الحساب: الطاولة بتتحول «في الحساب» على لوحة الصالة لحد ما تتحصّل أو يتضاف صنف جديد
             GhostBtn("الحساب", {
                 if (t > 0) {
@@ -170,9 +170,9 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                     store.markTableBill(t)
                     toast("الحساب اتطلب على " + TableState.label(t) + " — " + money(cart.sumOf { it.total }) + " ج.م")
                 }
-            }, Modifier.width(dp(120)), height = 52, enabled = cart.isNotEmpty())
+            }, Modifier.width(dp(104)), height = 52, enabled = cart.isNotEmpty())
             // تقسيم الفاتورة: تدفع أصناف مختارة لوحدها والباقي يفضل مفتوح على الطاولة
-            GhostBtn("تقسيم", { splitOpen = true }, Modifier.width(dp(120)), height = 52, enabled = cart.isNotEmpty())
+            GhostBtn("تقسيم", { splitOpen = true }, Modifier.width(dp(104)), height = 52, enabled = cart.isNotEmpty())
             GhostBtn("للمطبخ", {
                 if (t > 0) {
                     store.saveTableOrder(t, cart.toList())
@@ -186,7 +186,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                         toast("راحت للمطبخ: " + pending.size + " سطر")
                     }
                 }
-            }, Modifier.width(dp(130)), height = 52)
+            }, Modifier.width(dp(118)), height = 52)
         }
         Spacer(Modifier.weight(1f))
         Text(if (t >= TableState.TAKE) TableState.label(t) else if (t > 0) "طاولة $t" else "", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)

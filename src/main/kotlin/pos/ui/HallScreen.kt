@@ -67,7 +67,7 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(6)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-            HallChip(orders.size.toString() + " طاولات مشغولة من " + n, Pal.tealDeep)
+            HallChip(orders.size.toString() + " طاولات فيها شغل من " + n, Pal.tealDeep)
             HallChip("المطبخ: " + kitchen.size + " أوردرات", Pal.amber)
             HallChip("شاشة ١ من ٨ · مطاعم وكافيهات", Pal.ink2)
         }

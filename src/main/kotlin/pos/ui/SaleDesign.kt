@@ -250,7 +250,8 @@ fun KeyHint(key: String, onDark: Boolean = false) {
 
 /** المجموع / الخصم / الإجمالي — قبل زرار الدفع، بأرقام كبيرة تقراها من بعيد */
 @Composable
-fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double = 0.0, compact: Boolean = false, taxPct: Double = 0.0) {
+fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double = 0.0, compact: Boolean = false, taxPct: Double = 0.0,
+                 service: Double = 0.0, servicePct: Double = 0.0) {
     val f1 = if (compact) 15 else 18
     val f2 = if (compact) 17 else 21
     val ft = if (compact) 17 else 20
@@ -277,6 +278,15 @@ fun TotalsBlock(subtotal: Double, discount: Double, total: Double, tax: Double =
                 Text("الخصم", color = Pal.red, fontSize = fs(f1), fontFamily = Body)
                 Spacer(Modifier.weight(1f))
                 Text("− ${money(discount)} ج.م", color = Pal.red, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
+            }
+        }
+        // رسوم الخدمة سطر مستقل ظاهر قبل الدفع — مش مخبية جوه الإجمالي (مطاعم: للأكل في الصالة بس)
+        if (service > 0.004) {
+            Spacer(Modifier.height(dp(3)))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("رسوم الخدمة (" + plainNum(servicePct) + "%)", color = Pal.ink2, fontSize = fs(f1), fontFamily = Body)
+                Spacer(Modifier.weight(1f))
+                Text("${money(service)} ج.م", color = Pal.ink, fontSize = fs(f2), fontWeight = FontWeight.Bold, fontFamily = Head)
             }
         }
         Spacer(Modifier.height(dp(if (compact) 2 else 5)))

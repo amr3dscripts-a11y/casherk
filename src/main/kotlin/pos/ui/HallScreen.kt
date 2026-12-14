@@ -44,7 +44,7 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit, onOpenTable: (
     var pick by remember { mutableStateOf("") }        // "" | move | merge
     var source by remember { mutableStateOf(0) }       // الطاولة اللي بتتنقل/بتتضم
     var cardBooking by remember { mutableStateOf<TableBooking?>(null) }  // كارت محجوز اتفتح: وصل ولا إلغاء
-    if (bookOpen) BookingDialog(store, user, toast) { bookOpen = false }
+    if (bookOpen) { ReservationsScreen(store, user, toast) { bookOpen = false }; return }
 
     val n = store.tablesN()
     val orders = store.db.tableOrders.filter { it.table in 1..n }

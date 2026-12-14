@@ -188,7 +188,8 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                             side,
                             onFree = { starting = dev },
                             onBusy = { s -> closing = s },
-                            onStart = { s -> val e = store.psStartNow(s.id); if (e != null) toast(e) else toast("بدأت الجلسة على " + s.deviceName) }
+                            onStart = { s -> val e = store.psStartNow(s.id); if (e != null) toast(e) else toast("بدأت الجلسة على " + s.deviceName) },
+                            onDarts = { s -> dartsFor = s.id }
                         )
                     }
                 }
@@ -409,6 +410,12 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         if (ds != null) DrinkPickerDialog(store, ds, toast) { drinkFor = 0L }
     }
 
+    // الدراعات: النافذة كانت مكتوبة كاملة ومش متنادى عليها من أي مكان — المدخل بقى على كارت الجهاز
+    if (dartsFor > 0L) {
+        val ds = store.db.psSessions.firstOrNull { it.id == dartsFor }
+        if (ds != null) DartsDialog(store, ds, user, toast) { dartsFor = 0L } else dartsFor = 0L
+    }
+
 
     // بار: بيع صنف على طول من غير جهاز — كاش، والفايدة تتحسب على الفاتورة
     if (barSale) BarSaleDialog(store, user, toast) { barSale = false }
@@ -625,7 +632,7 @@ internal fun DrinkPickerDialog(store: Store, session: PsSession, toast: (String)
 
 
 @Composable
-private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, sideDp: Float, onFree: () -> Unit, onBusy: (PsSession) -> Unit, onStart: (PsSession) -> Unit) {
+private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: Long, modifier: Modifier = Modifier, sideDp: Float, onFree: () -> Unit, onBusy: (PsSession) -> Unit, onStart: (PsSession) -> Unit, onDarts: (PsSession) -> Unit) {
     val busy = session != null && !session.pending
     val pending = session != null && session.pending
     val mins = if (busy) store.psMinutes(session!!) else 0
@@ -756,7 +763,23 @@ private fun DeviceCard(store: Store, dev: PsDevice, session: PsSession?, tick: L
         Column(Modifier.fillMaxWidth()) {
             if (busy) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${money(total)} ج.م", color = Pal.tealDeep, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
-                Text("دوس للحساب", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                // مدخل الدراعات: زرار مكتوب عليه، والعدد من بيانات الجلسة الحقيقية (psDarts)
+                val dartCount = session?.let { store.psDarts(it).size } ?: 0
+                Box(
+                    Modifier.height(dp(36))
+                        .clip(RoundedCornerShape(dp(11)))
+                        .background(if (dartCount > 0) Pal.tealSoft else Pal.chipBg)
+                        .border(BorderStroke(dp(1.6f), if (dartCount > 0) Pal.tealBtn else Pal.hair), RoundedCornerShape(dp(11)))
+                        .clickable { session?.let { s0 -> onDarts(s0) } }
+                        .padding(horizontal = dp(12)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (dartCount > 0) "الدراعات · $dartCount" else "الدراعات",
+                        color = if (dartCount > 0) Pal.tealDeep else Pal.ink2,
+                        fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1
+                    )
+                }
             }
             Spacer(Modifier.height(dp(4)))
             Box(Modifier.fillMaxWidth().height(dp(1.2f)).background(if (quiet) Pal.hair else edge.copy(alpha = 0.5f)))

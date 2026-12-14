@@ -102,6 +102,16 @@ fun serialMoves(u: SerialUnit): List<Pair<String, String>> {
     return out
 }
 
+/**
+ * اسم الموديل في الجدول بس: كلمة النوع اللي في أوله مش محتاجة — الصف أصلاً جهاز،
+ * والقص بيوكل الجزء المميّز في الآخر («2 ميجا»). الاسم الكامل بيفضل في التفاصيل والطباعة.
+ */
+fun serialModelShort(name: String): String {
+    val first = name.trim().substringBefore(' ')
+    val typeWords = setOf("كاميرا", "كاميرات", "جهاز", "أجهزة", "كابل", "كابلات", "انتركم", "إنتركم", "تركيب", "صيانة", "dvr", "nvr")
+    return if (first.lowercase() in typeWords && name.trim().contains(' ')) name.trim().substringAfter(' ') else name.trim()
+}
+
 /** تاريخ مختصر للعمود: 14/12 · أو «اليوم» */
 fun serialMoveDay(iso: String): String {
     val d = runCatching { java.time.LocalDate.parse(iso.take(10)) }.getOrNull() ?: return ""
@@ -147,8 +157,8 @@ private fun SerialRow(u: SerialUnit, today: String, picked: Boolean, onPick: () 
         horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
         Text(u.serial, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
              modifier = Modifier.weight(1.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(u.itemName.ifBlank { "—" }, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
-             modifier = Modifier.weight(1.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(serialModelShort(u.itemName).ifBlank { "—" }, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+             modifier = Modifier.weight(1.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Box(Modifier.width(dp(78)).clip(RoundedCornerShape(dp(8)))
             .background(if (u.returned) Pal.red.copy(alpha = 0.12f) else if (u.installed) Pal.tealSoft else Pal.hair)
             .padding(horizontal = dp(6), vertical = dp(3))) {

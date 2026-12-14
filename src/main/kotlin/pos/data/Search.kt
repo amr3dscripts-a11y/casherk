@@ -51,6 +51,10 @@ fun searchItems(items: List<Item>, query: String, limit: Int = 12): List<Item> {
         val score = when {
             (item.barcode.isNotEmpty() && item.barcode == query.trim()) || (item.packBarcode.isNotEmpty() && item.packBarcode == query.trim()) -> 0
             code == q -> 0
+            // الموديل والماركة: نشاط الكاميرات بيدور بالموديل (DS-2CE16) مش بالاسم
+            (item.modelName.isNotBlank() && norm(item.modelName) == q) -> 0
+            (item.modelName.isNotBlank() && norm(item.modelName).contains(q)) -> 2
+            (item.brand.isNotBlank() && norm(item.brand).contains(q)) -> 3
             n.startsWith(q) -> 1
             n.split(" ").any { it.startsWith(qTokens.first()) } -> 2
             n.contains(q) -> 3

@@ -136,7 +136,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
     var tab by remember { mutableStateOf("") }
 
-    val items = store.itemsForCurrentType()
+    // تاب «باقة مشروع» بيفلتر فعلاً: أصناف الباقة اللي ليها سعر مشروع بس
+    val allItems = store.itemsForCurrentType()
+    val items = if (BusinessTypes.hasField(store.db.settings, "device") && camTab == "project")
+        allItems.filter { it.projectPrice > 0 } else allItems
     // السوبر ماركت: الباركود والوزن قبل شبكة الأصناف
     val superMode = pos.data.BusinessTypes.effective(store.db.settings) == "super"
     val results = remember(query, items) { searchItems(items, query, 10) }
@@ -690,6 +693,30 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     KeyBtn("حساب عميل", "", { showInquiry = true }, Modifier.widthIn(min = dp(150)), height = if (veryTight) 34 else 40)
                 }
                 Spacer(Modifier.height(dp(4)))
+                // كاميرات (cameras-01): شريط «جدول اليوم» جانب الفاتورة — بيظهر بس لما فيه أوامر النهاردة
+                if (cameraShop) {
+                    val t0 = today()
+                    val dayOrders = store.workOrdersLive().filter { it.dueAt.take(10) == t0 || it.createdAt.take(10) == t0 }
+                    if (dayOrders.isNotEmpty()) {
+                        val first0 = dayOrders.first()
+                        val cnt = dayOrders.size
+                        val cntTxt = when { cnt == 1 -> "أمر واحد"; cnt == 2 -> "أمرين"; cnt <= 10 -> "$cnt أوامر"; else -> "$cnt أمر" }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.amberSoft)
+                                .clickable { camDayOpen = true }.padding(horizontal = dp(10), vertical = dp(6)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("جدول اليوم · " + cntTxt, color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
+                            Spacer(Modifier.width(dp(8)))
+                            Text(
+                                "أمر " + first0.no + " · " + (if (first0.technician.isNotBlank()) first0.technician else if (first0.customerName.isNotBlank()) first0.customerName else store.workOrderStatusLabel(first0.status)),
+                                color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(dp(4)))
+                    }
+                }
                 HLine()
                 // شريحة السعر: بتظهر بس لما فيه أصناف ليها سعر فني/مقاول متسجل
                 // الشريحة بتتغير بالصلاحية بس: الكاشير بيبيع بسعر الزبون

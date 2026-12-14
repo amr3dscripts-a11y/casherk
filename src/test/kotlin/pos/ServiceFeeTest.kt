@@ -76,6 +76,15 @@ class ServiceFeeTest {
         assertEquals(gross, inv2.total, "الإجمالي فيه خدمة والمفتاح مقفول")
     }
 
+    @Test
+    fun minimumBillKeepsSmallBillsFree() {
+        val s = store(12.0, on = true)
+        s.updateSettings { it.copy(serviceMinBill = 50.0) }
+        assertEquals(0.0, s.serviceFor(49.0), "شيك أقل من الحد الأدنى أخد خدمة")
+        assertEquals(6.0, s.serviceFor(50.0), "عند الحد الأدنى المفروض تتحسب")
+        assertEquals(12.0, s.serviceFor(100.0))
+    }
+
     /** مفيش مكان تاني في الكود بيحسب النسبة بنفسه — الحساب كله في Store.serviceFor */
     @Test
     fun nobodyElseComputesThePercentage() {

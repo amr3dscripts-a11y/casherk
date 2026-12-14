@@ -3373,6 +3373,7 @@ class Store(val dir: File = dataDir()) {
     fun serviceFor(base: Double, onTables: Boolean = true): Double {
         val st = db.settings
         if (!st.serviceOn || !onTables || st.servicePct <= 0 || base <= 0) return 0.0
+        if (st.serviceMinBill > 0.004 && base < st.serviceMinBill) return 0.0   // أقل من الحد الأدنى للفاتورة
         return Math.round(base * st.servicePct / 100.0 * 100.0) / 100.0
     }
 

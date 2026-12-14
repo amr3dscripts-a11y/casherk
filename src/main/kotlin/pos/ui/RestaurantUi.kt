@@ -160,7 +160,7 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
             TableState.active = 0
             if (t > 0) cart.clear()
             TableState.onTables = true
-        }, Modifier.width(dp(118)), height = 52)
+        }, Modifier.width(dp(100)), height = 52)
         if (t > 0) {
             GhostBtn("نقل", { pick = "move" }, Modifier.width(dp(96)), height = 52)
             GhostBtn("ضم", { pick = "merge" }, Modifier.width(dp(96)), height = 52, enabled = store.db.tableOrders.any { it.table != t })
@@ -187,10 +187,10 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                         toast("راحت للمطبخ: " + pending.size + " سطر")
                     }
                 }
-            }, Modifier.width(dp(104)), height = 52)
+            }, Modifier.width(dp(96)), height = 52)
         }
         // مصدر الطلب: كنترول واحد مضغوط في نفس صف الأدوات — الوظيفة زي ما هي، والسطر الكامل بيروح للبلاطات
-        if (t > 0) GhostBtn(OrderSource.label(OrderSource.current) + " ▾", { srcOpen = true }, Modifier.width(dp(104)), height = 52)
+        if (t > 0) GhostBtn(OrderSource.label(OrderSource.current) + " ▾", { srcOpen = true }, Modifier.width(dp(96)), height = 52)
         Spacer(Modifier.weight(1f))
         Text(if (t >= TableState.TAKE) TableState.label(t) else if (t > 0) "طاولة $t" else "", color = Pal.tealDeep, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(min = dp(96)))
     }

@@ -138,12 +138,28 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             .clickable(enabled = !item.hasPack, interactionSource = inter, indication = null) { onClick(1) }
             .padding(start = dp(16), end = dp(16), top = dp(if (shortTile) 7 else 12), bottom = dp(if (shortTile) 7 else 14))
     ) {
+        // البلاطة الطويلة (شاشة كبيرة): الاسم والسعر فوق على سطر واحد، والباقي تحته — مفيش فراغ ميت في النص
+        val tallTile = heightDp >= 190
+        // سطر المواصفات: موديل/سيريال + الضمان — بيفرّق بين موديلين شكلهم واحد (قرار الوالد)
+        val specTxt = buildList {
+            if (item.modelName.isNotBlank()) add(item.modelName.trim())
+            if (item.warrantyMonths > 0) add(if (item.warrantyMonths % 12 == 0) "ضمان ${item.warrantyMonths / 12} سنة" else "ضمان ${item.warrantyMonths} شهر")
+        }.joinToString(" · ")
+        Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
         Text(
             nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs(if (compactTile) 14 else nameFs), fontWeight = FontWeight.Bold, fontFamily = Body,
-            maxLines = when { heightDp >= 150 -> 3; compactTile -> 2; heightDp >= 110 -> 2; else -> 1 },
+            maxLines = when { tallTile -> 2; heightDp >= 150 -> 3; compactTile -> 2; heightDp >= 110 -> 2; else -> 1 },
             overflow = TextOverflow.Ellipsis, lineHeight = fs(if (compactTile) 17 else nameFs + 4),
-            modifier = Modifier.align(Alignment.TopStart)
+            modifier = Modifier.fillMaxWidth()
         )
+        if (specTxt.isNotBlank() && heightDp >= 150) {
+            Spacer(Modifier.height(dp(3)))
+            Text(
+                specTxt, color = Pal.ink2, fontSize = fs(subFs), fontFamily = Body, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
+            )
+        }
+        }
         if (item.hasPack) {
             Box(Modifier.align(Alignment.BottomStart)) { PackBtns(item, onClick) }
         } else {

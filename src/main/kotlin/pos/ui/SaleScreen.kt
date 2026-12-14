@@ -1139,10 +1139,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             val cardH: Int
                             val leftH: Int
                             if (rows.size <= fitCount) {
-                                cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(64, 240)
+                                cardH = ((usable - gap * (rows.size - 1)) / rows.size.coerceAtLeast(1)).toInt().coerceIn(64, 190)
                                 leftH = (usable - (rows.size * cardH + gap * (rows.size - 1).coerceAtLeast(0)) - gap).toInt()
                             } else {
-                                cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(64, 240)
+                                cardH = ((usable - gap * (fitCount - 1)) / fitCount).toInt().coerceIn(64, 190)
                                 leftH = 0
                             }
                             // ارتفاع الشبكة = صفوف كاملة بس، عشان مايبانش كارت مقطوع عند حرف الشاشة

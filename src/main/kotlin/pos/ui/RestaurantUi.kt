@@ -438,7 +438,8 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             Text("شاشة المطبخ", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
             // الرأس بيعدّ المحطات بس — «متأخر» مكانه الفلتر والملخص، عشان مفيش سطرين بأرقام مختلفة
-            Text("· $kitchenCount مطبخ · $barCount بار", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            val filtered = station != "all" || status != "all"
+            Text(if (filtered) "· معروض ${shown.size}" else "· $kitchenCount مطبخ · $barCount بار", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
             Spacer(Modifier.weight(1f))
             GhostBtn("↑ فوق", { scope.launch { scroll.animateScrollTo(0) } }, Modifier.width(dp(110)), height = 46)
             GhostBtn("الطاولات", onClose, Modifier.width(dp(150)), height = 46)
@@ -536,15 +537,16 @@ private fun TicketCard(store: Store, o: pos.data.TableOrder, lateAfter: Int, toa
     val mins = store.minutesSince(o.sentAt)
     val late = mins >= lateAfter
     val st = if (o.lines.any { store.stationOfLine(it) == "bar" }) "بار" else "مطبخ"
+    val readyNow = o.readyAt.isNotBlank() && o.servedAt.isBlank()
     val bg = when {
         o.servedAt.isNotBlank() -> Pal.sand
-        o.readyAt.isNotBlank() -> Pal.tealSoft
+        readyNow -> Pal.white          // الجاهز أبيض بحد أخضر وشارة خضراء — مش لون دافي زي المتأخر
         late -> Pal.amberSoft
         else -> Pal.white
     }
     val edge = when {
         o.servedAt.isNotBlank() -> Pal.hair
-        o.readyAt.isNotBlank() -> Pal.tealDeep
+        readyNow -> Pal.green
         late -> Pal.amberBtn
         else -> Pal.hair
     }
@@ -553,7 +555,9 @@ private fun TicketCard(store: Store, o: pos.data.TableOrder, lateAfter: Int, toa
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
             Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
             Text("$mins دقيقة", color = if (late) Pal.amber else Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-            if (late) Text("متأخر", color = Pal.onAccent, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
+            if (readyNow) Text("جاهز ✓", color = Pal.onAccent, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
+                modifier = Modifier.clip(RoundedCornerShape(dp(8))).background(Pal.green).padding(horizontal = dp(7), vertical = dp(2)))
+            if (late && !readyNow) Text("متأخر", color = Pal.onAccent, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
                 modifier = Modifier.clip(RoundedCornerShape(dp(8))).background(Pal.amber).padding(horizontal = dp(7), vertical = dp(2)))
             Spacer(Modifier.weight(1f))
             Pill(st, Pal.ink2, Pal.sand)

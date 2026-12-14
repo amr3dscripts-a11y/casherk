@@ -123,7 +123,8 @@
         "أخرى"
       ],
       "tabs": [
-        "common"
+        "common",
+        "hall"
       ],
       "fields": [
         "mods",

@@ -11,7 +11,7 @@ data class BizType(
 /** الأقسام اللي النوع بيملكها: القائمة والتنقل والاختصارات والتقارير كلها بتتولد من هنا — مفيش قسم بيظهر من غير ما النوع يطلبه. */
 object BizTabs {
     val all = listOf(
-        "sale", "testing", "stock", "purchases", "stocktake", "deadstock",
+        "sale", "hall", "testing", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
         "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serialunits", "serial", "preorders", "coils", "liquids", "workorders", "contracts", "quotes", "dayschedule", "dayschedule",
         // الأقسام اللي القايمة بتبنيها لكل الأنواع: العربية والتوصيل واستلام الموردين.
@@ -21,7 +21,7 @@ object BizTabs {
     /** كل مفتاح بتستخدمه القايمة في App.kt. اختبار في src/test بيتأكد إن كل واحد منهم موجود في all،
      *  عشان أي قسم جديد مايتحذفش بالفلتر من غير ما حد ياخد باله. */
     val usedByMenu: Set<String> = setOf(
-        "sale", "repairs", "serialunits", "serial", "preorders", "delivery", "coils", "liquids", "workorders", "contracts", "quotes", "dayschedule",
+        "sale", "hall", "repairs", "serialunits", "serial", "preorders", "delivery", "coils", "liquids", "workorders", "contracts", "quotes", "dayschedule",
         "ps", "testing", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
         "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "exceptions", "staff", "attendance",
         "offers", "raise", "settings", "perms", "receive", "exchange", "cheques", "sizes"
@@ -58,7 +58,7 @@ object BusinessTypes {
             line1 = "أقسام قطع الغيار مربوطة بموديلات الموبايلات.", line2 = "بيع قطعة أو جملة للمحلات، وتجربة القطعة قبل ما تبيعها."),
         BizType("wholesale", "جملة", "بيع بالعلبة والقطعة، وكل واحدة بسعرها", listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية"), true, BizTabs.common + "cheques",
             line1 = "بيع بالعلبة والقطعة، وكل واحدة بسعرها.", line2 = "الوزن واللتر موجودين لو احتجتهم، وتقفلهم من الإعدادات."),
-        BizType("restaurant", "مطاعم وكافيهات", "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر", listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس"), false,
+        BizType("restaurant", "مطاعم وكافيهات", "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر", listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس"), false, BizTabs.common + "hall",
             line1 = "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر.", line2 = "المشروبات والأكل على الطاولة، والحساب بيتجمع لوحده."),
         BizType("play", "بلايستيشن كافيه", "أجهزة وجلسات بالوقت، ومشروبات على الجلسة", listOf("مشروبات", "سناكس"), false, BizTabs.common + "ps",
             line1 = "أجهزة وجلسات بالوقت.", line2 = "الوقت بيتحسب لوحده، والمشروبات والسناكس بتتحسب على الجلسة."),

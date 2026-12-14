@@ -411,7 +411,7 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
  * «وصل» بيعلّم الحجز ويفتح الطاولة على طول.
  */
 @Composable
-private fun BookingDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+fun BookingDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
     var table by remember { mutableStateOf("1") }
     var date by remember { mutableStateOf(today()) }
     var time by remember { mutableStateOf("") }

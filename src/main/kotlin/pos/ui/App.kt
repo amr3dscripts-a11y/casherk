@@ -468,7 +468,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "raise" -> if (user.allows("prices")) PriceRaiseScreen(store) { toast = it }
                         "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }
                         "perms" -> if (user.allows("settings")) PermissionsScreen(store) { toast = it }
-                        "summary" -> if (user.allows("reports")) SummaryScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "summary" -> if (user.allows("reports")) (if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") CameraSummaryScreen(store, user) { toast = it } else SummaryScreen(store, user) { toast = it }) else SaleScreen(store, cart, user) { toast = it }
                         "reports" -> if (user.allows("reports")) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }, onExceptions = { tab = "exceptions" }, onSizes = if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes" && !store.db.settings.looseItems) ({ tab = "sizes" }) else null) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "sizes" -> if (user.allows("reports")) ClothesSizesReport(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "exceptions" -> if (user.allows("reports")) ExceptionsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }

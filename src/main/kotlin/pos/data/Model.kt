@@ -778,6 +778,18 @@ data class Preorder(
 @Serializable
 data class CartDraft(val userId: String, val userName: String = "", val ts: String = "", val lines: List<SaleLine> = emptyList())
 
+/** سطر سجل للسلة المعلقة: تعليق / استكمال / إلغاء — مين وامتى وبأي اسم وبأي مبلغ */
+@Serializable
+data class CartLogRow(
+    val id: Long = 0, val ts: String = "",
+    val action: String = "",          // hold | resume | drop
+    val invoiceId: Long = 0,
+    val name: String = "",
+    val total: Double = 0.0,
+    val lines: Int = 0,
+    val who: String = ""
+)
+
 /** سجل مسح/عكس المصروفات: مين، امتى، ليه — مابيتشالش أبدًا */
 @Serializable
 data class ExpenseLog(
@@ -1028,6 +1040,8 @@ data class Db(
     val nextOrder: Long = 1,
     val expenses: List<Expense> = emptyList(),
     val expenseLog: List<ExpenseLog> = emptyList(),   // سجل المسح/العكس — إضافة بس
+    val cartLog: List<CartLogRow> = emptyList(),   // سجل السلات المعلقة — إضافة بس، الملفات القديمة بتتجاهله
+    val nextCartLog: Long = 1,
     val cashTakes: List<CashTake> = emptyList(),   // سحوبات الإيراد من الدرج (المدير)
     val nextCashTake: Long = 1,
     val drawerDeposits: List<DrawerDeposit> = emptyList(),   // إيداعات في الدرج (عكس مصروف مقفول) — إضافة بس

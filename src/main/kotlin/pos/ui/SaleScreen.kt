@@ -73,6 +73,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showReturn by remember { mutableStateOf(false) }
     var showInquiry by remember { mutableStateOf(false) }
     var showHeld by remember { mutableStateOf(false) }
+    var holdOpen by remember { mutableStateOf(false) }
+    var holdName by remember { mutableStateOf("") }
     var looseFor by remember { mutableStateOf<Item?>(null) }
     // شريحة سعر العميل: زبون / فني / مقاول — بتغيّر سعر الصنف وقت الإضافة (كهرباء وجملة وقطع غيار)
     var tier by remember { mutableStateOf("customer") }
@@ -327,7 +329,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     return true
                 }
                 Key.F3 -> {
-                    if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
+                    if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     return true
                 }
                 Key.F4 -> { if (cart.isNotEmpty()) showDiscount = true; return true }
@@ -853,7 +855,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 Spacer(Modifier.height(dp(if (tight) 4 else 8)))
                 if (!payTiny) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                     KeyBtn("تعليق", "F3", {
-                        if (cart.isNotEmpty()) { if (store.hold(cart.toList())) { cart.clear(); toast("الفاتورة اتحفظت في المعلقة") } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني") }
+                        if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("مسح الفاتورة", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
@@ -1516,6 +1518,30 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         ReturnDialog(store, user, onDismiss = { showReturn = false }) { msg -> showReturn = false; toast(msg) }
     }
 
+    if (holdOpen) {
+        var nm by remember { mutableStateOf("") }
+        WideAlertDialog(width = 470,
+            onDismissRequest = { holdOpen = false },
+            containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = {
+                TextButton(tip = "علّق", onClick = {
+                    if (store.hold(cart.toList(), nm, user)) {
+                        cart.clear(); holdOpen = false
+                        toast("اتعلقت السلة" + (if (nm.isBlank()) "" else " «${nm.trim()}»") + " — موجودة في «فواتير معلقة»")
+                        nm = ""
+                    } else toast(store.writeFailed() ?: "الفاتورة ماتعلقتش — حاول تاني")
+                }) { Text("علّق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { holdOpen = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("تعليق السلة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(430)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Text("اسم السلة — اسم العميل أو وصف قصير. لو سيبه فاضي هيتسمى «سلة N» وتتعرف بيه عند أي كاشير.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    BigField(nm, { v -> nm = v.take(40) }, "اسم السلة (اختياري)", Modifier.fillMaxWidth(), 56)
+                    Text("${cart.size} صنف · ${money(cart.sumOf { it.total })} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
+    }
     if (showHeld) {
         WideAlertDialog(width = 508, 
             onDismissRequest = { showHeld = false },
@@ -1534,15 +1560,17 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     heldShown.forEach { inv ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(8)), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("فاتورة ${ltr("#${inv.id}")} — ${money(inv.total)} ج.م", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
-                                Text("${fmtTime(inv.ts)} — ${inv.lines.size} صنف", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                                Text((if (inv.customerName.isBlank()) "فاتورة " + ltr("#${inv.id}") else inv.customerName) + " — ${money(inv.total)} ج.م", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Text("علّقها ${if (inv.sellerName.isBlank()) "—" else inv.sellerName} · ${fmtTime(inv.ts)} · ${inv.lines.size} صنف", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                             }
                             TextButton(tip = "استكمال", onClick = {
                                 if (cart.isNotEmpty()) { toast("خلّص الفاتورة الحالية أو علّقها الأول"); return@TextButton }
-                                cart.addAll(inv.lines); store.dropHeld(inv.id); showHeld = false
+                                val back = store.resumeHeld(inv.id, user)
+                                if (back != null) { cart.addAll(back.lines); showHeld = false; toast("اتكملت السلة " + (if (back.customerName.isBlank()) "" else "«${back.customerName}»")) }
+                                else toast(store.writeFailed() ?: "السلة ماتكملتش — حاول تاني")
                             }) { Text("استكمال", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }
                             TextButton(tip = "إلغاء", onClick = {
-                                if (confirmDropId == inv.id) { store.dropHeld(inv.id); confirmDropId = 0; toast(store.lastWriteError() ?: "اتلغت الفاتورة المعلقة والقطع رجعت متاحة") }
+                                if (confirmDropId == inv.id) { store.dropHeld(inv.id, user); confirmDropId = 0; toast(store.lastWriteError() ?: "اتلغت الفاتورة المعلقة والقطع رجعت متاحة") }
                                 else confirmDropId = inv.id
                             }) {
                                 Text(if (confirmDropId == inv.id) "متأكد؟ اضغط تاني للإلغاء" else "إلغاء", fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red)

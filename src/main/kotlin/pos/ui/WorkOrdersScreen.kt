@@ -535,7 +535,7 @@ private fun TechScheduleDialog(store: Store, onClose: () -> Unit) {
 
 /** إقفال أمر الشغل بتحصيل قيمة الشغل: فاتورة حقيقية + قيد في الدرج والتقرير، والعمولة بتتحسب من المحصّل */
 @Composable
-private fun CollectWorkOrderDialog(store: Store, id: String, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
+internal fun CollectWorkOrderDialog(store: Store, id: String, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
     val o = store.db.workOrders.firstOrNull { it.id == id }
     if (o == null) { onClose(); return }
     fun num(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()

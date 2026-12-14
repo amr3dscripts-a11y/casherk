@@ -276,7 +276,8 @@
         "serial",
         "workorders",
         "contracts",
-        "quotes"
+        "quotes",
+        "dayschedule"
       ],
       "fields": [
         "device",

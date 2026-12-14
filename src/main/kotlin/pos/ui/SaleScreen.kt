@@ -78,6 +78,16 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var looseFor by remember { mutableStateOf<Item?>(null) }
     // شريحة سعر العميل: زبون / فني / مقاول — بتغيّر سعر الصنف وقت الإضافة (كهرباء وجملة وقطع غيار)
     var tier by remember { mutableStateOf("customer") }
+    // كاميرات (cameras-01): تاب البحث — بالسيريال / بالموديل / باقة مشروع، وجدول اليوم وأمر الشغل من شاشة البيع
+    val cameraShop = BusinessTypes.hasField(store.db.settings, "device")
+    var camTab by remember { mutableStateOf("serial") }
+    var camDayOpen by remember { mutableStateOf(false) }
+    var camWoOpen by remember { mutableStateOf(false) }
+    var camMore by remember { mutableStateOf(false) }
+    var woName by remember { mutableStateOf("") }
+    var woPhone by remember { mutableStateOf("") }
+    var woWorks by remember { mutableStateOf("") }
+    var woTech by remember { mutableStateOf("") }
     var altFor by remember { mutableStateOf<Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDropId by remember { mutableStateOf(0L) }
@@ -874,7 +884,10 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         BigField(
                             query, { query = it },
-                            "ابحث أو اقرأ الباركود",
+                            if (!cameraShop) "ابحث أو اقرأ الباركود"
+                            else if (camTab == "serial") "امسح سيريال الكاميرا أو اكتب الموديل"
+                            else if (camTab == "model") "ابحث بالموديل أو الاسم"
+                            else "ابحث في أصناف الباقة",
                             Modifier.weight(1f), height = if (LocalScale.current > 1.1f) 64 else if (narrowField) 72 else 90, onEnter = { scanEnter() }, focusRequester = searchFocus, textSize = 23,
                             leading = if (superMode && !narrowField) { { BarcodeGlyph(Pal.accent, 38) } } else null,
                             shape = cutShape(dp(26), dp(14), CutAt.BottomLeft),
@@ -884,6 +897,29 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         Spacer(Modifier.width(dp(10)))
                         PrinterBtn(lastPrintMsgState.value, Modifier.height(if (narrowField) dp(72) else dp(90))) { showPrinter = true }
                     }
+                        if (cameraShop) {
+                            // كاميرات: مفيش باركود في النشاط ده — البحث بالسيريال أو بالموديل أو بيع باقة بسعر المشروع.
+                            // على العمود الضيق: التابات + «المزيد» اللي بيفتح باقي الأزرار، عشان القايمة تفضل شايفة ٣ صفوف كاملة.
+                            Spacer(Modifier.height(dp(8)))
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                Chip("بالسيريال", camTab == "serial", { camTab = "serial"; tier = "customer" })
+                                Chip("بالموديل", camTab == "model", { camTab = "model"; tier = "customer" })
+                                Chip("باقة مشروع", camTab == "project", { camTab = "project"; tier = "project" })
+                                if (narrowField) GhostBtn("المزيد ›", { camMore = true }, height = 44)
+                            }
+                            if (!narrowField) {
+                                Spacer(Modifier.height(dp(8)))
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                                    GhostBtn("قراءة السيريال", { searchFocus.requestFocus() }, height = 44)
+                                    GhostBtn("بحث بالاسم", { searchFocus.requestFocus() }, height = 44)
+                                    GhostBtn("جدول اليوم", { camDayOpen = true }, height = 44)
+                                    GhostBtn("أمر شغل", { camWoOpen = true }, height = 44)
+                                    GhostBtn("تعليق الفاتورة", { if (cart.isNotEmpty()) { holdName = ""; holdOpen = true } }, height = 44, enabled = cart.isNotEmpty())
+                                    if (camTab == "project") Text("الأسعار بسعر المشروع", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(dp(12)))
                     if (query.isBlank() && items.isEmpty()) {
@@ -1539,6 +1575,72 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text("اسم السلة — اسم العميل أو وصف قصير. لو سيبه فاضي هيتسمى «سلة N» وتتعرف بيه عند أي كاشير.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     BigField(nm, { v -> nm = v.take(40) }, "اسم السلة (اختياري)", Modifier.fillMaxWidth(), 56)
                     Text("${cart.size} صنف · ${money(cart.sumOf { it.total })} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            })
+    }
+    if (camMore) {
+        WideAlertDialog(
+            onDismissRequest = { camMore = false },
+            width = 540,
+            confirmButton = { TextButton(tip = "تمام", onClick = { camMore = false }) { Text("تمام", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            title = { Text("أزرار الكاميرات", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    GhostBtn("قراءة السيريال", { camMore = false; searchFocus.requestFocus() }, Modifier.fillMaxWidth(), height = 54)
+                    GhostBtn("بحث بالاسم", { camMore = false; searchFocus.requestFocus() }, Modifier.fillMaxWidth(), height = 54)
+                    GhostBtn("جدول اليوم", { camMore = false; camDayOpen = true }, Modifier.fillMaxWidth(), height = 54)
+                    GhostBtn("أمر شغل", { camMore = false; camWoOpen = true }, Modifier.fillMaxWidth(), height = 54)
+                    GhostBtn("تعليق الفاتورة", { camMore = false; if (cart.isNotEmpty()) { holdName = ""; holdOpen = true } }, Modifier.fillMaxWidth(), height = 54, enabled = cart.isNotEmpty())
+                }
+            })
+    }
+    // كاميرات: جدول اليوم وأمر الشغل من شاشة البيع نفسها (cameras-01)
+    if (camDayOpen) {
+        val t = today()
+        val rows = store.workOrdersLive().filter { it.dueAt.take(10) == t || it.createdAt.take(10) == t }
+        WideAlertDialog(
+            onDismissRequest = { camDayOpen = false },
+            width = 640,
+            confirmButton = { TextButton(tip = "تمام", onClick = { camDayOpen = false }) { Text("تمام", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            title = { Text("جدول اليوم — " + fmtDate(t), fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    if (rows.isEmpty()) Text("مفيش أوامر شغل النهاردة.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+                    rows.forEach { o ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("أمر " + o.no + " · " + (if (o.customerName.isBlank()) "من غير اسم" else o.customerName), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                val sub = listOf(o.works, o.technician).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (sub.isNotBlank()) Text(sub, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            }
+                            Text(store.workOrderStatusLabel(o.status), color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        }
+                    }
+                }
+            })
+    }
+    if (camWoOpen) {
+        WideAlertDialog(
+            onDismissRequest = { camWoOpen = false },
+            width = 600,
+            confirmButton = {
+                TextButton(tip = "اعمل أمر شغل", onClick = {
+                    if (woWorks.isBlank()) { toast("اكتب الأعمال المطلوبة في أمر الشغل"); return@TextButton }
+                    val made = store.addWorkOrder(WorkOrder(kind = "install", customerName = woName.trim(), phone = woPhone.trim(),
+                        works = woWorks.trim(), technician = woTech.trim(), dueAt = today(), items = cart.toList(), status = "new"), user)
+                    val err = store.writeFailed()
+                    if (err != null) toast(err) else { camWoOpen = false; toast("اتعمل أمر شغل رقم " + made.no) }
+                }) { Text("اعمل أمر شغل", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+            },
+            dismissButton = { TextButton(tip = "إلغاء", onClick = { camWoOpen = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
+            title = { Text("أمر شغل من الفاتورة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                    Text("بيتعمل أمر تركيب بالأصناف اللي في السلة، وبيظهر في «جدول اليوم».", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    BigField(woName, { woName = it }, "اسم العميل", Modifier.fillMaxWidth(), 56)
+                    BigField(woPhone, { woPhone = it }, "التليفون", Modifier.fillMaxWidth(), 56)
+                    BigField(woWorks, { woWorks = it }, "الأعمال المطلوبة (مثلًا: تركيب 4 كاميرات و DVR)", Modifier.fillMaxWidth(), 56)
+                    BigField(woTech, { woTech = it }, "الفني (اختياري)", Modifier.fillMaxWidth(), 56)
                 }
             })
     }

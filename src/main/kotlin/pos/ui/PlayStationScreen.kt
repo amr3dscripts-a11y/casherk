@@ -1035,9 +1035,10 @@ private fun DartsDialog(store: Store, session: PsSession, user: User, toast: (St
                     Text("دراع جديد للمحل", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         BigField(nName, { v -> nName = v.take(40); err = "" }, "الاسم", Modifier.weight(1f), 52)
-                        BigField(nCount, { v -> nCount = v.filter { c -> c.isDigit() }.take(2); err = "" }, "العدد (افتراضي ١)", Modifier.width(dp(130)), 52, keyboardNumbers = true)
+                        BigField(nCount, { v -> nCount = v.filter { c -> c.isDigit() }.take(2); err = "" }, "العدد", Modifier.width(dp(96)), 52, keyboardNumbers = true)
                     }
                     BigField(nBarcode, { v -> nBarcode = v.filter { c -> c.isLetterOrDigit() || c == '-' }.take(20); err = "" }, "الباركود (اختياري — لو فاضي يتولّد DRT-001)", Modifier.fillMaxWidth(), 52)
+                    Text("سيبه فاضي والعدد كذا = بيتعملوا بأسماء «دراع N» وباركودات DRT-001 وأول رقم بعده.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                         PrimaryBtn("اعمل الدراعات", {
                             val cnt = nCount.toIntOrNull() ?: 1

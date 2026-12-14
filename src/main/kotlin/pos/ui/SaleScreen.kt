@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var modsFor by remember { mutableStateOf<Item?>(null) }
+    var sizeFor by remember { mutableStateOf<Item?>(null) }   // مقاسات المشروب: اختيار المقاس قبل ما السطر يدخل
     var modsUnit by remember { mutableStateOf(1) }
     var modsPick by remember { mutableStateOf(setOf<String>()) }
     var zeroPriceFor by remember { mutableStateOf<Item?>(null) }
@@ -242,6 +243,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         }
         val u = if (item.hasPack && unit > 1) item.perPack else 1
         if (!canTake(item.id, item.name, inCart(item.id) + u)) return false
+        // مقاسات المشروب (مطاعم وكافيهات): السعر من المقاس، والرصيد بيفضل على الصنف
+        if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant" && item.sizes.isNotEmpty()) { sizeFor = item; return false }
         // جهاز بكاميرات: مفيش بيع من غير سيريال — الرقم بيدخل الفاتورة والسجل
         if (needsSerial(item)) { serialFor = item; serialTxt = ""; return false }
         if (item.matrix && (item.variants.map { it.size }.distinct().size > 1 || item.variants.map { it.color }.distinct().size > 1)) {
@@ -257,6 +260,18 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val i = cart.indexOfFirst { it.itemId == item.id && it.unit == u && it.mods.isEmpty() }
         if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
         else cart.add(SaleLine(item.id, item.name, if (u > 1) item.packSale else priceOf(item), 1, u, priceBefore = beforeOf(item, if (u > 1) item.packSale else priceOf(item))))
+        return true
+    }
+
+    /** سطر بمقاس مشروب: الاسم «الصنف — المقاس» والسعر من المقاس، وبيدخل الفاتورة والمطبخ بالاسم ده */
+    fun addSized(item: Item, size: SizePrice): Boolean {
+        if (store.durableWriteProblem() != null) return false
+        val before = cart.toList()
+        val i = cart.indexOfFirst { it.itemId == item.id && it.size == size.name && it.mods.isEmpty() }
+        if (i >= 0) cart[i] = cart[i].copy(qty = cart[i].qty + 1)
+        else cart.add(SaleLine(item.id, item.name + " — " + size.name, size.price, 1, 1, size = size.name, priceBefore = size.price))
+        val err = persistCartNow()
+        if (err != null) { cart.clear(); cart.addAll(before); return false }
         return true
     }
 
@@ -620,6 +635,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     looseFor?.let { li ->
         LooseWeightDialog(li, stockOf(li.id), onAdd = { q -> addMilli(li, q); looseFor = null }, onDismiss = { looseFor = null }, toast = toast)
     }
+    sizeFor?.let { item -> SizePickDialog(item, onPick = { sz -> sizeFor = null; addSized(item, sz) }, onDismiss = { sizeFor = null }) }
     altFor?.let { base ->
         AlternativesDialog(base, store.alternativesInStock(base.id), onAdd = { alt ->
             altFor = null
@@ -2964,6 +2980,23 @@ private fun VChip(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 /** بدايل الصنف لما يخلص: الكاشير بيشوف المتاح فعلًا ويضيفه بضغطة */
+/** اختيار مقاس المشروب: أزرار بالأسماء والأسعار، والصنف بيتضاف بسعر المقاس */
+@Composable
+private fun SizePickDialog(item: Item, onPick: (SizePrice) -> Unit, onDismiss: () -> Unit) {
+    WideAlertDialog(width = 560,
+        onDismissRequest = onDismiss, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text(item.name + " — اختار المقاس", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                item.sizes.forEach { s ->
+                    GhostBtn(s.name + "  ·  " + money(s.price) + " ج.م", { onPick(s) }, Modifier.fillMaxWidth(), height = 56)
+                }
+            }
+        })
+}
+
 @Composable
 private fun AlternativesDialog(base: Item, alts: List<Item>, onAdd: (Item) -> Unit, onDismiss: () -> Unit) {
     WideAlertDialog(width = 640,

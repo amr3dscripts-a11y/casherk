@@ -4313,6 +4313,17 @@ class Store(val dir: File = dataDir()) {
         if (c <= 0.004) return 0.0
         return Math.round((item.salePrice - c) / item.salePrice * 1000.0) / 10.0
     }
+    /** مقاسات المشروب: اسم + سعر، من غير تكرار الاسم. فاضي = الصنف بيرجع للسلوك القديم. بيرجع رسالة الخطأ أو null */
+    fun setItemSizes(itemId: String, sizes: List<SizePrice>): String? {
+        beginWrite()?.let { return it }
+        if (db.items.none { it.id == itemId }) return "الصنف مش موجود"
+        val clean = sizes.map { SizePrice(it.name.trim(), Math.round(it.price * 100.0) / 100.0) }
+            .filter { it.name.isNotBlank() && it.price > 0.004 }
+        if (clean.map { it.name }.distinct().size != clean.size) return "في مقاسين بنفس الاسم"
+        mutate { d -> d.copy(items = d.items.map { if (it.id == itemId) it.copy(sizes = clean) else it }) }
+        return writeFailed()
+    }
+
     /** حفظ وصفة صنف: لازم اسم لكل سطر، والكمية أكبر من صفر. بيرجع رسالة الخطأ أو null */
     fun setRecipe(itemId: String, lines: List<RecipeLine>): String? {
         beginWrite()?.let { return it }

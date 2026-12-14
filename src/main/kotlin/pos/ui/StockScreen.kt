@@ -47,6 +47,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var specsFor by remember { mutableStateOf<Item?>(null) }
     var scrapBuy by remember { mutableStateOf(false) }
     var recipeFor by remember { mutableStateOf<Item?>(null) }
+    var sizesFor by remember { mutableStateOf<Item?>(null) }   // مقاسات المشروب (مطاعم وكافيهات)
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
     var expiryOpen by remember { mutableStateOf(false) }
     var gramOpen by remember { mutableStateOf(false) }
@@ -369,6 +370,10 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         }
                         GhostBtn("وصفة", { recipeFor = item }, Modifier.width(dp(84)), height = 40)
                         Spacer(Modifier.width(dp(8)))
+                        if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") {
+                            GhostBtn(if (item.sizes.isEmpty()) "مقاسات" else "مقاسات (" + item.sizes.size + ")", { sizesFor = item }, Modifier.width(dp(96)), height = 40)
+                            Spacer(Modifier.width(dp(8)))
+                        }
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                         }
                     }
@@ -394,6 +399,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     specsFor?.let { item -> SpecsDialog(store, item, user, onClose = { specsFor = null }, toast = toast) }
     if (scrapBuy) ScrapBuyDialog(store, user, onClose = { scrapBuy = false }, toast = toast)
     recipeFor?.let { item -> RecipeDialog(store, item, onClose = { recipeFor = null }, toast = toast) }
+    sizesFor?.let { item -> SizesDialog(store, item, onClose = { sizesFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
@@ -466,6 +472,48 @@ private fun RecipeDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
             }
         }
     )
+}
+
+/** صف مقاس في شاشة المقاسات: نصوص عشان المدير بيعدّل براحته */
+private data class SizeRow(val name: String = "", val price: String = "")
+
+/** مقاسات المشروب: اسم + سعر. الرصيد بيفضل على الصنف، والاسم بيدخل الفاتورة وتذكرة المطبخ. فاضي = الصنف بيتفتح على طول */
+@Composable
+private fun SizesDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    fun num(v: Double): String = if (v <= 0) "" else if (v == Math.floor(v)) v.toInt().toString() else v.toString()
+    var rows by remember(live.sizes) { mutableStateOf(live.sizes.map { SizeRow(it.name, num(it.price)) }) }
+    fun setRow(i: Int, r: SizeRow) { rows = rows.toMutableList().also { it[i] = r } }
+    WideAlertDialog(width = 700,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "حفظ", onClick = {
+                val list = rows.filter { it.name.isNotBlank() || it.price.isNotBlank() }
+                    .map { SizePrice(it.name.trim(), it.price.toDoubleOrNull() ?: 0.0) }
+                val err = store.setItemSizes(live.id, list)
+                if (err != null) { toast(err); return@TextButton }
+                toast(if (list.isEmpty()) "اتشالت المقاسات — الصنف رجع يتفتح على طول" else "اتحفظت " + list.size + " مقاسات")
+                onClose()
+            }) { Text("حفظ", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("مقاسات " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(630)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("اسم المقاس وسعره بس. الرصيد بيفضل على الصنف، والاسم بيدخل سطر الفاتورة وتذكرة المطبخ (مثال: «شاي بالنعناع — دبل»).",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                if (rows.isEmpty()) Text("مفيش مقاسات — الصنف بيتفتح على طول بسعره زي الأول. دوس «أضف مقاس» لو عايز تقسمه.",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                rows.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                        BigField(r.name, { v -> setRow(i, r.copy(name = v.take(24))) }, "اسم المقاس (دبل / وسط / كبير)", Modifier.weight(1f), height = 52)
+                        BigField(r.price, { v -> setRow(i, r.copy(price = v.filter { c -> c.isDigit() || c == '.' }.take(8))) }, "السعر", Modifier.width(dp(160)), height = 52, keyboardNumbers = true)
+                        GhostBtn("✕", { rows = rows.toMutableList().also { it.removeAt(i) } }, Modifier.width(dp(48)), height = 52, tint = Pal.red)
+                    }
+                }
+                GhostBtn("أضف مقاس", { rows = rows + SizeRow() }, Modifier.width(dp(180)), height = 48)
+            }
+        })
 }
 
 @Composable

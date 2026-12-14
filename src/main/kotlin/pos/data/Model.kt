@@ -60,6 +60,9 @@ data class Item(
     val wholePrice: Double = 0.0,             // سعر الجملة للمحلات (0 = مفيش، بيتباع بسعر البيع)
     val warrantyMonths: Int = 0,              // ضمان بالشهور (0 = من غير ضمان)
     val mods: List<ItemMod> = emptyList(),    // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
+    // مقاسات المشروب (مطاعم وكافيهات): اسم + سعر بس. مفيش باركود ولا رصيد للمقاس — الرصيد بيفضل على الصنف.
+    // فاضي = نفس السلوك القديم بالحرف: الصنف بيتفتح على طول بسعره
+    val sizes: List<SizePrice> = emptyList(),
     val addedAt: String = "",                 // تاريخ إضافته للمحل (فاضي = صنف قديم قبل التحديث). بيحمي تقرير الراكد من إنه يعلّم الأصناف الجديدة
     val variants: List<Variant> = emptyList(), // مصفوفة المقاسات والألوان (ملابس/أحذية). qty بيفضل مجموع الخلايا
     val karat: Int = 0,                       // عيار الذهب (0 = مش ذهب) | 18 | 21 | 24
@@ -135,6 +138,10 @@ data class Item(
     /** هامش شريحة المشروع = سعر المشروع − التزويد */
     val projectMargin: Double get() = if (buyPrice > 0 && projectPrice > 0) projectPrice - buyPrice else 0.0
 }
+
+/** مقاس مشروب: اسم ظاهر للكاشير وسعر. الاسم بيدخل في سطر الفاتورة وتذكرة المطبخ («شاي بالنعناع — دبل») */
+@Serializable
+data class SizePrice(val name: String = "", val price: Double = 0.0)
 
 @Serializable
 data class SaleLine(

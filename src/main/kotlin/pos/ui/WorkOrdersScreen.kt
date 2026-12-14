@@ -114,7 +114,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
 /** حالات أمر الشغل زي ما هي متخزنة — العرض بس بيتظبط، مفيش حالة جديدة بتتخترع */
 val WORK_ORDER_STATUSES = listOf("new", "scheduled", "onway", "working", "done", "canceled")
 
-private val WO_COLS = listOf(88, 132, 62, 132, 86, 108, 84, 84)
+private val WO_COLS = listOf(84, 0, 58, 0, 82, 104, 82, 80)
 
 /** تسمية قصيرة للجدول والشريحة — الحالة المخزنة زي ما هي، ده عرض بس */
 fun workOrderShortLabel(s: String): String = when (s) {
@@ -151,8 +151,10 @@ private fun WorkOrderTableHeader() {
     Row(Modifier.fillMaxWidth().padding(horizontal = dp(12), vertical = dp(7)),
         horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
         listOf("الأمر", "العميل", "النوع", "الجهاز", "الفني", "الموعد", "الحالة", "إجراء").forEachIndexed { i, t ->
+            // العميل والجهاز بياخدوا باقي العرض: على ١٤٤٠ الأسماء ماتتقصّش والجدول مايبقاش مركون على جنب
+            val m = if (i == 1) Modifier.weight(2.2f) else if (i == 3) Modifier.weight(1.2f) else Modifier.width(dp(WO_COLS[i]))
             Text(t, color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
-                 modifier = Modifier.width(dp(WO_COLS[i])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                 modifier = m, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -173,11 +175,11 @@ private fun WorkOrderTableRow(store: Store, o: WorkOrder, onOpen: () -> Unit) {
         Text("#" + o.no, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
              modifier = Modifier.width(dp(WO_COLS[0])), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(o.customerName.ifBlank { "—" }, color = Pal.ink, fontSize = fs(16), fontFamily = Body,
-             modifier = Modifier.width(dp(WO_COLS[1])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+             modifier = Modifier.weight(2.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(workOrderKindLabel(o.kind), color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
              modifier = Modifier.width(dp(WO_COLS[2])), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(dev, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
-             modifier = Modifier.width(dp(WO_COLS[3])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+             modifier = Modifier.weight(1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (o.technician.isBlank()) "مش متعيّن" else o.technician,
              color = if (o.technician.isBlank()) Pal.amber else Pal.ink2, fontSize = fs(15), fontFamily = Body,
              modifier = Modifier.width(dp(WO_COLS[4])), maxLines = 1, overflow = TextOverflow.Ellipsis)

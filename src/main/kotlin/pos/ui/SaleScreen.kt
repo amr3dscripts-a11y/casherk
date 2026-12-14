@@ -1181,11 +1181,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 rows.forEachIndexed { ri, row ->
                                     item(key = "row$ri") {
                                         Row(
-                                            Modifier.fillMaxWidth().padding(bottom = dp(gap)),
+                                            // ارتفاع الصف = أطول بلاطة فيه، فالصف بيفضل مستوي مهما اختلف طول الاسم/المواصفات
+                                            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = dp(gap)),
                                             horizontalArrangement = Arrangement.spacedBy(dp(10))
                                         ) {
                                             row.forEachIndexed { ci, it0 ->
-                                                ProductCard(it0, Modifier.weight(1f), selected = ri * cols + ci == kbIdx, heightDp = cardH) { u -> add(it0, u) }
+                                                ProductCard(it0, Modifier.weight(1f).fillMaxHeight(), selected = ri * cols + ci == kbIdx, heightDp = cardH) { u -> add(it0, u) }
                                             }
                                             repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                                         }

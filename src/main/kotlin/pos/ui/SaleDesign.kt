@@ -126,7 +126,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
     val shortTile = heightDp < 96
     Box(
         modifier
-            .height(dp(heightDp))
+            .heightIn(min = dp(heightDp))
             .then(if (selected) Modifier.shadow(dp(10), shape, ambientColor = Pal.teal.copy(alpha = 0.45f), spotColor = Pal.teal.copy(alpha = 0.45f)) else Modifier)
             .clip(shape)
             .background(bg)
@@ -159,11 +159,11 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
             )
         }
-        }
         if (item.hasPack) {
-            Box(Modifier.align(Alignment.BottomStart)) { PackBtns(item, onClick) }
+            Spacer(Modifier.height(dp(8)))
+            PackBtns(item, onClick)
         } else {
-            Column(Modifier.fillMaxWidth().align(Alignment.BottomStart), horizontalAlignment = Alignment.Start) {
+                Spacer(Modifier.height(dp(if (tallTile) 8 else 4)))
                 // السعر والوحدة على نفس الخط (baseline) — مش متحاذيين من تحت، عشان «ج.م / كيلو» ما تطلع فوق الرقم
                 Row {
                     Text(money(item.salePrice), color = if (dead) Pal.ink2 else Pal.accent, fontSize = fs(if (compactTile) 24 else priceFs), lineHeight = fs(if (compactTile) 26 else (if (shortTile) priceFs else priceFs + 4)), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.alignByBaseline())
@@ -229,7 +229,7 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
                         Text("متاح ${item.stockText(have)}", color = Pal.ink2, fontSize = fs(stockLine.fontSize), fontFamily = Body, maxLines = 1)
                     }
                 }
-            }
+        }
         }
     }
 }

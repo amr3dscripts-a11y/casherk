@@ -433,16 +433,16 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
     }
     val shown = all.filter { passes(it) }
 
-    Column(Modifier.fillMaxSize().padding(dp(14)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(14), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
         // ---------- الرأس ----------
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             Text("شاشة المطبخ", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text("· $kitchenCount+$barCount أوردر شغال · $lateCount اتأخر", color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
+            Text("· $kitchenCount مطبخ · $barCount بار" + (if (lateCount > 0) " · $lateCount اتأخر" else ""), color = Pal.ink2, fontSize = fs(19), fontFamily = Body)
             Spacer(Modifier.weight(1f))
             GhostBtn("↑ فوق", { scope.launch { scroll.animateScrollTo(0) } }, Modifier.width(dp(110)), height = 46)
             GhostBtn("الطاولات", onClose, Modifier.width(dp(150)), height = 46)
         }
-        Text("الأوردرات بمحطتها: مطبخ وبار — كل تكت بوقته وحالته", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+        Text("الأوردرات بمحطتها: مطبخ وبار — كل تكت بوقته وحالته", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
 
         // ---------- الفلاتر ----------
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -453,7 +453,7 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
             Spacer(Modifier.width(dp(14)))
             Chip("جاهز", status == "ready", { status = if (status == "ready") "all" else "ready" })
             Chip("تأخير", status == "late", { status = if (status == "late") "all" else "late" })
-            Chip("بدء", status == "started", { status = if (status == "started") "all" else "started" })
+            Chip("جاري", status == "started", { status = if (status == "started") "all" else "started" })
             Chip("اتقدم", status == "served", { status = if (status == "served") "all" else "served" })
             Spacer(Modifier.weight(1f))
             Text("$kitchenCount مطبخ · $barCount بار · ${ready.size} جاهز", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
@@ -462,7 +462,7 @@ private fun KitchenBoard(store: Store, toast: (String) -> Unit, onClose: () -> U
         // ---------- التكتات ----------
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(dp(10))) {
             if (shown.isEmpty()) Text("مفيش تكتات بالفلتر ده — أي طلب يتبعت من شريط الطاولة هيظهر هنا على طول.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.Top) {
+            Row(Modifier.fillMaxWidth().padding(end = dp(4)), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.Top) {
                 val cols = if (station == "all") listOf("" to "مطبخ", "bar" to "بار") else listOf(station to (if (station == "bar") "بار" else "مطبخ"))
                 cols.forEach { (st, label) ->
                     val mine = shown.filter { o -> (st == "bar") == (stationOf(o) == "bar") && o.servedAt.isBlank() }
@@ -547,11 +547,11 @@ private fun TicketCard(store: Store, o: pos.data.TableOrder, lateAfter: Int, toa
         late -> Pal.amberBtn
         else -> Pal.hair
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(14))).background(bg)
-        .border(BorderStroke(dp(1.6f), edge), RoundedCornerShape(dp(14))).padding(dp(10)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(bg)
+        .border(BorderStroke(dp(1.6f), edge), RoundedCornerShape(dp(12))).padding(horizontal = dp(9), vertical = dp(7)), verticalArrangement = Arrangement.spacedBy(dp(2))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-            Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text("$mins دقيقة", color = if (late) Pal.amber else Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+            Text(TableState.label(o.table), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("$mins دقيقة", color = if (late) Pal.amber else Pal.tealDeep, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
             if (late) Text("متأخر", color = Pal.onAccent, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
                 modifier = Modifier.clip(RoundedCornerShape(dp(8))).background(Pal.amber).padding(horizontal = dp(7), vertical = dp(2)))
             Spacer(Modifier.weight(1f))
@@ -559,14 +559,15 @@ private fun TicketCard(store: Store, o: pos.data.TableOrder, lateAfter: Int, toa
         }
         o.lines.forEach { l ->
             Text(l.name + " ×" + l.qty + (if (l.mods.isNotEmpty()) " · " + l.mods.joinToString("، ") { it.name } else "") + (if (l.size.isNotBlank()) " · " + l.size else ""),
-                color = Pal.ink, fontSize = fs(16), fontFamily = Body, maxLines = 2)
+                color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 1)
         }
-        if (o.note.isNotBlank()) Text("ملاحظة: " + o.note, color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2)
+        if (o.note.isNotBlank()) Text("ملاحظة: " + o.note, color = Pal.amber, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
         if (o.servedAt.isBlank()) {
+            Spacer(Modifier.height(dp(2)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                if (o.startedAt.isBlank()) GhostBtn("بدء", { store.markTicketStarted(o.table); toast(store.lastWriteError() ?: ("بدأ تحضير " + TableState.label(o.table))) }, Modifier.weight(1f), height = 40)
-                if (o.readyAt.isBlank()) PrimaryBtn("جاهز", { store.markTicketReady(o.table); toast(store.lastWriteError() ?: ("جاهز " + TableState.label(o.table))) }, Modifier.weight(1f), height = 40)
-                else GhostBtn("اتقدم", { store.markTicketServed(o.table); toast(store.lastWriteError() ?: ("اتقدم " + TableState.label(o.table))) }, Modifier.weight(1f), height = 40)
+                if (o.startedAt.isBlank()) GhostBtn("جاري", { store.markTicketStarted(o.table); toast(store.lastWriteError() ?: ("بدأ تحضير " + TableState.label(o.table))) }, Modifier.weight(1f), height = 38)
+                if (o.readyAt.isBlank()) PrimaryBtn("جاهز", { store.markTicketReady(o.table); toast(store.lastWriteError() ?: ("جاهز " + TableState.label(o.table))) }, Modifier.weight(1f), height = 38)
+                else GhostBtn("اتقدم", { store.markTicketServed(o.table); toast(store.lastWriteError() ?: ("اتقدم " + TableState.label(o.table))) }, Modifier.weight(1f), height = 38)
             }
         }
     }

@@ -4137,7 +4137,11 @@ class Store(val dir: File = dataDir()) {
         val o = d.tableOrders.firstOrNull { it.table == table } ?: return@mutate d
         val m = HashMap<String, Int>()
         o.lines.forEach { l -> m[lineKey(l)] = (m[lineKey(l)] ?: 0) + l.qty }
-        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = m, sentAt = nowStamp()) else it })
+        // snapshot لمحطة كل سطر وقت الإرسال: تغيير محطة الصنف بعد كده مش بيحرّك تكت على النار
+        val stations = o.lines.associate { lineKey(it) to stationOf(it.itemId) }
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table)
+            it.copy(sent = m, sentAt = nowStamp(), lines = it.lines.map { l -> l.copy(station = stations[lineKey(l)] ?: l.station) })
+        else it })
     }
     /** الطلبات اللي عند المطبخ دلوقتي: اللي اتبعت ومحدش قال خلص */
     fun kitchenTickets(): List<TableOrder> = db.tableOrders.filter { it.sentAt.isNotBlank() && it.lines.isNotEmpty() }.sortedBy { it.sentAt }
@@ -4157,10 +4161,23 @@ class Store(val dir: File = dataDir()) {
     /** شاشة المطبخ: التكتات اللي لسه ما اتقدمتش للويتر (اتقدم = بيقفل ويخرج من الشاشة) */
     fun kitchenBoard(): List<TableOrder> = kitchenTickets().filter { it.servedAt.isBlank() }
 
+    /** محطة السطر: المحطة المسجلة وقت الإرسال، ولو مفيش (تكت قديم) بنقرا محطة الصنف الحالية */
+    fun stationOfLine(l: SaleLine): String = if (l.station.isNotBlank()) l.station else stationOf(l.itemId)
+
     /** تكتات محطة معينة: التكت بيتحسب على المحطة لو فيه سطر واحد منها على الأقل */
     fun kitchenBoardByStation(station: String): List<TableOrder> {
         val st = if (station == "bar") "bar" else ""
-        return kitchenBoard().filter { o -> o.lines.any { stationOf(it.itemId) == st } }
+        return kitchenBoard().filter { o -> o.lines.any { stationOfLine(it) == st } }
+    }
+
+    /** «طبّق على القسم كله»: كل أصناف القسم تاخد نفس المحطة. بيرجع عدد الأصناف اللي اتغيرت */
+    fun setSectionStation(group: String, station: String): Int {
+        val v = if (station == "bar") "bar" else ""
+        var n = 0
+        mutate { d ->
+            d.copy(items = d.items.map { if (it.group == group && it.station != v) { n++; it.copy(station = v) } else it })
+        }
+        return n
     }
 
     fun markTicketStarted(table: Int) = mutate { d ->

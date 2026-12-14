@@ -163,7 +163,9 @@ data class SaleLine(
     val weightG: Double = 0.0,             // وزن القطعة بالجرام
     val serials: List<String> = emptyList(), // كاميرات وأجهزة: سيريال كل قطعة في السطر (فاضي = مفيش سيريال)
     val discount: Double = 0.0,            // خصم على السطر نفسه (بالجنيه): بيتشال قبل خصم العرض — الترتيب المعتمد
-    val priceBefore: Double = 0.0          // سعر القايمة وقت البيع قبل العرض/سعر الفئة — صفر = مفيش «قبل»
+    val priceBefore: Double = 0.0,         // سعر القايمة وقت البيع قبل العرض/سعر الفئة — صفر = مفيش «قبل»
+    // محطة التحضير وقت ما السطر راح للمطبخ (snapshot): تغيير محطة الصنف بعد كده بيأثر على التكتات الجديدة بس
+    val station: String = ""
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1

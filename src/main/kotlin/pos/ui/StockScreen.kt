@@ -48,6 +48,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var scrapBuy by remember { mutableStateOf(false) }
     var recipeFor by remember { mutableStateOf<Item?>(null) }
     var sizesFor by remember { mutableStateOf<Item?>(null) }   // مقاسات المشروب (مطاعم وكافيهات)
+    var stationFor by remember { mutableStateOf<Item?>(null) } // محطة الصنف: مطبخ / بار (شاشة المطبخ)
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
     var expiryOpen by remember { mutableStateOf(false) }
     var gramOpen by remember { mutableStateOf(false) }
@@ -373,6 +374,9 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") {
                             GhostBtn(if (item.sizes.isEmpty()) "مقاسات" else "مقاسات (" + item.sizes.size + ")", { sizesFor = item }, Modifier.width(dp(96)), height = 40)
                             Spacer(Modifier.width(dp(8)))
+                            // محطة التحضير: التكت بيروح لمحطته على شاشة المطبخ
+                            GhostBtn(if (item.station == "bar") "بار" else "مطبخ", { stationFor = item }, Modifier.width(dp(84)), height = 40)
+                            Spacer(Modifier.width(dp(8)))
                         }
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                         }
@@ -400,6 +404,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     if (scrapBuy) ScrapBuyDialog(store, user, onClose = { scrapBuy = false }, toast = toast)
     recipeFor?.let { item -> RecipeDialog(store, item, onClose = { recipeFor = null }, toast = toast) }
     sizesFor?.let { item -> SizesDialog(store, item, onClose = { sizesFor = null }, toast = toast) }
+    stationFor?.let { item -> StationDialog(store, item, onClose = { stationFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
@@ -472,6 +477,45 @@ private fun RecipeDialog(store: Store, item: Item, onClose: () -> Unit, toast: (
             }
         }
     )
+}
+
+/** محطة الصنف: مطبخ أو بار — شاشة المطبخ بتحط كل تكت في محطته */
+@Composable
+private fun StationDialog(store: Store, item: Item, onClose: () -> Unit, toast: (String) -> Unit) {
+    val live = store.db.items.firstOrNull { it.id == item.id } ?: item
+    WideAlertDialog(width = 560,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("محطة " + live.name, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(500)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                Text("التكت بيروح لمحطته على شاشة المطبخ: المطبخ أو البار. الصنف الجديد بيفضل مطبخ لحد ما تغيّره.",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    listOf("" to "مطبخ", "bar" to "بار").forEach { (k, nm) ->
+                        GhostBtn(nm + if (live.station == k) " ✓" else "", {
+                            val err = store.setItemStation(live.id, k)
+                            if (err != null) toast(err) else { toast(nm + ": " + live.name); onClose() }
+                        }, Modifier.width(dp(200)), height = 56)
+                    }
+                }
+                HLine()
+                Text("أو طبّق على القسم كله — «" + live.group + "» فيه " + store.db.items.count { it.group == live.group && !it.archived } + " صنف",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                    listOf("" to "القسم كله مطبخ", "bar" to "القسم كله بار").forEach { (k, nm) ->
+                        GhostBtn(nm, {
+                            val n = store.setSectionStation(live.group, k)
+                            toast(nm + ": " + n + " صنف في «" + live.group + "»")
+                            onClose()
+                        }, Modifier.width(dp(230)), height = 54)
+                    }
+                }
+                Text("التغيير بيأثر على التكتات الجديدة بس — أي تكت طالع على النار بيفضل في محطته اللي راح بيها.",
+                    color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 2)
+            }
+        })
 }
 
 /** صف مقاس في شاشة المقاسات: نصوص عشان المدير بيعدّل براحته */

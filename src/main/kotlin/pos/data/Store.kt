@@ -1791,21 +1791,42 @@ class Store(val dir: File = dataDir()) {
     }
 
     /**
-     * مبيعات كل مقاس في قسم معيّن من آخر N يوم — من سطور الفواتير الموجودة، مفيش تخزين جديد.
-     * بترجع المقاس → عدد القطع المبيعة (المرتجع مش داخل، لأنه status = return).
+     * مبيعات كل خانة (مقاس × لون) في قسم معيّن بين تاريخين — من سطور الفواتير الموجودة، مفيش تخزين جديد.
+     * المفتاح «المقاس|اللون» (والسطر اللي مالوش لون بيتحسب تحت «بدون»)، والقيمة عدد القطع المبيعة.
+     * نفس قواعد sizeSalesInGroup: المرتجع مش داخل (status = return)، والسطر اللي مالوش مقاس مش داخل.
+     * from/to بيقارنوا بأول ١٠ حروف من تاريخ الفاتورة، وفاضي = من غير حد.
      */
-    fun sizeSalesInGroup(group: String, days: Int = 90): Map<String, Int> {
+    fun sizeColorSalesBetween(group: String, fromIso: String = "", toIso: String = ""): Map<String, Int> {
         val g = group.trim()
         if (g.isBlank()) return emptyMap()
-        val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
+        val from = fromIso.take(10)
+        val to = toIso.take(10)
         val ids = db.items.filter { it.group.trim() == g }.map { it.id }.toSet()
         val out = LinkedHashMap<String, Int>()
         for (inv in db.invoices) {
-            if (inv.status != "sale" || inv.ts.take(10) < since) continue
+            if (inv.status != "sale") continue
+            val d = inv.ts.take(10)
+            if (from.isNotBlank() && d < from) continue
+            if (to.isNotBlank() && d > to) continue
             for (l in inv.lines) {
                 if (l.size.isBlank() || l.itemId !in ids) continue
-                out[l.size] = (out[l.size] ?: 0) + l.pieces
+                val k = l.size + "|" + l.color.ifBlank { "بدون" }
+                out[k] = (out[k] ?: 0) + l.pieces
             }
+        }
+        return out
+    }
+
+    /**
+     * مبيعات كل مقاس في قسم معيّن من آخر N يوم — نفس حساب sizeColorSalesBetween مجمّع على المقاس.
+     * بترجع المقاس → عدد القطع المبيعة (المرتجع مش داخل، لأنه status = return).
+     */
+    fun sizeSalesInGroup(group: String, days: Int = 90): Map<String, Int> {
+        val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
+        val out = LinkedHashMap<String, Int>()
+        for ((k, v) in sizeColorSalesBetween(group, since)) {
+            val sz = k.substringBefore("|")
+            out[sz] = (out[sz] ?: 0) + v
         }
         return out
     }

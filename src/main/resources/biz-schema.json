@@ -227,7 +227,8 @@
       ],
       "tabs": [
         "common",
-        "exchange"
+        "exchange",
+        "sizes"
       ],
       "fields": [
         "sizes",

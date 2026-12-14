@@ -60,7 +60,7 @@ internal fun DateBox(label: String, d: LocalDate, onPick: (LocalDate) -> Unit) {
 
 /** تقرير المدير: فترة واحدة، أرقام مهمة بس */
 @Composable
-fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, onExceptions: (() -> Unit)? = null, toast: (String) -> Unit) {
+fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, onExceptions: (() -> Unit)? = null, onSizes: (() -> Unit)? = null, toast: (String) -> Unit) {
     val now = LocalDate.now()
     var mode by remember { mutableStateOf("today") }
     var cFrom by remember { mutableStateOf(now) }
@@ -121,6 +121,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
             }
             Spacer(Modifier.weight(1f))
             if (onExceptions != null) GhostBtn("الاستثناءات", { onExceptions() }, Modifier.width(dp(160)), height = 50)
+            if (onSizes != null) GhostBtn("المقاسات والألوان", { onSizes() }, Modifier.width(dp(190)), height = 50)
             if (onDeadStock != null) GhostBtn("أصناف راكدة", { onDeadStock() }, Modifier.width(dp(170)), height = 50)
             GhostBtn("تصدير PDF", {
                 try {

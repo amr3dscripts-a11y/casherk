@@ -154,9 +154,9 @@ private fun ContractRow(c: MaintenanceContract, onRenew: () -> Unit, onShape: ()
              modifier = Modifier.weight(2.4f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (c.devices > 0) c.devices.toString() else "—", color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
              modifier = Modifier.width(dp(58)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (c.startDate.isBlank()) "—" else c.startDate, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+        Text(contractShortDate(c.startDate), color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
              modifier = Modifier.width(dp(78)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (c.renewDate.isBlank()) "—" else c.renewDate, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+        Text(contractShortDate(c.renewDate), color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
              modifier = Modifier.width(dp(78)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(money(c.price), color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
              modifier = Modifier.width(dp(78)), maxLines = 1, overflow = TextOverflow.Ellipsis)

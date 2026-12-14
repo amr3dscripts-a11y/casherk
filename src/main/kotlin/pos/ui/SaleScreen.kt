@@ -568,6 +568,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = listOf(sn), priceBefore = beforeOf(si, priceOf(si)))
                         if (commitCart { cart.add(line) }) {
                             store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
+                            // قرار أمر ١: سعر التركيب سطر لوحده في الفاتورة، مش مدموج في سعر الجهاز.
+                            // السطر بياخد itemId فاضي عشان المخزون مايتخصمش مرتين (الخصم بيتجمع على itemId).
+                            if (si.installPrice > 0) cart.add(SaleLine("", "تركيب — " + si.name, si.installPrice, 1, 1, cost = 0.0))
                             serialFor = null
                         }
                     }

@@ -2795,6 +2795,37 @@ class Store(val dir: File = dataDir()) {
 
     fun psDarts(s: PsSession): List<Asset> = s.darts.mapNotNull { b -> db.assets.firstOrNull { it.barcode.trim().equals(b.trim(), ignoreCase = true) } }
 
+    /**
+     * تسجيل دراعات المحل أول مرة: بيعمل أصول نوعها controller (متاحة على طول في القاعة).
+     * الاسم افتراضي «دراع N»، والباركود اختياري — لو فاضي بيتولّد DRT-001 وأول رقم مش مستخدم بعده.
+     * لو العدد أكبر من واحد: أسماء وباركودات متسلسلة، وباركود مكتوب باليد لدراع واحد بس.
+     */
+    fun dartsCreate(name: String, barcode: String, count: Int): String? {
+        beginWrite()?.let { return it }
+        val n = count.coerceIn(1, 50)
+        val typed = barcode.trim()
+        if (typed.isNotEmpty() && n > 1) return "باركود واحد لدراع واحد — سيب الباركود فاضي لو بتعمل أكتر من واحد"
+        val have = db.assets.map { it.barcode.trim().lowercase() }.toSet()
+        if (typed.isNotEmpty() && typed.lowercase() in have) return "الباركود " + typed + " موجود قبل كده — غيّره أو سيبه فاضي"
+        val baseName = name.trim()
+        val firstNo = db.assets.count { it.kind == "controller" } + 1
+        val used = have.toMutableSet()
+        var nextDrt = 1
+        var nid = (db.assets.maxOfOrNull { it.id } ?: 0L) + 1
+        val made = mutableListOf<Asset>()
+        repeat(n) { i ->
+            val bc = if (typed.isNotEmpty()) typed else {
+                while (used.contains(("DRT-" + nextDrt.toString().padStart(3, '0')).lowercase())) nextDrt++
+                "DRT-" + nextDrt.toString().padStart(3, '0')
+            }
+            used.add(bc.lowercase())
+            val nm = if (baseName.isNotEmpty() && n == 1) baseName else "دراع " + (firstNo + i)
+            made += Asset(id = nid++, barcode = bc, kind = "controller", name = nm, active = true, status = "ok")
+        }
+        mutate { d -> d.copy(assets = d.assets + made, nextAsset = maxOf(d.nextAsset, nid)) }
+        return writeFailed()
+    }
+
     /** إضافة دراع للجلسة بالباركود. بيرجع رسالة لو مش ممكن، أو null */
     fun psAddDart(sessionId: Long, barcode: String): String? {
         beginWrite()?.let { return it }

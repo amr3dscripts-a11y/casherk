@@ -274,7 +274,8 @@
         "common",
         "serialunits",
         "serial",
-        "workorders"
+        "workorders",
+        "contracts"
       ],
       "fields": [
         "device",

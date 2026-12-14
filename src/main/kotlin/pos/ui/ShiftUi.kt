@@ -183,6 +183,9 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
             ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(470)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                 Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " · الشيفت لسه مفتوح — ده تقرير نص الوردية (X)، مفيش أي تقفيل") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 (f.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
+                // السلات المعلقة: بتظهر في التقرير كقراءة بس — مالهاش دخل بالتقفيل
+                val heldNow = store.heldInvoices()
+                if (heldNow.isNotEmpty()) Line("سلات معلقة (مش في التقفيل)", "${money(heldNow.sumOf { it.total })} ج.م · ${heldNow.size} سلة", color = Pal.amber)
                 HLine()
                 Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
                 if (sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -2,6 +2,7 @@ package pos.print
 
 import pos.data.ProjectQuote
 import pos.data.money
+import pos.data.QUOTE_VALID_DAYS
 import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.RenderingHints
@@ -86,7 +87,7 @@ object QuotePrint {
         val lineH = 34
         val rows = q.lines.map { ln -> wrap(ln.name, bodySize, false, 300) to ln }
         val extra = rows.sumOf { if (it.first.size > 1) (it.first.size - 1) * lineH else 0 }
-        val H = 250 + rows.size * lineH + extra + 170
+        val H = 250 + rows.size * lineH + extra + 170 + (if (q.discount > 0) 78 else 0)
         val img = BufferedImage(W, H, BufferedImage.TYPE_INT_RGB)
         val g = img.createGraphics()
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -122,12 +123,20 @@ object QuotePrint {
         drawRight(g, "الإجمالي", W - pad, y, 26f, true)
         drawLeft(g, "${money(q.total)} ج.م", pad, y, 28f, true)
         y += 44
+        if (q.discount > 0) {
+            drawRight(g, "خصم", W - pad, y, 22f, false)
+            drawLeft(g, "-${money(q.discount)} ج.م", pad, y, 22f, false)
+            y += 34
+            drawRight(g, "الصافي", W - pad, y, 26f, true)
+            drawLeft(g, "${money(q.net)} ج.م", pad, y, 28f, true)
+            y += 44
+        }
 
         if (q.note.isNotBlank()) {
             wrap(q.note, 18f, false, W - pad * 2).forEach { w -> drawRight(g, w, W - pad, y, 18f, false); y += 24 }
         }
         y += 6
-        drawCenter(g, "ده عرض سعر — مش فاتورة. الأسعار سارية ٣ أيام.", W / 2, y, 19f, true)
+        drawCenter(g, "ده عرض سعر — مش فاتورة. الأسعار سارية $QUOTE_VALID_DAYS يوم.", W / 2, y, 19f, true)
         g.dispose()
         return img
     }

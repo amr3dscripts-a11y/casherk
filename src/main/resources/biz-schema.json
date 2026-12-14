@@ -275,7 +275,8 @@
         "serialunits",
         "serial",
         "workorders",
-        "contracts"
+        "contracts",
+        "quotes"
       ],
       "fields": [
         "device",

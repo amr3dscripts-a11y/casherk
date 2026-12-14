@@ -235,14 +235,14 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val spare = pos.data.BusinessTypes.isSpare(store.db.settings)
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
     val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
-        "البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null),
+        "البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "quotes" to "عروض الأسعار" else null),
         "القاعة" to listOf("ps" to "البلايستيشن"),
         "المخزون" to (listOf("stock" to "المخزون") + (if (spare) listOf("testing" to "بيتجرب دلوقتي") else emptyList()) + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة") + (if (store.db.settings.deliveryEnabled) listOf("van" to "العربية") else emptyList())),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
         "الفلوس" to listOfNotNull("expenses" to expLabel, "customers" to "العملاء", if (store.chequesTabOn()) "cheques" to "الشيكات" else null, "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", "reports" to "التقارير", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes" && !store.db.settings.looseItems) "sizes" to "المقاسات والألوان" else null, "exceptions" to "الاستثناءات"),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
-    ) else listOf("البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null)) + (if (pos.data.BusinessTypes.effective(store.db.settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (spare) listOf("بيتجرب" to listOf("testing" to "بيتجرب دلوقتي")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
+    ) else listOf("البيع" to listOfNotNull("sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera", "spare")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "quotes" to "عروض الأسعار" else null)) + (if (pos.data.BusinessTypes.effective(store.db.settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (spare) listOf("بيتجرب" to listOf("testing" to "بيتجرب دلوقتي")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
         (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
         // صلاحيات إضافية من المدير
         listOf(
@@ -446,8 +446,9 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "delivery" -> DeliveryScreen(store, user) { toast = it }
                         "coils" -> CoilsScreen(store, user) { toast = it }
                         "liquids" -> LiquidsScreen(store, user) { toast = it }
-                        "workorders" -> WorkOrdersScreen(store, user) { toast = it }
+                        "workorders" -> WorkOrdersScreen(store, user, onQuotes = { tab = "quotes" }) { toast = it }
                         "contracts" -> ContractsScreen(store, user) { toast = it }
+                        "quotes" -> QuotesScreen(store, user) { toast = it }
                         "shifts" -> if (user.allows("reports")) ShiftsScreen(store, user)
                         "testing" -> if (spare) TestingScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "van" -> if (user.allows("stock")) VanScreen(store, user) { toast = it }
@@ -660,11 +661,14 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             }
         }
         val tinyTabs = pos.ui.LocalScale.current > 1.1f
+        // على ٩٠٠ شريط التابات بيفضل سطر واحد: المسافات بتضيق بدل ما آخر تاب يتقص نصه
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val tight = maxWidth < dp(1000)
         if (cur.second.size > 1) Row(
-            Modifier.fillMaxWidth().padding(horizontal = dp(if (tinyTabs) 10 else 18), vertical = dp(if (tinyTabs) 3 else 8)),
+            Modifier.fillMaxWidth().padding(horizontal = dp(if (tinyTabs) 8 else if (tight) 8 else 18), vertical = dp(if (tinyTabs) 3 else if (tight) 5 else 8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(if (tight) 5 else 8))) {
                 cur.second.forEach { (key, label) ->
                     val on = key == tab
                     Tip(label.substringBefore(" (")) { Box {
@@ -672,7 +676,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                         Modifier.clip(RoundedCornerShape(dp(14)))
                             .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Pal.accent, Pal.accentDeep))) else Modifier.background(Pal.chipBg))
                             .border(BorderStroke(dp(1.5f), if (on) Color.Transparent else Pal.hair), RoundedCornerShape(dp(14)))
-                            .clickable { onTab(key) }.padding(horizontal = dp(if (tinyTabs) 12 else 18), vertical = dp(if (tinyTabs) 5 else 10)),
+                            .clickable { onTab(key) }.padding(horizontal = dp(if (tinyTabs) 12 else if (tight) 11 else 18), vertical = dp(if (tinyTabs) 5 else 10)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, color = if (on) Pal.onPrimary else Pal.ink, fontSize = fs(if (tinyTabs) 16 else 19), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false)
@@ -681,6 +685,7 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     } }
                 }
             }
+        }
         }
     }
 }

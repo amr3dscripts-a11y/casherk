@@ -864,12 +864,18 @@ data class ProjectQuote(
     val lines: List<QuoteLine> = emptyList(),
     val installFee: Double = 0.0,
     val servicesFee: Double = 0.0,
+    val discount: Double = 0.0,         // خصم على إجمالي العرض — الصافي = الإجمالي − الخصم
     val note: String = "",
     val createdAt: String = "", val by: String = "",
     val status: String = "draft"        // draft | accepted | installed | canceled
 ) {
     val total: Double get() = Math.round((lines.sumOf { it.total } + installFee + servicesFee) * 100.0) / 100.0
+    /** الصافي اللي العميل بيدفعه: الإجمالي بعد الخصم. مفيش خصم = نفس الإجمالي */
+    val net: Double get() = Math.round((total - discount).coerceAtLeast(0.0) * 100.0) / 100.0
 }
+
+/** صلاحية عرض السعر بالأيام من تاريخ إنشائه — شاشة العرض والورقة المطبوعة بيقروا نفس الرقم */
+const val QUOTE_VALID_DAYS = 14
 
 /** جهاز بسيريال: اتباع لمين، اتركب فين، ورجع امتى (كاميرات وأي جهاز بسيريال) */
 @Serializable

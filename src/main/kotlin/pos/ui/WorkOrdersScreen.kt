@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import pos.data.*
 
 /**
@@ -28,6 +29,8 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     var comms by remember { mutableStateOf(false) }
     var schedule by remember { mutableStateOf(false) }
     var collectId by remember { mutableStateOf("") }
+    var more by remember { mutableStateOf(false) }
+    var openId by remember { mutableStateOf("") }
     val all = store.workOrdersLive()
     val late = store.workOrdersLate()
     val shown = when (filter) {
@@ -38,45 +41,67 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     }
     Column(Modifier.fillMaxSize().padding(dp(16))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("أوامر التركيب والشغل", color = Pal.ink, fontSize = fs(28), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Text("أوامر الشغل والتركيب", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.width(dp(10)))
+            Text("كاميرات مراقبة · بند ٣.١٢", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
             Spacer(Modifier.weight(1f))
-            GhostBtn("جدول اليوم", { schedule = true }, Modifier.width(dp(180)), height = 56)
-            Spacer(Modifier.width(dp(10)))
-            GhostBtn("عمولات الفنيين", { comms = true }, Modifier.width(dp(200)), height = 56)
-            Spacer(Modifier.width(dp(10)))
-            GhostBtn("سجل السيريال", { serials = true }, Modifier.width(dp(190)), height = 56)
-            Spacer(Modifier.width(dp(10)))
-            GhostBtn("عروض الأسعار", { quotes = true }, Modifier.width(dp(190)), height = 56)
-            Spacer(Modifier.width(dp(10)))
-            GhostBtn("عقود الصيانة", { contracts = true }, Modifier.width(dp(200)), height = 56)
-            Spacer(Modifier.width(dp(10)))
-            PrimaryBtn("أمر جديد +", { adding = true }, Modifier.width(dp(230)), height = 56)
+            GhostBtn("المزيد ›", { more = true }, Modifier.width(dp(150)), height = 52)
+            Spacer(Modifier.width(dp(8)))
+            PrimaryBtn("أمر شغل جديد +", { adding = true }, Modifier.width(dp(215)), height = 52)
         }
-        Spacer(Modifier.height(dp(4)))
-        Text("كل أمر بفني وميعاد وأعمال مطلوبة. الفني بيسجل وقت الوصول والخروج وتقرير من الموقع، والتسليم جزء من الأمر.",
-            color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-        if (late.isNotEmpty()) {
-            Spacer(Modifier.height(dp(6)))
-            Text("متأخر: " + late.size + " أمر", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-        }
-        Spacer(Modifier.height(dp(12)))
+        Spacer(Modifier.height(dp(6)))
+        // حالات النهاردة: عدّاد لكل حالة، والضغط عليه بيفلتر الجدول
         Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-            Chip("مفتوح (" + all.count { it.open } + ")", filter == "open", { filter = "open" })
-            Chip("متأخر (" + late.size + ")", filter == "late", { filter = "late" })
-            Chip("خلص (" + all.count { !it.open } + ")", filter == "done", { filter = "done" })
-            Chip("الكل (" + all.size + ")", filter == "all", { filter = "all" })
-        }
-        Spacer(Modifier.height(dp(12)))
-        if (shown.isEmpty()) {
-            CardBox(Modifier.fillMaxWidth()) {
-                Text(if (all.isEmpty()) "مفيش أوامر شغل لسه. اضغط «أمر جديد +» واكتب العميل والعنوان والفني والأعمال المطلوبة."
-                     else "مفيش أوامر في القسم ده.",
-                    color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+            Text("حالات النهاردة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+            // الحالات اللي فيها أوامر بس — صفر مش محتاج شريحة، والصف مايتقصّش
+            WORK_ORDER_STATUSES.filter { s0 -> all.any { it.status == s0 } }.forEach { s0 ->
+                Chip(store.workOrderStatusLabel(s0) + " " + all.count { it.status == s0 }, filter == s0,
+                     { filter = if (filter == s0) "all" else s0 })
             }
-        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(12))) {
-            shown.forEach { o -> WorkOrderCard(store, o, user, toast) { collectId = o.id } }
+            if (late.isNotEmpty()) Chip("متأخر " + late.size, filter == "late", { filter = if (filter == "late") "all" else "late" })
+            Chip("الكل " + all.size, filter == "all", { filter = "all" })
+            val techCounts = all.filter { it.open }
+                .groupingBy { if (it.technician.isBlank()) "مش متعيّن" else it.technician }
+                .eachCount().entries.sortedByDescending { it.value }
+            if (techCounts.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                Text("الفنيين: " + techCounts.joinToString(" · ") { it.key + " " + it.value + " أمر" },
+                     color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(dp(6)))
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+            Column(Modifier.fillMaxSize()) {
+                WorkOrderTableHeader()
+                Box(Modifier.fillMaxWidth().height(dp(1)).background(Pal.hair))
+                if (shown.isEmpty()) {
+                    Text(if (all.isEmpty()) "مفيش أوامر شغل لسه. اضغط «أمر شغل جديد +» واكتب العميل والعنوان والفني والأعمال المطلوبة."
+                         else "مفيش أوامر في الحالة دي.",
+                        color = Pal.ink2, fontSize = fs(18), fontFamily = Body, modifier = Modifier.padding(dp(14)))
+                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    shown.forEach { o ->
+                        WorkOrderTableRow(store, o) { openId = o.id }
+                        Box(Modifier.fillMaxWidth().height(dp(1)).background(Pal.hair))
+                    }
+                }
+            }
         }
     }
+    if (openId.isNotBlank()) {
+        val o = all.firstOrNull { it.id == openId }
+        if (o == null) openId = "" else WideAlertDialog(width = 840,
+            onDismissRequest = { openId = "" }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            confirmButton = { TextButton(onClick = { openId = "" }) { Text("إغلاق", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+            dismissButton = {},
+            title = { Text("أمر " + o.no + " · " + workOrderKindLabel(o.kind) + " · " + o.customerName, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = {
+                Column(Modifier.width(dp(780)).heightIn(max = dp(430)).verticalScroll(rememberScrollState())) {
+                    WorkOrderCard(store, o, user, toast) { openId = ""; collectId = o.id }
+                }
+            })
+    }
+    if (more) MoreWorkOrderActions(onClose = { more = false },
+        open = { k -> more = false; when (k) { "contracts" -> contracts = true; "quotes" -> quotes = true; "serials" -> serials = true; "comms" -> comms = true; "schedule" -> schedule = true } })
     if (collectId.isNotBlank()) CollectWorkOrderDialog(store, collectId, user, toast) { collectId = "" }
     if (adding) NewWorkOrderDialog(store, user, toast) { adding = false }
     if (contracts) ContractsDialog(store, user, toast) { contracts = false }
@@ -84,6 +109,75 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (serials) SerialsDialog(store, toast) { serials = false }
     if (comms) TechCommissionsDialog(store) { comms = false }
     if (schedule) TechScheduleDialog(store) { schedule = false }
+}
+
+/** حالات أمر الشغل زي ما هي متخزنة — العرض بس بيتظبط، مفيش حالة جديدة بتتخترع */
+val WORK_ORDER_STATUSES = listOf("new", "scheduled", "onway", "working", "done", "canceled")
+
+private val WO_COLS = listOf(92, 140, 66, 140, 92, 86, 86, 88)
+
+@Composable
+private fun WorkOrderTableHeader() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = dp(12), vertical = dp(7)),
+        horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+        listOf("الأمر", "العميل", "النوع", "الجهاز", "الفني", "الموعد", "الحالة", "إجراء").forEachIndexed { i, t ->
+            Text(t, color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
+                 modifier = Modifier.width(dp(WO_COLS[i])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun WorkOrderTableRow(store: Store, o: WorkOrder, onOpen: () -> Unit) {
+    val dev = if (o.items.isNotEmpty()) o.items.joinToString(" + ") { it.name + " × " + it.qty }
+              else if (o.works.isNotBlank()) o.works else "—"
+    val whenTxt = if (o.dueAt.isBlank()) "—"
+        else (if (o.dueAt.take(10) == today()) "النهاردة " else fmtDate(o.dueAt.take(10)) + " ") + fmtTime(o.dueAt)
+    val action = when (o.status) {
+        "new", "scheduled" -> "بدء"
+        "onway", "working" -> "متابعة"
+        "done" -> "فاتورة"
+        else -> "عرض"
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = dp(12), vertical = dp(3)),
+        horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+        Text("#" + o.no, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body,
+             modifier = Modifier.width(dp(WO_COLS[0])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(o.customerName.ifBlank { "—" }, color = Pal.ink, fontSize = fs(16), fontFamily = Body,
+             modifier = Modifier.width(dp(WO_COLS[1])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(workOrderKindLabel(o.kind), color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+             modifier = Modifier.width(dp(WO_COLS[2])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(dev, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+             modifier = Modifier.width(dp(WO_COLS[3])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (o.technician.isBlank()) "مش متعيّن" else o.technician,
+             color = if (o.technician.isBlank()) Pal.amber else Pal.ink2, fontSize = fs(15), fontFamily = Body,
+             modifier = Modifier.width(dp(WO_COLS[4])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(whenTxt, color = Pal.ink2, fontSize = fs(15), fontFamily = Body,
+             modifier = Modifier.width(dp(WO_COLS[5])), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.width(dp(WO_COLS[6])).clip(RoundedCornerShape(dp(8)))
+            .background(if (o.status == "done") Pal.tealSoft else if (o.status == "canceled") Pal.red.copy(alpha = 0.12f) else Pal.hair)
+            .padding(horizontal = dp(8), vertical = dp(4))) {
+            Text(store.workOrderStatusLabel(o.status), color = Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold,
+                 fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        GhostBtn(action, onOpen, Modifier.width(dp(WO_COLS[7])), height = 36)
+    }
+}
+
+@Composable
+private fun MoreWorkOrderActions(onClose: () -> Unit, open: (String) -> Unit) {
+    WideAlertDialog(width = 640, onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        dismissButton = {},
+        title = { Text("المزيد", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(580)), verticalArrangement = Arrangement.spacedBy(dp(10))) {
+                listOf("schedule" to "جدول اليوم", "comms" to "عمولات الفنيين", "serials" to "سجل السيريال",
+                       "quotes" to "عروض الأسعار", "contracts" to "عقود الصيانة").forEach { (k, t) ->
+                    GhostBtn(t, { open(k) }, Modifier.fillMaxWidth(), height = 56)
+                }
+            }
+        })
 }
 
 fun workOrderKindLabel(k: String): String = when (k) {

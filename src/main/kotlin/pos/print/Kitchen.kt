@@ -20,7 +20,7 @@ object Kitchen {
     private const val W = Receipt.WIDTH_PX
     private const val MARGIN = 22
 
-    fun render(shopName: String, table: Int, lines: List<SaleLine>, now: String = nowStamp()): BufferedImage {
+    fun render(shopName: String, table: Int, lines: List<SaleLine>, note: String = "", now: String = nowStamp()): BufferedImage {
         fun paint(g: Graphics2D): Int {
             g.color = Color.BLACK
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -60,6 +60,23 @@ object Kitchen {
                 put(qty, left, y, Receipt.font(32f, true), 0)
                 y += 40
                 if (l.mods.isNotEmpty()) { put("+ " + l.modsText, right, y, Receipt.font(24f, false), 2); y += 32 }
+            }
+
+            // ملاحظات المطبخ: نص حر واحد على الطلب — بيتطبع بارز قبل الفاصل
+            if (note.isNotBlank()) {
+                y += 6
+                val f = Receipt.font(28f, true)
+                g.font = f
+                val fm = g.fontMetrics
+                var line = ""
+                val out = ArrayList<String>()
+                for (w in note.trim().split(" ")) {
+                    val tryLine = if (line.isEmpty()) w else line + " " + w
+                    if (fm.stringWidth(tryLine) > (right - left)) { if (line.isNotEmpty()) out.add(line); line = w }
+                    else line = tryLine
+                }
+                if (line.isNotEmpty()) out.add(line)
+                out.forEach { ln -> put(ln, right, y, f, 2); y += 34 }
             }
 
             y += 6

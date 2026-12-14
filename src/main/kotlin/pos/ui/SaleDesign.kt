@@ -359,7 +359,7 @@ fun SaleLineRow(
         Column(Modifier.weight(1f)) {
             Text(
                 line.name + nameSuffix, color = Pal.ink, fontSize = fs(18),
-                fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (line.specText.isNotBlank()) Text(line.specText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)

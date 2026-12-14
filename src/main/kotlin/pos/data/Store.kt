@@ -4123,6 +4123,11 @@ class Store(val dir: File = dataDir()) {
     /** مفتاح السطر للمطبخ: نفس الصنف بنفس السعر والوحدة = نفس السطر */
     fun lineKey(l: SaleLine): String = l.itemId + "|" + l.price + "|" + l.unit + "|" + l.mods.joinToString(",") { it.name } + "|" + l.size + "|" + l.color
     /** اللي لسه ما راحش للمطبخ: كل سطر بكميته ناقص اللي اتبعت قبل كده */
+    /** ملاحظات المطبخ على الطلب: نص حر واحد، بيتطبع على تذكرة المطبخ. فاضي = مفيش ملاحظات */
+    fun setTableNote(table: Int, note: String) = mutate { d ->
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(note = note.trim()) else it })
+    }
+
     fun kitchenPending(table: Int): List<SaleLine> {
         val o = orderOf(table) ?: return emptyList()
         return o.lines.mapNotNull { l -> val q = l.qty - (o.sent[lineKey(l)] ?: 0); if (q > 0) l.copy(qty = q) else null }

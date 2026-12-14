@@ -419,7 +419,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     // في القاعة الشريط بياخد ٤٠ بكسل من الشبكة، فالرسالة بتطفو فوق الشاشة بدل الشريط
                     if (stripText.isNotEmpty() && tab != "ps") {
                         Row(
-                            Modifier.fillMaxWidth().height(dp(40)).clickable { if (toast.isNotEmpty()) toast = "" }
+                            // ارتفاع الشريط بيطول مع الرسالة: الرسالة الطويلة كانت بتتقص عند ٤٠ بكسل
+                            Modifier.fillMaxWidth().heightIn(min = dp(40)).clickable { if (toast.isNotEmpty()) toast = "" }
                                 .background(if (toast.isNotEmpty()) (if (toast.startsWith("⚠️")) Color(0xFFD41F2D) else Pal.tealBtn) else Pal.sand)
                                 .padding(horizontal = dp(16)),
                             verticalAlignment = Alignment.CenterVertically

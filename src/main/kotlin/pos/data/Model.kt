@@ -170,7 +170,8 @@ data class SaleLine(
     val total: Double get() = Math.round((((price + mods.sumOf { it.price }) * qty / scale) - discount.coerceAtLeast(0.0)).coerceAtLeast(0.0) * 100.0) / 100.0
     /** مفتاح السطر في السلة: نفس الصنف بنفس الوحدة وبنفس الإضافات = سطر واحد */
     /** المقاس واللون كنص للطباعة: «M / أحمر» */
-    val variantText: String get() = listOf(size, color).filter { it.isNotBlank() }.joinToString(" / ")
+    // المقاس مش بيتكرر لو الاسم نفسه فيه (مقاسات المشروب: «شاي بالنعناع — دبل»)
+    val variantText: String get() = listOf(size, color).filter { it.isNotBlank() && !name.contains(it) }.joinToString(" / ")
     /** نص الذهب: «عيار ٢١ · ٥.٢٥ جم» */
     val goldText: String get() = if (karat <= 0) "" else "عيار " + karat + (if (weightG > 0) " · " + fmtQ(Math.round(weightG * 1000.0).toInt(), 1000) + " جم" else "")
     /** كل مواصفات السطر (مقاس/لون أو عيار/وزن) */
@@ -770,7 +771,8 @@ const val TAKE_FROM = 100
 @Serializable
 data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleLine> = emptyList(), val sent: Map<String, Int> = emptyMap(),
                       val sentAt: String = "",   // آخر مرة الطلب راح للمطبخ (وقت التحضير بيتحسب منه). فاضي = مفيش حاجة عند المطبخ
-                      val billAt: String = "") { // وقت ما الحساب اتطلب/اتطبع على الطاولة. فاضي = الطاولة لسه بتاكل
+                      val billAt: String = "",  // وقت ما الحساب اتطلب/اتطبع على الطاولة. فاضي = الطاولة لسه بتاكل
+                      val note: String = "") {  // ملاحظات للمطبخ: نص حر واحد على الطلب كله (مش على كل سطر) — بيطبع على تذكرة المطبخ
 
     val total: Double get() = lines.sumOf { it.total }
 }

@@ -55,7 +55,7 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
             Text("حالات النهاردة", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
             // الحالات اللي فيها أوامر بس — صفر مش محتاج شريحة، والصف مايتقصّش
             WORK_ORDER_STATUSES.filter { s0 -> all.any { it.status == s0 } }.forEach { s0 ->
-                Chip(store.workOrderStatusLabel(s0) + " " + all.count { it.status == s0 }, filter == s0,
+                Chip(workOrderShortLabel(s0) + " " + all.count { it.status == s0 }, filter == s0,
                      { filter = if (filter == s0) "all" else s0 })
             }
             if (late.isNotEmpty()) Chip("متأخر " + late.size, filter == "late", { filter = if (filter == "late") "all" else "late" })
@@ -114,7 +114,37 @@ fun WorkOrdersScreen(store: Store, user: User, toast: (String) -> Unit) {
 /** حالات أمر الشغل زي ما هي متخزنة — العرض بس بيتظبط، مفيش حالة جديدة بتتخترع */
 val WORK_ORDER_STATUSES = listOf("new", "scheduled", "onway", "working", "done", "canceled")
 
-private val WO_COLS = listOf(92, 140, 66, 140, 92, 86, 86, 88)
+private val WO_COLS = listOf(88, 132, 62, 132, 86, 108, 84, 84)
+
+/** تسمية قصيرة للجدول والشريحة — الحالة المخزنة زي ما هي، ده عرض بس */
+fun workOrderShortLabel(s: String): String = when (s) {
+    "new" -> "جديد"
+    "scheduled" -> "متعيّن"
+    "onway" -> "في الطريق"
+    "working" -> "شغال"
+    "done" -> "خلص"
+    "canceled" -> "ملغي"
+    else -> s
+}
+
+/** موعد قصير يبان كامل في العمود: اليوم 5م · بكرة 10ص · 12 ديسمبر */
+fun workOrderDueShort(dueAt: String): String {
+    if (dueAt.isBlank()) return "—"
+    val d = runCatching { java.time.LocalDate.parse(dueAt.take(10)) }.getOrNull() ?: return "—"
+    val today = java.time.LocalDate.now()
+    val day = when (d) {
+        today -> "اليوم"
+        today.plusDays(1) -> "بكرة"
+        today.minusDays(1) -> "امبارح"
+        else -> fmtDate(dueAt.take(10))
+    }
+    val hm = fmtTime(dueAt)                       // HH:mm أو فاضي
+    val hh = hm.take(2).toIntOrNull() ?: return day
+    val mm = hm.drop(3).take(2)
+    val h12 = if (hh % 12 == 0) 12 else hh % 12
+    val clock = h12.toString() + (if (mm != "00") ":" + mm else "") + (if (hh < 12) "ص" else "م")
+    return day + " " + clock
+}
 
 @Composable
 private fun WorkOrderTableHeader() {
@@ -131,8 +161,7 @@ private fun WorkOrderTableHeader() {
 private fun WorkOrderTableRow(store: Store, o: WorkOrder, onOpen: () -> Unit) {
     val dev = if (o.items.isNotEmpty()) o.items.joinToString(" + ") { it.name + " × " + it.qty }
               else if (o.works.isNotBlank()) o.works else "—"
-    val whenTxt = if (o.dueAt.isBlank()) "—"
-        else (if (o.dueAt.take(10) == today()) "النهاردة " else fmtDate(o.dueAt.take(10)) + " ") + fmtTime(o.dueAt)
+    val whenTxt = workOrderDueShort(o.dueAt)
     val action = when (o.status) {
         "new", "scheduled" -> "بدء"
         "onway", "working" -> "متابعة"
@@ -157,7 +186,7 @@ private fun WorkOrderTableRow(store: Store, o: WorkOrder, onOpen: () -> Unit) {
         Box(Modifier.width(dp(WO_COLS[6])).clip(RoundedCornerShape(dp(8)))
             .background(if (o.status == "done") Pal.tealSoft else if (o.status == "canceled") Pal.red.copy(alpha = 0.12f) else Pal.hair)
             .padding(horizontal = dp(8), vertical = dp(4))) {
-            Text(store.workOrderStatusLabel(o.status), color = Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold,
+            Text(workOrderShortLabel(o.status), color = Pal.ink, fontSize = fs(14), fontWeight = FontWeight.Bold,
                  fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         GhostBtn(action, onOpen, Modifier.width(dp(WO_COLS[7])), height = 36)

@@ -450,7 +450,18 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "contracts" -> ContractsScreen(store, user) { toast = it }
                         "quotes" -> QuotesScreen(store, user) { toast = it }
                         "dayschedule" -> DayScheduleScreen(store, user) { toast = it }
-                        "hall" -> if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") HallScreen(store, user) { toast = it } else SaleEntry(store, cart, user) { toast = it }
+                        "hall" -> if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") HallScreen(store, user, { toast = it }) { t ->
+                            // كارت الطاولة في الصالة بيفتح الشيك بنفس مسار شاشة الطاولات بالظبط
+                            if (cart.isNotEmpty() && TableState.active != t) toast = "في فاتورة مفتوحة، خلصها أو امسحها الأول"
+                            else {
+                                val o = store.orderOf(t)
+                                cart.clear(); if (o != null) cart.addAll(o.lines)
+                                TableState.active = t; TableState.onTables = false
+                                TableState.attachBookingDeposit(store, t)
+                                if (TableState.bookingDeposit > 0.004) toast = "عربون حجز الطاولة " + pos.data.money(TableState.bookingDeposit) + " ج.م هيتخصم من الفاتورة"
+                                tab = "sale"
+                            }
+                        } else SaleEntry(store, cart, user) { toast = it }
                         "shifts" -> if (user.allows("reports")) ShiftsScreen(store, user)
                         "testing" -> if (spare) TestingScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "van" -> if (user.allows("stock")) VanScreen(store, user) { toast = it }

@@ -39,10 +39,11 @@ object HallState {
 }
 
 @Composable
-fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
+fun HallScreen(store: Store, user: User, toast: (String) -> Unit, onOpenTable: (Int) -> Unit) {
     var bookOpen by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf("") }        // "" | move | merge
     var source by remember { mutableStateOf(0) }       // الطاولة اللي بتتنقل/بتتضم
+    var cardBooking by remember { mutableStateOf<TableBooking?>(null) }  // كارت محجوز اتفتح: وصل ولا إلغاء
     if (bookOpen) BookingDialog(store, user, toast) { bookOpen = false }
 
     val n = store.tablesN()
@@ -86,7 +87,14 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
                     (1..n).toList().chunked(cols).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                            row.forEach { t -> TableCard(t, store, orders.firstOrNull { it.table == t }, bookings.firstOrNull { it.table == t }, Modifier.weight(1f), wide) }
+                            row.forEach { t ->
+                                val o = orders.firstOrNull { it.table == t }
+                                val b = bookings.firstOrNull { it.table == t }
+                                TableCard(t, store, o, b, Modifier.weight(1f), wide) {
+                                    // مشغولة/في الحساب → فاتورتها · فاضية → شيك جديد · محجوزة → الحجز
+                                    if (o != null || b == null) onOpenTable(t) else cardBooking = b
+                                }
+                            }
                             repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
@@ -102,7 +110,7 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
                         HallDot(HallState.BUSY); HallDot(HallState.IN_ACCOUNT); HallDot(HallState.RESERVED); HallDot(HallState.FREE)
                     }
                     Spacer(Modifier.height(dp(4)))
-                    Text(n.toString() + " طاولة = " + busy + " مشغولة + " + acc + " في الحساب + " + res + " محجوزة + " + free + " فاضية · الفاضي بس هو اللي بيتفتح عليه شيك جديد",
+                    Text(n.toString() + " طاولة = " + busy + " مشغولة + " + acc + " في الحساب + " + res + " محجوزة + " + free + " فاضية · دوس على الطاولة: المشغولة تفتح فاتورتها، والفاضية شيك جديد، والمحجوزة حجزها",
                         color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 2)
                 }
             }
@@ -126,6 +134,52 @@ fun HallScreen(store: Store, user: User, toast: (String) -> Unit) {
         onClose = { pick = ""; source = 0 },
         onDone = { msg -> pick = ""; source = 0; toast(msg) }
     )
+
+    cardBooking?.let { b ->
+        HallCardBookingDialog(store, b, user, toast,
+            onClose = { cardBooking = null },
+            onOpen = { t -> cardBooking = null; onOpenTable(t) })
+    }
+}
+
+/** كارت طاولة محجوزة: «وصل» يفتح الفاتورة، «إلغاء الحجز» بيسأل على السبب (إلزامي زي شاشة الحجوزات) */
+@Composable
+private fun HallCardBookingDialog(store: Store, b: TableBooking, user: User, toast: (String) -> Unit,
+                                  onClose: () -> Unit, onOpen: (Int) -> Unit) {
+    var cancelAsk by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf("") }
+    val rest = Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
+    WideAlertDialog(width = 620,
+        onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
+        title = { Text("طاولة " + b.table + " · " + b.time + " · " + (if (b.name.isBlank()) "—" else b.name), fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(560)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text((if (b.guests > 0) b.guests.toString() + " ضيف" else "عدد الضيوف مش متسجل") +
+                     (if (b.note.isNotBlank()) " · " + b.note else "") +
+                     (if (rest > 0.004) " · عربون " + pos.data.money(rest) + " ج.م" else ""),
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 2)
+                if (!cancelAsk) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        PrimaryBtn("وصل — افتح الفاتورة", {
+                            val t = store.arriveTableBooking(b.id)
+                            if (t > 0) { toast("العميل وصل — طاولة $t"); onOpen(t) } else toast("الحجز مش في حالة «محجوز»")
+                        }, Modifier.width(dp(300)), height = 54)
+                        GhostBtn("إلغاء الحجز", { cancelAsk = true }, Modifier.width(dp(180)), height = 54)
+                    }
+                } else {
+                    BigField(reason, { v -> reason = v.take(60) }, "سبب الإلغاء (إلزامي)", Modifier.fillMaxWidth(), height = 54)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                        GhostBtn("تأكيد الإلغاء", {
+                            val e = store.cancelTableBooking(b.id, reason, user)
+                            if (e == null) { toast("الحجز اتلغى"); onClose() } else toast(e)
+                        }, Modifier.width(dp(200)), height = 50, enabled = reason.isNotBlank())
+                        GhostBtn("رجوع", { cancelAsk = false }, Modifier.width(dp(120)), height = 50)
+                    }
+                }
+            }
+        })
 }
 
 @Composable
@@ -146,7 +200,7 @@ private fun HallDot(k: String) {
 }
 
 @Composable
-private fun TableCard(t: Int, store: Store, o: TableOrder?, b: TableBooking?, modifier: Modifier, wide: Boolean) {
+private fun TableCard(t: Int, store: Store, o: TableOrder?, b: TableBooking?, modifier: Modifier, wide: Boolean, onClick: () -> Unit) {
     val state = HallState.of(o != null, b != null, o?.billAt?.isNotBlank() == true)
     val onAccent = state == HallState.BUSY || state == HallState.IN_ACCOUNT
     val bg = when (state) { HallState.BUSY -> Pal.tealBtn; HallState.IN_ACCOUNT -> Pal.amberBtn; HallState.RESERVED -> Pal.amberSoft; else -> Pal.white }
@@ -159,6 +213,7 @@ private fun TableCard(t: Int, store: Store, o: TableOrder?, b: TableBooking?, mo
     }
     val amount = when (state) { HallState.BUSY, HallState.IN_ACCOUNT -> money(o?.total ?: 0.0) + " ج.م"; else -> "—" }
     Column(modifier.height(dp(if (wide) 96 else 88)).clip(RoundedCornerShape(dp(14))).background(bg)
+        .clickable(onClick = onClick)
         .border(BorderStroke(dp(1.4f), Pal.hair), RoundedCornerShape(dp(14))).padding(horizontal = dp(10), vertical = dp(6)),
         verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {

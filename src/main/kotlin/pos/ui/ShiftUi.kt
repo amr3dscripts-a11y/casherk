@@ -93,6 +93,33 @@ private fun Line(label: String, value: String, bold: Boolean = false, color: and
     }
 }
 
+/** إجمالي المبيعات كل الطرق — أهم سطر بعد المتوقع في الدرج، بيقعد فوق */
+@Composable
+private fun XSalesTotal(store: Store, start: String, end: String) {
+    val xs = store.xSales(start, end)
+    Line("إجمالي المبيعات (كل الطرق)", "${money(xs.totalSales)} ج.م", bold = true)
+}
+
+/** تفصيل المبيعات: كل طريقة بمبلغها وعدد فواتيرها، الآجل، المرتجعات، الخصومات — قراءة بس */
+@Composable
+private fun XSalesDetail(store: Store, start: String, end: String) {
+    val xs = store.xSales(start, end)
+    fun cnt(n: Int) = when {
+        n == 1 -> "فاتورة واحدة"
+        n == 2 -> "فاتورتين"
+        n <= 10 -> "$n فواتير"
+        else -> "$n فاتورة"
+    }
+    Text("تفصيل المبيعات", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+    xs.methods.filter { it.count > 0 || it.total > 0.004 }.forEach { mt ->
+        Line("مبيعات ${Pay.label(mt.method)}", "${money(mt.total)} ج.م · ${cnt(mt.count)}", color = Pal.ink2)
+    }
+    if (xs.creditCount > 0) Line("آجل على العملاء", "${money(xs.creditAmount)} ج.م · ${cnt(xs.creditCount)}", color = Pal.ink2)
+    if (xs.returnsCount > 0) Line("مرتجعات", "${money(xs.returnsTotal)} ج.م · ${cnt(xs.returnsCount)}", color = Pal.red)
+    if (xs.discounts > 0.004) Line("خصومات", "${money(xs.discounts)} ج.م", color = Pal.amber)
+    if (xs.deliveryTotal > 0.004) Text("منها ${money(xs.deliveryTotal)} ج.م توصيل للمندوب — مش من مبيعات المحل", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+}
+
 /** إنهاء الشيفت: ملخص + عدّ الكاش، وبعدها ملخص الفرق وتسجيل خروج */
 @Composable
 fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
@@ -182,10 +209,7 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
         text = {
             ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(470)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
                 Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " · الشيفت لسه مفتوح — ده تقرير نص الوردية (X)، مفيش أي تقفيل") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                (f.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
-                // السلات المعلقة: بتظهر في التقرير كقراءة بس — مالهاش دخل بالتقفيل
-                val heldNow = store.heldInvoices()
-                if (heldNow.isNotEmpty()) Line("سلات معلقة (مش في التقفيل)", "${money(heldNow.sumOf { it.total })} ج.م · ${heldNow.size} سلة", color = Pal.amber)
+                XSalesTotal(store, sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs)
                 HLine()
                 Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
                 if (sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -201,6 +225,11 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
                 Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
                 val pend = store.pendingChangeCarries().sumOf { it.amount }
                 if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                HLine()
+                XSalesDetail(store, sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs)
+                // السلات المعلقة: بتظهر في التقرير كقراءة بس — مالهاش دخل بالتقفيل
+                val heldNow = store.heldInvoices()
+                if (heldNow.isNotEmpty()) Line("سلات معلقة (مش في التقفيل)", "${money(heldNow.sumOf { it.total })} ج.م · ${heldNow.size} سلة", color = Pal.amber)
                 if (sh.auto) Text("اتقفلت من غير جرد — مفيش عدّ فعلي يتقارن.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 else if (sh.closed) {
                     if (sh.closedBy.isNotBlank()) Text("اتقفلت بواسطة المدير ${sh.closedBy}", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

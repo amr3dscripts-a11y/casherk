@@ -6458,6 +6458,36 @@ class Store(val dir: File = dataDir()) {
     /** سجل السلات المعلقة — الأحدث الأول */
     fun cartLogAll(): List<CartLogRow> = db.cartLog.sortedByDescending { it.id }
 
+    /**
+     * أرقام تقرير نص الوردية (X) الإضافية — قراءة بس ومابتتخزنش ومابتدخلش التقفيل:
+     * إجمالي المبيعات كل الطرق، كل طريقة بعدد فواتيرها ومبلغها، الآجل، المرتجعات، الخصومات.
+     */
+    fun xSales(start: String, end: String = nowStamp()): XSales {
+        fun inW(ts: String) = ts.isNotBlank() && ts >= start && ts <= end
+        fun r2(v: Double) = Math.round(v * 100.0) / 100.0
+        val sales = db.invoices.filter { it.status == "sale" && inW(it.ts) }
+        val on = enabledMethods()
+        val methods = Pay.all
+            .filter { m -> on.contains(m) || sales.any { s0 -> s0.viaMethod(m) > 0.004 } }
+            .map { m ->
+                val invs = sales.filter { s0 -> s0.viaMethod(m) > 0.004 }
+                MethodTotal(m, invs.size, r2(invs.sumOf { s0 -> s0.viaMethod(m) }), r2(invs.sumOf { s0 -> s0.commVia(m) }))
+            }
+        val creditInvs = sales.filter { it.onCredit > 0.004 }
+        val rets = db.returns.filter { inW(it.ts) && !it.failedDelivery && it.refund > 0.004 }
+        return XSales(
+            totalSales = r2(sales.sumOf { it.total }),
+            invoiceCount = sales.size,
+            methods = methods,
+            creditAmount = r2(creditInvs.sumOf { it.onCredit }),
+            creditCount = creditInvs.size,
+            returnsCount = rets.size,
+            returnsTotal = r2(rets.sumOf { it.refund }),
+            discounts = r2(sales.sumOf { it.discount + it.lines.sumOf { l -> l.discount } }),
+            deliveryTotal = r2(sales.filter { it.delivery }.sumOf { it.deliveryFee })
+        )
+    }
+
     // ---------- سجل العمليات ----------
     fun txnsOf(date: String = reportDay()): List<Txn> = db.txns.filter { dayKey(it.workDay, it.ts.take(10)) == date }
 

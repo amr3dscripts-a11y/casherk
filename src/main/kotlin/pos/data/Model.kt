@@ -1438,6 +1438,20 @@ data class PayPart(
 
 data class MethodTotal(val method: String, val count: Int, val total: Double, val commission: Double = 0.0)
 
+/** ملخص مبيعات تقرير X — محسوب لحظيًا، مش متخزن في ملف المحل */
+data class XSales(
+    val totalSales: Double = 0.0,
+    val invoiceCount: Int = 0,
+    val methods: List<MethodTotal> = emptyList(),
+    val creditAmount: Double = 0.0,
+    val creditCount: Int = 0,
+    val returnsCount: Int = 0,
+    val returnsTotal: Double = 0.0,
+    val discounts: Double = 0.0,
+    val deliveryTotal: Double = 0.0
+)
+
+
 /** حساب موظف واحد في اليوم */
 data class SellerTotal(
     val name: String,

@@ -369,7 +369,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     val dsVal = dsRows.sumOf { it.value }
                     val dsOver = (dsCfg.deadStockCountAlert > 0 && dsRows.size >= dsCfg.deadStockCountAlert) ||
                         (dsCfg.deadStockValueAlert > 0 && dsVal >= dsCfg.deadStockValueAlert)
-                    if (dsOver && dsCfg.deadStockAlertDate != pos.data.today() && tab != "ps") {
+                    // الشاشة القصيرة: بندل واحد بس — تنبيه النسخة. الراكد مكانه «الملخص» مش شاشة البيع
+                    if (dsOver && dsCfg.deadStockAlertDate != pos.data.today() && tab != "ps" && winHeightDp() >= 700.0) {
                         val dsBig = dsRows.maxByOrNull { it.value }
                         // فوق ١٫١: تنبيه الراكد سطر واحد — مش بلوك بياكل مساحة البلاطات
                         // سطر واحد كمان على الشاشة القصيرة: التنبيه ماياكلش مساحة الفاتورة
@@ -413,7 +414,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         }
                     }
                     // مشكلة الطابعة مكانها الإعدادات أو شاشة الطباعة — مش فوق شبكة الأجهزة في القاعة
-                    val stripText = if (toast.isNotEmpty()) toast else (if (tab == "ps") "" else (prnProblem ?: ""))
+                    // الشاشة القصيرة: مشكلة الطابعة مكانها الإعدادات — الشريط بياخد ٤٠ بكسل من البلاطات
+                    val stripText = if (toast.isNotEmpty()) toast else (if (tab == "ps" || winHeightDp() < 700.0) "" else (prnProblem ?: ""))
                     // في القاعة الشريط بياخد ٤٠ بكسل من الشبكة، فالرسالة بتطفو فوق الشاشة بدل الشريط
                     if (stripText.isNotEmpty() && tab != "ps") {
                         Row(

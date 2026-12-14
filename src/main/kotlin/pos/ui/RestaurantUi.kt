@@ -153,13 +153,14 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
     var pick by remember { mutableStateOf("") }   // "" | move | merge
     var splitOpen by remember { mutableStateOf(false) }
     var confirmMove by remember { mutableStateOf(0) }   // نقل على طاولة مشغولة: رقم الطاولة اللي مستنية تأكيد
+    var srcOpen by remember { mutableStateOf(false) }    // ديالوج مصدر الطلب (صالة/سفري/دليفري/تطبيق)
     Row(Modifier.fillMaxWidth().padding(horizontal = dp(10), vertical = dp(8)), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
         GhostBtn("الطاولات", {
             if (t > 0) store.saveTableOrder(t, cart.toList())
             TableState.active = 0
             if (t > 0) cart.clear()
             TableState.onTables = true
-        }, Modifier.width(dp(132)), height = 52)
+        }, Modifier.width(dp(118)), height = 52)
         if (t > 0) {
             GhostBtn("نقل", { pick = "move" }, Modifier.width(dp(96)), height = 52)
             GhostBtn("ضم", { pick = "merge" }, Modifier.width(dp(96)), height = 52, enabled = store.db.tableOrders.any { it.table != t })
@@ -186,16 +187,27 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                         toast("راحت للمطبخ: " + pending.size + " سطر")
                     }
                 }
-            }, Modifier.width(dp(118)), height = 52)
+            }, Modifier.width(dp(104)), height = 52)
         }
+        // مصدر الطلب: كنترول واحد مضغوط في نفس صف الأدوات — الوظيفة زي ما هي، والسطر الكامل بيروح للبلاطات
+        if (t > 0) GhostBtn(OrderSource.label(OrderSource.current) + " ▾", { srcOpen = true }, Modifier.width(dp(104)), height = 52)
         Spacer(Modifier.weight(1f))
-        Text(if (t >= TableState.TAKE) TableState.label(t) else if (t > 0) "طاولة $t" else "", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Text(if (t >= TableState.TAKE) TableState.label(t) else if (t > 0) "طاولة $t" else "", color = Pal.tealDeep, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(min = dp(96)))
     }
-    // مصدر الطلب: صالة/سفري/دليفري/تطبيق — بيتسجل على الفاتورة اللي بتتقفل من هنا
-    if (t > 0) Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-        Text("مصدر الطلب:", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-        OrderSource.all.forEach { (k, nm) -> Chip(nm, OrderSource.current == k, { OrderSource.current = k }) }
-    }
+    if (srcOpen && t > 0) WideAlertDialog(width = 520,
+        onDismissRequest = { srcOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { srcOpen = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("مصدر الطلب", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(460)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                Text("بيتسجل على الفاتورة وبيطبع عليها وبيبان في التقارير.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                OrderSource.all.forEach { (k, nm) ->
+                    GhostBtn(nm + if (OrderSource.current == k) " ✓" else "", { OrderSource.current = k; srcOpen = false },
+                        Modifier.fillMaxWidth(), height = 54)
+                }
+            }
+        })
     if (splitOpen && t > 0) {
         SplitDialog(store, cart, t, user, toast) { splitOpen = false }
     }

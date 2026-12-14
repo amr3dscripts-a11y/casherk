@@ -63,6 +63,8 @@ data class Item(
     // مقاسات المشروب (مطاعم وكافيهات): اسم + سعر بس. مفيش باركود ولا رصيد للمقاس — الرصيد بيفضل على الصنف.
     // فاضي = نفس السلوك القديم بالحرف: الصنف بيتفتح على طول بسعره
     val sizes: List<SizePrice> = emptyList(),
+    // محطة تحضير الصنف (مطاعم وكافيهات): "" = مطبخ، "bar" = بار. فاضي = نفس السلوك القديم (كله مطبخ)
+    val station: String = "",
     val addedAt: String = "",                 // تاريخ إضافته للمحل (فاضي = صنف قديم قبل التحديث). بيحمي تقرير الراكد من إنه يعلّم الأصناف الجديدة
     val variants: List<Variant> = emptyList(), // مصفوفة المقاسات والألوان (ملابس/أحذية). qty بيفضل مجموع الخلايا
     val karat: Int = 0,                       // عيار الذهب (0 = مش ذهب) | 18 | 21 | 24
@@ -772,7 +774,9 @@ const val TAKE_FROM = 100
 data class TableOrder(val table: Int, val ts: String = "", val lines: List<SaleLine> = emptyList(), val sent: Map<String, Int> = emptyMap(),
                       val sentAt: String = "",   // آخر مرة الطلب راح للمطبخ (وقت التحضير بيتحسب منه). فاضي = مفيش حاجة عند المطبخ
                       val billAt: String = "",  // وقت ما الحساب اتطلب/اتطبع على الطاولة. فاضي = الطاولة لسه بتاكل
-                      val note: String = "") {  // ملاحظات للمطبخ: نص حر واحد على الطلب كله (مش على كل سطر) — بيطبع على تذكرة المطبخ
+                      val note: String = "",  // ملاحظات للمطبخ: نص حر واحد على الطلب كله (مش على كل سطر) — بيطبع على تذكرة المطبخ
+                      // محطات التكت (شاشة المطبخ): بدء التحضير / جاهز / اتقدم للويتر. فاضي = لسه في الحالة اللي قبله
+                      val startedAt: String = "", val readyAt: String = "", val servedAt: String = "") {
 
     val total: Double get() = lines.sumOf { it.total }
 }

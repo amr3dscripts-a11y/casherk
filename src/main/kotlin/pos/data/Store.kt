@@ -4141,6 +4141,38 @@ class Store(val dir: File = dataDir()) {
     }
     /** الطلبات اللي عند المطبخ دلوقتي: اللي اتبعت ومحدش قال خلص */
     fun kitchenTickets(): List<TableOrder> = db.tableOrders.filter { it.sentAt.isNotBlank() && it.lines.isNotEmpty() }.sortedBy { it.sentAt }
+
+    /** محطة الصنف: فاضي = مطبخ، "bar" = بار (شاشة المطبخ بتحط كل تكت في محطته) */
+    fun stationOf(itemId: String): String = db.items.firstOrNull { it.id == itemId }?.station ?: ""
+
+    /** محطة الصنف بتتحفظ من شاشة الأصناف. "" = مطبخ، "bar" = بار */
+    fun setItemStation(itemId: String, station: String): String? {
+        beginWrite()?.let { return it }
+        if (db.items.none { it.id == itemId }) return "الصنف مش موجود"
+        val v = if (station == "bar") "bar" else ""
+        mutate { d -> d.copy(items = d.items.map { if (it.id == itemId) it.copy(station = v) else it }) }
+        return writeFailed()
+    }
+
+    /** شاشة المطبخ: التكتات اللي لسه ما اتقدمتش للويتر (اتقدم = بيقفل ويخرج من الشاشة) */
+    fun kitchenBoard(): List<TableOrder> = kitchenTickets().filter { it.servedAt.isBlank() }
+
+    /** تكتات محطة معينة: التكت بيتحسب على المحطة لو فيه سطر واحد منها على الأقل */
+    fun kitchenBoardByStation(station: String): List<TableOrder> {
+        val st = if (station == "bar") "bar" else ""
+        return kitchenBoard().filter { o -> o.lines.any { stationOf(it.itemId) == st } }
+    }
+
+    fun markTicketStarted(table: Int) = mutate { d ->
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table && it.startedAt.isBlank()) it.copy(startedAt = nowStamp()) else it })
+    }
+    fun markTicketReady(table: Int) = mutate { d ->
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(readyAt = nowStamp()) else it })
+    }
+    /** الويتر استلم التكت: بيقفل ويخرج من شاشة المطبخ، والطلب بيفضل مفتوح على الطاولة */
+    fun markTicketServed(table: Int) = mutate { d ->
+        d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(servedAt = nowStamp()) else it })
+    }
     /** المطبخ خلّص الطلب: يتشال من شاشة المطبخ والطلب يفضل مفتوح على الطاولة */
     fun kitchenDone(table: Int) = mutate { d ->
         d.copy(tableOrders = d.tableOrders.map { if (it.table == table) it.copy(sent = emptyMap(), sentAt = "") else it })

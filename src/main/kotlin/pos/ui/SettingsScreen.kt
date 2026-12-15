@@ -46,6 +46,10 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     // بوابة المدير للتصدير والاستيراد: (عنوان العملية) + اللي هيتنفذ بالكود
     var gateAsk by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
     var gatePin by remember { mutableStateOf("") }
+    // «نسبة الخدمة» بقت من هنا: إعداد مش تاب يومي (قرار أمر ١٥/١٢)
+    var svcOpen by remember { mutableStateOf(false) }
+
+    if (svcOpen) { ServicePctScreen(store, me, toast) { svcOpen = false }; return }
 
     fun checkNow(manual: Boolean) {
         if (updateChecking) return
@@ -143,6 +147,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 var sp by remember { mutableStateOf(s.servicePct.takeIf { it > 0 }?.let { v -> if (v == Math.floor(v)) v.toInt().toString() else v.toString() } ?: "") }
                 BigField(sp, { sp = it.filter { c -> c.isDigit() || c == '.' }.take(5); store.updateSettings { st -> st.copy(servicePct = (sp.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) } }, "النسبة %", Modifier.width(dp(200)), height = 58, keyboardNumbers = true)
                 if (!s.serviceOn) Text("المفتاح مقفول — النسبة محفوظة بس مش بتتحسب ولا بتظهر في أي فاتورة.", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                GhostBtn("فتح شاشة نسبة الخدمة", { svcOpen = true }, Modifier.width(dp(280)), height = 52)
                 Spacer(Modifier.height(dp(14)))
                 Text("عدد الطاولات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(6)))
@@ -832,7 +838,7 @@ private fun UserDialog(store: Store, user: User?, canEditApproval: Boolean, onDi
             apPin.isNotBlank() -> apPin
             else -> user?.approvalPin ?: ""
         }
-        store.upsertUser(User(id = id, name = n, role = role, perms = user?.perms ?: emptyList(), pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk, approvalPin = apNew))
+        store.upsertUser(User(id = id, name = n, role = role, perms = user?.perms ?: if (role == "employee") listOf("invoices") else emptyList(), pin = if (keepPin) user!!.pin else pin, username = un, canReceive = role != "manager" && pRecv, canSupReturn = role != "manager" && pSup, canCustReturn = role == "manager" || pCust, canExpense = role != "manager" && pExp, canStocktake = role != "manager" && pStk, approvalPin = apNew))
         onSaved(n)
     }
 

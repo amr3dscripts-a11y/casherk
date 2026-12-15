@@ -205,10 +205,10 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
 @Composable
 private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
     // محل بلايستيشن: القاعة هي الصفحة الرئيسية، مش البيع
-    // المدير بيدخل على سجل الحضور لما يكون فيه حركة النهاردة (قاعدة أمر: الحضور تلقائي والمدير بيشوفه أول ما يدخل)
+    // الافتتاح على «البيع» لكل الأنواع — «الحضور» بيتفتح من القائمة بس
+    // (قرار أمر ١٥/١٢: التطبيق مايفتحش على شاشة الحضور حتى لو فيه حركة النهاردة)
     var tab by remember { mutableStateOf(
-        if (store.db.users.firstOrNull { it.id == userId }?.role == "manager" && store.attOfDay().isNotEmpty()) "attendance"
-        else if (pos.data.BusinessTypes.effective(store.db.settings) == "play") "ps" else "sale"
+        if (pos.data.BusinessTypes.effective(store.db.settings) == "play") "ps" else "sale"
     ) }
     val user = store.db.users.firstOrNull { it.id == userId }
     if (user == null) { LaunchedEffect(Unit) { onLogout() }; return }

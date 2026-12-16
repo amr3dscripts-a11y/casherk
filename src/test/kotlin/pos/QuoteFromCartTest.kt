@@ -49,7 +49,8 @@ class QuoteFromCartTest {
         )!!
         val img = pos.print.QuotePrint.sheet(q, "أسواق الخير", nowStamp(), true)
         assertTrue(img.width > 300 && img.height > 300, "الورقة لازم تترسم بحجم معقول: ${img.width}x${img.height}")
-        val out = java.io.File("/tmp/quote_sheet.png")
+        // مسار الملف تحت مجلد التمبوري بتاع النظام — مفيش /tmp على ويندوز فالـCI كان بيفشل هنا
+        val out = java.io.File(System.getProperty("java.io.tmpdir"), "quote_sheet.png")
         javax.imageio.ImageIO.write(img, "png", out)
         assertTrue(out.length() > 1000, "ملف الصورة اتكتب")
     }

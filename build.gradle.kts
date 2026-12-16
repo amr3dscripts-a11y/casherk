@@ -7,7 +7,7 @@ plugins {
     kotlin("plugin.serialization") version "2.0.21"
 }
 
-// رقم الإصدار يجي من الـ CI: gradle packageExe -PappVersion=1.0.7
+// رقم الإصدار مصدره gradle.properties (appVersion). الـCI بيقراه ومش بيكتب رقم من عنده
 val appVersion: String = (findProperty("appVersion") as String?) ?: "0.0.0-dev"
 
 group = "pos"
@@ -52,7 +52,7 @@ val genVersion = tasks.register("genVersion") {
 }
 tasks.matching { it.name.startsWith("compileKotlin") }.configureEach { dependsOn(genVersion) }
 // رقم الإصدار مصدر واحد: الـ CI هو اللي بيديه. أي بناء للتوزيع من غيره بيفشل بدل ما يطلع برقم غلط
-val requireVersion = { if (findProperty("appVersion") == null) throw GradleException("لازم -PappVersion: رقم الإصدار بيجي من الـ CI (1.0.<run number>)") }
+val requireVersion = { if (findProperty("appVersion") == null) throw GradleException("appVersion مش موجود في gradle.properties — الرقم مصدره الوحيد الملف ده") }
 tasks.matching { it.name.startsWith("package") || it.name.startsWith("createRelease") }.configureEach { doFirst { requireVersion() } }
 // في نسخة الاختبار بنشيل نسخة العميل الفاضية، وفي نسخة العميل بنشيل نسخة الاختبار
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {

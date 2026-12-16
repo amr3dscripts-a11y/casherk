@@ -53,6 +53,16 @@ jobs:
             Write-Host "Google client added"
           } else { Write-Host "No Google secrets set, skipping" }
 
+      - name: Read app version from gradle.properties
+        shell: pwsh
+        run: |
+          $line = Get-Content gradle.properties | Where-Object { $_ -match '^\s*appVersion\s*=' } | Select-Object -First 1
+          if (-not $line) { Write-Error "appVersion مش موجود في gradle.properties"; exit 1 }
+          $v = ($line -split '=', 2)[1].Trim()
+          if (-not $v) { Write-Error "appVersion فاضي في gradle.properties"; exit 1 }
+          "APPVER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "APPVER=$v"
+
       - name: Build flags
         id: flags
         shell: pwsh
@@ -61,10 +71,10 @@ jobs:
           else { "EXTRA=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
 
       - name: Run tests
-        run: gradle test --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+        run: gradle test --no-daemon $env:EXTRA
 
       - name: Build EXE installer
-        run: gradle packageExe --no-daemon "-PappVersion=1.0.${{ github.run_number }}" $env:EXTRA
+        run: gradle packageExe --no-daemon $env:EXTRA
 
       # نسخة الاختبار بتتحط كـrelease asset على الريبو **الخاص** نفسه.
       # السبب: حصة الـActions artifacts في الحساب مليانة، ومساحة الـrelease assets منفصلة.
@@ -103,7 +113,6 @@ jobs:
         env:
           REL: ${{ secrets.RELEASE_TOKEN }}
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          VER: 1.0.${{ github.run_number }}
         run: |
           if (-not $env:REL) { Write-Host "RELEASE_TOKEN secret not set, skipping publish"; exit 0 }
           $exe = Get-ChildItem build/compose/binaries/main/exe -Filter *.exe | Select-Object -First 1
@@ -112,8 +121,8 @@ jobs:
           cmd /c "git log -1 --pretty=%B > rel-notes.txt"
           $notes = (Get-Content -Raw -Encoding UTF8 rel-notes.txt).Trim()
           git clone https://x-access-token:$env:REL@github.com/amr3dscripts-a11y/casherk-releases.git rel
-          gh release create "v$env:VER" $exe.FullName --repo amr3dscripts-a11y/casherk-releases --title "Odycash $env:VER" --notes "$notes" --latest
-          @{ version = ${{ github.run_number }}; url = "https://github.com/amr3dscripts-a11y/casherk-releases/releases/download/v$env:VER/$($exe.Name)"; sha256 = $sha; size = $size; notes = $notes } | ConvertTo-Json | Set-Content rel\latest.json -Encoding UTF8
+          gh release create "v$env:APPVER" $exe.FullName --repo amr3dscripts-a11y/casherk-releases --title "Odycash $env:APPVER" --notes "$notes" --latest
+          @{ version = ${{ github.run_number }}; url = "https://github.com/amr3dscripts-a11y/casherk-releases/releases/download/v$env:APPVER/$($exe.Name)"; sha256 = $sha; size = $size; notes = $notes } | ConvertTo-Json | Set-Content rel\latest.json -Encoding UTF8
           cd rel
           git config user.email "ci@casherk.local"; git config user.name "casherk-ci"
-          git add latest.json; git commit -m "v$env:VER" -q; git push -q
+          git add latest.json; git commit -m "v$env:APPVER" -q; git push -q

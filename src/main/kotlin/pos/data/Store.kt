@@ -708,7 +708,7 @@ class Store(val dir: File = dataDir()) {
             return false
         }
         synchronized(lock) {
-            val next = f(db)
+            val next = endTillException(f(db))
             db = next
             save(next)
         }
@@ -716,6 +716,16 @@ class Store(val dir: File = dataDir()) {
         lastWriteOk = saveError.isEmpty()
         if (!lastWriteOk) writeBlocked = true
         return lastWriteOk
+    }
+
+    /**
+     * استثناء «اتعمل من الكاشير» (tillCreated) بيخلص نهائيًا أول ما يبقى للصنف رصيد حقيقي —
+     * استلام بضاعة أو جرد أو تعديل كمية. العلامة بتتشال من الصنف نفسه مش بتتحسب وقت الفحص،
+     * عشان لو رصيده رجع صفر تاني يخضع لقواعد المخزون العادية وتظهر عليه «خلص».
+     */
+    private fun endTillException(d: Db): Db {
+        if (d.items.none { it.tillCreated && it.qty > 0 }) return d
+        return d.copy(items = d.items.map { if (it.tillCreated && it.qty > 0) it.copy(tillCreated = false) else it })
     }
 
     // ---------- مستخدمين وعروض ----------

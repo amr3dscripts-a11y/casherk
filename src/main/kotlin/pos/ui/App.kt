@@ -267,11 +267,17 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
     val ownedSections = pos.data.BusinessTypes.sectionsOf(store.db.settings)
     val ownedGroups = groups.map { (g, items) -> g to items.filter { it.first in ownedSections } }.filter { it.second.isNotEmpty() }
     val tabs = ownedGroups.flatMap { it.second }
-    if (tabs.none { it.first == tab }) tab = "sale"
+    // تاب المستخدم مش عنده صلاحية عليه: رسالة واضحة، وبعدها شاشة البيع — مش سقوط صامت ومش شاشة فاضية.
+    if (tabs.none { it.first == tab }) {
+        val denied = tab
+        tab = "sale"
+        if (!pos.data.TabAccess.allows(user, denied, isManager)) toast = pos.data.TabAccess.deniedMessage(user, denied)
+    }
 
     LaunchedEffect(toast) {
         if (toast.isNotEmpty()) {
-            kotlinx.coroutines.delay(5000)
+            // رسالة الصلاحية تفضل 9 ثواني عشان تتقرا، وباقي الرسايل 5
+            kotlinx.coroutines.delay(if (toast.startsWith("شاشة «")) 9000 else 5000)
             toast = ""
         }
     }
@@ -442,7 +448,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     ) { Text(toast, color = Pal.onAccent, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1) }
                     when (tab) {
                         "sale" -> SaleEntry(store, cart, user) { toast = it }
-                        "receive" -> if ((user.canReceive || user.canSupReturn) && !isManager) ReceiveHubScreen(store, user) { toast = it }
+                        "receive" -> if (pos.data.TabAccess.allows(user, "receive", isManager)) ReceiveHubScreen(store, user) { toast = it }
                         "ps" -> PlayStationScreen(store, user) { toast = it }
                         "repairs" -> RepairsScreen(store, user) { toast = it }
                         "serial" -> SerialRegistryScreen(store, user) { toast = it }
@@ -467,34 +473,34 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                                 tab = "sale"
                             }
                         } else SaleEntry(store, cart, user) { toast = it }
-                        "shifts" -> if (user.allows("reports")) ShiftsScreen(store, user)
+                        "shifts" -> if (pos.data.TabAccess.allows(user, "shifts", isManager)) ShiftsScreen(store, user)
                         "testing" -> if (spare) TestingScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "van" -> if (user.allows("stock")) VanScreen(store, user) { toast = it }
-                        "stock" -> if (user.allows("stock")) StockScreen(store, user) { toast = it }
-                        "recipes" -> if (user.allows("stock") || isManager) RecipesScreen(store, user, { toast = it }, {}) else SaleEntry(store, cart, user) { toast = it }
-                        "ritem" -> if (user.allows("stock") || isManager) RestaurantItemScreen(store, user, { toast = it }, {}) else SaleEntry(store, cart, user) { toast = it }
-                        "servicepct" -> if (user.allows("settings") || isManager) ServicePctScreen(store, user, { toast = it }, {}) else SaleEntry(store, cart, user) { toast = it }
-                        "suppliers" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "suppliers")
-                        "orders" -> if (user.allows("suppliers")) SuppliersScreen(store, user, { toast = it }, "orders")
-                        "customers" -> if (user.allows("customers") || user.allows("collect")) CustomersScreen(store, user) { toast = it }
-                        "cheques" -> if (isManager || user.allows("collect") || user.allows("cheque")) ChequesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "stocktake" -> if (isManager || user.canStocktake) StocktakeScreen(store, user) { toast = it }
-                        "deadstock" -> if (isManager || user.allows("stock") || user.allows("reports")) DeadStockScreen(store, user) { toast = it }
-                        "expenses" -> if (isManager || user.canExpense) ExpensesScreen(store, user) { toast = it }
-                        "purchases" -> if (user.allows("suppliers")) PurchasesScreen(store, user) { toast = it }
-                        "staff" -> if (user.allows("staff")) StaffScreen(store, user) { toast = it }
-                        "attendance" -> if (isManager) AttendanceScreen(store, user) { toast = it }
-                        "offers" -> if (user.allows("offers")) OffersScreen(store) { toast = it }
-                        "raise" -> if (user.allows("prices")) PriceRaiseScreen(store) { toast = it }
-                        "settings" -> if (user.allows("settings")) SettingsScreen(store, user) { toast = it }
-                        "perms" -> if (user.allows("settings")) PermissionsScreen(store) { toast = it }
-                        "rsummary" -> if (user.allows("reports") || isManager) RestaurantSummaryScreen(store, user) {} else SaleEntry(store, cart, user) { toast = it }
-                        "summary" -> if (user.allows("reports")) (if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") CameraSummaryScreen(store, user) { toast = it } else SummaryScreen(store, user) { toast = it }) else SaleScreen(store, cart, user) { toast = it }
-                        "reports" -> if (user.allows("reports")) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }, onExceptions = { tab = "exceptions" }, onSizes = if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes" && !store.db.settings.looseItems) ({ tab = "sizes" }) else null) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "sizes" -> if (user.allows("reports")) ClothesSizesReport(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "exceptions" -> if (user.allows("reports")) ExceptionsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "day" -> if (user.allows("reports")) DayScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "invoices" -> if (user.allows("invoices")) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "van" -> if (pos.data.TabAccess.allows(user, "van", isManager)) VanScreen(store, user) { toast = it }
+                        "stock" -> if (pos.data.TabAccess.allows(user, "stock", isManager)) StockScreen(store, user) { toast = it }
+                        "recipes" -> if (pos.data.TabAccess.allows(user, "recipes", isManager)) RecipesScreen(store, user, { toast = it }, {}) else SaleEntry(store, cart, user) { toast = it }
+                        "ritem" -> if (pos.data.TabAccess.allows(user, "ritem", isManager)) RestaurantItemScreen(store, user, { toast = it }, {}) else SaleEntry(store, cart, user) { toast = it }
+                        "servicepct" -> if (pos.data.TabAccess.allows(user, "servicepct", isManager)) ServicePctScreen(store, user, { toast = it }, {}) else SaleEntry(store, cart, user) { toast = it }
+                        "suppliers" -> if (pos.data.TabAccess.allows(user, "suppliers", isManager)) SuppliersScreen(store, user, { toast = it }, "suppliers")
+                        "orders" -> if (pos.data.TabAccess.allows(user, "orders", isManager)) SuppliersScreen(store, user, { toast = it }, "orders")
+                        "customers" -> if (pos.data.TabAccess.allows(user, "customers", isManager)) CustomersScreen(store, user) { toast = it }
+                        "cheques" -> if (pos.data.TabAccess.allows(user, "cheques", isManager)) ChequesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "stocktake" -> if (pos.data.TabAccess.allows(user, "stocktake", isManager)) StocktakeScreen(store, user) { toast = it }
+                        "deadstock" -> if (pos.data.TabAccess.allows(user, "deadstock", isManager)) DeadStockScreen(store, user) { toast = it }
+                        "expenses" -> if (pos.data.TabAccess.allows(user, "expenses", isManager)) ExpensesScreen(store, user) { toast = it }
+                        "purchases" -> if (pos.data.TabAccess.allows(user, "purchases", isManager)) PurchasesScreen(store, user) { toast = it }
+                        "staff" -> if (pos.data.TabAccess.allows(user, "staff", isManager)) StaffScreen(store, user) { toast = it }
+                        "attendance" -> if (pos.data.TabAccess.allows(user, "attendance", isManager)) AttendanceScreen(store, user) { toast = it }
+                        "offers" -> if (pos.data.TabAccess.allows(user, "offers", isManager)) OffersScreen(store) { toast = it }
+                        "raise" -> if (pos.data.TabAccess.allows(user, "raise", isManager)) PriceRaiseScreen(store) { toast = it }
+                        "settings" -> if (pos.data.TabAccess.allows(user, "settings", isManager)) SettingsScreen(store, user) { toast = it }
+                        "perms" -> if (pos.data.TabAccess.allows(user, "perms", isManager)) PermissionsScreen(store) { toast = it }
+                        "rsummary" -> if (pos.data.TabAccess.allows(user, "rsummary", isManager)) RestaurantSummaryScreen(store, user) {} else SaleEntry(store, cart, user) { toast = it }
+                        "summary" -> if (pos.data.TabAccess.allows(user, "summary", isManager)) (if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") CameraSummaryScreen(store, user) { toast = it } else SummaryScreen(store, user) { toast = it }) else SaleScreen(store, cart, user) { toast = it }
+                        "reports" -> if (pos.data.TabAccess.allows(user, "reports", isManager)) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }, onExceptions = { tab = "exceptions" }, onSizes = if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes" && !store.db.settings.looseItems) ({ tab = "sizes" }) else null) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "sizes" -> if (pos.data.TabAccess.allows(user, "sizes", isManager)) ClothesSizesReport(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "exceptions" -> if (pos.data.TabAccess.allows(user, "exceptions", isManager)) ExceptionsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "day" -> if (pos.data.TabAccess.allows(user, "day", isManager)) DayScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "invoices" -> if (pos.data.TabAccess.allows(user, "invoices", isManager)) InvoicesScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "exchange" -> ExchangeScreen(store, user) { toast = it }
                         else -> SaleEntry(store, cart, user) { toast = it }
                     }

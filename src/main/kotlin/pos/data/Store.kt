@@ -6281,7 +6281,9 @@ class Store(val dir: File = dataDir()) {
         }
         need.forEach { (id, n) ->
             val it0 = db.items.firstOrNull { it.id == id } ?: return@forEach
-            val have = qtyAt(it0, "shop")
+            // المتاح = كمية المحل ناقص المحجوز في الفواتير المعلقة، مش الكمية الخام —
+            // قبل كده فاتورتين في نفس الوقت كانوا يبيعوا نفس القطعة المحجوزة
+            val have = available(id)
             if (n > have) return "«" + it0.name + "» في المخزون " + it0.stockText(have.coerceAtLeast(0)) + " والمطلوب " + it0.stockText(n)
         }
         return null

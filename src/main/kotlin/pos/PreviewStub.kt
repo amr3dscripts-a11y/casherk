@@ -11,6 +11,8 @@ object Preview {
     const val SHOP = ""
     const val USER = ""
     const val PIN = ""
+    const val CASHIER_USER = ""
+    const val CASHIER_PIN = ""
 
     fun seed(store: Store) {}
 

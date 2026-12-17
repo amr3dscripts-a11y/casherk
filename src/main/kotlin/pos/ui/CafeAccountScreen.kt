@@ -56,6 +56,11 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
                 DateBox("إلى", cTo) { cTo = it }
             }
         }
+        // الزرار فوق في سطره لوحده تحت شريط الفترة: عمرو مالقاهوش لما كان جوه كارت التحويلات تحت الطية
+        if (canTransfer) {
+            Spacer(Modifier.height(dp(8)))
+            PrimaryBtn("حوّل للتصنيع", { transferOpen = true }, Modifier.fillMaxWidth(), height = 52)
+        }
         Spacer(Modifier.height(dp(10)))
 
         // الرقم الكبير: صافي الكافيه — مش بيتأثر بأي مصروف عام
@@ -121,8 +126,6 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
                     Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(12)))
                     Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Spacer(Modifier.weight(1f))
-                    GhostBtn("حوّل للتصنيع", { transferOpen = true }, Modifier.width(dp(190)), height = 44)
                 }
                 if (a.transferList.isEmpty()) {
                     Spacer(Modifier.height(dp(4)))

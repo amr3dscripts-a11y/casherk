@@ -129,7 +129,27 @@ private fun RepairDialog(store: Store, existing: Repair?, toast: (String) -> Uni
     WideAlertDialog(
         width = 560,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = {},
+        confirmButton = {
+            // «سجّل الجهاز» في الفوتر المثبت — الفورم طويل، وعلى ٩٠٠×٦٠٠ كان بيقع تحت الشاشة
+            PrimaryBtn(if (existing == null) "سجّل الجهاز" else "احفظ التعديل", {
+                if (name.isBlank() && phone.isBlank()) { err = "اكتب اسم العميل أو تليفونه — لازم نعرف الجهاز بتاع مين."; return@PrimaryBtn }
+                if (device.isBlank()) { err = "اكتب نوع الجهاز."; return@PrimaryBtn }
+                val rec = (existing ?: Repair()).copy(
+                    customerName = name.trim(), customerPhone = phone.trim(), device = device.trim(), imei = imei.trim(),
+                    fault = fault.trim(), estimate = est.toDoubleOrNull() ?: 0.0, inspectionFee = fee.toDoubleOrNull() ?: 0.0,
+                    dueDate = due.trim(), note = note.trim()
+                )
+                if (existing == null) {
+                    val id = store.repairAdd(rec, by = "")
+                    if (id > 0) {
+                        val saved = store.repairById(id)
+                        toast(store.lastWriteError() ?: ("اتسجل — كود الجهاز " + (saved?.code ?: "")))
+                        if (saved != null) { printRepair(store, saved, toast, label = true); printRepair(store, saved, toast, label = false) }
+                        onClose()
+                    } else err = "مش قادر أسجل دلوقتي."
+                } else { store.repairUpdate(rec); toast(store.lastWriteError() ?: ("اتحفظ — " + rec.code)); onClose() }
+            }, Modifier.width(dp(240)), color = Pal.tealBtn, height = 58)
+        },
         dismissButton = { TextButton(tip = "رجوع", onClick = onClose) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text(if (existing == null) "جهاز جديد للصيانة" else "تعديل " + existing.code, fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
@@ -151,24 +171,6 @@ private fun RepairDialog(store: Store, existing: Repair?, toast: (String) -> Uni
                 BigField(fmtDate(due), { due = toIsoDate(it.take(10)) }, "تاريخ التسليم (يوم-شهر-سنة، اختياري)", Modifier.fillMaxWidth(), 54)
                 BigField(note, { note = it.take(120) }, "ملاحظات داخلية (اختياري)", Modifier.fillMaxWidth(), 54)
                 if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
-                PrimaryBtn(if (existing == null) "سجّل الجهاز" else "احفظ التعديل", {
-                    if (name.isBlank() && phone.isBlank()) { err = "اكتب اسم العميل أو تليفونه — لازم نعرف الجهاز بتاع مين."; return@PrimaryBtn }
-                    if (device.isBlank()) { err = "اكتب نوع الجهاز."; return@PrimaryBtn }
-                    val rec = (existing ?: Repair()).copy(
-                        customerName = name.trim(), customerPhone = phone.trim(), device = device.trim(), imei = imei.trim(),
-                        fault = fault.trim(), estimate = est.toDoubleOrNull() ?: 0.0, inspectionFee = fee.toDoubleOrNull() ?: 0.0,
-                        dueDate = due.trim(), note = note.trim()
-                    )
-                    if (existing == null) {
-                        val id = store.repairAdd(rec, by = "")
-                        if (id > 0) {
-                            val saved = store.repairById(id)
-                            toast(store.lastWriteError() ?: ("اتسجل — كود الجهاز " + (saved?.code ?: "")))
-                            if (saved != null) { printRepair(store, saved, toast, label = true); printRepair(store, saved, toast, label = false) }
-                            onClose()
-                        } else err = "مش قادر أسجل دلوقتي."
-                    } else { store.repairUpdate(rec); toast(store.lastWriteError() ?: ("اتحفظ — " + rec.code)); onClose() }
-                }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58)
             }
         }
     )

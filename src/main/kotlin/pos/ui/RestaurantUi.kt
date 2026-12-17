@@ -191,7 +191,26 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
         val pending = store.kitchenPending(t)
         WideAlertDialog(width = 640,
             onDismissRequest = { kitchenOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = {},
+            confirmButton = {
+                // الزرارين اللي بيكتبوا في الفوتر المثبت — المحتوى بيسكرول تحتهم
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    PrimaryBtn("احفظ وابعت للمطبخ", {
+                        store.setTableNote(t, kNote)
+                        val send = store.kitchenPending(t)
+                        if (send.isEmpty()) { toast("الملاحظات اتحفظت — مفيش جديد للمطبخ"); kitchenOpen = false }
+                        else {
+                            val img = Kitchen.render(store.db.settings.shopName, t, send, note = kNote)
+                            store.markKitchenSent(t)
+                            Thread { val err = Kitchen.print(img, store.db.settings); val wr = store.writeFailed(); if (err != null) toast((if (wr != null) "⚠ الطلب مش محفوظ على القرص: " + wr + " — " else "") + "الطلب على شاشة المطبخ، بس الطباعة ما تمتش: " + err) }.start()
+                            toast("راحت للمطبخ: " + send.size + " سطر" + (if (kNote.isBlank()) "" else " · مع ملاحظات"))
+                            kitchenOpen = false
+                        }
+                    }, Modifier.width(dp(300)), height = 56)
+                    GhostBtn("حفظ الملاحظات بس", {
+                        store.setTableNote(t, kNote); toast("الملاحظات اتحفظت"); kitchenOpen = false
+                    }, Modifier.width(dp(220)), height = 56)
+                }
+            },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { kitchenOpen = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("للمطبخ — " + (if (t >= TableState.TAKE) TableState.label(t) else "طاولة $t"), fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
@@ -200,23 +219,6 @@ private fun TableBar(store: Store, cart: MutableList<SaleLine>, user: User?, toa
                          else "هيروح للمطبخ " + pending.size + " سطر.",
                         color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     BigField(kNote, { v -> kNote = v.take(120) }, "ملاحظات للمطبخ (اختياري — نص واحد على الطلب)", Modifier.fillMaxWidth(), height = 56)
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        PrimaryBtn("احفظ وابعت للمطبخ", {
-                            store.setTableNote(t, kNote)
-                            val send = store.kitchenPending(t)
-                            if (send.isEmpty()) { toast("الملاحظات اتحفظت — مفيش جديد للمطبخ"); kitchenOpen = false }
-                            else {
-                                val img = Kitchen.render(store.db.settings.shopName, t, send, note = kNote)
-                                store.markKitchenSent(t)
-                                Thread { val err = Kitchen.print(img, store.db.settings); val wr = store.writeFailed(); if (err != null) toast((if (wr != null) "⚠ الطلب مش محفوظ على القرص: " + wr + " — " else "") + "الطلب على شاشة المطبخ، بس الطباعة ما تمتش: " + err) }.start()
-                                toast("راحت للمطبخ: " + send.size + " سطر" + (if (kNote.isBlank()) "" else " · مع ملاحظات"))
-                                kitchenOpen = false
-                            }
-                        }, Modifier.width(dp(300)), height = 56)
-                        GhostBtn("حفظ الملاحظات بس", {
-                            store.setTableNote(t, kNote); toast("الملاحظات اتحفظت"); kitchenOpen = false
-                        }, Modifier.width(dp(220)), height = 56)
-                    }
                 }
             })
     }

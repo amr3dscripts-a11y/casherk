@@ -229,7 +229,10 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         WideAlertDialog(width = 520,
             onDismissRequest = { starting = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = {},
+            confirmButton = {
+                // الزرار الأساسي في الفوتر المثبت: على ٩٠٠×٦٠٠ المحتوى بيسكرول وهو ثابت
+                PrimaryBtn("جهّز الجلسة", { prep() }, Modifier.width(dp(230)), color = Pal.tealBtn, height = 58)
+            },
             dismissButton = { TextButton(tip = "رجوع", onClick = { starting = null }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("تجهيز " + dev.name, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
@@ -262,7 +265,6 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
                         BigField(targetTxt, { targetTxt = it.filter { c -> c.isDigit() }.take(4); cErr = "" }, "المدة بالدقايق (مثلًا 90)", Modifier.fillMaxWidth(), 54, keyboardNumbers = true)
                     if (startMode == "amount")
                         BigField(targetTxt, { targetTxt = it.filter { c -> c.isDigit() || c == '.' }; cErr = "" }, "المبلغ المتفق عليه (ج.م)", Modifier.fillMaxWidth(), 54, keyboardNumbers = true)
-                    PrimaryBtn("جهّز الجلسة", { prep() }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 58)
                     BigField(cName, { cName = it; cErr = "" }, "اسم العميل (اختياري)", Modifier.fillMaxWidth(), height = 54)
                     BigField(cPhone, { cPhone = it.filter { c -> c.isDigit() }.take(15); cErr = "" }, "تليفونه (اختياري)", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
                     if (cErr.isNotBlank()) Text(cErr, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -1252,7 +1254,22 @@ private fun BookingsDialog(store: Store, user: User, toast: (String) -> Unit, ca
         width = 568,
         maxHeight = 720,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = {},
+        confirmButton = {
+            // «احجز الجهاز» في الفوتر المثبت — القايمة الطويلة (حجوزات النهاردة والجاي) بتسكرول تحته
+            PrimaryBtn("احجز الجهاز", {
+                val d = devices.firstOrNull { it.id == devId }
+                val e = store.psBookSave(PsBooking(
+                    deviceId = devId, deviceName = d?.name ?: "", date = date.trim(), fromTime = time.trim(),
+                    hours = hours.toDoubleOrNull() ?: 1.0, customerName = name.trim(), customerPhone = phone.trim(),
+                    byName = user.name
+                ))
+                if (e != null) err = e else {
+                    err = ""
+                    toast("الحجز اتسجل — ${d?.name} · ${date.trim()} ${time.trim()}")
+                    time = ""; name = ""; phone = ""
+                }
+            }, Modifier.width(dp(220)), color = Pal.tealBtn, height = 54)
+        },
         dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("الحجز", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
@@ -1295,19 +1312,6 @@ private fun BookingsDialog(store: Store, user: User, toast: (String) -> Unit, ca
                         BigField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' }.take(15) }, "01…", Modifier.fillMaxWidth(), 50, keyboardNumbers = true)
                     }
                 }
-                PrimaryBtn("احجز الجهاز", {
-                    val d = devices.firstOrNull { it.id == devId }
-                    val e = store.psBookSave(PsBooking(
-                        deviceId = devId, deviceName = d?.name ?: "", date = date.trim(), fromTime = time.trim(),
-                        hours = hours.toDoubleOrNull() ?: 1.0, customerName = name.trim(), customerPhone = phone.trim(),
-                        byName = user.name
-                    ))
-                    if (e != null) err = e else {
-                        err = ""
-                        toast("الحجز اتسجل — ${d?.name} · ${date.trim()} ${time.trim()}")
-                        time = ""; name = ""; phone = ""
-                    }
-                }, Modifier.fillMaxWidth(), color = Pal.tealBtn, height = 54)
                 if (err.isNotBlank()) Text(err, color = Pal.red, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
 
                 HLine()

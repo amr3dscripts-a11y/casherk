@@ -151,7 +151,23 @@ private fun HallCardBookingDialog(store: Store, b: TableBooking, user: User, toa
     val rest = Math.round((b.deposit - b.depositUsed).coerceAtLeast(0.0) * 100.0) / 100.0
     WideAlertDialog(width = 620,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = {},
+        confirmButton = {
+            // الزرار الأساسي مثبت في الفوتر بره السكرول — على ٩٠٠×٦٠٠ مايقعش تحت الشاشة
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (!cancelAsk) {
+                    PrimaryBtn("وصل — افتح الفاتورة", {
+                        val t = store.arriveTableBooking(b.id)
+                        if (t > 0) { toast("العميل وصل — طاولة $t"); onOpen(t) } else toast("الحجز مش في حالة «محجوز»")
+                    }, Modifier.width(dp(300)), height = 54)
+                    GhostBtn("إلغاء الحجز", { cancelAsk = true }, Modifier.width(dp(160)), height = 54)
+                } else {
+                    GhostBtn("تأكيد الإلغاء", {
+                        val e = store.cancelTableBooking(b.id, reason, user)
+                        if (e == null) { toast("الحجز اتلغى"); onClose() } else toast(e)
+                    }, Modifier.width(dp(200)), height = 50, enabled = reason.isNotBlank())
+                }
+            }
+        },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("رجوع", fontSize = fs(19), fontFamily = Body) } },
         title = { Text("طاولة " + b.table + " · " + b.time + " · " + (if (b.name.isBlank()) "—" else b.name), fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
@@ -161,22 +177,10 @@ private fun HallCardBookingDialog(store: Store, b: TableBooking, user: User, toa
                      (if (rest > 0.004) " · عربون " + pos.data.money(rest) + " ج.م" else ""),
                     color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 2)
                 if (!cancelAsk) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        PrimaryBtn("وصل — افتح الفاتورة", {
-                            val t = store.arriveTableBooking(b.id)
-                            if (t > 0) { toast("العميل وصل — طاولة $t"); onOpen(t) } else toast("الحجز مش في حالة «محجوز»")
-                        }, Modifier.width(dp(300)), height = 54)
-                        GhostBtn("إلغاء الحجز", { cancelAsk = true }, Modifier.width(dp(180)), height = 54)
-                    }
+                    Spacer(Modifier.height(dp(2)))
                 } else {
                     BigField(reason, { v -> reason = v.take(60) }, "سبب الإلغاء (إلزامي)", Modifier.fillMaxWidth(), height = 54)
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                        GhostBtn("تأكيد الإلغاء", {
-                            val e = store.cancelTableBooking(b.id, reason, user)
-                            if (e == null) { toast("الحجز اتلغى"); onClose() } else toast(e)
-                        }, Modifier.width(dp(200)), height = 50, enabled = reason.isNotBlank())
-                        GhostBtn("رجوع", { cancelAsk = false }, Modifier.width(dp(120)), height = 50)
-                    }
+                    GhostBtn("رجوع", { cancelAsk = false }, Modifier.width(dp(120)), height = 50)
                 }
             }
         })

@@ -301,9 +301,9 @@ class Store(val dir: File = dataDir()) {
                             x = x.copy(unitType = "piece", wastePct = 0.0)
                         x
                     }) }
-                    // المحل التجريبي: لو نوعه اتحدد ومخزونه لسه من السيد القديم أو من نشاط تاني،
-                    // بنستبدله بأصناف نوعه (CASHERK_DEMO=1 بس، وبدون فواتير — التفاصيل في DemoSeed.refreshStock)
-                    .let { dd -> DemoSeed.refreshStock(dd, System.getenv("CASHERK_DEMO") == "1") }
+                    // المحل التجريبي (علامة المحل نفسه، مش متغير بيئة): لو مخزونه لسه من السيد
+                    // القديم، بيتستبدل بأصناف نوعه — الشروط كلها في DemoSeed.refreshStock
+                    .let { dd -> DemoSeed.refreshStock(dd, isDemoShop()) }
                 if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded || migrated.items != raw.items) save(migrated)
                 return migrated
             } catch (t: Throwable) {
@@ -496,10 +496,18 @@ class Store(val dir: File = dataDir()) {
     /** نسخة جديدة فاضية: مفيش أصناف ولا حسابات ولا عروض. التجربة بس لما CASHERK_DEMO=1 */
     private fun seed(): Db {
         if (System.getenv("CASHERK_DEMO") != "1") return Db(settings = Settings(shopName = ""))
+        // المحل اللي بيتعمل من نسخة التجربة بيتحط في مجلده علامة demo-shop.marker. العلامة دي
+        // هي هوية المحل التجريبي بعد كده — أي تجديد لبياناته بيتحدد بيها هي، مش بمتغير بيئة
+        // ممكن يتشغّل على محل حقيقي. (المحلات اللي اتعملت قبل العلامة مالهاش علامة = مابنلمسهاش.)
+        try { demoMarker().writeText("demo") } catch (_: Throwable) {}
         // الأصناف التجريبية بتتحط أول ما نوع النشاط يتحدد (setBusinessType) — عشان تبقى أصناف
         // النشاط نفسه مش أصناف نوع تاني. القايمة في DemoSeed، والتست بيلف على كل الأنواع.
         return Db(users = defaultUsers(), offers = defaultOffers())
     }
+
+    /** علامة المحل التجريبي: ملف جوّه مجلد بيانات المحل نفسه (مش إعداد بيتسيريالايز ومش متغير بيئة) */
+    fun demoMarker(): File = File(dir, "demo-shop.marker")
+    fun isDemoShop(): Boolean = try { demoMarker().isFile } catch (_: Throwable) { false }
 
     val backup: Backup by lazy { Backup(this) }
 
@@ -2230,11 +2238,11 @@ class Store(val dir: File = dataDir()) {
                 val cur = st.groups
                 st = st.copy(groups = cur + t.groups.filter { it !in cur })
             }
-            // المحل التجريبي (CASHERK_DEMO=1): أول ما النشاط يتحدد بنحط أصناف النشاط نفسه.
+            // المحل التجريبي (العلامة في مجلد المحل): أول ما النشاط يتحدد بنحط أصناف النشاط نفسه.
             // محل جديد عند صاحبه (مش تجريبي) مايتلمسش — الأصناف بتتضاف بس لو مفيش أصناف خالص.
             var items = d.items
             var code = d.nextCode
-            if (System.getenv("CASHERK_DEMO") == "1" && items.isEmpty()) {
+            if (isDemoShop() && items.isEmpty()) {
                 val (seeded, nextCode) = DemoSeed.build(t.id, code, today())
                 items = seeded
                 code = nextCode

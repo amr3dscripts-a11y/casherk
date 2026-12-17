@@ -1124,7 +1124,7 @@ private fun PreviewStrip(store: Store, toast: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "نسخة معاينة — البيانات تجربة، مش للاستخدام في المحل. الدخول: ${pos.Preview.USER} / ${pos.Preview.PIN}",
+            "نسخة معاينة — البيانات تجربة، مش للاستخدام في المحل. مدير ${pos.Preview.USER} / ${pos.Preview.PIN} · كاشير ${pos.Preview.CASHIER_USER} / ${pos.Preview.CASHIER_PIN}",
             color = Pal.ink, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
             maxLines = 1, modifier = Modifier.weight(1f)
         )

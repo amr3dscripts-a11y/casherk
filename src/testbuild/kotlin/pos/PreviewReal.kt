@@ -9,9 +9,13 @@ import pos.data.today
  * كل ده بيشتغل بس في بناء المعاينة (BuildFlags.PREVIEW) — نسخة العميل مابتلمسوش.
  */
 object Preview {
-    const val SHOP = "محل التجربة"
-    const val USER = "manager"
-    const val PIN = "1234"
+    // نفس هوية محل التجربة اللي أمر طلبها: حسابين مش واحد — المدير والكاشير —
+    // عشان يجرّب موديل الكاشير (يدخل بالاسم والكود وكل حاجة بتتسجل عليه)
+    const val SHOP = "سوبر ماركت النور"
+    const val USER = "amr"
+    const val PIN = "1111"
+    const val CASHIER_USER = "oday"
+    const val CASHIER_PIN = "2222"
 
     private val items = listOf(
         // الاسم، المجموعة، سعر البيع، سعر الشراء، الكمية، أقل حد
@@ -113,6 +117,9 @@ object Preview {
     /** بيانات تجربة: أصناف وأسعار وعميل من نفس نشاط المحل — الشيك مفتوح للسوبر ماركت والجملة بس */
     fun seed(store: Store) {
         if (store.db.users.isEmpty()) store.completeSetup(SHOP, "مدير التجربة", USER, PIN)
+        // الكاشير: حساب تاني بكوده، عشان تجربة موديل الكاشير
+        if (store.db.users.none { it.username == CASHIER_USER })
+            store.upsertUser(pos.data.User("u-" + CASHIER_USER, "أودي", "cashier", CASHIER_PIN, CASHIER_USER))
         store.updateSettings {
             it.copy(
                 businessType = it.businessType.ifBlank { "super" },

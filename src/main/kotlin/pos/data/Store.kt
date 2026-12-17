@@ -37,11 +37,18 @@ object Pins {
         java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
 
+/**
+ * اسم مجلد البيانات. **بناء المعاينة له مجلد خاص بيه**، مش مجلد المحل الحقيقي:
+ * المعاينة بتزرع محل تجريبي وبتحط زر «امسح البيانات» — لو الاتنين على نفس المجلد،
+ * تشغيل نسخة المعاينة على جهاز فيه محل حقيقي ممكن يعدّل إعداداته أو يمسحها.
+ */
+fun dataDirName(preview: Boolean): String = if (preview) "MobileShopPOS-Preview" else "MobileShopPOS"
+
 fun dataDir(): File {
     // للتطوير فقط: -Ddev.shop=<مجلد> يوجّه بيانات المحل على مجلد معيّن (بيتزال في الحزمة النهائية)
     System.getProperty("dev.shop")?.takeIf { it.isNotBlank() }?.let { return File(it).also { d -> d.mkdirs() } }
     val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")
-    return File(base, "MobileShopPOS").also { it.mkdirs() }
+    return File(base, dataDirName(pos.BuildFlags.PREVIEW)).also { it.mkdirs() }
 }
 
 fun today(): String = LocalDate.now().toString()

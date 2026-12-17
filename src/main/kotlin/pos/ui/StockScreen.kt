@@ -225,7 +225,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                 GhostBtn("رصيد الجرامات", { gramOpen = true }, Modifier.width(dp(180)), height = 48)
                 Spacer(Modifier.width(dp(10)))
             }
-            if (expRows.isNotEmpty()) {
+            if (store.expiryOn() && expRows.isNotEmpty()) {
                 GhostBtn(if (expGone > 0) "الصلاحيات ($expGone منتهي)" else "الصلاحيات (${expRows.size})", { expiryOpen = true }, Modifier.width(dp(if (expGone > 0) 230 else 180)), height = 48)
                 Spacer(Modifier.width(dp(10)))
             }

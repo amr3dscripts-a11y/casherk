@@ -187,6 +187,19 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
+        // تواريخ الصلاحية: تظهر بس للأنشطة اللي أقسامها بتفسد (سوبر ماركت)
+        if (pos.data.BizSchema.perishableOf(s).isNotEmpty()) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("تواريخ الصلاحية", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("لما تكون مقفولة: مفيش تواريخ صلاحية على الاستلام، ومفيش تنبيهات، ومفيش تقرير صلاحيات — الخانات كلها بتختفي. لما تتفتح: الاستلام بيطلب تاريخ للأقسام اللي بتفسد، وبيظهر تنبيه وتقرير باللي قرب ينتهي.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                MethodRow("تواريخ الصلاحية", if (store.expiryOn()) "شغالة" else "مقفولة", store.expiryOn()) {
+                    store.updateSettings { it.copy(expiryOn = !store.expiryOn()) }
+                }
+            }
+            Spacer(Modifier.height(dp(14)))
+        }
         // مدة المرتجع: خانة نشاط، بتظهر للأنشطة اللي بتبيع حاجة ليها مرتجع بس (سوبر ماركت، ملابس، موبايلات، قطع غيار، كاميرات)
         if (biz in setOf("super", "clothes", "mobile", "spare", "camera")) CardBox(Modifier.fillMaxWidth()) {
             Text("مدة المرتجع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)

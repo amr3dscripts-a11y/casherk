@@ -3496,6 +3496,10 @@ class Store(val dir: File = dataDir()) {
         else null
     fun returnDaysDefective(): Int = db.settings.returnDaysDefective.coerceIn(0, 365)
 
+    /** تواريخ الصلاحية شغالة؟ الإعداد الصريح بيمشي، وإلا الافتراضي: النشاط اللي أقسامه بتفسد بس (سوبر ماركت) */
+    fun expiryOn(): Boolean =
+        db.settings.expiryOn ?: pos.data.BizSchema.perishableOf(db.settings).isNotEmpty()
+
     /** سبب «معيب» — المدة بتتحسب من إعداد أيام المعيب، ومستقل عن مدة السليم */
     fun isDefectiveReason(reason: String): Boolean = reason.trim() == DEFECTIVE_RETURN_REASON
     fun returnAllowedDays(reason: String): Int = if (isDefectiveReason(reason)) returnDaysDefective() else returnDays()
@@ -3677,7 +3681,7 @@ class Store(val dir: File = dataDir()) {
             // الأقسام اللي بتفسد: التاريخ إجباري على الاستلام الجديد بس (الملف ٠٤ §٢.١).
             // قسم مش في القايمة، أو صنف من غير قسم = اختياري ومفيش رفض.
             val grp = it0?.group ?: ""
-            if (l.expiry.isBlank() && grp.isNotBlank() && grp in perishable) {
+            if (expiryOn() && l.expiry.isBlank() && grp.isNotBlank() && grp in perishable) {
                 return "قسم «$grp» بيطلب تاريخ صلاحية — بند «$nm» من غير تاريخ"
             }
         }

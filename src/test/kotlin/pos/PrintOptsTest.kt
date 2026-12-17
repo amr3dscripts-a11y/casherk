@@ -43,6 +43,27 @@ class PrintOptsTest {
         assertTrue(noNameNoSub.height < full.height, "من غير الاسم والعنوان البون بيقصر")
     }
 
+    @Test fun restaurantReceiptHasNoReturnLine() {
+        val inv = SampleReceipt.invoice()
+        val rest = Settings(businessType = "restaurant", returnDays = 14, returnDaysDefective = 30)
+        val shop = Settings(businessType = "super", returnDays = 14, returnDaysDefective = 30)
+        assertTrue(!PrintOpts.of(rest).returnsOffered, "المطعم مفيش عنده مرتجع")
+        assertTrue(PrintOpts.of(shop).returnsOffered, "السوبر ماركت عنده مرتجع")
+        val restImg = pos.print.Receipt.render(inv, "مطعم البيت الشامي", opts = PrintOpts.of(rest))
+        val shopImg = pos.print.Receipt.render(inv, "سوبر ماركت النور", opts = PrintOpts.of(shop))
+        assertTrue(restImg.height < shopImg.height, "إيصال المطعم لازم يبقى أقصر — مفيش سطر استبدال/إرجاع")
+    }
+
+    @Test fun zeroReturnDaysStillPrintsTheNegativeLineForShopsThatHaveReturns() {
+        val inv = SampleReceipt.invoice()
+        val closed = Settings(businessType = "super", returnDays = 0)
+        val open = Settings(businessType = "super", returnDays = 14)
+        assertTrue(PrintOpts.of(closed).returnsOffered, "السوبر ماركت عنده مرتجع حتى لو الصفر مقفّله")
+        val a = pos.print.Receipt.render(inv, "سوبر ماركت النور", opts = PrintOpts.of(closed))
+        val b = pos.print.Receipt.render(inv, "سوبر ماركت النور", opts = PrintOpts.of(open))
+        assertTrue(a.height < b.height, "صفر = سطر واحد بدل تلاتة، فالبون بيقصر")
+    }
+
     @Test fun footerTextAddsALine() {
         val inv = SampleReceipt.invoice()
         val plain = pos.print.Receipt.render(inv, "كافيه النور", opts = PrintOpts())

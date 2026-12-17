@@ -201,7 +201,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(14)))
         }
         // مدة المرتجع: خانة نشاط، بتظهر للأنشطة اللي بتبيع حاجة ليها مرتجع بس (سوبر ماركت، ملابس، موبايلات، قطع غيار، كاميرات)
-        if (biz in setOf("super", "clothes", "mobile", "spare", "camera")) CardBox(Modifier.fillMaxWidth()) {
+        if (BusinessTypes.offersReturns(biz)) CardBox(Modifier.fillMaxWidth()) {
             Text("مدة المرتجع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("عدد الأيام اللي العميل يقدر يرجع فيها البضاعة بفاتورة الشراء. الرقم ده بيظهر على الإيصال وفي شاشة المرتجع — رقم واحد للاتنين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

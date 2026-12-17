@@ -20,6 +20,7 @@ data class PrintOpts(
     val subText: String = "",      // سطر تحت اسم المحل: تليفون المحل من الإعدادات
     val returnDays: Int = 14,      // مدة المرتجع اللي تتطبع على الإيصال (نفس إعداد شاشة المرتجع). صفر = مقفول
     val returnDaysDefective: Int = 30,   // مدة مرتجع المعيب
+    val returnsOffered: Boolean = true,  // النشاط ده عنده مرتجع؟ لو لأ، مفيش أي سطر استبدال/إرجاع على الإيصال
     val excludeUnderwear: Boolean = true,        // استثناء الملابس الداخلية
     val excludeWeddingDress: Boolean = true,     // استثناء فستان الزفاف لو الغلاف اتشال
     val taxInclusive: Boolean = false // الضريبة شاملة جوه السعر ولا بتتضاف على الإجمالي (للطباعة بس)
@@ -47,6 +48,7 @@ data class PrintOpts(
             subText = s.shopPhone,
             returnDays = s.returnDays,
             returnDaysDefective = s.returnDaysDefective,
+            returnsOffered = pos.data.BusinessTypes.offersReturns(s),
             excludeUnderwear = s.excludeUnderwear,
             excludeWeddingDress = s.excludeWeddingDressIfOpened,
             taxInclusive = s.taxInclusive

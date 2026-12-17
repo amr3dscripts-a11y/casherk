@@ -84,6 +84,12 @@ object BusinessTypes {
     /** النوع الفعلي: لسه ما اتختارش = عام */
     fun effective(s: Settings): String = s.businessType.ifBlank { "general" }
     fun isSpare(s: Settings): Boolean = s.businessType == "spare"
+
+    /** الأنشطة اللي بتبيع حاجة ليها مرتجع: كارت «مدة المرتجع» في الإعدادات، وسطر الاستبدال على الإيصال.
+     *  مصدر واحد للاتنين عشان مايختلفوش. */
+    val returnsBiz = setOf("super", "clothes", "mobile", "spare", "camera")
+    fun offersReturns(biz: String): Boolean = biz in returnsBiz
+    fun offersReturns(s: Settings): Boolean = offersReturns(effective(s))
     /** الأقسام اللي نوع النشاط بيملكها — مصدر واحد للقائمة والتنقل والاختصارات والتقارير */
     fun sectionsOf(s: Settings): Set<String> = BizSchema.tabsOf(s)
     fun owns(s: Settings, tab: String): Boolean = tab in sectionsOf(s)

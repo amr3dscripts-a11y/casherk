@@ -73,11 +73,19 @@ class DemoStockRefreshTest {
         assertEquals(before, bytes(DemoSeed.refreshStock(d, demoShop = true)), "محل فيه فواتير: مسح الأصناف بيضيّع أرقام")
     }
 
-    @Test fun aDemoShopWhereSomebodyAddedATypedItemIsLeftAlone() {
-        // أي صنف مختوم بنوع = شغل حقيقي اتحط بإيد حد، حتى لو النوع مش نوع المحل
-        val d = playShop(item("مشويات مشكلة"), item("ساندوتش", type = "restaurant"))
+    @Test fun aDemoShopWhereSomebodyAddedAnItemOfItsOwnTypeIsLeftAlone() {
+        // الصنف اللي بيتضاف من الشاشة بياخد نوع المحل — فوجوده معناه شغل حقيقي
+        val d = playShop(item("مشويات مشكلة"), item("شاي بلبن", type = "play"))
         val before = bytes(d)
-        assertEquals(before, bytes(DemoSeed.refreshStock(d, demoShop = true)), "فيه صنف مختوم — مفيش تجديد")
+        assertEquals(before, bytes(DemoSeed.refreshStock(d, demoShop = true)), "فيه صنف بنوع المحل — مفيش تجديد")
+    }
+
+    @Test fun aDemoShopWhoseLeftoversAreFromAnotherActivityStillGetsRefreshed() {
+        // بقايا السيد القديم: أصناف بلا نوع وأصناف من نشاط تاني — دول بالظبط اللي بيتشالوا
+        val d = playShop(item("مشويات مشكلة"), item("عصير مانجا", type = "restaurant"))
+        val out = DemoSeed.refreshStock(d, demoShop = true)
+        assertEquals(5, out.items.size, "بقايا نشاط تاني بتتشال")
+        assertTrue(out.items.all { it.type == "play" })
     }
 
     @Test fun aDemoShopWhoseStockAlreadyMatchesItsActivityIsNotRebuilt() {

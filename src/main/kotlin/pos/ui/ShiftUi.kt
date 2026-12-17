@@ -20,7 +20,9 @@ private fun signed(v: Double) = ltr((if (v > 0) "+" else if (v < 0) "−" else "
 @Composable
 fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: (() -> Unit)? = null) {
     val lastCount = store.lastCounted()
-    var float by remember { mutableStateOf(lastCount.let { if (it > 0) money(it).replace(",", "") else "" }) }
+    // الخانة بتفتح فاضية دايمًا: الكاشير بيعدّ ويكتب بنفسه، والرقم القديم ملاحظة تحتها.
+    // (كانت بتفتح مليانة بآخر عدّ، فالكاشير بيدوس ويعدّي على رقم قديم)
+    var float by remember { mutableStateOf("") }
     var confirmMismatch by remember { mutableStateOf(false) }
     var mgrPin by remember { mutableStateOf("") }
     var mgrOk by remember { mutableStateOf<User?>(null) }
@@ -42,7 +44,7 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: 
                 if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).")
                 else {
                     val needMgr = user.role != "manager" && kotlin.math.abs(v - lastCount) > 50.0 && lastCount > 0
-                    if (needMgr && mgrOk == null) toast("الفرق كبير — محتاج كود المدير عشان تبدأ.")
+                    if (needMgr && mgrOk == null) toast("محتاج موافقة المدير عشان تبدأ.")
                     else if (lastCount > 0 && kotlin.math.abs(v - lastCount) > 0.004 && !confirmMismatch) confirmMismatch = true
                     else {
                         val err = store.startShift(user, v)
@@ -52,25 +54,31 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: 
             }) {
                 val fv0 = float.toDoubleOrNull()
                 val waitingMgr = user.role != "manager" && lastCount > 0 && fv0 != null && kotlin.math.abs(fv0 - lastCount) > 50.0 && mgrOk == null
+                // الخانة فاضية = الزرار باهت ومش بيبدأ شيفت
                 Text(if (confirmMismatch) "متأكد، ابدأ بالرقم ده" else "ابدأ الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body,
-                    color = if (waitingMgr) Pal.ink2 else if (confirmMismatch) Pal.amber else Pal.tealDeep)
+                    color = if (fv0 == null) Pal.ink2.copy(alpha = 0.55f) else if (waitingMgr) Pal.ink2 else if (confirmMismatch) Pal.amber else Pal.tealDeep)
             }
         },
         title = { Text("بداية الشيفت", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                Text("أهلًا ${user.name}. عُد الكاش اللي في الدرج واكتبه (الرقم اللي قدامك هو آخر مرة اتعدّ فيها).", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Text("أهلًا ${user.name}. عُد الكاش اللي في الدرج واكتبه بنفسك.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                 BigField(float, { v -> float = v.filter { c -> c.isDigit() || c == '.' }; confirmMismatch = false }, "الكاش اللي في الدرج دلوقتي", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
+                // الرقم القديم ملاحظة تحت الخانة، مش جواها
+                if (lastCount > 0) Text("آخر مرة اتعدّت: ${money(lastCount)} ج.م",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 val fv = float.toDoubleOrNull()
-                if (confirmMismatch && fv != null && kotlin.math.abs(fv - lastCount) > 0.004) {
+                // أرقام الفرق للمدير بس (قرار أمر ١٨/١٢): الكاشير بيعدّ ويكتب وخلاص.
+                val isMgr = user.role == "manager"
+                if (isMgr && confirmMismatch && fv != null && kotlin.math.abs(fv - lastCount) > 0.004) {
                     val diff = fv - lastCount
                     Text("تنبيه: الرقم مختلف عن آخر قفلة (${money(lastCount)} ج.م) بفرق ${ltr((if (diff > 0) "+" else "−") + money(kotlin.math.abs(diff)))} ج.م. الفرق ده هيظهر للمدير في الورديات.",
                         color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
-                if (user.role != "manager" && lastCount > 0 && fv != null && kotlin.math.abs(fv - lastCount) > 50.0) {
-                    Text("الفرق أكبر من 50 ج.م — محتاج موافقة المدير:", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Text("آخر قفلة ${money(lastCount)} ج.م · المكتوب ${money(fv)} ج.م · الفرق ${ltr((if (fv - lastCount > 0) "+" else "−") + money(kotlin.math.abs(fv - lastCount)))} ج.م",
-                        color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (!isMgr && lastCount > 0 && fv != null && kotlin.math.abs(fv - lastCount) > 50.0) {
+                    // محايدة ومن غير أي رقم: الكاشير مش شايف الفرق
+                    Text("الرقم مختلف عن آخر مرة — محتاج موافقة المدير عشان تبدأ.",
+                        color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     BigField(mgrPin, { v ->
                         mgrPin = v.filter { c -> c.isDigit() }.take(4)
                         mgrOk = store.tryManagerPin(mgrPin)
@@ -206,7 +214,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 if (r == null) {
                     // المتوقع وأرقام الكاش مخفيين لحد ما الموظف يعدّ ويكتب، عشان محدش يكتب الرقم المتوقع من غير عدّ
                     BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته في الدرج", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
-                    BigField(note, { v -> note = v.take(120) }, "سبب الفرق — إلزامي لو فيه عجز أو زيادة", Modifier.fillMaxWidth(), height = 52)
+                    BigField(note, { v -> note = v.take(120) }, "ملاحظة (اختياري)", Modifier.fillMaxWidth(), height = 52)
                     apprWho?.let { Line("موافقة الفرق", it.name, color = Pal.tealDeep) }
                 } else {
                     (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
@@ -223,8 +231,11 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     val pend = store.pendingChangeCarries().sumOf { it.amount }
                     if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
-                    val v = r.variance
-                    Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                    // رقم الفرق للمدير بس
+                    if (user.role == "manager") {
+                        val v = r.variance
+                        Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                    }
                     if (r.note.isNotBlank()) Text("ملحوظتك: ${r.note}", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     Text("اتسجل باسمك وبالوقت. الشيفت الجاي هيبدأ بالكاش ده.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }

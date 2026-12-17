@@ -1221,30 +1221,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             // شبكة الكيبورد: نفس البلاطات اللي على الشاشة بالظبط
                             LaunchedEffect(grid, cols) { kbGrid = grid; kbCols = cols; if (kbIdx > grid.size - 1) kbIdx = -1 }
                             LaunchedEffect(kbIdx) { if (kbIdx >= 0 && cols > 0) gridState.animateScrollToItem((kbIdx / cols).coerceAtLeast(0)) }
-                            // ديبونس 160ms: كل دفعة عجلة بتصفّر المؤقت، ولما يسكن بنسنّب على أقرب حد صف
-                            LaunchedEffect(gridState) {
-                                snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
-                                    .collectLatest { pair ->
-                                        if (pair.second != 0) {
-                                            delay(160)
-                                            val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                            if (v != null && v.size > 0) {
-                                                if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
-                                            }
-                                        }
-                                    }
-                            }
-                            LaunchedEffect(tab, query) { gridState.scrollToItem(0) }
-                            // الشبكة بتقف على حدود الصف: ممنوع نص بلاطة على الشاشة
-                            LaunchedEffect(gridState) {
-                                snapshotFlow { gridState.isScrollInProgress }.collect { moving ->
-                                    if (!moving) {
-                                        val v = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                        if (v != null && v.offset != 0 && v.size > 0) {
-                                            if (v.offset > v.size / 2) gridState.animateScrollToItem(v.index + 1) else gridState.animateScrollToItem(v.index)
-                                        }
-                                    }
-                                }
+                            // ممنوع الشبكة تتحرك لوحدها (قرار أمر ١٨/١٢): شالنا سناب الصفوف اللي كان
+                            // بيعمل animateScrollToItem بعد كل سكرول — كان بيتنازع مع نفسه فبيفضل يزحف
+                            // ثواني بعد ما إيد المستخدم بتشيل. الارتفاع محسوب صفوف كاملة، فمفيش نص بلاطة.
+                            // الرجوع لأول الشبكة عند تغيير التاب أو بداية بحث جديد بس (فعل من المستخدم).
+                            var prevQ by remember { mutableStateOf("") }
+                            LaunchedEffect(tab, query) {
+                                if (tab != "" || (prevQ.isEmpty() && query.isNotEmpty())) gridState.scrollToItem(0)
+                                prevQ = query
                             }
                             LazyCol(Modifier.fillMaxWidth().height(dp(gridH)).focusRequester(tilesFocus).focusable(), state = gridState) {
                                 rows.forEachIndexed { ri, row ->
@@ -1301,18 +1285,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             ) { it -> add(it, 1) }
                         } else {
                             val invState = rememberLazyListState()
-                        LaunchedEffect(invState) {
-                            snapshotFlow { invState.firstVisibleItemIndex to invState.firstVisibleItemScrollOffset }
-                                .collectLatest { pair ->
-                                    if (pair.second != 0) {
-                                        delay(160)
-                                        val v = invState.layoutInfo.visibleItemsInfo.firstOrNull()
-                                        if (v != null && v.size > 0) {
-                                            if (v.offset > v.size / 2) invState.animateScrollToItem(v.index + 1) else invState.animateScrollToItem(v.index)
-                                        }
-                                    }
-                                }
-                        }
+                        // نفس القاعدة: قايمة نتايج البحث مابتتحركش لوحدها، مفيش سناب تلقائي
                         LazyCol(Modifier.weight(1f).fillMaxWidth(), state = invState) {
                                 items(results, key = { it.id }) { item ->
                                     ResultRow(item) { u -> add(item, u) }
@@ -2543,7 +2516,14 @@ internal fun ReturnDialog(store: Store, user: User, preselect: Invoice? = null, 
                                 Text("اتباع ${l.qtyText}" + (if (l.scale > 1) " · ${money(l.price)} ج.م للـ${l.unitWord}" else "") + (if (max < l.qty) " · اترجع ${if (l.scale > 1) fmtQ(l.qty - max, l.scale) else (l.qty - max).toString()}" else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                             }
                             if (max > 0 && l.scale > 1) {
-                                BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v -> val raw = v.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(9); val t = parseNum(raw).let { p -> if (p.value == null) raw else plainNum(p.value) }; qtxt[key(l)] = t; qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0) }, "ال${l.unitWord} (حتى ${fmtQty(max, l.scale, l.unitWord)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})
+                                BigField(qtxt[key(l)] ?: (if (cur > 0) fmtQ(cur, l.scale) else ""), { v ->
+                                    val raw = v.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(9)
+                                    // قيمة محلية بدل smart cast على خاصية من موديول تاني (مش مسموح)
+                                    val pv: Double? = parseNum(raw).value
+                                    val t = if (pv == null) raw else plainNum(pv)
+                                    qtxt[key(l)] = t
+                                    qtys[key(l)] = minOf(parseQ(t, l.scale) ?: 0, max).coerceAtLeast(0)
+                                }, "ال${l.unitWord} (حتى ${fmtQty(max, l.scale, l.unitWord)})", Modifier.width(dp(190)), height = 50, keyboardNumbers = true, onEnter = {})
                             } else if (max > 0) {
                                 StepBtn("−") { if (cur > 0) qtys[key(l)] = cur - 1 }
                                 Text("$cur", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)

@@ -3682,9 +3682,8 @@ class Store(val dir: File = dataDir()) {
         val f = shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
         val v = Math.round((counted - f.expected) * 100.0) / 100.0
         if (Math.abs(v) <= 0.004) return null
-        if (note.trim().length < 4) {
-            return "الدرج فيه " + (if (v < 0) "عجز " else "زيادة ") + money(Math.abs(v)) + " ج.م — اكتب سبب الفرق قبل ما تقفل الوردية"
-        }
+        // سبب الفرق اختياري (قرار أمر ١٨/١٢): الفرق مايمنعش القفلة، والملاحظة تفضل لو حب يكتبها.
+        // اللي بيفضل إلزامي: موافقة شخص تاني على الفرق اللي فوق الحد.
         // حد الفرق: فوقه القفلة محتاجة موافقة شخص تاني بكوده، والموافقة بتتسجل في سجل الاستثناءات
         if (shiftDiffNeedsApproval(v)) {
             if (approver == null) return "الفرق " + money(Math.abs(v)) + " ج.م فوق حد " + money(db.settings.shiftDiffLimit) + " ج.م — محتاج موافقة شخص تاني بكوده"
@@ -4133,11 +4132,7 @@ class Store(val dir: File = dataDir()) {
     private fun countReasonProblem(rows: List<Triple<String, Int, String>>, reasons: Map<String, String>, by: User?, approvedBy: String): String? {
         val diffs = rows.filter { it.second != 0 }
         if (diffs.isEmpty()) return null
-        val miss = diffs.firstOrNull { (reasons[it.first] ?: "").trim().length < 3 }
-        if (miss != null) {
-            val d = miss.second
-            return "«" + miss.third + "» " + (if (d > 0) "زيادة " else "نقص ") + Math.abs(d) + " — اكتب سبب الفرق قبل الاعتماد"
-        }
+        // سبب فرق الجرد بقى اختياري (قرار أمر ١٨/١٢). موافقة المدير على الفرق لسه إلزامية لغير المدير.
         if (by != null && by.role != "manager" && approvedBy.isBlank()) return "اعتماد جرد فيه فرق محتاج كود المدير"
         return null
     }

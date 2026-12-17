@@ -49,6 +49,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     var gatePin by remember { mutableStateOf("") }
     // «نسبة الخدمة» بقت من هنا: إعداد مش تاب يومي (قرار أمر ١٥/١٢)
     var svcOpen by remember { mutableStateOf(false) }
+    // تأكيد إعادة ضبط المحل التجريبي (الزرار بيبان في محل عليه علامة نسخة التجربة بس)
+    var demoReset by remember { mutableStateOf(false) }
 
     if (svcOpen) { ServicePctScreen(store, me, toast) { svcOpen = false }; return }
 
@@ -705,6 +707,19 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         BackupCard(store, toast)
         Spacer(Modifier.height(dp(14)))
         LocalBackupsCard(store, toast)
+        // إعادة ضبط المحل التجريبي: بيبان بس في محل عليه علامة نسخة التجربة (demo-shop.marker في مجلد المحل).
+        // الشرط علامة المحل نفسها، مش متغير بيئة — محل صاحب محل حقيقي مفيش عنده علامة فالزرار مايبانش عنده خالص.
+        if (store.isDemoShop()) {
+            Spacer(Modifier.height(dp(14)))
+            CardBox(Modifier.fillMaxWidth(), border = Pal.red) {
+                Text("بيانات المحل التجريبي", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(6)))
+                Text("ده محل تجريبي. الزرار ده بيمسح كل بياناته (أصناف، فواتير، ورديات، عملاء، خزنة) ويبدأ من الأول، وبعدها تختار نوع النشاط تاني فترجع أصناف النوع اللي تختاره. بنحتفظ بملف بالبيانات الحالية جنب المحل قبل المسح.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                GhostBtn("إعادة ضبط بيانات المحل التجريبي", { demoReset = true }, Modifier.width(dp(380)), height = 54)
+            }
+        }
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
             Text(
@@ -713,6 +728,22 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             )
         }
     }
+
+    if (demoReset) WideAlertDialog(width = 620,
+        onDismissRequest = { demoReset = false; toast("اتلغى — مفيش حاجة اتمسحت") },
+        containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(tip = "إعادة الضبط", onClick = {
+                demoReset = false
+                val err = store.resetDemoShop()
+                toast(err ?: "اتضبط — المحل بقى فاضي، اختار نوع النشاط تاني")
+            }) { Text("إعادة الضبط", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+        },
+        dismissButton = { TextButton(tip = "إلغاء", onClick = { demoReset = false; toast("اتلغى — مفيش حاجة اتمسحت") }) {
+            Text("إلغاء", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink2) } },
+        title = { Text("إعادة ضبط المحل التجريبي؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = { Text("كل بيانات المحل التجريبي هتتمسح ويبدأ من الأول. بنحتفظ بملف بالحالي جنب المحل قبل المسح، ومفيش أي أثر على الترخيص.", fontSize = fs(18), fontFamily = Body) }
+    )
 
     gateAsk?.let { (label, action) ->
         var pin by remember(label) { mutableStateOf("") }

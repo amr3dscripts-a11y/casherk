@@ -509,6 +509,21 @@ class Store(val dir: File = dataDir()) {
     fun demoMarker(): File = File(dir, "demo-shop.marker")
     fun isDemoShop(): Boolean = try { demoMarker().isFile } catch (_: Throwable) { false }
 
+    /**
+     * إعادة ضبط المحل التجريبي (زرار في الإعدادات، بيبان في المحل التجريبي بس):
+     * بنحتفظ بملف بالحالي جنب المحل، وبعدين المحل يبدأ من الأول بنفس السيد التجريبي —
+     * يعني نوع النشاط يرجع فاضي، ولما يختاره تاني بترجع أصناف نوعه.
+     * بتشتغل بس على محل عليه العلامة: محل صاحب محل حقيقي مالهاش أي أثر عليه (بترجع رسالة).
+     * الترخيص بيفضل زي ما هو — دي إعادة ضبط بيانات، مش إعادة ضبط ترخيص (زي startFresh).
+     */
+    fun resetDemoShop(): String? {
+        if (!isDemoShop()) return "إعادة الضبط دي للمحل التجريبي بس"
+        beginWrite()?.let { return it }
+        try { if (file.exists()) file.copyTo(File(dir, "shop-discarded-${System.currentTimeMillis()}.json"), overwrite = true) } catch (_: Throwable) {}
+        val fresh = Db(users = defaultUsers(), offers = defaultOffers()).copy(schemaVersion = SCHEMA_CURRENT)
+        return if (mutate { d -> licenceAnchor(fresh, d) }) null else (writeFailed() ?: "الضبط ماحصلش")
+    }
+
     val backup: Backup by lazy { Backup(this) }
 
     @Volatile var onSaved: (() -> Unit)? = null

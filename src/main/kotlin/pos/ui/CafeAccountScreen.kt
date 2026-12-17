@@ -53,8 +53,6 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
                 DateBox("من", cFrom) { cFrom = it }
                 DateBox("إلى", cTo) { cTo = it }
             }
-            Spacer(Modifier.weight(1f))
-            GhostBtn("حوّل للتصنيع", { transferOpen = true }, Modifier.width(dp(200)), height = 48)
         }
         Spacer(Modifier.height(dp(10)))
 
@@ -81,7 +79,7 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
             StatCard("تكلفة الكافيه", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
         }
         Spacer(Modifier.height(dp(6)))
-        Text("${a.salesCount} فاتورة فيها صنف معمول · التكلفة = مشتريات + مصروفات + تحويلات للتصنيع",
+        Text(invoiceLine(a.salesCount) + " · التكلفة = مشتريات + مصروفات + تحويلات للتصنيع",
             color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
         Spacer(Modifier.height(dp(8)))
 
@@ -114,13 +112,20 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(8)))
 
-        if (a.transferList.isNotEmpty() || a.transfers > 0.004) {
+        // كارت التحويلات دايماً ظاهر: زرار «حوّل للتصنيع» مكانه هنا (هو اللي بيغذّي الكارت ده)
+        run {
             CardBox(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
+                    Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Spacer(Modifier.width(dp(12)))
                     Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.weight(1f))
+                    GhostBtn("حوّل للتصنيع", { transferOpen = true }, Modifier.width(dp(190)), height = 44)
                 }
-                Spacer(Modifier.height(dp(4)))
+                if (a.transferList.isEmpty()) {
+                    Spacer(Modifier.height(dp(4)))
+                    Text("مفيش تحويلات للتصنيع في الفترة دي.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
                 a.transferList.take(3).forEach { t ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(t.itemName + " · " + fmtQ(t.qty, t.scale) + (if (t.unitWord.isNotBlank()) " " + t.unitWord else ""),
@@ -148,6 +153,15 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
     }
 
     if (transferOpen) TransferToManuDialog(store, { transferOpen = false }, { transferTick++ }, toast)
+}
+
+/** عدد الفواتير بجمع عربي مظبوط: ٢ «فاتورتين»، ٣-١٠ «فواتير»، ١١+ «فاتورة» */
+fun invoiceLine(n: Int): String = when {
+    n <= 0 -> "مفيش فواتير فيهم صنف مصنّع"
+    n == 1 -> "فاتورة واحدة فيها صنف مصنّع"
+    n == 2 -> "فاتورتين فيهم صنف مصنّع"
+    n <= 10 -> "$n فواتير فيهم صنف مصنّع"
+    else -> "$n فاتورة فيها صنف مصنّع"
 }
 
 /**

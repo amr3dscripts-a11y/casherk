@@ -203,6 +203,28 @@ fun DisplayControls(scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) ->
     }
 }
 
+/**
+ * تابات مجموعة «الفلوس» في قايمة المدير.
+ *
+ * الدالة دي برة الـcomposable عن قصد: القايمة كانت مكتوبة جوه الشاشة، فتاب
+ * «حساب الكافيه» كان موجود في الschema وفي الأقسام وعمره ما ظهر في القايمة،
+ * ومفيش تست كان يقدر يمسكها. دلوقتي فيه تست بيقرا القايمة الحقيقية.
+ */
+fun moneyTabs(settings: pos.data.Settings, chequesOn: Boolean, expLabel: String): List<Pair<String, String>> = listOfNotNull(
+    "expenses" to expLabel,
+    "customers" to "العملاء",
+    if (chequesOn) "cheques" to "الشيكات" else null,
+    "day" to "آخر اليوم",
+    "invoices" to "الفواتير",
+    "shifts" to "الورديات",
+    "summary" to "الملخص",
+    if (pos.data.BusinessTypes.effective(settings) == "restaurant") "rsummary" to "ملخص المطعم" else null,
+    "reports" to "التقارير",
+    if (pos.data.BusinessTypes.owns(settings, "cafeacct")) "cafeacct" to "حساب الكافيه" else null,
+    if (pos.data.BusinessTypes.effective(settings) == "clothes" && !settings.looseItems) "sizes" to "المقاسات والألوان" else null,
+    "exceptions" to "الاستثناءات"
+)
+
 @Composable
 private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
     // محل بلايستيشن: القاعة هي الصفحة الرئيسية، مش البيع
@@ -238,7 +260,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         "القاعة" to listOf("ps" to "البلايستيشن"),
         "المخزون" to (listOf("stock" to "المخزون") + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة") + (if (store.db.settings.deliveryEnabled) listOf("van" to "العربية") else emptyList())),
         "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
-        "الفلوس" to listOfNotNull("expenses" to expLabel, "customers" to "العملاء", if (store.chequesTabOn()) "cheques" to "الشيكات" else null, "day" to "آخر اليوم", "invoices" to "الفواتير", "shifts" to "الورديات", "summary" to "الملخص", if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") "rsummary" to "ملخص المطعم" else null, "reports" to "التقارير", if (pos.data.BusinessTypes.owns(store.db.settings, "cafeacct")) "cafeacct" to "حساب الكافيه" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes" && !store.db.settings.looseItems) "sizes" to "المقاسات والألوان" else null, "exceptions" to "الاستثناءات"),
+        "الفلوس" to moneyTabs(store.db.settings, store.chequesTabOn(), expLabel),
         "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
         "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
     ) else listOf("البيع" to listOfNotNull(if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") "hall" to "الصالة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant" && user.allows("stock")) "recipes" to "الوصفات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant" && user.allows("stock")) "ritem" to "نموذج الصنف" else null, "sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "quotes" to "عروض الأسعار" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "dayschedule" to "اليوم" else null)) + (if (pos.data.BusinessTypes.effective(store.db.settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +

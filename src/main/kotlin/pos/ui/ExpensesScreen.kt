@@ -27,7 +27,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var supPay by remember { mutableStateOf<Supplier?>(null) }
     var from by remember { mutableStateOf(Pay.CASH) }
     var askDel by remember { mutableStateOf<Expense?>(null) }
-    // مصروف كافيه: بيبان بس في نشاط فيه تصنيع داخل المحل، وبيدخل «حساب الكافيه» مش المصاريف العامة
+    // مصروف تصنيع: بيبان بس في نشاط فيه تصنيع داخل المحل، وبيدخل «حساب التصنيع» مش المصاريف العامة
     val cafeAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var cafeExp by remember { mutableStateOf(false) }
     var askRev by remember { mutableStateOf<Expense?>(null) }
@@ -101,7 +101,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         val err = store.addExpense(type, amt, note, user, from, paidTo, cafe = cafeExp)
                         if (err != null) toast(err)
                         else {
-                            toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}" + (if (cafeExp) " (كافيه)" else ""))
+                            toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}" + (if (cafeExp) " (تصنيع)" else ""))
                             type = ""; amount = ""; note = ""; paidTo = ""; cafeExp = false
                         }
                     }
@@ -112,8 +112,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = cafeExp, onCheckedChange = { cafeExp = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
                     Column {
-                        Text("مصروف كافيه", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("غاز، أنبوبة، حاجات بتتصرف على الكافيه نفسه. بيدخل «حساب الكافيه» ومش بيتحسب مع مصاريف المكان العامة.",
+                        Text("مصروف تصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("غاز، أنبوبة، حاجات بتتصرف على التصنيع نفسه. بيدخل «حساب التصنيع» ومش بيتحسب مع مصاريف المكان العامة.",
                             color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }
                 }

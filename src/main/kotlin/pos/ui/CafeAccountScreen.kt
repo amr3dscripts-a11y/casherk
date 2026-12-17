@@ -18,11 +18,11 @@ import pos.data.money
 import java.time.LocalDate
 
 /**
- * حساب الكافيه: مشتريات الكافيه + مصروفات الكافيه مقابل مبيعات الأصناف المصنّعة.
+ * حساب التصنيع: مشتريات التصنيع + مصروفات التصنيع مقابل مبيعات الأصناف المصنّعة.
  *
- * **معزول**: مصاريف المحل العامة (كهربا، إيجار، صيانة) مش داخلة في صافي الكافيه —
+ * **معزول**: مصاريف المحل العامة (كهربا، إيجار، صيانة) مش داخلة في صافي التصنيع —
  * بتظهر تحت خط، بحجم أصغر، عشان الصورة تبان كاملة من غير ما الرقم الكبير يتلخبط.
- * العلامة على المشتريات والمصروفات هي الفيصل: متعلّم كافيه = هنا بس، مش متعلّم = عام بس.
+ * العلامة على المشتريات والمصروفات هي الفيصل: متعلّم تصنيع = هنا بس، مش متعلّم = عام بس.
  */
 @Composable
 fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit) {
@@ -64,12 +64,12 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         }
         Spacer(Modifier.height(dp(10)))
 
-        // الرقم الكبير: صافي الكافيه — مش بيتأثر بأي مصروف عام
+        // الرقم الكبير: صافي التصنيع — مش بيتأثر بأي مصروف عام
         CardBox(Modifier.fillMaxWidth(), pad = 8, radius = 14) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("صافي الكافيه", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Text("صافي التصنيع", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.weight(1f))
-                Text(if (a.costPct > 0) "التكلفة ${a.costPct}% من مبيعات الكافيه" else "",
+                Text(if (a.costPct > 0) "التكلفة ${a.costPct}% من مبيعات التصنيع" else "",
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 Spacer(Modifier.width(dp(14)))
                 Text(if (a.net >= 0) m(a.net) else "−" + m(-a.net),
@@ -81,10 +81,10 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         // ٤ كروت في صف واحد، بلا هيستوري: ٥ كروت على ٩٠٠ بتقص الليبل («مشتريات الكاف...»)،
         // وصفّين بياكلوا ارتفاع التفصيل تحت. إجمالي التحويلات بقى جوه كارت التحويلات تحت.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-            StatCard("مبيعات الكافيه", m(a.sales), modifier = Modifier.weight(1f), accent = Pal.tealDeep)
-            StatCard("مشتريات الكافيه", m(a.purchases), modifier = Modifier.weight(1f))
-            StatCard("مصروفات الكافيه", m(a.expenses), modifier = Modifier.weight(1f))
-            StatCard("تكلفة الكافيه", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
+            StatCard("مبيعات التصنيع", m(a.sales), modifier = Modifier.weight(1f), accent = Pal.tealDeep)
+            StatCard("مشتريات التصنيع", m(a.purchases), modifier = Modifier.weight(1f))
+            StatCard("مصروفات التصنيع", m(a.expenses), modifier = Modifier.weight(1f))
+            StatCard("تكلفة التصنيع", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
         }
         Spacer(Modifier.height(dp(6)))
         Text(invoiceLine(a.salesCount) + " · التكلفة = مشتريات + مصروفات" + (if (canTransfer) " + تحويلات للتصنيع" else ""),
@@ -101,7 +101,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
             }
             Spacer(Modifier.height(dp(4)))
             if (a.lines.isEmpty()) {
-                Text(if (a.isEmpty) "مفيش حركة كافيه في الفترة دي." else "مفيش أصناف معمولة في المحل اتباعت في الفترة دي.",
+                Text(if (a.isEmpty) "مفيش حركة تصنيع في الفترة دي." else "مفيش أصناف معمولة في المحل اتباعت في الفترة دي.",
                     color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
             } else {
                 Column(Modifier.fillMaxWidth()) {
@@ -147,10 +147,10 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         HLine()
         Spacer(Modifier.height(dp(4)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("مصاريف المحل العامة (بدون الكافيه)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+            Text("مصاريف المحل العامة (بدون التصنيع)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
             Text(m(a.generalExpenses), color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
         }
-        Text("كهربا وإيجار وصيانة ومصاريف المكان ككل — مش داخلة في صافي الكافيه فوق، ومحسوبة لوحدها في تقرير الأرباح.",
+        Text("كهربا وإيجار وصيانة ومصاريف المكان ككل — مش داخلة في صافي التصنيع فوق، ومحسوبة لوحدها في تقرير الأرباح.",
             color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
         if (a.returns > 0.004) {
             Spacer(Modifier.height(dp(4)))
@@ -172,7 +172,7 @@ fun invoiceLine(n: Int): String = when {
 
 /**
  * تحويل من المخزون للتصنيع: صنف + كمية. الكمية بتخرج من الرصيد بتكلفتها، ومش بيعة ومش مصروف.
- * مكان واحد بس في البرنامج: من شاشة حساب الكافيه.
+ * مكان واحد بس في البرنامج: من شاشة حساب التصنيع.
  */
 @Composable
 private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {

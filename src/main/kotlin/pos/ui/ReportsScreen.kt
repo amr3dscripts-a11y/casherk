@@ -156,7 +156,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                 }
                 RCard("المشتريات", Modifier.fillMaxWidth()) {
                     RLine("بضاعة اتشترت", m(r.purchases), sub = "مش بتتخصم من الربح، التكلفة محسوبة فوق عند البيع")
-                    if (r.purchasesCafe > 0.004) RLine("منها مشتريات كافيه", m(r.purchasesCafe), sub = "المشتريات الموسومة «كافيه» بس")
+                    if (r.purchasesCafe > 0.004) RLine("منها مشتريات تصنيع", m(r.purchasesCafe), sub = "المشتريات الموسومة «تصنيع» بس")
                 }
                 // قرار الوالد: أقسام التقرير جزء من **تصميم النشاط** مش نتيجة وجود بيانات.
                 // «الكهرباء واللفات» بتظهر للنشاط اللي وحداته فيها متر (كهرباء/كاميرات)، ومابتظهرش

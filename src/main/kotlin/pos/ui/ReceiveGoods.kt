@@ -40,7 +40,7 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var mgrPin by remember { mutableStateOf("") }
     var mgrOk by remember { mutableStateOf<User?>(null) }
     var lockTick by remember { mutableStateOf(0) }
-    // وسم «مشتريات كافيه/تصنيع»: أي نشاط فيه «معمول في المحل» (بلايستيشن/كافيه، مطعم، سوبر ماركت بساندوتشات، عام، حلويات).
+    // وسم «مشتريات التصنيع»: أي نشاط فيه «معمول في المحل» (بلايستيشن/كافيه، مطعم، سوبر ماركت بساندوتشات، عام، حلويات).
     // هدوم أو موبايلات أو كهربا مابيشوفوهوش — ملهمش تصنيع داخل المحل.
     val cafeBiz = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var cafeBuy by remember { mutableStateOf(false) }
@@ -107,8 +107,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 if (cafeBiz) Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = cafeBuy, onCheckedChange = { cafeBuy = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
                     Column {
-                        Text("مشتريات كافيه/تصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("الخامات اللي بتتصرف على الكافيه/التصنيع. بتتسجل في المشتريات عادي، وبتتحسب لوحدها في «حساب الكافيه».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        Text("مشتريات التصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("الخامات اللي بتتصرف على التصنيع. بتتسجل في المشتريات عادي، وبتتحسب لوحدها في «حساب التصنيع».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }
                 }
                 BigField(q, { q = it }, "ابحث عن صنف وضيفه، أو اقرا الباركود…", Modifier.fillMaxWidth(), height = 56, onEnter = {

@@ -396,8 +396,16 @@ data class BulkRow(
     val buy: Double = 0.0,
     val qty: Int = 0,
     val unitType: String = "piece",
-    val group: String = "أخرى"
+    val group: String = "أخرى",
+    // رقم السطر في الخانة (1 = أول سطر) — بيتطبع في رسالة الرفض عشان المحل يعرف يظبط أنهي سطر
+    val line: Int = 0
 )
+
+/** سطر اترفض في الإدخال بالجملة: رقمه واسمه وسبب الرفض (نفس سبب الدايلوج العادي) */
+data class BulkReject(val line: Int, val name: String, val why: String)
+
+/** نتيجة الإدخال بالجملة: كام سطر اتسجل، وأنهي سطور اترفضت وليه */
+data class BulkResult(val added: Int, val rejected: List<BulkReject>)
 
 /** صنف راكد: آخر بيع (null = ماباعش خالص)، عدد الأيام من آخر بيع (-1 = ماباعش خالص)، والقيمة المحجوزة بسعر الشراء */
 @Serializable

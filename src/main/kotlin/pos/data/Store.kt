@@ -1425,9 +1425,15 @@ class Store(val dir: File = dataDir()) {
     /**
      * إضافة أصناف بجملة (فاتورة أول المدة): حفظ واحد للدفعة كلها، والأكواد بتتاخد من نفس العدّاد.
      * الكمية للكيلو واللتر بتتخزن بالألف، وللمتر بالمئة — زي باقي البرنامج.
+     *
+     * كل سطر بيعدي على **نفس بوابة إضافة الصنف الواحد** (BizSchema.checkItem): السطر اللي وحدته
+     * أو حقوله مش من نشاط المحل بيترفض ويرجع برقم سطره وسبب رفضه، والباقي بيتسجل عادي.
+     * يعني الإدخال بالجملة مابيدخّلش صنف كان الدايلوج العادي هيرفضه.
      */
-    fun addItemsBulk(rows: List<BulkRow>): Int {
-        if (rows.isEmpty()) return 0
+    fun addItemsBulk(rows: List<BulkRow>): BulkResult {
+        if (rows.isEmpty()) return BulkResult(0, emptyList())
+        var added = 0
+        val rejected = ArrayList<BulkReject>()
         mutate { d0 ->
             var code = d0.nextCode
             var items = d0.items
@@ -1438,8 +1444,7 @@ class Store(val dir: File = dataDir()) {
                     "m" -> "m"
                     else -> "piece"
                 }
-                val baseQty = if (r.qty > 0) r.qty else 0   // الكمية بتوصل هنا بالوحدة الصغرى (الكيلو = 1000)
-                items = items + Item(
+                val item = Item(
                     type = BusinessTypes.effective(d0.settings),
                     id = "MS-%04d".format(code),
                     name = r.name.trim(),
@@ -1447,16 +1452,23 @@ class Store(val dir: File = dataDir()) {
                     salePrice = r.sale,
                     buyPrice = r.buy,
                     buyDate = today(),
-                    qty = baseQty,
+                    qty = if (r.qty > 0) r.qty else 0,
                     unitType = unit,
                     addedAt = today()
                 )
+                val why = BizSchema.checkItem(d0.settings, item, isNew = true)
+                if (why != null) {
+                    rejected.add(BulkReject(r.line, r.name.trim(), why))
+                    return@forEach
+                }
+                items = items + item
                 code++
+                added++
                 if (r.group.isNotBlank() && groups.none { it == r.group }) groups = groups + r.group
             }
             d0.copy(items = items, nextCode = code, settings = d0.settings.copy(groups = groups))
         }
-        return rows.size
+        return BulkResult(added, rejected)
     }
 
     /** أصناف النوع الحالي: الصنف اللي اتعمل في نوع تاني مابيظهرش في شاشة البيع. الأصناف القديمة (نوعها فاضي) بتظهر في الكل. */

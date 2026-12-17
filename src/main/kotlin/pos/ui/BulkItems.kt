@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import pos.data.BulkReject
 import pos.data.BulkRow
 import pos.data.Store
 import pos.data.itemsWord
@@ -69,7 +70,7 @@ fun parseBulk(text: String): Pair<List<BulkRow>, List<String>> {
         val amount = numOf(parts.getOrNull(3)) ?: 0.0
         val qty = Math.round(amount * scale).toInt()
         val group = parts.getOrNull(5).orEmpty().ifBlank { "أخرى" }
-        rows.add(BulkRow(name, sale, buy, qty, unitType, group))
+        rows.add(BulkRow(name, sale, buy, qty, unitType, group, line = i + 1))
     }
     return rows to bad
 }
@@ -77,6 +78,8 @@ fun parseBulk(text: String): Pair<List<BulkRow>, List<String>> {
 @Composable
 fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
+    // سطور اترفضت لأن وحدتها أو حقولها مش من نشاط المحل (نفس بوابة الدايلوج العادي)
+    var rejects by remember { mutableStateOf<List<BulkReject>>(emptyList()) }
     val (rows, bad) = remember(text) { parseBulk(text) }
     val shape = RoundedCornerShape(dp(14))
     WideAlertDialog(
@@ -86,9 +89,18 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
         confirmButton = {
             TextButton(onClick = {
                 if (rows.isEmpty()) { toast("مفيش سطور صالحة") } else {
-                    store.addItemsBulk(rows)
-                    toast(store.lastWriteError() ?: "اتضاف ${rows.size} ${itemsWord(rows.size)} — راجع الأسعار والكميات من القايمة")
-                    onClose()
+                    val res = store.addItemsBulk(rows)
+                    val err = store.lastWriteError()
+                    if (err != null) { toast(err) }
+                    else if (res.rejected.isEmpty()) {
+                        toast("اتضاف ${res.added} ${itemsWord(res.added)} — راجع الأسعار والكميات من القايمة")
+                        onClose()
+                    } else {
+                        // السطور المرفوضة بتفضل في الخانة عشان تتظبط، والسليمة اتسجلت خلاص
+                        rejects = res.rejected
+                        text = res.rejected.mapNotNull { r -> text.lines().getOrNull(r.line - 1) }.joinToString("\n")
+                        toast("اتضاف ${res.added} — ${res.rejected.size} سطر مرفوض، السبب تحت")
+                    }
                 }
             }) { Text("ضيف ${rows.size} ${itemsWord(rows.size)}", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
         },
@@ -125,6 +137,13 @@ fun BulkItemsDialog(store: Store, onClose: () -> Unit, toast: (String) -> Unit) 
                 if (bad.isNotEmpty()) {
                     Spacer(Modifier.height(dp(4)))
                     Text(bad.take(4).joinToString(" · "), color = Pal.amber, fontSize = fs(14), fontFamily = Body)
+                }
+                if (rejects.isNotEmpty()) {
+                    Spacer(Modifier.height(dp(6)))
+                    Text("سطور اترفضت (مش من نشاط المحل):", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    rejects.take(6).forEach { r ->
+                        Text("سطر ${r.line} (${r.name}): ${r.why}", color = Pal.red, fontSize = fs(14), fontFamily = Body)
+                    }
                 }
                 if (rows.isNotEmpty()) {
                     Spacer(Modifier.height(dp(6)))

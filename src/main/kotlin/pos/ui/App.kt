@@ -1129,7 +1129,8 @@ private fun PreviewStrip(store: Store, toast: (String) -> Unit) {
             maxLines = 1, modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(dp(8)))
-        GhostBtn("امسح البيانات وابدأ من الأول", { ask = true }, Modifier.width(dp(240)), height = 32)
+        // نص قصير: «امسح البيانات وابدأ من الأول» كان بيتقص على ٩٠٠ — والتفصيل جوه دايلوج التأكيد
+        GhostBtn("امسح البيانات", { ask = true }, Modifier.width(dp(150)), height = 32)
     }
     if (ask) WideAlertDialog(
         onDismissRequest = { ask = false },

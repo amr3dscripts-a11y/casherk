@@ -25,6 +25,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pos.data.*
 
+/**
+ * سطر المخزون اللي تحت العنوان: **اللي بيتعرض لازم يقعد في المساحة**، والباقي بيتفتح بالدوس.
+ * العيب اللي الدالة دي بتمنعه: على ٩٠٠×٦٠٠ كانت الجملة أطول من المساحة فاتقطعت في نصها
+ * («6 بلا · نشاط تاني مش ظ...»). فاللي يظهر: العدد + القيمة + «بلا نشاط»،
+ * واللي يفتح بالدوس: عدد الأصناف اللي من نشاط تاني (والفرق في المخزن في الشاشة الواسعة).
+ */
+internal fun stockHeaderTexts(
+    count: Int, value: String, warehouse: String, blankType: Int, otherType: Int, narrow: Boolean
+): Pair<String, String> {
+    val blank = if (blankType > 0) " · $blankType بلا نشاط" else ""
+    val other = if (otherType > 0) " · $otherType نشاط تاني مش ظاهرين" else ""
+    val head = if (narrow) "$count صنف · $value ج.م" else "$count صنف · قيمة المحل بالتكلفة $value ج.م"
+    val wh = if (!narrow && warehouse.isNotBlank()) " · المخزن $warehouse ج.م" else ""
+    val shown = head + wh + blank
+    return shown to (shown + other)
+}
+
 @Composable
 fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val hasVan = store.db.items.any { it.vqty > 0 }
@@ -213,12 +230,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
             Spacer(Modifier.height(dp(6)))
         }
-        // العنوان الفرعي بيتقصّر على الشاشة الضيقة بدل ما يتقطع بـ«...»
-        val typeNote = (if (blankType > 0) " · $blankType بلا نشاط" else "") +
-            (if (otherType > 0) " · $otherType نشاط تاني مش ظاهرين" else "")
-        val sub = if (narrow) "${all.size} صنف · ${money(stockValue)} ج.م$typeNote"
-                  else "${all.size} صنف · قيمة المحل بالتكلفة ${money(stockValue)} ج.م" + (if (store.showsWarehouse) " · المخزن ${money(whValue)} ج.م" else "") + typeNote
-        ScreenHeader("المخزون", sub) {
+        val (sub, subFull) = stockHeaderTexts(
+            count = all.size, value = money(stockValue),
+            warehouse = if (store.showsWarehouse) money(whValue) else "",
+            blankType = blankType, otherType = otherType, narrow = narrow)
+        ScreenHeader("المخزون", sub, subFull) {
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
                 Spacer(Modifier.width(dp(10)))

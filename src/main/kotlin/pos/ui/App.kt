@@ -716,18 +716,27 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
 }
 
 @Composable
-fun ScreenHeader(title: String, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String, subtitleFull: String = "", trailing: @Composable RowScope.() -> Unit = {}) {
     // العنوان الكبير بيتشال لو بيكرر اسم تاب ظاهر فوق (الزرار المنوّر يكفي)، والمعلومة اللي تحته بتفضل
     val redundant = title in navTitles
+    // السطر اللي تحت: اللي بيتعرض لازم يقعد في المساحة، والنص الكامل بيتفتح بالدوس — عشان مفيش جملة تتقطع في نصها
+    var fullSub by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // العنوان بياخد المساحة المتاحة بس ويلف بنقط — عشان مايتلاقاش مع الأزرار على اليمين عند التكبير
         Column(Modifier.weight(1f)) {
             if (!redundant) Text(title, color = Pal.ink, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotBlank()) Text(subtitle, color = if (redundant) Pal.ink else Pal.ink2, fontSize = fs(if (redundant) 18 else 16), fontWeight = if (redundant) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, color = if (redundant) Pal.ink else Pal.ink2, fontSize = fs(if (redundant) 18 else 16), fontWeight = if (redundant) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = if (subtitleFull.isNotBlank()) Modifier.clickable { fullSub = true } else Modifier)
         }
         Spacer(Modifier.width(dp(10)))
         trailing()
     }
+    if (fullSub) WideAlertDialog(
+        onDismissRequest = { fullSub = false }, width = 560,
+        dismissButton = { TextButton(onClick = { fullSub = false }) { Text("تمام", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text("التفاصيل كاملة", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = { Text(subtitleFull, fontSize = fs(19), fontFamily = Body, color = Pal.ink2) }
+    )
 }
 
 private val navTitles = setOf("الحضور", "البيع", "المخزون", "المشتريات", "الجرد", "طلبات التوريد", "الموردين", "أصناف راكدة", "الفواتير", "الورديات", "العروض", "التقارير", "المقاسات والألوان", "الإعدادات", "الصلاحيات", "المصروفات", "آخر اليوم", "العملاء (الآجل)", "ترتيب الموظفين", "استلام الموردين")

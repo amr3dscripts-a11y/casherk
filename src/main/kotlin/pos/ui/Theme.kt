@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -555,15 +556,38 @@ fun HLine(color: Color = Pal.hair) {
     Box(Modifier.fillMaxWidth().height(dp(1)).background(color))
 }
 
+/**
+ * كارت رقم: الليبل **مايتكسرش جوه الكلمة** — سطر واحد بيتقص بنقط لو المساحة ضيقة
+ * (كان بينكسر على ٤ سطور والحروف متفرقة في كارت «إجمالي الفروقات» على ٩٠٠×٦٠٠)،
+ * والدوس على الكارت بيفتح الليبل كامل مع الرقم.
+ */
 @Composable
 fun StatCard(label: String, value: String, hint: String = "", modifier: Modifier = Modifier, accent: Color = Pal.ink) {
-    CardBox(modifier, pad = 7, radius = 14) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-            Text(value, color = accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
+    var full by remember { mutableStateOf(false) }
+    CardBox(modifier.clickable { full = true }, pad = 7, radius = 14) {
+        // كارت ضيق (زي ٣ كروت على ٩٠٠): الليبل فوق والرقم تحته. جنب بعض كان الليبل بيتزنق
+        // في كسر جوّه الكلمة نفسها. كارت واسع: الرقم جنب الليبل زي ما هو.
+        BoxWithConstraints {
+            if (maxWidth < dp(360)) {
+                Column {
+                    Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(value, color = accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(value, color = accent, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                }
+            }
         }
-        if (hint.isNotEmpty()) Text(hint, color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+        if (hint.isNotEmpty()) Text(hint, color = Pal.ink2, fontSize = fs(18), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    if (full) WideAlertDialog(
+        onDismissRequest = { full = false }, width = 520,
+        dismissButton = { TextButton(onClick = { full = false }) { Text("تمام", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
+        title = { Text(label, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = { Text(value + (if (hint.isNotBlank()) "\n" + hint else ""), fontSize = fs(19), fontFamily = Body, color = Pal.ink2) }
+    )
 }
 
 /** بديل AlertDialog بعرض محتواه: نفس أزرار التأكيد والإلغاء، بس المودال بيوسّع بدل ما يزنق المحتوى */

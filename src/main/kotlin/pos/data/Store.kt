@@ -493,23 +493,9 @@ class Store(val dir: File = dataDir()) {
     /** نسخة جديدة فاضية: مفيش أصناف ولا حسابات ولا عروض. التجربة بس لما CASHERK_DEMO=1 */
     private fun seed(): Db {
         if (System.getenv("CASHERK_DEMO") != "1") return Db(settings = Settings(shopName = ""))
-        fun it(name: String, group: String, sale: Double, buy: Double, qty: Int, code: Int) = Item(
-            id = UUID.randomUUID().toString().substring(0, 8),
-            name = name, group = group, salePrice = sale, buyPrice = buy,
-            buyDate = today(), qty = qty, lowAt = 2, code = "MS-%04d".format(code), soldCount = 0
-        )
-        return Db(
-            nextCode = 6,
-            users = defaultUsers(),
-            offers = defaultOffers(),
-            items = listOf(
-                it("كفر ريدمي نوت 13", "كفرات", 250.0, 180.0, 12, 1),
-                it("شاحن 25 واط", "شواحن", 350.0, 240.0, 8, 2),
-                it("سكرين A15", "شاشات", 450.0, 320.0, 3, 3),
-                it("سماعة بلوتوث", "سماعات", 600.0, 430.0, 5, 4),
-                it("كفر أيفون 15", "كفرات", 400.0, 300.0, 2, 5)
-            )
-        )
+        // الأصناف التجريبية بتتحط أول ما نوع النشاط يتحدد (setBusinessType) — عشان تبقى أصناف
+        // النشاط نفسه مش أصناف نوع تاني. القايمة في DemoSeed، والتست بيلف على كل الأنواع.
+        return Db(users = defaultUsers(), offers = defaultOffers())
     }
 
     val backup: Backup by lazy { Backup(this) }
@@ -2241,7 +2227,16 @@ class Store(val dir: File = dataDir()) {
                 val cur = st.groups
                 st = st.copy(groups = cur + t.groups.filter { it !in cur })
             }
-            d.copy(settings = st)
+            // المحل التجريبي (CASHERK_DEMO=1): أول ما النشاط يتحدد بنحط أصناف النشاط نفسه.
+            // محل جديد عند صاحبه (مش تجريبي) مايتلمسش — الأصناف بتتضاف بس لو مفيش أصناف خالص.
+            var items = d.items
+            var code = d.nextCode
+            if (System.getenv("CASHERK_DEMO") == "1" && items.isEmpty()) {
+                val (seeded, nextCode) = DemoSeed.build(t.id, code, today())
+                items = seeded
+                code = nextCode
+            }
+            d.copy(settings = st, items = items, nextCode = code)
         }
     }
 

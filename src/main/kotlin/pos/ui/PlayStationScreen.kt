@@ -421,7 +421,18 @@ fun PlayStationScreen(store: Store, user: User, toast: (String) -> Unit) {
     if (barSale) BarSaleDialog(store, user, toast) { barSale = false }
 }
 
+/**
+ * ارتفاع محتوى دايلوج بيع البار بعد ما نحجز مكان العنوان والفوتر (الإجمالي + «تحصيل كاش»).
+ * الفوتر مثبت بره منطقة السكرول، فالمحتوى بياخد اللي فاضل من ارتفاع النافذة:
+ * 80 = هامش الدايلوج فوق وتحت (زي AutoDialog)، 152 = العنوان + الفوتر + الحشو.
+ * على ٩٠٠×٦٠٠ بيرجع 368: البحث 58 + قايمة الأصناف اللي فاضل + السلة. مفيش تخمين — لو النافذة
+ * قصيرة أوي بنرجع حد أدنى 240 بدل رقم سالب.
+ */
+internal fun barDialogBodyHeight(winHeight: Float): Int =
+    (winHeight - 80f - 152f).coerceIn(240f, 520f).toInt()
+
 /** بار الكافيه: تختار الأصناف وتحصّل كاش على طول، من غير جلسة ولا جهاز. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
@@ -443,16 +454,35 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
     }
     var variantFor by remember { mutableStateOf<Item?>(null) }
     var vSize by remember { mutableStateOf("") }
+    // الإجمالي و«تحصيل كاش» مثبتين في فوتر الدايلوج بره منطقة السكرول — عمرهم ما يقعوا تحت الشاشة
+    // على ٩٠٠×٦٠٠. القوايم (الأصناف والسلة) هي اللي بتسكرول جواها، وارتفاعها بيتحسب من ارتفاع النافذة.
+    val winH = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value
+    }
+    val bodyMaxH = barDialogBodyHeight(winH)
     WideAlertDialog(
         width = 700, maxHeight = 820,
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-        confirmButton = {},
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("الإجمالي ${money(total)} ج.م", color = Pal.ink, fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                Spacer(Modifier.width(dp(10)))
+                GhostBtn("امسح الكل", { lines = emptyList() }, Modifier.width(dp(120)), height = 48)
+                Spacer(Modifier.width(dp(8)))
+                PrimaryBtn("تحصيل كاش", {
+                    if (lines.isEmpty()) { toast("مفيش أصناف على البار"); return@PrimaryBtn }
+                    val id = store.sell(lines, seller = user, method = Pay.CASH, paid = total)
+                    if (id <= 0) toast("مش قادر أسجل البيعة — اتأكد إن فيه وردية مفتوحة")
+                    else { toast("اتحصّلت ${money(total)} ج.م — بار"); onClose() }
+                }, Modifier.width(dp(200)), color = Pal.tealBtn, height = 56)
+            }
+        },
         dismissButton = { TextButton(tip = "إغلاق", onClick = onClose) { Text("إغلاق", fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
         title = { Text("بيع من البار — من غير جهاز", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
-            Column(Modifier.width(dp(650)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+            Column(Modifier.width(dp(650)).heightIn(max = dp(bodyMaxH)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 BigField(q, { q = it }, "ابحث بالاسم أو الباركود", Modifier.fillMaxWidth(), 58, textSize = 20)
-                ScrollCol(Modifier.fillMaxWidth().height(dp(330))) {
+                ScrollCol(Modifier.fillMaxWidth().weight(1f)) {
                     list.forEach { it0 ->
                         val avail = it0.qty / it0.scale.coerceAtLeast(1)
                         val inCart = lines.firstOrNull { l -> l.itemId == it0.id }?.qty ?: 0
@@ -487,7 +517,7 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
                 if (lines.isEmpty()) {
                     Text("دوس على أي صنف يتحسب على البار. الإجمالي: 0 ج.م", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                 } else {
-                    ScrollCol(Modifier.fillMaxWidth().height(dp(150))) {
+                    ScrollCol(Modifier.fillMaxWidth().heightIn(max = dp(110))) {
                         lines.forEach { l ->
                             Row(Modifier.fillMaxWidth().height(dp(44)), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (l.variantText.isBlank()) l.name else l.name + " · " + l.variantText, color = Pal.ink, fontSize = fs(17), fontFamily = Body, modifier = Modifier.weight(1f), maxLines = 1)
@@ -499,17 +529,6 @@ private fun BarSaleDialog(store: Store, user: User, toast: (String) -> Unit, onC
                             }
                         }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("الإجمالي ${money(total)} ج.م", color = Pal.ink, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
-                    GhostBtn("امسح الكل", { lines = emptyList() }, Modifier.width(dp(130)), height = 48)
-                    Spacer(Modifier.width(dp(8)))
-                    PrimaryBtn("تحصيل كاش", {
-                        if (lines.isEmpty()) { toast("مفيش أصناف على البار"); return@PrimaryBtn }
-                        val id = store.sell(lines, seller = user, method = Pay.CASH, paid = total)
-                        if (id <= 0) toast("مش قادر أسجل البيعة — اتأكد إن فيه وردية مفتوحة")
-                        else { toast("اتحصّلت ${money(total)} ج.م — بار"); onClose() }
-                    }, Modifier.width(dp(230)), color = Pal.tealBtn, height = 56)
                 }
             }
         }

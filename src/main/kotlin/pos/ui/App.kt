@@ -295,6 +295,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 .background(Pal.sand).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(if (ThemeState.dark) Color(0x553A2412) else Color(0x33F07B26), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1100f, 0f), radius = 900f))) {
                 TopNav(store, tab, groups, user, scale, navBadges, onScale, onDark, onTab = { tab = it }, onLogout = onLogout, onEndShift = { ending = true }, onMenu = { menuOpen = true }, compact = tab == "ps")
                 if (pos.BuildFlags.PREVIEW) PreviewStrip(store) { toast = it }
+                TrialBanner(store) { toast = it }
                 if (isManager && store.db.settings.businessType.isBlank()) BusinessTypeFirstRun(store) { toast = it }
                 // محل جديد خالص: ٣ خطوات لحد أول بيعة (رصيد أول المدة بجملة، الطباعة، أول فاتورة)
                 // وبعد أول فاتورة: ملخص «شغلك جاهز» مرة واحدة — عشان يشوف إن الدورة كملت (مخزون ← بيع ← درج)
@@ -654,9 +655,9 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 if (showLogo || bm != "name") Spacer(Modifier.width(dp(8)))
                 Column {
                     Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
-                    if (!compact) Text(AppInfo.SUB + " · " + versionLine, color = Pal.ink2, fontSize = fs(12), fontFamily = Body)
+                    if (!compact) TrialVersionText(store, AppInfo.SUB + " · " + versionLine, Pal.ink2, fs(12))
                 }
-            } else Text(versionLine, color = Pal.ink2, fontSize = fs(12), fontFamily = Body, modifier = Modifier.padding(start = dp(10)))
+            } else TrialVersionText(store, versionLine, Pal.ink2, fs(12), Modifier.padding(start = dp(10)))
             Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark, compact)
             Spacer(Modifier.width(dp(8)))

@@ -187,7 +187,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(dp(14)))
-        CardBox(Modifier.fillMaxWidth()) {
+        // مدة المرتجع: خانة نشاط، بتظهر للأنشطة اللي بتبيع حاجة ليها مرتجع بس (سوبر ماركت، ملابس، موبايلات، قطع غيار، كاميرات)
+        if (biz in setOf("super", "clothes", "mobile", "spare", "camera")) CardBox(Modifier.fillMaxWidth()) {
             Text("مدة المرتجع", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(6)))
             Text("عدد الأيام اللي العميل يقدر يرجع فيها البضاعة بفاتورة الشراء. الرقم ده بيظهر على الإيصال وفي شاشة المرتجع — رقم واحد للاتنين.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
@@ -694,7 +695,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(14)))
         CardBox(Modifier.fillMaxWidth()) {
             Text(
-                "ملاحظة: الإعدادات دي للمحل كله، وأي حد بيدخل بحساب مدير يقدر يغيرها. الفواتير القديمة محتفظة بطريقتها زي ما كانت.",
+                "ملاحظة: الخانات اللي في الصفحة دي بتاعة المحل كله (الشعار، الطباعة، الضريبة، طرق الدفع، الحسابات، النسخ الاحتياطي)، وخانات النشاط بتظهر لنشاطها بس. أي حد بيدخل بحساب مدير يقدر يغيرها، والفواتير القديمة محتفظة بطريقتها زي ما كانت.",
                 color = Pal.ink2, fontSize = fs(15), fontFamily = Body
             )
         }

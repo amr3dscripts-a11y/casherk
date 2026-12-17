@@ -142,8 +142,10 @@ fun FirstRunSetup(store: Store) {
                             }
                         }
                         Spacer(Modifier.height(dp(12)))
-                        Text("البيانات بتتحفظ على الجهاز وحساب ويندوز ده بس. لو اتفرمت أو دخلت بحساب تاني هتبدأ فاضي، واسترجع نسختك من جوجل بالزرار اللي تحت.",
-                            color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        // في نسخة التجربة بس: خمس دوسات على السطر ده بتفتح نافذة المالك (بيانات تجربة + نوع النشاط)
+                        TrialVersionText(store,
+                            "البيانات بتتحفظ على الجهاز وحساب ويندوز ده بس. لو اتفرمت أو دخلت بحساب تاني هتبدأ فاضي، واسترجع نسختك من جوجل بالزرار اللي تحت.",
+                            Pal.amber, fs(15))
                         Spacer(Modifier.height(dp(10)))
                         RestoreFromGoogle(store)
                     }

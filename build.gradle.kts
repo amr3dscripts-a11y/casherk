@@ -57,6 +57,8 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createRele
 // في نسخة الاختبار بنشيل نسخة العميل الفاضية، وفي نسخة العميل بنشيل نسخة الاختبار
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (testBuild) exclude("**/OwnerSwitchRelease.kt") else exclude("**/OwnerSwitchTest.kt")
+    // نافذة المالك/بيانات التجربة: نسخة حقيقية في مجلد نسخة الاختبار، وفاضية في البناء العادي
+    if (testBuild) exclude("**/TrialSeam.kt") else exclude("**/TrialTest.kt")
     // بيانات المعاينة/التجربة: نسخة حقيقية في مجلد نسخة الاختبار، ونسخة فاضية في البناء العادي
     if (testBuild || previewBuild) exclude("**/PreviewStub.kt") else exclude("**/PreviewReal.kt")
 }

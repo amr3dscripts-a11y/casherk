@@ -29,7 +29,7 @@ val previewBuild: Boolean = (findProperty("previewBuild") as String?) == "true"
 kotlin {
     jvmToolchain(17)
     sourceSets["main"].kotlin.srcDir(layout.buildDirectory.dir("gen"))
-    if (testBuild) sourceSets["main"].kotlin.srcDir("src/testbuild/kotlin")
+    if (testBuild || previewBuild) sourceSets["main"].kotlin.srcDir("src/testbuild/kotlin")
 }
 
 // رقم الإصدار بيتكتب في ملف كود عشان يظهر في البرنامج
@@ -57,6 +57,8 @@ tasks.matching { it.name.startsWith("package") || it.name.startsWith("createRele
 // في نسخة الاختبار بنشيل نسخة العميل الفاضية، وفي نسخة العميل بنشيل نسخة الاختبار
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (testBuild) exclude("**/OwnerSwitchRelease.kt") else exclude("**/OwnerSwitchTest.kt")
+    // بيانات المعاينة/التجربة: نسخة حقيقية في مجلد نسخة الاختبار، ونسخة فاضية في البناء العادي
+    if (testBuild || previewBuild) exclude("**/PreviewStub.kt") else exclude("**/PreviewReal.kt")
 }
 
 tasks.test { useJUnitPlatform() }

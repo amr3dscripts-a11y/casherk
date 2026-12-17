@@ -32,6 +32,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     var ownerTaps by remember { mutableStateOf(0) }
     var ownerOpen by remember { mutableStateOf(false) }
     val s = store.db.settings
+    val biz = pos.data.BusinessTypes.effective(s)
     val users = store.db.users
     var edit by remember { mutableStateOf<User?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -201,12 +202,15 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             }
             Spacer(Modifier.height(dp(10)))
             Text(if (store.returnsClosed()) "دلوقتي: مفيش استبدال ولا إرجاع (صفر = مقفول)" else "دلوقتي: السليم ${store.returnDays()} يوم · المعيب ${store.returnDaysDefective()} يوم", color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-            Spacer(Modifier.height(dp(10)))
-            Text("الاستثناءات (بتتكتب على الإيصال كسطر قصير):", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-            Spacer(Modifier.height(dp(6)))
-            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                Chip("الملابس الداخلية مستثناة", store.db.settings.excludeUnderwear, { store.updateSettings { it.copy(excludeUnderwear = !it.excludeUnderwear) } })
-                Chip("فستان الزفاف لو الغلاف اتشال", store.db.settings.excludeWeddingDressIfOpened, { store.updateSettings { it.copy(excludeWeddingDressIfOpened = !it.excludeWeddingDressIfOpened) } })
+            // الاستثناءات دي بتاعة الملابس بس — كانت ظاهرة في كل نشاط
+            if (biz == "clothes") {
+                Spacer(Modifier.height(dp(10)))
+                Text("الاستثناءات (بتتكتب على الإيصال كسطر قصير):", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(6)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                    Chip("الملابس الداخلية مستثناة", store.db.settings.excludeUnderwear, { store.updateSettings { it.copy(excludeUnderwear = !it.excludeUnderwear) } })
+                    Chip("فستان الزفاف لو الغلاف اتشال", store.db.settings.excludeWeddingDressIfOpened, { store.updateSettings { it.copy(excludeWeddingDressIfOpened = !it.excludeWeddingDressIfOpened) } })
+                }
             }
         }
         Spacer(Modifier.height(dp(14)))
@@ -470,55 +474,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 Chip("توافق أقدم (ESC *)", s.printLegacy, { store.updateSettings { it.copy(printLegacy = !it.printLegacy) } })
             }
         }
-        Spacer(Modifier.height(dp(14)))
-        // طابعة البوفيه (بلايستيشن): طابعة تانية غير طابعة الكاشير، بمفتاح تشغيل لوحدها
-        Spacer(Modifier.height(dp(14)))
-        CardBox(Modifier.fillMaxWidth()) {
-            Text("طابعة البوفيه (بلايستيشن)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(4)))
-            Text(
-                "الأوردر بيتاخد على الكاشير، والورقة بتروح البوفيه فيها رقم الروم والأصناف والكميات — من غير أسعار ولا إجمالي. لو المفتاح مقفول، مفيش أي ورقة بتطلع ومفيش أي تغيير في الشغل.",
-                color = Pal.ink2, fontSize = fs(15), fontFamily = Body
-            )
-            Spacer(Modifier.height(dp(8)))
-            MethodRow("مفتاح طابعة البوفيه", if (s.buffetOn) "شغالة — الورق بيطلع على الطابعة دي" else "مقفولة — مفيش أي ورقة بوفيه", s.buffetOn) { store.updateSettings { it.copy(buffetOn = !it.buffetOn) } }
-            if (s.buffetOn) {
-                Spacer(Modifier.height(dp(8)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                    Chip("درايفر ويندوز", s.buffetMode == "driver", { store.updateSettings { it.copy(buffetMode = "driver") } })
-                    Chip("شبكة IP:9100", s.buffetMode == "net", { store.updateSettings { it.copy(buffetMode = "net") } })
-                    Chip("منفذ COM", s.buffetMode == "com", { store.updateSettings { it.copy(buffetMode = "com") } })
-                }
-                Spacer(Modifier.height(dp(8)))
-                if (s.buffetMode == "driver") {
-                    var bName by remember { mutableStateOf(s.buffetName) }
-                    BigField(bName, { bName = it.take(60); store.updateSettings { st -> st.copy(buffetName = bName.trim()) } }, "اسم طابعة البوفيه في ويندوز (فاضي = الافتراضية)", Modifier.width(dp(460)), height = 54)
-                    Spacer(Modifier.height(dp(6)))
-                    Text("سيبها فاضية لو طابعة البوفيه هي الافتراضية في ويندوز. الاسم لازم يطابق اللي في Devices and Printers بالحرف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                }
-                if (s.buffetMode == "net") {
-                    var bHost by remember { mutableStateOf(s.buffetHost) }
-                    BigField(bHost, { bHost = it.take(40); store.updateSettings { st -> st.copy(buffetHost = bHost.trim()) } }, "IP طابعة البوفيه (مثل 192.168.1.51)", Modifier.width(dp(320)), height = 54)
-                }
-                if (s.buffetMode == "com") {
-                    var bCom by remember { mutableStateOf(s.buffetCom) }
-                    BigField(bCom, { bCom = it.take(12); store.updateSettings { st -> st.copy(buffetCom = bCom.trim()) } }, "منفذ طابعة البوفيه (مثل COM2)", Modifier.width(dp(260)), height = 54)
-                }
-                Spacer(Modifier.height(dp(8)))
-                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                    GhostBtn("اطبع ورقة تجربة", {
-                        Thread {
-                            val err = pos.print.Buffet.print(
-                                pos.print.Buffet.render(s.shopName, "3", "جهاز 1", listOf(pos.print.Buffet.Line("شاي", 2), pos.print.Buffet.Line("قهوة", 1)), "new", paperMm = s.buffetPaperMm), s
-                            )
-                            toast(err ?: "اتبعتت ورقة تجربة للطابعة")
-                        }.start()
-                    }, Modifier.width(dp(220)), height = 50)
-                    Chip("ورق ٥٨ مم", s.buffetPaperMm == 58, { store.updateSettings { it.copy(buffetPaperMm = 58) } })
-                    Chip("ورق ٨٠ مم", s.buffetPaperMm == 80, { store.updateSettings { it.copy(buffetPaperMm = 80) } })
-                }
-            }
-        }
+        // طابعة البوفيه للبلايستيشن بس — كانت بتظهر في الـ13 نشاط كلهم
+        if (biz == "play") BuffetPrinterCard(store, toast)
         CardBox(Modifier.fillMaxWidth()) {
             Text("مقاس الورق وعناصر الفاتورة", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             if (me.role != "manager") {
@@ -555,8 +512,11 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(10)))
             var foot by remember { mutableStateOf(s.printFooterText) }
             BigField(foot, { foot = it.take(70); store.updateSettings { st -> st.copy(printFooterText = foot) } }, "سطر زيادة تحت في البون (اختياري) — مثل: التوصيل 01000000000", Modifier.fillMaxWidth(), height = 54)
-            var slipMsg by remember { mutableStateOf(s.repairSlipMsg) }
-            BigField(slipMsg, { slipMsg = it.take(120); store.updateSettings { st -> st.copy(repairSlipMsg = slipMsg) } }, "رسالة على إيصال الصيانة (اختياري) — مثل: الجهاز اللي ما بيتصلحش عليه كشف بس", Modifier.fillMaxWidth(), height = 54)
+            // رسالة إيصال الصيانة للأنشطة اللي فيها صيانة بس
+            if (biz == "mobile" || biz == "spare" || biz == "camera") {
+                var slipMsg by remember { mutableStateOf(s.repairSlipMsg) }
+                BigField(slipMsg, { slipMsg = it.take(120); store.updateSettings { st -> st.copy(repairSlipMsg = slipMsg) } }, "رسالة على إيصال الصيانة (اختياري) — مثل: الجهاز اللي ما بيتصلحش عليه كشف بس", Modifier.fillMaxWidth(), height = 54)
+            }
             Spacer(Modifier.height(dp(6)))
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                 Text("مقاس ليبل الباركود:", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
@@ -1131,4 +1091,56 @@ private fun openLink(url: String, toast: (String) -> Unit) {
             java.awt.Desktop.getDesktop().browse(java.net.URI(url))
         else toast("افتح الرابط من المتصفح: $url")
     } catch (_: Throwable) { toast("مقدرتش أفتح الرابط") }
+}
+
+/** طابعة البوفيه: بلايستيشن بس — طابعة تانية غير طابعة الكاشير، بمفتاح تشغيل لوحدها */
+@Composable
+private fun BuffetPrinterCard(store: Store, toast: (String) -> Unit) {
+    val s = store.db.settings
+    CardBox(Modifier.fillMaxWidth()) {
+        Text("طابعة البوفيه (بلايستيشن)", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+        Spacer(Modifier.height(dp(4)))
+        Text(
+            "الأوردر بيتاخد على الكاشير، والورقة بتروح البوفيه فيها رقم الروم والأصناف والكميات — من غير أسعار ولا إجمالي. لو المفتاح مقفول، مفيش أي ورقة بتطلع ومفيش أي تغيير في الشغل.",
+            color = Pal.ink2, fontSize = fs(15), fontFamily = Body
+        )
+        Spacer(Modifier.height(dp(8)))
+        MethodRow("مفتاح طابعة البوفيه", if (s.buffetOn) "شغالة — الورق بيطلع على الطابعة دي" else "مقفولة — مفيش أي ورقة بوفيه", s.buffetOn) { store.updateSettings { it.copy(buffetOn = !it.buffetOn) } }
+        if (s.buffetOn) {
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+                Chip("درايفر ويندوز", s.buffetMode == "driver", { store.updateSettings { it.copy(buffetMode = "driver") } })
+                Chip("شبكة IP:9100", s.buffetMode == "net", { store.updateSettings { it.copy(buffetMode = "net") } })
+                Chip("منفذ COM", s.buffetMode == "com", { store.updateSettings { it.copy(buffetMode = "com") } })
+            }
+            Spacer(Modifier.height(dp(8)))
+            if (s.buffetMode == "driver") {
+                var bName by remember { mutableStateOf(s.buffetName) }
+                BigField(bName, { bName = it.take(60); store.updateSettings { st -> st.copy(buffetName = bName.trim()) } }, "اسم طابعة البوفيه في ويندوز (فاضي = الافتراضية)", Modifier.width(dp(460)), height = 54)
+                Spacer(Modifier.height(dp(6)))
+                Text("سيبها فاضية لو طابعة البوفيه هي الافتراضية في ويندوز. الاسم لازم يطابق اللي في Devices and Printers بالحرف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            }
+            if (s.buffetMode == "net") {
+                var bHost by remember { mutableStateOf(s.buffetHost) }
+                BigField(bHost, { bHost = it.take(40); store.updateSettings { st -> st.copy(buffetHost = bHost.trim()) } }, "IP طابعة البوفيه (مثل 192.168.1.51)", Modifier.width(dp(320)), height = 54)
+            }
+            if (s.buffetMode == "com") {
+                var bCom by remember { mutableStateOf(s.buffetCom) }
+                BigField(bCom, { bCom = it.take(12); store.updateSettings { st -> st.copy(buffetCom = bCom.trim()) } }, "منفذ طابعة البوفيه (مثل COM2)", Modifier.width(dp(260)), height = 54)
+            }
+            Spacer(Modifier.height(dp(8)))
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                GhostBtn("اطبع ورقة تجربة", {
+                    Thread {
+                        val err = pos.print.Buffet.print(
+                            pos.print.Buffet.render(s.shopName, "3", "جهاز 1", listOf(pos.print.Buffet.Line("شاي", 2), pos.print.Buffet.Line("قهوة", 1)), "new", paperMm = s.buffetPaperMm), s
+                        )
+                        toast(err ?: "اتبعتت ورقة تجربة للطابعة")
+                    }.start()
+                }, Modifier.width(dp(220)), height = 50)
+                Chip("ورق ٥٨ مم", s.buffetPaperMm == 58, { store.updateSettings { it.copy(buffetPaperMm = 58) } })
+                Chip("ورق ٨٠ مم", s.buffetPaperMm == 80, { store.updateSettings { it.copy(buffetPaperMm = 80) } })
+            }
+        }
+    }
 }

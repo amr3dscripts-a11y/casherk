@@ -202,13 +202,16 @@ private fun CustomerDialog(store: Store, c: Customer?, onDismiss: () -> Unit, to
                 BigField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, "رقم التليفون (واتساب)", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                 BigField(limit, { limit = it.filter { ch -> ch.isDigit() || ch == '.' } }, "حد الآجل للموظف (اختياري، فاضي = من غير حد)", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                 Text("الحد بيمنع الموظف بس لو الفاتورة هتعدّيه. المدير بيتنبّه ويقدر يكمّل.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
-                Text("شريحة سعر العميل (بتتطبّق لوحدها في البيع)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
-                    store.tierNames().forEachIndexed { i, tn ->
-                        Chip(tn, tier == i, { tier = i }, modifier = Modifier.weight(1f))
+                // شرائح السعر للأنشطة اللي بتبيع بشرائح بس (جملة، قطع غيار، كهرباء، كاميرات)
+                if (pos.data.Perm.applies("price.tier", pos.data.BusinessTypes.effective(store.db.settings))) {
+                    Text("شريحة سعر العميل (بتتطبّق لوحدها في البيع)", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                        store.tierNames().forEachIndexed { i, tn ->
+                            Chip(tn, tier == i, { tier = i }, modifier = Modifier.weight(1f))
+                        }
                     }
+                    Text("الشريحة بتخصم سعر الجملة من غير ما الموظف يفتكر. تقدر تعدّل أسعار الشرائح من شاشة الأصناف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 }
-                Text("الشريحة بتخصم سعر الجملة من غير ما الموظف يفتكر. تقدر تعدّل أسعار الشرائح من شاشة الأصناف.", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                 if (err.isNotEmpty()) Text(err, color = Pal.red, fontSize = fs(16), fontFamily = Body)
             }
         }

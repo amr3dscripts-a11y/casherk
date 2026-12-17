@@ -59,6 +59,7 @@ data class Item(
     val models: List<String> = emptyList(),   // قطع الغيار: «يركب على» موديلات الموبايلات (إضافة جديدة، النسخ القديمة بتتجاهله)
     val wholePrice: Double = 0.0,             // سعر الجملة للمحلات (0 = مفيش، بيتباع بسعر البيع)
     val warrantyMonths: Int = 0,              // ضمان بالشهور (0 = من غير ضمان)
+    val serialOnSale: Boolean = false,        // بيتطلب سيريال عند البيع (موبايلات وكاميرات) — الخانة على الصنف
     val mods: List<ItemMod> = emptyList(),    // إضافات على الصنف بتختار وقت البيع (مطاعم: سكر زيادة، حليب، بدون بصل)
     // مقاسات المشروب (مطاعم وكافيهات): اسم + سعر بس. مفيش باركود ولا رصيد للمقاس — الرصيد بيفضل على الصنف.
     // فاضي = نفس السلوك القديم بالحرف: الصنف بيتفتح على طول بسعره
@@ -162,6 +163,7 @@ data class SaleLine(
     val karat: Int = 0,                    // عيار الذهب على السطر (0 = مش ذهب)
     val weightG: Double = 0.0,             // وزن القطعة بالجرام
     val serials: List<String> = emptyList(), // كاميرات وأجهزة: سيريال كل قطعة في السطر (فاضي = مفيش سيريال)
+    val serialOverride: Boolean = false,     // السيريال اتعدّى بموافقة المدير في السطر ده (مفيش سيريال مسجل)
     val discount: Double = 0.0,            // خصم على السطر نفسه (بالجنيه): بيتشال قبل خصم العرض — الترتيب المعتمد
     val priceBefore: Double = 0.0,         // سعر القايمة وقت البيع قبل العرض/سعر الفئة — صفر = مفيش «قبل»
     // محطة التحضير وقت ما السطر راح للمطبخ (snapshot): تغيير محطة الصنف بعد كده بيأثر على التكتات الجديدة بس
@@ -425,6 +427,7 @@ data class Settings(
     val roundTo5: Boolean = true,
     val looseItems: Boolean = false,
     val cafeDrinksSeeded: Boolean = false,   // اتسجلت أصناف الكافيه الجاهزة (شاي/قهوة) مرة واحدة
+    val serialFlagSeeded: Boolean = false,   // اتعبت خانة «بيتطلب سيريال» على الأصناف القديمة مرة واحدة
     val scalePrefix: String = "2", val scaleCodeLen: Int = 5, val scaleValLen: Int = 5, val scaleMode: String = "weight",  // weight = جرام | price = قرش   // أصناف بالوزن/اللتر والهالك (مقفول افتراضيًا)
     val payCash: Boolean = true,
     val payVodafone: Boolean = true,

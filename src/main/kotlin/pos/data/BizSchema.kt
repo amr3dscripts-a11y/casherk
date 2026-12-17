@@ -47,7 +47,7 @@ object BizSchema {
     private val fallback: Map<String, BizTypeSchema> = mapOf(
         "super" to BizTypeSchema(listOf("piece", "kg", "l"), listOf("ألبان وأجبان", "بقالة جافة", "زيوت وسمن", "مشروبات", "شاي وقهوة", "مخبوزات", "لحوم ودواجن", "أسماك", "خضار وفاكهة", "ديلي", "مجمدات", "سناكس وبسكويت", "حلويات ومكسرات", "منظفات", "عناية شخصية", "مستلزمات منزل وورقيات", "أدوات ومطبخ", "سجاير وكروت وخدمات", "أخرى"), listOf("common")),
         "wholesale" to BizTypeSchema(listOf("piece"), listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية", "أخرى"), listOf("common", "cheques")),
-        "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serialunits", "serial")),
+        "mobile" to BizTypeSchema(listOf("piece"), listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة", "أخرى"), listOf("common", "repairs", "serialunits", "serial"), listOf("serials")),
         "spare" to BizTypeSchema(listOf("piece"), listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى"), listOf("common", "testing", "serialunits", "serial")),
         "restaurant" to BizTypeSchema(listOf("piece"), listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس", "أخرى"), listOf("common", "hall")),
         "play" to BizTypeSchema(listOf("piece"), listOf("مشروبات", "سناكس", "أخرى"), listOf("common", "ps")),

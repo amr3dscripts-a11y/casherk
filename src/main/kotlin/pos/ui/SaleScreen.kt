@@ -56,6 +56,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     // كاميرات وأجهزة: السيريال بيتطلب وقت البيع، وبيتطبع على الفاتورة، وبيتسجل في سجل السيريال
     var serialFor by remember { mutableStateOf<Item?>(null) }
     var serialTxt by remember { mutableStateOf("") }
+    var serialWarr by remember { mutableStateOf("") }
+    var serialPin by remember { mutableStateOf("") }
+    var serialTried by remember { mutableStateOf(false) }
     var showPay by remember { mutableStateOf(false) }
     // الوردية إجبارية (سوبر ماركت افتراضيًا): الكاشير بيشوف رسالة وزرار يفتح الوردية من نفس المكان
     var shiftAsk by remember { mutableStateOf(false) }
@@ -216,10 +219,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
             else cart.add(SaleLine(item.id, item.name, priceOf(item), q, 1, item.scale, item.unitWord, priceBefore = beforeOf(item, priceOf(item))))
         }
     }
-    /** هل الصنف جهاز بيتطلب له سيريال؟ (نشاط بيسجل سيريالات + الصنف جهاز مش كابل أو سويتش) */
-    fun needsSerial(it: Item): Boolean =
-        BusinessTypes.hasField(store.db.settings, "serials") &&
-            (it.deviceKind in setOf("كاميرا", "NVR", "DVR", "هارد") || it.group in setOf("كاميرات", "أجهزة تسجيل"))
+    /** هل الصنف جهاز بيتطلب له سيريال؟ الخانة على الصنف هي المصدر الوحيد — مش اسم القسم ولا نوع النشاط */
+    fun needsSerial(it: Item): Boolean = it.serialOnSale
 
     /** جسم الإضافة نفسه: بيرجع true لو السلة اتغيرت فعلًا */
     fun addLine(item: Item, unit: Int = 1): Boolean {
@@ -246,7 +247,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         // مقاسات المشروب (مطاعم وكافيهات): السعر من المقاس، والرصيد بيفضل على الصنف
         if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant" && item.sizes.isNotEmpty()) { sizeFor = item; return false }
         // جهاز بكاميرات: مفيش بيع من غير سيريال — الرقم بيدخل الفاتورة والسجل
-        if (needsSerial(item)) { serialFor = item; serialTxt = ""; return false }
+        if (needsSerial(item)) { serialFor = item; serialTxt = ""; serialPin = ""; serialTried = false; serialWarr = (item.warrantyMonths.takeIf { it > 0 } ?: store.db.settings.warrantyMonths.takeIf { it > 0 } ?: 0).toString(); return false }
         if (item.matrix && (item.variants.map { it.size }.distinct().size > 1 || item.variants.map { it.color }.distinct().size > 1)) {
             // لون واحد بس (زي مشروبات الكافيه): بنختاره تلقائي عشان الكاشير يختار المقاس بس
             val cols = item.variants.map { it.color }.distinct()
@@ -577,22 +578,27 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     }
 
     serialFor?.let { si ->
+        val mgr = if (serialPin.length >= 4) store.tryManagerPin(serialPin) else null
+        fun addWithSerial(sn: String) {
+            val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = if (sn.isBlank()) emptyList() else listOf(sn), serialOverride = sn.isBlank(), priceBefore = beforeOf(si, priceOf(si)))
+            if (commitCart { cart.add(line) }) {
+                if (sn.isNotBlank()) {
+                    store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
+                    serialWarr.toIntOrNull()?.let { m -> if (m > 0) store.setSerialWarranty(sn, m)?.let { toast(it) } }
+                }
+                // قرار أمر ١: سعر التركيب سطر لوحده في الفاتورة، مش مدموج في سعر الجهاز.
+                // السطر بياخد itemId فاضي عشان المخزون مايتخصمش مرتين (الخصم بيتجمع على itemId).
+                if (si.installPrice > 0) cart.add(SaleLine("", "تركيب — " + si.name, si.installPrice, 1, 1, cost = 0.0))
+                serialFor = null
+            }
+        }
         WideAlertDialog(width = 620,
             onDismissRequest = { serialFor = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
             confirmButton = {
                 TextButton(tip = "إضافة للفاتورة", onClick = {
                     val sn = serialTxt.trim()
-                    if (sn.isBlank()) toast("اكتب سيريال الجهاز الأول")
-                    else {
-                        val line = SaleLine(si.id, si.name, priceOf(si), 1, 1, serials = listOf(sn), priceBefore = beforeOf(si, priceOf(si)))
-                        if (commitCart { cart.add(line) }) {
-                            store.addSerialUnit(sn, si.id, si.name, "", "")?.let { toast(it) }
-                            // قرار أمر ١: سعر التركيب سطر لوحده في الفاتورة، مش مدموج في سعر الجهاز.
-                            // السطر بياخد itemId فاضي عشان المخزون مايتخصمش مرتين (الخصم بيتجمع على itemId).
-                            if (si.installPrice > 0) cart.add(SaleLine("", "تركيب — " + si.name, si.installPrice, 1, 1, cost = 0.0))
-                            serialFor = null
-                        }
-                    }
+                    if (sn.isBlank()) { serialTried = true; toast("السيريال مطلوب — البيع مقفول من غيره") }
+                    else addWithSerial(sn)
                 }) { Text("إضافة", fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(onClick = { serialFor = null }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
@@ -602,7 +608,27 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     Text(si.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("اقرا السيريال بالسكانر أو اكتبه — بيطبع على الفاتورة وبيتسجل في سجل السيريال.",
                         color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
-                    BigField(serialTxt, { serialTxt = it.filter { c -> !c.isWhitespace() } }, "سيريال الجهاز", Modifier.fillMaxWidth(), height = 58)
+                    BigField(serialTxt, { v -> serialTxt = v.filter { c -> !c.isWhitespace() }; if (v.isNotBlank()) serialTried = false }, "سيريال الجهاز", Modifier.fillMaxWidth(), height = 58)
+                    // الضمان: بيتحفظ على سجل السيريال فورًا (نفس شهور شاشة السيريالات)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
+                        Text("ضمان (شهور)", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        BigField(serialWarr, { v -> serialWarr = v.filter { c -> c.isDigit() }.take(3) }, "0", Modifier.width(dp(150)), height = 54, keyboardNumbers = true)
+                        Text(if ((serialWarr.toIntOrNull() ?: 0) <= 0) "من غير ضمان" else "بيتحسب من تاريخ البيع", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    }
+                    if (serialTried) {
+                        Spacer(Modifier.height(dp(4)))
+                        Text("السيريال مطلوب. البيع مقفول من غيره — التعدية بكود موافقة المدير بس، وبتتسجل على الفاتورة.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Spacer(Modifier.height(dp(4)))
+                        BigField(serialPin, { v -> serialPin = v.filter { c -> c.isDigit() }.take(4) }, "كود موافقة المدير (4 أرقام)", Modifier.fillMaxWidth(), height = 56, keyboardNumbers = true, password = true)
+                        if (mgr != null) {
+                            Text("تمام، المدير ${mgr.name} وافق", color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Spacer(Modifier.height(dp(4)))
+                            TextButton(tip = "عدّي بكود المدير", onClick = {
+                                store.logException("سيريال ناقص", user.name, mgr.name, 0.0, priceOf(si), "بيع بدون سيريال: " + si.name, si.name)
+                                addWithSerial("")
+                            }) { Text("عدّي بكود المدير وأضف للفاتورة", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) }
+                        } else if (serialPin.length >= 4) Text("الكود مش صح", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                    }
                 }
             }
         )

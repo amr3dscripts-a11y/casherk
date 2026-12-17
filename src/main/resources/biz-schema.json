@@ -83,7 +83,9 @@
     "serialunits",
     "serial"
    ],
-   "fields": []
+   "fields": [
+    "serials"
+   ]
   },
   "spare": {
    "units": [

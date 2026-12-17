@@ -223,6 +223,9 @@ object Receipt {
                 line.serials.filter { it.isNotBlank() }.forEach { sn ->
                     rightText("سيريال: " + sn, y, f(19f, false), maxW = nameW); y += 24
                 }
+            } else if (line.serialOverride) {
+                // البيع اتعدّى بموافقة المدير من غير سيريال — لازم يبان على الورقة مش يتسجل في البرنامج بس
+                rightText("سيريال مش مسجل — اتعدّى بموافقة المدير", y, f(17f, false), maxW = nameW); y += 22
             }
             // سعر الوحدة × الكمية = إجمالي السطر — الحساب يبان على الورقة زي ما العميل بيحسبه
             if (line.scale <= 1 && line.qty > 1) {

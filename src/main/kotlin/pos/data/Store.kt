@@ -1718,7 +1718,7 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
-    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false, tillCreated: Boolean = false): Item {
+    fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false, tillCreated: Boolean = false, serialOnSale: Boolean = SerialRules.autoFlag(group)): Item {
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
@@ -1726,7 +1726,7 @@ class Store(val dir: File = dataDir()) {
             id = UUID.randomUUID().toString().substring(0, 8),
             name = name.trim(), group = group.ifBlank { "أخرى" }, salePrice = sale, buyPrice = buy,
             buyDate = buyDate, qty = qty, lowAt = lowAt, code = newItemCode(), barcode = barcode.trim(), perPack = perPack.coerceAtLeast(1), packPrice = packPrice, packBarcode = packBarcode.trim(),
-            addedAt = today(), noStock = noStock, tillCreated = tillCreated
+            addedAt = today(), noStock = noStock, tillCreated = tillCreated, serialOnSale = serialOnSale
         )
         mutate { d -> d.copy(items = d.items + item, nextCode = d.nextCode + 1) }
         return item
@@ -1753,6 +1753,18 @@ class Store(val dir: File = dataDir()) {
         one("شاي", listOf("سنجل" to 10.0, "دبل" to 15.0, "تربل" to 20.0))
         one("قهوة", listOf("سنجل" to 20.0, "دبل" to 30.0))
         mutate { d -> d.copy(settings = d.settings.copy(cafeDrinksSeeded = true)) }
+    }
+
+    /** تعبئة مرة واحدة لخانة «بيتطلب سيريال» على الأصناف القديمة (موبايلات/كاميرات) —
+     *  بعد كده الخانة ملك صاحب المحل: بيعلّمها أو بيشيلها من شاشة الصنف. */
+    fun backfillSerialFlags() {
+        if (db.settings.serialFlagSeeded) return
+        beginWrite()?.let { return }
+        val targets = db.items.filter { !it.serialOnSale && SerialRules.autoFlag(it.group, it.deviceKind) }.map { it.id }.toSet()
+        mutate { d -> d.copy(
+            items = d.items.map { if (it.id in targets) it.copy(serialOnSale = true) else it },
+            settings = d.settings.copy(serialFlagSeeded = true)
+        ) }
     }
 
     fun setMatrix(itemId: String, sizes: List<String>, colors: List<String>): String? {

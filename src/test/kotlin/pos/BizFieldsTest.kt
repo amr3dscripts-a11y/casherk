@@ -20,7 +20,7 @@ class BizFieldsTest {
     private val expected: Map<String, Set<String>> = mapOf(
         "super" to setOf("packs", "madeInShop"),
         "wholesale" to emptySet(),
-        "mobile" to emptySet(),
+        "mobile" to setOf("serials"),
         "spare" to setOf("models"),
         "restaurant" to setOf("mods", "madeInShop"),
         "play" to setOf("mods", "madeInShop"),

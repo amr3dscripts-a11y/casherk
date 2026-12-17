@@ -85,6 +85,7 @@ fun App(store: Store) {
     // الفحص هنا كان بيفتح نافذة التحديث مع كل تسجيل دخول، حتى لو المستخدم داخل يبيع بس.
     LaunchedEffect(Unit) { pos.update.Update.cleanupTemp() }
     LaunchedEffect(Unit) { store.seedCafeDrinks() }
+    LaunchedEffect(Unit) { store.backfillSerialFlags() }
     val uid = userId
     var toast by remember { mutableStateOf("") }
     // ---------- الترخيص ----------

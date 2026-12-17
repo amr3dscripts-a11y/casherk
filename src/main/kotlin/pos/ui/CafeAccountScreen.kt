@@ -43,7 +43,7 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
     @Suppress("UNUSED_EXPRESSION") transferTick
     fun m(v: Double) = money(v) + " ج.م"
 
-    Column(Modifier.fillMaxSize().padding(dp(18), dp(8))) {
+    Column(Modifier.fillMaxSize().padding(dp(18), dp(8)).verticalScroll(rememberScrollState())) {
         ScreenHeader("حساب الكافيه", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
         Spacer(Modifier.height(dp(8)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
@@ -59,32 +59,46 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
         Spacer(Modifier.height(dp(10)))
 
         // الرقم الكبير: صافي الكافيه — مش بيتأثر بأي مصروف عام
-        StatCard(
-            "صافي الكافيه",
-            if (a.net >= 0) m(a.net) else "−" + m(-a.net),
-            hint = if (a.costPct > 0) "التكلفة ${a.costPct}% من مبيعات الكافيه" else "",
-            modifier = Modifier.fillMaxWidth(),
-            accent = if (a.net >= 0) Pal.tealDeep else Pal.red
-        )
+        CardBox(Modifier.fillMaxWidth(), pad = 8, radius = 14) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("صافي الكافيه", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.weight(1f))
+                Text(if (a.costPct > 0) "التكلفة ${a.costPct}% من مبيعات الكافيه" else "",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.width(dp(14)))
+                Text(if (a.net >= 0) m(a.net) else "−" + m(-a.net),
+                    color = if (a.net >= 0) Pal.tealDeep else Pal.red,
+                    fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+            }
+        }
         Spacer(Modifier.height(dp(8)))
+        // ٤ كروت في صف واحد، بلا هيستوري: ٥ كروت على ٩٠٠ بتقص الليبل («مشتريات الكاف...»)،
+        // وصفّين بياكلوا ارتفاع التفصيل تحت. إجمالي التحويلات بقى جوه كارت التحويلات تحت.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-            StatCard("مبيعات المصنّع", m(a.sales), hint = "${a.salesCount} فاتورة فيها صنف معمول", modifier = Modifier.weight(1f), accent = Pal.tealDeep)
+            StatCard("مبيعات الكافيه", m(a.sales), modifier = Modifier.weight(1f), accent = Pal.tealDeep)
             StatCard("مشتريات الكافيه", m(a.purchases), modifier = Modifier.weight(1f))
             StatCard("مصروفات الكافيه", m(a.expenses), modifier = Modifier.weight(1f))
-            StatCard("تحويلات للتصنيع", m(a.transfers), hint = "من المخزون بتكلفته", modifier = Modifier.weight(1f))
-            StatCard("تكلفة الكافيه", m(a.cost), hint = "مشتريات + مصروفات + تحويلات", modifier = Modifier.weight(1f), accent = Pal.amber)
+            StatCard("تكلفة الكافيه", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
         }
-        Spacer(Modifier.height(dp(10)))
+        Spacer(Modifier.height(dp(6)))
+        Text("${a.salesCount} فاتورة فيها صنف معمول · التكلفة = مشتريات + مصروفات + تحويلات للتصنيع",
+            color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
+        Spacer(Modifier.height(dp(8)))
 
         // التفصيل: كل صنف مصنّع اتباع بكام
-        CardBox(Modifier.fillMaxWidth().weight(1f)) {
-            Text("الأصناف المصنّعة اللي اتباعت", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Spacer(Modifier.height(dp(6)))
+        CardBox(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("الأصناف المصنّعة اللي اتباعت", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
+                Text("الكمية", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.width(dp(90)))
+                Text("القيمة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.width(dp(140)))
+                Text("النسبة", color = Pal.ink2, fontSize = fs(13), fontFamily = Body, modifier = Modifier.width(dp(70)))
+            }
+            Spacer(Modifier.height(dp(4)))
             if (a.lines.isEmpty()) {
                 Text(if (a.isEmpty) "مفيش حركة كافيه في الفترة دي." else "مفيش أصناف معمولة في المحل اتباعت في الفترة دي.",
                     color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
             } else {
-                Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth()) {
                     a.lines.forEach { l ->
                         Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
                             Text(l.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
@@ -100,11 +114,14 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(8)))
 
-        if (a.transferList.isNotEmpty()) {
+        if (a.transferList.isNotEmpty() || a.transfers > 0.004) {
             CardBox(Modifier.fillMaxWidth()) {
-                Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(1f))
+                    Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 Spacer(Modifier.height(dp(4)))
-                a.transferList.take(4).forEach { t ->
+                a.transferList.take(3).forEach { t ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(t.itemName + " · " + fmtQ(t.qty, t.scale) + (if (t.unitWord.isNotBlank()) " " + t.unitWord else ""),
                             color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))

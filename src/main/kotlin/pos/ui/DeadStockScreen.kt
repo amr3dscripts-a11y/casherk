@@ -44,7 +44,7 @@ fun DeadStockScreen(store: Store, user: User, toast: (String) -> Unit) {
                     r.item.unitWord,
                     r.item.stockText(r.item.qty),
                     money(r.value) + " ج.م",
-                    if (r.lastSale == null) "مباعش خالص" else fmtDate(r.lastSale),
+                    if (r.lastSale == null) "مباعش خالص" else fmtDate(r.lastSale ?: ""),
                     if (r.daysSince < 0) "—" else "${r.daysSince}"
                 )
             }
@@ -116,7 +116,7 @@ fun DeadStockScreen(store: Store, user: User, toast: (String) -> Unit) {
                                 Text(r.item.unitWord, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(0.10f))
                                 Text(r.item.stockText(r.item.qty), color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(0.16f))
                                 Text("${money(r.value)} ج.م", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head, modifier = Modifier.weight(0.17f))
-                                Text(if (r.lastSale == null) "مباعش خالص" else fmtDate(r.lastSale), color = if (r.lastSale == null) Pal.amber else Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(0.15f))
+                                Text(if (r.lastSale == null) "مباعش خالص" else fmtDate(r.lastSale ?: ""), color = if (r.lastSale == null) Pal.amber else Pal.ink2, fontSize = fs(16), fontFamily = Body, modifier = Modifier.weight(0.15f))
                                 Text(if (r.daysSince < 0) "—" else "${r.daysSince} يوم", color = if (r.daysSince >= 90) Pal.red else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(0.10f))
                             }
                             Box(Modifier.fillMaxWidth().height(dp(1)).background(Pal.hair))

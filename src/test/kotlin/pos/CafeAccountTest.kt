@@ -31,9 +31,9 @@ class CafeAccountTest {
     private class Shop(val s: Store, val m: User, val tea: String, val pepsi: String, val coffee: String)
 
     /** محل بلايستيشن: صنف «شاي» معمول في المحل، و«بيبسي» بضاعة بباركود، و«بن» خامة */
-    private fun shop(): Shop {
+    private fun shop(type: String = "play"): Shop {
         val s = Store(dir())
-        assertTrue(s.setBusinessType("play", true))
+        assertTrue(s.setBusinessType(type, true))
         val m = User("m1", "مدير", "manager", "1111", "manager").also { s.upsertUser(it) }
         s.startShift(m, 5000.0)
         val tea = s.addItem("شاي", "مشروبات", 20.0, 0.0, "2026-01-01", 0, 0, noStock = true)
@@ -103,7 +103,7 @@ class CafeAccountTest {
     }
 
     @Test fun aStockTransferToManufacturingIsAnInputButNeverASaleOrExpense() {
-        val sh = shop()
+        val sh = shop("super")
         assertEquals(null, sh.s.receiveGoods(listOf(GoodsLine(sh.coffee, 2, 1, 300.0)), "shop", "مورد البن", Pay.CASH, sh.m, "", 0.0, 0L, -1.0, cafe = false))
         assertEquals(2, sh.s.db.items.first { it.id == sh.coffee }.qty, "الرصيد قبل التحويل")
 
@@ -126,8 +126,17 @@ class CafeAccountTest {
         assertEquals(0, sh.s.db.invoices.size, "مفيش فاتورة اتعملت")
     }
 
+    @Test fun transferToManufacturingIsSupermarketOnly() {
+        val sh = shop("play")
+        assertEquals(null, sh.s.receiveGoods(listOf(GoodsLine(sh.coffee, 1, 1, 300.0)), "shop", "مورد البن", Pay.CASH, sh.m, "", 0.0, 0L, -1.0, cafe = false))
+        assertEquals("التحويل للتصنيع للسوبر ماركت بس", sh.s.transferToManufacturing(sh.coffee, 1, sh.m),
+            "البلايستيشن مش بيعمل تحويل تصنيع")
+        assertTrue(sh.s.db.manuTransfers.isEmpty(), "ومفيش تحويل اتسجل")
+        assertEquals(1, sh.s.db.items.first { it.id == sh.coffee }.qty, "والرصيد مااتلمسش")
+    }
+
     @Test fun aTransferBiggerThanTheStockOrOfAMadeItemIsRefused() {
-        val sh = shop()
+        val sh = shop("super")
         assertEquals(null, sh.s.receiveGoods(listOf(GoodsLine(sh.coffee, 1, 1, 300.0)), "shop", "مورد البن", Pay.CASH, sh.m, "", 0.0, 0L, -1.0, cafe = false))
         assertTrue(sh.s.transferToManufacturing(sh.coffee, 5, sh.m) != null, "كمية أكبر من الرصيد مرفوضة")
         assertTrue(sh.s.transferToManufacturing(sh.tea, 1, sh.m) != null, "الصنف المعمول في المحل مالوش رصيد — مرفوض")

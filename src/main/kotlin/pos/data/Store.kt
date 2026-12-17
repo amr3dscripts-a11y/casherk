@@ -3827,6 +3827,9 @@ class Store(val dir: File = dataDir()) {
      */
     fun transferToManufacturing(itemId: String, qty: Int, by: User?, note: String = ""): String? {
         beginWrite()?.let { return it }
+        // التحويل للتصنيع للسوبر ماركت بس: هو النشاط اللي بيبيع الخامة نفسها بالتجزئة كمان.
+        // البلايستيشن/الكافيه/المطعم بيجيبوا مشتريات من بره، ومفيش عندهم تحويلات (قرار أمر ١٧/١٢).
+        if (BusinessTypes.effective(db.settings) != "super") return "التحويل للتصنيع للسوبر ماركت بس"
         val item = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
         if (item.noStock) return "«${item.name}» معمول في المحل ومش ليه رصيد — التحويل بيكون من صنف في المخزون"
         if (qty <= 0) return "اكتب الكمية"

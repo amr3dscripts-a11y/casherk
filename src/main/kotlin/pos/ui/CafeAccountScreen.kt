@@ -42,6 +42,8 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
     var transferTick by remember { mutableStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") transferTick
     fun m(v: Double) = money(v) + " ج.م"
+    // التحويل للتصنيع للسوبر ماركت بس — باقي الأنشطة بتجيب مشتريات من بره ومفيهاش تحويلات
+    val canTransfer = pos.data.BusinessTypes.effective(store.db.settings) == "super"
 
     Column(Modifier.fillMaxSize().padding(dp(18), dp(8)).verticalScroll(rememberScrollState())) {
         ScreenHeader("حساب الكافيه", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
@@ -79,7 +81,7 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
             StatCard("تكلفة الكافيه", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
         }
         Spacer(Modifier.height(dp(6)))
-        Text(invoiceLine(a.salesCount) + " · التكلفة = مشتريات + مصروفات + تحويلات للتصنيع",
+        Text(invoiceLine(a.salesCount) + " · التكلفة = مشتريات + مصروفات" + (if (canTransfer) " + تحويلات للتصنيع" else ""),
             color = Pal.ink2, fontSize = fs(14), fontFamily = Body, maxLines = 1)
         Spacer(Modifier.height(dp(8)))
 
@@ -112,8 +114,8 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
         }
         Spacer(Modifier.height(dp(8)))
 
-        // كارت التحويلات دايماً ظاهر: زرار «حوّل للتصنيع» مكانه هنا (هو اللي بيغذّي الكارت ده)
-        run {
+        // كارت التحويلات وزرار «حوّل للتصنيع» للسوبر ماركت بس
+        if (canTransfer) {
             CardBox(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)

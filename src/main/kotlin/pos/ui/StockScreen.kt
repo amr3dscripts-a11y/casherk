@@ -303,7 +303,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             if (item.type.isBlank()) Pill("بلا نشاط", Pal.amber, Pal.amberSoft)
                             if (narrow) Text(item.code + (if (store.showGroups) " · " + item.group else ""), color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
                         }
-                        if (!narrow) Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (store.testingOf(item.id).let { if (it > 0) " · $it بيتجرب بره" else "" }) + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
+                        if (!narrow) Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
@@ -816,7 +816,6 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
     // حقول الصنف بتيجي من مخطط النشاط (biz-schema.json) — مفيش قايمة عامة في الكود:
     // الموبايلات مالهاش مقاسات هدوم، والمطعم مالهوش «يركب على موديلات»، والهدوم مالهاش إضافات كافيه.
-    val spare = BusinessTypes.hasField(store.db.settings, "models")
     val packsAllowed = BusinessTypes.hasField(store.db.settings, "packs")
     // نفس قاعدة قايمة المخزون: وضع الكيلو بيقفل المقاسات من الواجهة، والبيانات بتفضل في مكانها
     val sizesAllowed = BusinessTypes.hasField(store.db.settings, "sizes") && !store.db.settings.looseItems
@@ -825,7 +824,6 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     val projectAllowed = BusinessTypes.hasField(store.db.settings, "project")
     val modsAllowed = BusinessTypes.hasField(store.db.settings, "mods")
     val madeInShopAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
-    var models by remember { mutableStateOf(item?.models?.joinToString("، ") ?: "") }
     // إضافات الصنف: «سكر زيادة، حليب: 5، بدون بصل» — الاسم وبعده سعرها بعد نقطتين (من غير سعر = مجانًا)
     var modsTxt by remember { mutableStateOf(item?.mods?.joinToString("، ") { if (it.price > 0) it.name + ": " + plainNum(it.price) else it.name } ?: "") }
     fun parseMods(): List<ItemMod> = parseModsText(modsTxt)
@@ -857,7 +855,6 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
         if (hddTxt.isNotBlank()) m["سعة الهارد"] = hddTxt.trim()
         return m
     }
-    fun modelList() = models.split("،", ",", "\n").map { it.trim() }.filter { it.isNotBlank() }
     // الكافيه (والصنف المعمول في المحل) بالقطعة بس — مفيش كيلو ولا لتر ولا متر
     val pieceOnly = BusinessTypes.pieceOnly(store.db.settings, group, noStockOn)
     // المقاسات: عددها من قائمة منسدلة، والأسماء جاهزة حسب النشاط وتتقبل التعديل
@@ -917,7 +914,6 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     fun finish(ni0: Item): Item {
         var ni = ni0
         if (looseOn) ni = ni.copy(unitType = unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0)
-        if (spare) ni = ni.copy(models = modelList(), wholePrice = wholeP.replace(",", "").toDoubleOrNull() ?: 0.0, warrantyMonths = warr.toIntOrNull() ?: 0)
         ni = ni.copy(taxPct = taxTxt.trim().let { if (it.isBlank()) -1.0 else (it.toDoubleOrNull() ?: -1.0) })
         if (deviceAllowed) ni = ni.copy(brand = brandTxt.trim(), modelName = modelTxt.trim(), deviceKind = kindTxt.trim(), specs = camSpecs())
         if (projectAllowed) ni = ni.copy(projectPrice = projP.replace(",", "").toDoubleOrNull() ?: 0.0,
@@ -1020,7 +1016,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
                         unitType = if (pieceOnly) "piece" else if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
                         needsCompletion = if (s > 0) false else item.needsCompletion,
-models = if (spare) modelList() else item.models, wholePrice = if (spare) (wholeP.replace(",", "").toDoubleOrNull() ?: 0.0) else item.wholePrice, warrantyMonths = if (spare) (warr.toIntOrNull() ?: 0) else item.warrantyMonths, serialOnSale = serialOn))
+models = item.models, wholePrice = item.wholePrice, warrantyMonths = item.warrantyMonths, serialOnSale = serialOn))
                     saveCells(item.id)
                     toast(store.lastWriteError() ?: ("اتحفظ: $name"))
                 }
@@ -1042,22 +1038,6 @@ models = if (spare) modelList() else item.models, wholePrice = if (spare) (whole
                 lbl("الاسم")
                 BigField(name, { name = it }, "اسم الصنف", Modifier.fillMaxWidth(), height = 58)
                 Spacer(Modifier.height(dp(16)))
-                if (spare) {
-                    lbl("يركب على (موديلات الموبايلات، افصل بينهم بفاصلة)")
-                    BigField(models, { models = it }, "مثلًا: سامسونج A15، سامسونج A15 5G", Modifier.fillMaxWidth(), height = 58)
-                    Spacer(Modifier.height(dp(10)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-                        Column(Modifier.weight(1f)) {
-                            lbl("سعر الجملة للمحلات")
-                            BigField(wholeP, { wholeP = it.filter { c -> c.isDigit() || c == '.' } }, "مثلًا 1150", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            lbl("ضمان بالشهور (اختياري)")
-                            BigField(warr, { warr = it.filter { c -> c.isDigit() }.take(3) }, "مثلًا 12", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
-                        }
-                    }
-                    Spacer(Modifier.height(dp(16)))
-                }
                 if (store.db.settings.taxEnabled) {
                     lbl("ضريبة الصنف ٪ (فاضي = نسبة المحل)")
                     BigField(taxTxt, { taxTxt = it.filter { c -> c.isDigit() || c == '.' }.take(5) }, "نسبة المحل", Modifier.width(dp(240)), height = 58, keyboardNumbers = true)

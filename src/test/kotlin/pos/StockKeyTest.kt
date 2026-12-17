@@ -41,7 +41,7 @@ class StockKeyTest {
     @Test
     fun everyStockActivityKeepsItsStockTabs() {
         // كل الأنشطة اللي ليها مخزون في المواصفة، ما عدا الذهب
-        listOf("super", "clothes", "restaurant", "sweets", "spare", "mobile", "electric", "vape", "camera", "general").forEach { t ->
+        listOf("super", "clothes", "restaurant", "sweets", "mobile", "electric", "vape", "camera", "general").forEach { t ->
             val s = Settings(businessType = t)
             assertEquals(true, BizSchema.stockOn(s), "«$t» المفروض ليه مخزون")
             assertTrue("stock" in BizSchema.tabsOf(s), "«$t» لازم يشوف تاب المخزون")

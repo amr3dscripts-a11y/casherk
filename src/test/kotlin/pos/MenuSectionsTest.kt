@@ -15,13 +15,12 @@ class MenuSectionsTest {
     /** مفيش نوع بيورّث قسم مش بتاعه: ده اللي أمرو خايف منه في التجربة (الأنواع بتتسرّب لبعض) */
     @Test fun noTypeInheritsAnotherTypesSection() {
         val owners = mapOf(
-            "coils" to setOf("vape", "spare"),
-            "liquids" to setOf("vape", "spare"),
-            "preorders" to setOf("sweets", "spare"),
-            "workorders" to setOf("camera", "spare"),
-            "serial" to setOf("mobile", "camera", "spare"),
-            "testing" to setOf("spare"),
-            "repairs" to setOf("mobile", "spare"),
+            "coils" to setOf("vape"),
+            "liquids" to setOf("vape"),
+            "preorders" to setOf("sweets"),
+            "workorders" to setOf("camera"),
+            "serial" to setOf("mobile", "camera"),
+            "repairs" to setOf("mobile"),
             "ps" to setOf("play")
         )
         val bad = ArrayList<String>()

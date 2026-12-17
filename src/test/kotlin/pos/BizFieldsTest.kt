@@ -21,7 +21,6 @@ class BizFieldsTest {
         "super" to setOf("packs", "madeInShop"),
         "wholesale" to emptySet(),
         "mobile" to setOf("serials"),
-        "spare" to setOf("models"),
         "restaurant" to setOf("mods", "madeInShop"),
         "play" to setOf("mods", "madeInShop"),
         "sweets" to setOf("packs", "mods", "madeInShop"),

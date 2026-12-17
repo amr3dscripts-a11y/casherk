@@ -2214,54 +2214,6 @@ class Store(val dir: File = dataDir()) {
     fun collectedVia(method: String, date: String = reportDay()): Double = collectionsOf(date).filter { it.method == method }.sumOf { it.amount }
     fun customerInvoices(customerId: String): List<Invoice> = db.invoices.filter { it.customerId == customerId && it.onCredit > 0.004 && it.status == "sale" }.sortedByDescending { it.id }
 
-    // ---------- قطع غيار: بيتجرب دلوقتي ----------
-    fun testingOf(itemId: String): Int = db.testings.count { it.itemId == itemId }
-    /** المتاح للبيع/التجربة = المخزون ناقص اللي بيتجرب بره */
-    fun availableQty(i: Item): Int = i.qty - testingOf(i.id)
-    fun wholeOf(i: Item): Double = if (i.wholePrice > 0) i.wholePrice else i.salePrice
-    private fun spareLine(i: Item): SaleLine = SaleLine(i.id, i.name + (if (i.warrantyMonths > 0) " (ضمان ${i.warrantyMonths} شهر)" else ""), wholeOf(i), 1)
-    /** خروج قطعة للتجربة عند محل. بيرجع null لو تمام أو رسالة */
-    fun sendOut(itemId: String, customerId: String, by: User?): String? = synchronized(lock) {
-        beginWrite()?.let { return it }
-        val i = db.items.firstOrNull { it.id == itemId && !it.archived } ?: return "الصنف مش موجود"
-        val c = customerById(customerId) ?: return "اختار العميل الأول"
-        if (!SpareParts.testable.contains(i.group)) return "القسم ده بيع نهائي من غير تجربة"
-        if (availableQty(i) <= 0) return "مفيش رصيد متاح من الصنف ده"
-        mutate { d -> d.copy(testings = d.testings + TestOut(d.nextTest, i.id, c.id, nowStamp(), wholeOf(i), by?.name ?: ""), nextTest = d.nextTest + 1) }
-        return writeFailed()
-    }
-    /** اشتغلت: فاتورة آجل على المحل بسعر الجملة */
-    fun testWorked(testId: Long, by: User?): String? = synchronized(lock) {
-        beginWrite()?.let { return it }
-        val t = db.testings.firstOrNull { it.id == testId } ?: return "مش موجودة"
-        val i = db.items.firstOrNull { it.id == t.itemId } ?: return "الصنف اتمسح"
-        if (customerById(t.customerId) == null) return "المحل مش موجود"
-        val inv = sell(listOf(spareLine(i).copy(price = t.price)), by, null, Pay.CREDIT, 0.0, 0.0, t.customerId)
-        if (inv == 0L) return "الفاتورة ماتعملتش"
-        mutate { d -> d.copy(testings = d.testings.filterNot { it.id == testId }) }
-        return writeFailed()
-    }
-    fun testBack(testId: Long) = mutate { d -> d.copy(testings = d.testings.filterNot { it.id == testId }) }
-    /** تالفة: بتتشال من المخزون كهالك (تقدر ترجعها للمورد من مرتجع مورد قبل كده لو عاوز) */
-    fun testDamaged(testId: Long, by: User?): String? = synchronized(lock) {
-        beginWrite()?.let { return it }
-        val t = db.testings.firstOrNull { it.id == testId } ?: return "مش موجودة"
-        val i = db.items.firstOrNull { it.id == t.itemId } ?: return "الصنف اتمسح"
-        val err = recordWaste(i, 1, "تالفة في التجربة عند " + (customerById(t.customerId)?.name ?: ""), by)
-        if (err != null) return err
-        mutate { d -> d.copy(testings = d.testings.filterNot { it.id == testId }) }
-        return writeFailed()
-    }
-    /** بيع نهائي (بورد، IC، أدوات، معدات): على حساب المحل على طول بسعر الجملة */
-    fun sellFinal(itemId: String, customerId: String, by: User?): String? = synchronized(lock) {
-        beginWrite()?.let { return it }
-        val i = db.items.firstOrNull { it.id == itemId && !it.archived } ?: return "الصنف مش موجود"
-        if (customerById(customerId) == null) return "اختار المحل الأول"
-        if (availableQty(i) <= 0) return "الصنف خلص"
-        val inv = sell(listOf(spareLine(i)), by, null, Pay.CREDIT, 0.0, 0.0, customerId)
-        if (inv == 0L) "الفاتورة ماتعملتش" else writeFailed()
-    }
-
     // ---------- جرد ----------
     val hasWarehouse: Boolean get() = db.items.any { it.wqty > 0 }
 

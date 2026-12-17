@@ -39,7 +39,6 @@ object TabAccess {
         "dayschedule" to Rule("جدول اليوم", open = true),
         "hall" to Rule("الصالة", open = true),
         "exchange" to Rule("الاستبدال", open = true),
-        "testing" to Rule("بيتجرب دلوقتي", open = true),
         "shifts" to Rule("الورديات", perm = "reports"),
         "van" to Rule("العربية", perm = "stock"),
         "stock" to Rule("المخزون", perm = "stock"),

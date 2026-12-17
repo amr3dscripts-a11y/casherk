@@ -11,7 +11,7 @@ data class BizType(
 /** الأقسام اللي النوع بيملكها: القائمة والتنقل والاختصارات والتقارير كلها بتتولد من هنا — مفيش قسم بيظهر من غير ما النوع يطلبه. */
 object BizTabs {
     val all = listOf(
-        "sale", "hall", "testing", "stock", "purchases", "stocktake", "deadstock",
+        "sale", "hall", "stock", "purchases", "stocktake", "deadstock",
         "orders", "suppliers", "expenses", "customers", "day", "invoices",
         "shifts", "summary", "reports", "exceptions", "staff", "offers", "raise", "settings", "perms", "ps", "attendance", "repairs", "serialunits", "serial", "preorders", "coils", "liquids", "workorders", "contracts", "quotes", "dayschedule", "dayschedule",
         // الأقسام اللي القايمة بتبنيها لكل الأنواع: العربية والتوصيل واستلام الموردين.
@@ -24,7 +24,7 @@ object BizTabs {
      *  عشان أي قسم جديد مايتحذفش بالفلتر من غير ما حد ياخد باله. */
     val usedByMenu: Set<String> = setOf(
         "sale", "hall", "repairs", "serialunits", "serial", "preorders", "delivery", "coils", "liquids", "workorders", "contracts", "quotes", "dayschedule",
-        "ps", "testing", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
+        "ps", "stock", "purchases", "stocktake", "van", "deadstock", "orders", "suppliers",
         "expenses", "customers", "day", "invoices", "shifts", "summary", "reports", "exceptions", "staff", "attendance",
         "offers", "raise", "settings", "perms", "receive", "exchange", "cheques", "sizes",
         "recipes", "ritem", "servicepct", "rsummary"
@@ -45,20 +45,12 @@ object BizTabs {
     )
 }
 
-object SpareParts {
-    val sections = listOf("شاشات", "بطاريات", "فلاتات ووصلات", "بورد وIC", "زجاج وعدسات", "سماعات وميكات", "أدوات", "معدات صيانة", "أخرى")
-    /** أقسام بتتجرب جوه المحل قبل البيع (الباقي بيع نهائي على طول) */
-    val testable = setOf("شاشات", "بطاريات", "فلاتات ووصلات", "زجاج وعدسات", "سماعات وميكات")
-}
-
 object BusinessTypes {
     val all = listOf(
         BizType("super", "سوبر ماركت", "بقالة وبيع بالوزن واللتر والهالك", listOf("ألبان وأجبان", "بقالة جافة", "زيوت وسمن", "مشروبات", "شاي وقهوة", "مخبوزات", "لحوم ودواجن", "أسماك", "خضار وفاكهة", "ديلي", "مجمدات", "سناكس وبسكويت", "حلويات ومكسرات", "منظفات", "عناية شخصية", "مستلزمات منزل وورقيات", "أدوات ومطبخ", "سجاير وكروت وخدمات"), true,
             line1 = "بيع بالقطعة والوزن واللتر، وأقسام جاهزة للبقالة والألبان والمشروبات.", line2 = "بيخصم من المخزون مع كل بيعة، وينبهك على النواقص."),
         BizType("mobile", "موبايلات وما شابه", "موبايلات وإكسسوارات وكروت، من غير وزن ولا لتر", listOf("موبايلات", "إكسسوارات", "كفرات وجرابات", "شواحن وكابلات", "كروت وشحن", "صيانة"), false, BizTabs.common + "repairs" + "serialunits" + "serial",
             line1 = "موبايلات وإكسسوارات وكروت، من غير وزن ولا لتر.", line2 = "كروت وشحن وصيانة، وكل صنف بسعره على الشاشة."),
-        BizType("spare", "قطع غيار موبايلات", "أقسام قطع الغيار مربوطة بموديلات الموبايلات", SpareParts.sections, false, BizTabs.common + "testing" + "serialunits" + "serial",
-            line1 = "أقسام قطع الغيار مربوطة بموديلات الموبايلات.", line2 = "بيع قطعة أو جملة للمحلات، وتجربة القطعة قبل ما تبيعها."),
         BizType("wholesale", "جملة", "بيع بالعلبة والقطعة، وكل واحدة بسعرها", listOf("بقالة", "مشروبات", "منظفات", "حلويات وسناكس", "أدوات منزلية"), true, BizTabs.common + "cheques",
             line1 = "بيع بالعلبة والقطعة، وكل واحدة بسعرها.", line2 = "الوزن واللتر موجودين لو احتجتهم، وتقفلهم من الإعدادات."),
         BizType("restaurant", "مطاعم وكافيهات", "طاولات وطلبات مفتوحة، والفاتورة بتتقفل في الآخر", listOf("مشروبات ساخنة", "مشروبات باردة", "أكل", "حلويات", "سناكس"), false, BizTabs.common + "hall" + "recipes" + "ritem" + "servicepct" + "rsummary",
@@ -83,11 +75,10 @@ object BusinessTypes {
     fun of(id: String): BizType = all.firstOrNull { it.id == id } ?: all.last()
     /** النوع الفعلي: لسه ما اتختارش = عام */
     fun effective(s: Settings): String = s.businessType.ifBlank { "general" }
-    fun isSpare(s: Settings): Boolean = s.businessType == "spare"
 
     /** الأنشطة اللي بتبيع حاجة ليها مرتجع: كارت «مدة المرتجع» في الإعدادات، وسطر الاستبدال على الإيصال.
      *  مصدر واحد للاتنين عشان مايختلفوش. */
-    val returnsBiz = setOf("super", "clothes", "mobile", "spare", "camera")
+    val returnsBiz = setOf("super", "clothes", "mobile", "camera")
     fun offersReturns(biz: String): Boolean = biz in returnsBiz
     fun offersReturns(s: Settings): Boolean = offersReturns(effective(s))
     /** الأقسام اللي نوع النشاط بيملكها — مصدر واحد للقائمة والتنقل والاختصارات والتقارير */
@@ -101,7 +92,7 @@ object BusinessTypes {
         if (noStock) return true
         // الوحدة حسب نوع النشاط: كافيه/مطاعم/بلايستيشن/موبايلات/قطع غيار = قطعة بس، والذهب قطعة (الجرام له حسابه لوحده).
         return when (effective(s)) {
-            "restaurant", "play", "mobile", "spare", "gold", "vape", "camera" -> true
+            "restaurant", "play", "mobile", "gold", "vape", "camera" -> true
             else -> false
         }
     }

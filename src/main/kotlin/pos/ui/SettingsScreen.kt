@@ -527,7 +527,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
             var foot by remember { mutableStateOf(s.printFooterText) }
             BigField(foot, { foot = it.take(70); store.updateSettings { st -> st.copy(printFooterText = foot) } }, "سطر زيادة تحت في البون (اختياري) — مثل: التوصيل 01000000000", Modifier.fillMaxWidth(), height = 54)
             // رسالة إيصال الصيانة للأنشطة اللي فيها صيانة بس
-            if (biz == "mobile" || biz == "spare" || biz == "camera") {
+            if (biz == "mobile" || biz == "camera") {
                 var slipMsg by remember { mutableStateOf(s.repairSlipMsg) }
                 BigField(slipMsg, { slipMsg = it.take(120); store.updateSettings { st -> st.copy(repairSlipMsg = slipMsg) } }, "رسالة على إيصال الصيانة (اختياري) — مثل: الجهاز اللي ما بيتصلحش عليه كشف بس", Modifier.fillMaxWidth(), height = 54)
             }

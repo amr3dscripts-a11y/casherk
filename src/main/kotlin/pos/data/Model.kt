@@ -349,9 +349,9 @@ object Perm {
         "gold.price" to listOf("gold"),
         "gold.waste" to listOf("gold"),
         "cheque" to listOf("gold", "wholesale"),
-        "serial.report" to listOf("camera", "mobile", "spare"),
-        "workorder.close" to listOf("camera", "electric", "spare"),
-        "price.tier" to listOf("wholesale", "spare", "electric", "camera"),
+        "serial.report" to listOf("camera", "mobile"),
+        "workorder.close" to listOf("camera", "electric"),
+        "price.tier" to listOf("wholesale", "electric", "camera"),
         "scrap.buy" to listOf("mobile", "gold"),
         "wallet.drawer" to listOf("mobile")
     )

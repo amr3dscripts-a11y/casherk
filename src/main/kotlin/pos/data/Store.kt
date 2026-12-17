@@ -301,6 +301,9 @@ class Store(val dir: File = dataDir()) {
                             x = x.copy(unitType = "piece", wastePct = 0.0)
                         x
                     }) }
+                    // المحل التجريبي: لو نوعه اتحدد ومخزونه لسه من السيد القديم أو من نشاط تاني،
+                    // بنستبدله بأصناف نوعه (CASHERK_DEMO=1 بس، وبدون فواتير — التفاصيل في DemoSeed.refreshStock)
+                    .let { dd -> DemoSeed.refreshStock(dd, System.getenv("CASHERK_DEMO") == "1") }
                 if (migrated.users != raw.users || migrated.schemaVersion != raw.schemaVersion || migrated.layersSeeded != raw.layersSeeded || migrated.items != raw.items) save(migrated)
                 return migrated
             } catch (t: Throwable) {

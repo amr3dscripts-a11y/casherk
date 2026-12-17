@@ -119,4 +119,21 @@ object DemoSeed {
         }
         return out to code
     }
+
+    /**
+     * محل تجريبي نوعه اتحدد قبل الإصلاح: مخزونه لسه من السيد القديم (بلا نوع) أو من نشاط تاني.
+     * بنستبدله بأصناف نوعه — **بس في نسخة التجربة**، وبس لو المحل لسه مافيهوش فواتير
+     * (مسح أصناف عليها فواتير بيضيّع أرقام)، وبس لو المخزون مش مطابق للنوع فعلاً (يعني بيتنفذ مرة واحدة).
+     * العلم باراميتر مش قراءة env من جوه: عشان يتست من غير ما نلعب على متغيرات البيئة.
+     */
+    fun refreshStock(d: Db, demo: Boolean): Db {
+        if (!demo) return d
+        val type = d.settings.businessType
+        if (type.isBlank()) return d
+        if (d.items.isEmpty()) return d
+        if (d.invoices.isNotEmpty()) return d
+        if (d.items.all { it.type == type }) return d
+        val (fresh, code) = build(type, d.nextCode, today())
+        return d.copy(items = fresh, nextCode = code)
+    }
 }

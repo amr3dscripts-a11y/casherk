@@ -1117,16 +1117,19 @@ private fun MenuOverlay(
 @Composable
 private fun PreviewStrip(store: Store, toast: (String) -> Unit) {
     var ask by remember { mutableStateOf(false) }
+    // شريط رفيع عن قصد: ٩٠٠×٦٠٠ مساحة المحل، وشريط سميك بياكل الشاشة (شكوى أمر ١٥/١٢).
+    // سطر واحد: النص + الزرار في نفس الارتفاع، وحشو رأسي ٣ بس.
     Row(
-        Modifier.fillMaxWidth().background(Pal.amber).padding(horizontal = dp(14), vertical = dp(8)),
+        Modifier.fillMaxWidth().background(Pal.amber).padding(horizontal = dp(12), vertical = dp(3)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "نسخة معاينة — البيانات اللي هنا تجربة، ومش للاستخدام في المحل. الدخول: ${pos.Preview.USER} / ${pos.Preview.PIN}",
-            color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
-            modifier = Modifier.weight(1f)
+            "نسخة معاينة — البيانات تجربة، مش للاستخدام في المحل. الدخول: ${pos.Preview.USER} / ${pos.Preview.PIN}",
+            color = Pal.ink, fontSize = fs(13), fontWeight = FontWeight.Bold, fontFamily = Body,
+            maxLines = 1, modifier = Modifier.weight(1f)
         )
-        GhostBtn("امسح البيانات وابدأ من الأول", { ask = true }, Modifier.width(dp(270)), height = 44)
+        Spacer(Modifier.width(dp(8)))
+        GhostBtn("امسح البيانات وابدأ من الأول", { ask = true }, Modifier.width(dp(240)), height = 32)
     }
     if (ask) WideAlertDialog(
         onDismissRequest = { ask = false },

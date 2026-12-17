@@ -220,7 +220,7 @@ fun moneyTabs(settings: pos.data.Settings, chequesOn: Boolean, expLabel: String)
     "summary" to "الملخص",
     if (pos.data.BusinessTypes.effective(settings) == "restaurant") "rsummary" to "ملخص المطعم" else null,
     "reports" to "التقارير",
-    if (pos.data.BusinessTypes.owns(settings, "cafeacct")) "cafeacct" to "حساب الكافيه" else null,
+    if (pos.data.BusinessTypes.owns(settings, "cafeacct")) "cafeacct" to "حساب تصنيع" else null,
     if (pos.data.BusinessTypes.effective(settings) == "clothes" && !settings.looseItems) "sizes" to "المقاسات والألوان" else null,
     "exceptions" to "الاستثناءات"
 )
@@ -275,7 +275,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                 if (user.allows("invoices")) "invoices" to "الفواتير" else null,
                 if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
                 if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null,
-                if (user.allows("reports")) "cafeacct" to "حساب الكافيه" else null,
+                if (user.allows("reports")) "cafeacct" to "حساب تصنيع" else null,
                 if (user.allows("reports")) "sizes" to "المقاسات والألوان" else null,
                 if (user.allows("reports")) "exceptions" to "الاستثناءات" else null),
             // الحضور للمدير بس — الموظف مابيشوفهوش خالص
@@ -518,7 +518,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                         "rsummary" -> if (pos.data.TabAccess.allows(user, "rsummary", isManager)) RestaurantSummaryScreen(store, user) {} else SaleEntry(store, cart, user) { toast = it }
                         "summary" -> if (pos.data.TabAccess.allows(user, "summary", isManager)) (if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") CameraSummaryScreen(store, user) { toast = it } else SummaryScreen(store, user) { toast = it }) else SaleScreen(store, cart, user) { toast = it }
                         "reports" -> if (pos.data.TabAccess.allows(user, "reports", isManager)) ReportsScreen(store, user, onDeadStock = { tab = "deadstock" }, onExceptions = { tab = "exceptions" }, onSizes = if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes" && !store.db.settings.looseItems) ({ tab = "sizes" }) else null) { toast = it } else SaleScreen(store, cart, user) { toast = it }
-                        "cafeacct" -> if (pos.data.TabAccess.allows(user, "cafeacct", isManager)) CafeAccountScreen(store) { toast = it } else SaleScreen(store, cart, user) { toast = it }
+                        "cafeacct" -> if (pos.data.TabAccess.allows(user, "cafeacct", isManager)) CafeAccountScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "sizes" -> if (pos.data.TabAccess.allows(user, "sizes", isManager)) ClothesSizesReport(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "exceptions" -> if (pos.data.TabAccess.allows(user, "exceptions", isManager)) ExceptionsScreen(store, user) { toast = it } else SaleScreen(store, cart, user) { toast = it }
                         "day" -> if (pos.data.TabAccess.allows(user, "day", isManager)) DayScreen(store, user, onDeadStock = { tab = "deadstock" }) { toast = it } else SaleScreen(store, cart, user) { toast = it }

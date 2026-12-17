@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pos.data.Store
+import pos.data.allows
 import pos.data.cafeAccount
 import pos.data.fmtQ
 import pos.data.money
@@ -24,7 +25,7 @@ import java.time.LocalDate
  * العلامة على المشتريات والمصروفات هي الفيصل: متعلّم كافيه = هنا بس، مش متعلّم = عام بس.
  */
 @Composable
-fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
+fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit) {
     val now = LocalDate.now()
     var mode by remember { mutableStateOf("month") }
     var cFrom by remember { mutableStateOf(now) }
@@ -42,11 +43,11 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
     var transferTick by remember { mutableStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") transferTick
     fun m(v: Double) = money(v) + " ج.م"
-    // التحويل للتصنيع للسوبر ماركت بس — باقي الأنشطة بتجيب مشتريات من بره ومفيهاش تحويلات
-    val canTransfer = pos.data.BusinessTypes.effective(store.db.settings) == "super"
+    // السحب من المخزون للتصنيع: السوبر ماركت بس + صلاحية «manu.pull» للموظف (المدير معاه دايمًا)
+    val canTransfer = pos.data.BusinessTypes.effective(store.db.settings) == "super" && user.allows("manu.pull")
 
     Column(Modifier.fillMaxSize().padding(dp(18), dp(8)).verticalScroll(rememberScrollState())) {
-        ScreenHeader("حساب الكافيه", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
+        ScreenHeader("حساب تصنيع", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
         Spacer(Modifier.height(dp(8)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
             listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "الأسبوع", "month" to "الشهر", "year" to "السنة", "custom" to "من - إلى")
@@ -59,7 +60,7 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
         // الزرار فوق في سطره لوحده تحت شريط الفترة: عمرو مالقاهوش لما كان جوه كارت التحويلات تحت الطية
         if (canTransfer) {
             Spacer(Modifier.height(dp(8)))
-            PrimaryBtn("حوّل للتصنيع", { transferOpen = true }, Modifier.fillMaxWidth(), height = 52)
+            PrimaryBtn("اسحب مكونات من المخزون", { transferOpen = true }, Modifier.fillMaxWidth(), height = 52)
         }
         Spacer(Modifier.height(dp(10)))
 
@@ -123,13 +124,13 @@ fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
         if (canTransfer) {
             CardBox(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                    Text("آخر عمليات السحب للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(12)))
                     Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 if (a.transferList.isEmpty()) {
                     Spacer(Modifier.height(dp(4)))
-                    Text("مفيش تحويلات للتصنيع في الفترة دي.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    Text("مفيش عمليات سحب للتصنيع في الفترة دي.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 }
                 a.transferList.take(3).forEach { t ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -192,13 +193,13 @@ private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -
                 val it0 = pick ?: return@TextButton
                 val err = store.transferToManufacturing(it0.id, n, null)
                 if (err != null) toast(err) else {
-                    toast("اتحول ${it0.name} للتصنيع — نقص من المخزون")
+                    toast("اتسحب ${it0.name} للتصنيع — نقص من المخزون")
                     onDone(); onClose()
                 }
-            }) { Text("حوّل", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            }) { Text("اسحب", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", color = Pal.ink, fontSize = fs(18), fontFamily = Body) } },
-        title = { Text("تحويل من المخزون للتصنيع", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        title = { Text("سحب مكونات من المخزون للتصنيع", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(660))) {
                 Text("الكمية بتخرج من رصيد المخزون بتكلفتها، وبتتسجل مدخل تصنيع — مش بيعة ومش مصروف، ومابتأثرش على تقرير الأرباح.",

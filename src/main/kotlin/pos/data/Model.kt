@@ -1175,6 +1175,8 @@ data class Db(
     val psBookings: List<PsBooking> = emptyList(),
     val nextPsBooking: Long = 1,
     val wastes: List<Waste> = emptyList(),
+    // تحويلات المخزون للتصنيع (مش مبيعات ومش مصروفات) — إضافة، الملفات القديمة بتتجاهلها
+    val manuTransfers: List<ManuTransfer> = emptyList(),
     val goldWastes: List<GoldWaste> = emptyList(),   // هالك الذهب بالجرام لكل عيار (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val clothesTickets: List<ClothesTicket> = emptyList(),   // تيكيتات بيع الملابس (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextClothesTicket: Long = 1,
@@ -1369,7 +1371,22 @@ data class Expense(
     val byId: String = "", val ts: String = "",   // بيانات الحدث: تصلح لإشعار موبايل بعدين
     val purchaseId: Long = 0,                     // لو المصروف ده دفع مشتريات بضاعة، بيظهر في المشتريات مش المصروفات
     val workDay: String = "",                     // يوم العمل وقت التسجيل
-    val reversalOf: Long = 0                      // لو ده قيد عكسي لمصروف اتقفل يومه، ده رقم المصروف الأصلي
+    val reversalOf: Long = 0,                     // لو ده قيد عكسي لمصروف اتقفل يومه، ده رقم المصروف الأصلي
+    // مصروف اتصرف على الكافيه نفسه (أنبوبة غاز، غاز طبيعي...). بيدخل في «حساب الكافيه» بس،
+    // ومش بيتخلط مع مصاريف المحل العامة (كهربا/إيجار/صيانة). افتراضي false = مصروف عام زي الأول.
+    val cafe: Boolean = false
+)
+
+/**
+ * تحويل من المخزون للتصنيع: كمية خرجت من رصيد صنف **بغرض التصنيع**.
+ * مش بيعة ومش مصروف: الرصيد بينقص بتكلفة FIFO، والقيمة دي بتتسجل كمدخل تصنيع.
+ * (سوبر ماركت: «كيلو جبنة رايح للتصنيع» — مخزون اتحوّل، مش بيع ولا هالك.)
+ */
+@Serializable
+data class ManuTransfer(
+    val id: Long, val ts: String, val date: String, val itemId: String, val itemName: String,
+    val qty: Int, val scale: Int = 1, val unitWord: String = "", val cost: Double = 0.0,
+    val byName: String = "", val note: String = "", val workDay: String = ""
 )
 
 /** سحب إيراد من الدرج: المدير بياخد فلوس من الدرج كإيراد المحل (مش مصروف). مسجّلة بمين وامتى. */

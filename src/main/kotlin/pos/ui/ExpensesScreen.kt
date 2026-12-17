@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import pos.data.*
 
@@ -26,6 +27,9 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     var supPay by remember { mutableStateOf<Supplier?>(null) }
     var from by remember { mutableStateOf(Pay.CASH) }
     var askDel by remember { mutableStateOf<Expense?>(null) }
+    // مصروف كافيه: بيبان بس في نشاط فيه تصنيع داخل المحل، وبيدخل «حساب الكافيه» مش المصاريف العامة
+    val cafeAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
+    var cafeExp by remember { mutableStateOf(false) }
     var askRev by remember { mutableStateOf<Expense?>(null) }
     LaunchedEffect(store.db.expenses.size) { store.markExpensesSeen(user.id) }
     val isSupPay = type.trim() == "سداد مورد"
@@ -94,11 +98,25 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         if (err != null) toast(err)
                         else { toast("اتسجل سداد ${money(amt)} ج.م لـ ${s.name} · الباقي عليه ${money(store.owedTo(s.id))} ج.م"); type = ""; amount = ""; note = ""; supPay = null }
                     } else {
-                        val err = store.addExpense(type, amt, note, user, from, paidTo)
+                        val err = store.addExpense(type, amt, note, user, from, paidTo, cafe = cafeExp)
                         if (err != null) toast(err)
-                        else { toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}"); type = ""; amount = ""; note = ""; paidTo = "" }
+                        else {
+                            toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}" + (if (cafeExp) " (كافيه)" else ""))
+                            type = ""; amount = ""; note = ""; paidTo = ""; cafeExp = false
+                        }
                     }
                 }, Modifier.width(dp(150)), color = Pal.tealBtn, height = 58, enabled = type.isNotBlank() && amt > 0 && (!isSupPay || supPay != null))
+            }
+            if (cafeAllowed && !isSupPay) {
+                Spacer(Modifier.height(dp(10)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = cafeExp, onCheckedChange = { cafeExp = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                    Column {
+                        Text("مصروف كافيه", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("غاز، أنبوبة، حاجات بتتصرف على الكافيه نفسه. بيدخل «حساب الكافيه» ومش بيتحسب مع مصاريف المكان العامة.",
+                            color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                    }
+                }
             }
             Spacer(Modifier.height(dp(12)))
             Text("مصدر الفلوس:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)

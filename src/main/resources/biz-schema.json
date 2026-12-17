@@ -30,7 +30,8 @@
         "أخرى"
       ],
       "tabs": [
-        "common"
+        "common",
+        "cafeacct"
       ],
       "fields": [
         "packs",
@@ -105,7 +106,8 @@
         "recipes",
         "ritem",
         "servicepct",
-        "rsummary"
+        "rsummary",
+        "cafeacct"
       ],
       "fields": [
         "mods",
@@ -123,7 +125,8 @@
       ],
       "tabs": [
         "common",
-        "ps"
+        "ps",
+        "cafeacct"
       ],
       "fields": [
         "mods",
@@ -146,7 +149,8 @@
       ],
       "tabs": [
         "common",
-        "preorders"
+        "preorders",
+        "cafeacct"
       ],
       "fields": [
         "packs",
@@ -283,7 +287,8 @@
       ],
       "tabs": [
         "common",
-        "-offers"
+        "-offers",
+        "cafeacct"
       ],
       "fields": [
         "madeInShop"

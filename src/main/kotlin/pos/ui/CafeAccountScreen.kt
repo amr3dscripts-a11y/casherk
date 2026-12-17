@@ -1,0 +1,195 @@
+package pos.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import pos.data.Store
+import pos.data.cafeAccount
+import pos.data.fmtQ
+import pos.data.money
+import java.time.LocalDate
+
+/**
+ * حساب الكافيه: مشتريات الكافيه + مصروفات الكافيه مقابل مبيعات الأصناف المصنّعة.
+ *
+ * **معزول**: مصاريف المحل العامة (كهربا، إيجار، صيانة) مش داخلة في صافي الكافيه —
+ * بتظهر تحت خط، بحجم أصغر، عشان الصورة تبان كاملة من غير ما الرقم الكبير يتلخبط.
+ * العلامة على المشتريات والمصروفات هي الفيصل: متعلّم كافيه = هنا بس، مش متعلّم = عام بس.
+ */
+@Composable
+fun CafeAccountScreen(store: Store, toast: (String) -> Unit) {
+    val now = LocalDate.now()
+    var mode by remember { mutableStateOf("month") }
+    var cFrom by remember { mutableStateOf(now) }
+    var cTo by remember { mutableStateOf(now) }
+    val (from, to) = when (mode) {
+        "today" -> now to now
+        "yesterday" -> now.minusDays(1) to now.minusDays(1)
+        "week" -> now.minusDays(6) to now
+        "month" -> now.withDayOfMonth(1) to now
+        "year" -> now.withDayOfYear(1) to now
+        else -> (if (cFrom.isAfter(cTo)) cTo else cFrom) to (if (cFrom.isAfter(cTo)) cFrom else cTo)
+    }
+    val a = store.cafeAccount(from, to)
+    var transferOpen by remember { mutableStateOf(false) }
+    var transferTick by remember { mutableStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") transferTick
+    fun m(v: Double) = money(v) + " ج.م"
+
+    Column(Modifier.fillMaxSize().padding(dp(18), dp(8))) {
+        ScreenHeader("حساب الكافيه", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
+        Spacer(Modifier.height(dp(8)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "الأسبوع", "month" to "الشهر", "year" to "السنة", "custom" to "من - إلى")
+                .forEach { (k, n) -> Chip(n, mode == k, { mode = k }) }
+            if (mode == "custom") {
+                DateBox("من", cFrom) { cFrom = it }
+                DateBox("إلى", cTo) { cTo = it }
+            }
+            Spacer(Modifier.weight(1f))
+            GhostBtn("حوّل للتصنيع", { transferOpen = true }, Modifier.width(dp(200)), height = 48)
+        }
+        Spacer(Modifier.height(dp(10)))
+
+        // الرقم الكبير: صافي الكافيه — مش بيتأثر بأي مصروف عام
+        StatCard(
+            "صافي الكافيه",
+            if (a.net >= 0) m(a.net) else "−" + m(-a.net),
+            hint = if (a.costPct > 0) "التكلفة ${a.costPct}% من مبيعات الكافيه" else "",
+            modifier = Modifier.fillMaxWidth(),
+            accent = if (a.net >= 0) Pal.tealDeep else Pal.red
+        )
+        Spacer(Modifier.height(dp(8)))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            StatCard("مبيعات المصنّع", m(a.sales), hint = "${a.salesCount} فاتورة فيها صنف معمول", modifier = Modifier.weight(1f), accent = Pal.tealDeep)
+            StatCard("مشتريات الكافيه", m(a.purchases), modifier = Modifier.weight(1f))
+            StatCard("مصروفات الكافيه", m(a.expenses), modifier = Modifier.weight(1f))
+            StatCard("تحويلات للتصنيع", m(a.transfers), hint = "من المخزون بتكلفته", modifier = Modifier.weight(1f))
+            StatCard("تكلفة الكافيه", m(a.cost), hint = "مشتريات + مصروفات + تحويلات", modifier = Modifier.weight(1f), accent = Pal.amber)
+        }
+        Spacer(Modifier.height(dp(10)))
+
+        // التفصيل: كل صنف مصنّع اتباع بكام
+        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+            Text("الأصناف المصنّعة اللي اتباعت", color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Head)
+            Spacer(Modifier.height(dp(6)))
+            if (a.lines.isEmpty()) {
+                Text(if (a.isEmpty) "مفيش حركة كافيه في الفترة دي." else "مفيش أصناف معمولة في المحل اتباعت في الفترة دي.",
+                    color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+            } else {
+                Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    a.lines.forEach { l ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = dp(5)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(l.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                            Text("${l.qty}", color = Pal.ink2, fontSize = fs(17), fontFamily = Body, modifier = Modifier.width(dp(90)))
+                            Text(m(l.value), color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(140)))
+                            Text(if (a.sales > 0.004) "${Math.round(l.value / a.sales * 1000.0) / 10.0}%" else "—",
+                                color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(70)))
+                        }
+                        HLine()
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(dp(8)))
+
+        if (a.transferList.isNotEmpty()) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Text("آخر التحويلات للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.height(dp(4)))
+                a.transferList.take(4).forEach { t ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.itemName + " · " + fmtQ(t.qty, t.scale) + (if (t.unitWord.isNotBlank()) " " + t.unitWord else ""),
+                            color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+                        Text(m(t.cost), color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
+                }
+            }
+            Spacer(Modifier.height(dp(8)))
+        }
+
+        // تحت الخط: مصاريف المحل العامة — للعرض بس، وبحجم أصغر. العزل باين بالعين
+        HLine()
+        Spacer(Modifier.height(dp(4)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("مصاريف المحل العامة (بدون الكافيه)", color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
+            Text(m(a.generalExpenses), color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+        }
+        Text("كهربا وإيجار وصيانة ومصاريف المكان ككل — مش داخلة في صافي الكافيه فوق، ومحسوبة لوحدها في تقرير الأرباح.",
+            color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+        if (a.returns > 0.004) {
+            Spacer(Modifier.height(dp(4)))
+            Text("مرتجعات الأصناف المصنّعة في الفترة: ${m(a.returns)} (متخصومة من المبيعات)", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+        }
+    }
+
+    if (transferOpen) TransferToManuDialog(store, { transferOpen = false }, { transferTick++ }, toast)
+}
+
+/**
+ * تحويل من المخزون للتصنيع: صنف + كمية. الكمية بتخرج من الرصيد بتكلفتها، ومش بيعة ومش مصروف.
+ * مكان واحد بس في البرنامج: من شاشة حساب الكافيه.
+ */
+@Composable
+private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var pick by remember { mutableStateOf<pos.data.Item?>(null) }
+    var qty by remember { mutableStateOf("") }
+    // بحث بسيط: بالاسم أو الكود، والأصناف اللي ليها رصيد في المحل بس
+    val found = if (q.isBlank()) emptyList() else store.liveItems
+        .filter { !it.noStock && it.qty > 0 && (it.name.contains(q.trim()) || it.code.contains(q.trim()) || it.barcode == q.trim()) }
+        .take(6)
+    val n = qty.toIntOrNull() ?: 0
+    WideAlertDialog(
+        width = 720,
+        onDismissRequest = onClose,
+        containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                val it0 = pick ?: return@TextButton
+                val err = store.transferToManufacturing(it0.id, n, null)
+                if (err != null) toast(err) else {
+                    toast("اتحول ${it0.name} للتصنيع — نقص من المخزون")
+                    onDone(); onClose()
+                }
+            }) { Text("حوّل", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", color = Pal.ink, fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("تحويل من المخزون للتصنيع", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(660))) {
+                Text("الكمية بتخرج من رصيد المخزون بتكلفتها، وبتتسجل مدخل تصنيع — مش بيعة ومش مصروف، ومابتأثرش على تقرير الأرباح.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                Spacer(Modifier.height(dp(8)))
+                if (pick == null) {
+                    BigField(q, { q = it }, "ابحث عن الصنف اللي رايح للتصنيع…", Modifier.fillMaxWidth(), height = 54)
+                    Spacer(Modifier.height(dp(8)))
+                    found.forEach { it0 ->
+                        CardBox(Modifier.fillMaxWidth().clickable { pick = it0; q = "" }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(it0.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                                Text(it0.stockText(it0.qty), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                            }
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                    }
+                } else {
+                    val it0 = pick!!
+                    Text(it0.name + " · المتاح " + it0.stockText(it0.qty), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(qty, { v -> qty = v.filter { c -> c.isDigit() }.take(7) }, "الكمية الرايحة للتصنيع", Modifier.width(dp(320)), height = 54, keyboardNumbers = true)
+                        GhostBtn("صنف تاني", { pick = null; qty = "" }, Modifier.width(dp(150)), height = 54)
+                    }
+                }
+            }
+        }
+    )
+}

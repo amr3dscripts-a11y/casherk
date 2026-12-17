@@ -62,6 +62,7 @@ object TabAccess {
         "rsummary" to Rule("ملخص المطعم", perm = "reports"),
         "summary" to Rule("الملخص", perm = "reports"),
         "reports" to Rule("التقارير", perm = "reports"),
+        "cafeacct" to Rule("حساب الكافيه", perm = "reports"),
         "sizes" to Rule("المقاسات والألوان", perm = "reports"),
         "exceptions" to Rule("الاستثناءات", perm = "reports"),
         "day" to Rule("آخر اليوم", perm = "reports"),

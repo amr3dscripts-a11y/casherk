@@ -40,8 +40,9 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
     var mgrPin by remember { mutableStateOf("") }
     var mgrOk by remember { mutableStateOf<User?>(null) }
     var lockTick by remember { mutableStateOf(0) }
-    // وسم «مشتريات كافيه» للكافيه بس: مطاعم وكافيهات أو بلايستيشن كافيه. أي نشاط تاني (هدوم، سوبر ماركت، كهربا…) مابيشوفهوش خالص
-    val cafeBiz = BusinessTypes.effective(store.db.settings).let { it == "restaurant" || it == "play" }
+    // وسم «مشتريات كافيه/تصنيع»: أي نشاط فيه «معمول في المحل» (بلايستيشن/كافيه، مطعم، سوبر ماركت بساندوتشات، عام، حلويات).
+    // هدوم أو موبايلات أو كهربا مابيشوفوهوش — ملهمش تصنيع داخل المحل.
+    val cafeBiz = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var cafeBuy by remember { mutableStateOf(false) }
     val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
@@ -106,8 +107,8 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                 if (cafeBiz) Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = cafeBuy, onCheckedChange = { cafeBuy = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
                     Column {
-                        Text("مشتريات كافيه", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
-                        Text("بتتسجل في المشتريات العادية بس بوسم كافيه، عشان رقم مشتريات الكافيه يتقري لوحده.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        Text("مشتريات كافيه/تصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("الخامات اللي بتتصرف على الكافيه/التصنيع. بتتسجل في المشتريات عادي، وبتتحسب لوحدها في «حساب الكافيه».", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                     }
                 }
                 BigField(q, { q = it }, "ابحث عن صنف وضيفه، أو اقرا الباركود…", Modifier.fillMaxWidth(), height = 56, onEnter = {

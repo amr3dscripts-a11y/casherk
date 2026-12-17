@@ -3818,6 +3818,32 @@ class Store(val dir: File = dataDir()) {
         }
         return writeFailed()
     }
+    /**
+     * تحويل من المخزون للتصنيع: كمية من رصيد صنف بتخرج «رايحة للتصنيع».
+     * بتنقص من المخزون بطبقات FIFO زي أي خصم، وبتتسجل بتحويل تصنيع بقيمتها.
+     * **مش بيعة ومش مصروف**: مابتظهرش في المبيعات ولا في المصروفات ولا في تقرير الأرباح
+     * (تكلفتها محسوبة في المخزون أصلاً)، وبتحسب كمدخل في حساب التصنيع بس.
+     * صنف «معمول في المحل» مالوش رصيد أصلاً، فبيترفض.
+     */
+    fun transferToManufacturing(itemId: String, qty: Int, by: User?, note: String = ""): String? {
+        beginWrite()?.let { return it }
+        val item = db.items.firstOrNull { it.id == itemId } ?: return "الصنف مش موجود"
+        if (item.noStock) return "«${item.name}» معمول في المحل ومش ليه رصيد — التحويل بيكون من صنف في المخزون"
+        if (qty <= 0) return "اكتب الكمية"
+        if (qty > qtyAt(item, "shop")) return "الكمية أكبر من اللي في المحل (${item.stockText(qtyAt(item, "shop"))})"
+        mutate { d ->
+            val (ls, avg) = fifoTake(d.layers, item.id, "shop", qty, item.buyPrice)
+            val cost = Math.round(avg * qty / item.scale * 100.0) / 100.0
+            d.copy(items = d.items.map { if (it.id == item.id) withQty(it, "shop", qtyAt(it, "shop") - qty) else it },
+                layers = ls,
+                manuTransfers = d.manuTransfers + ManuTransfer(
+                    id = d.manuTransfers.size.toLong() + 1, ts = nowStamp(), date = today(),
+                    itemId = item.id, itemName = item.name, qty = qty, scale = item.scale,
+                    unitWord = item.unitWord, cost = cost, byName = by?.name ?: "", note = note.trim(), workDay = workDay()))
+        }
+        return writeFailed()
+    }
+
     /** الأصناف اللي بتتباع بالمتر */
     fun meterItems(): List<Item> = liveItems.filter { it.unitType == "m" }.sortedBy { it.name }
     /**
@@ -5708,12 +5734,12 @@ class Store(val dir: File = dataDir()) {
     }
 
     // ---------- مصروفات ----------
-    fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = ""): String? {
+    fun addExpense(type: String, amount: Double, note: String, by: User?, paidFrom: String = Pay.CASH, paidTo: String = "", cafe: Boolean = false): String? {
         beginWrite()?.let { return it }
         // أي فلوس بتخرج من الدرج لازم تكون موجودة فيه فعلًا
         if (Pay.isCash(paidFrom)) cashOutBlocked(amount, "المصروف")?.let { return it }
         mutate { d ->
-            d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp(), 0L, workDay()), nextExpense = d.nextExpense + 1)
+            d.copy(expenses = d.expenses + Expense(d.nextExpense, today(), type.trim(), amount, note.trim(), by?.name ?: "", paidFrom, paidTo.trim(), by?.id ?: "", nowStamp(), 0L, workDay(), cafe = cafe), nextExpense = d.nextExpense + 1)
         }
         return writeFailed()
     }

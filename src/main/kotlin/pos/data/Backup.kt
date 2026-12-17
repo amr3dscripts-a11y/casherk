@@ -128,7 +128,7 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
 
     /** بيفتح المتصفح ويستنى موافقة المستخدم. بيرجع null لو نجح أو رسالة خطأ بالعربي. بيتنادى من thread خلفي. */
     fun signIn(openBrowser: (String) -> Unit): String? {
-        if (!hasClient) return "لازم تدخل Client ID و Secret الأول"
+        if (!hasClient) return "النسخ على درايف مش مفعّل في النسخة دي"
         var server: HttpServer? = null
         return try {
             val verifier = b64url(ByteArray(48).also { SecureRandom().nextBytes(it) })

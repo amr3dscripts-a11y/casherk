@@ -20,10 +20,7 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
     val b = store.backup
     var tick by remember { mutableStateOf(0) }
     var working by remember { mutableStateOf("") }
-    var id by remember { mutableStateOf(b.cfg.clientId) }
-    var secret by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
-    var showClient by remember { mutableStateOf(false) }
     LaunchedEffect(tick) { }
     @Suppress("UNUSED_EXPRESSION") tick
 
@@ -38,32 +35,18 @@ fun BackupCard(store: Store, toast: (String) -> Unit) {
         }.start()
     }
 
-    CardBox(Modifier.fillMaxWidth()) {
+    // الكارت بيظهر بس لما يبقى فيه عميل جوجل جاهز مع البرنامج (بيتحط وقت البناء)، ساعتها صاحب المحل
+    // عنده حاجة حقيقية يعملها: يربط حسابه. حقول Client ID و Secret مكانها البناء مش الشاشة.
+    if (b.hasClient) CardBox(Modifier.fillMaxWidth()) {
         Text("نسخة احتياطية على جوجل درايف", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
         Spacer(Modifier.height(dp(6)))
         Text("الشغل بيفضل على الجهاز وبيشتغل من غير نت. النسخة بتترفع لوحدها كل شوية على حساب جوجل بتاع المحل، في مكان مخفي مش بيظهر في ملفات الدرايف.",
             color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         Spacer(Modifier.height(dp(10)))
-        if (!b.hasClient || showClient) {
-            Text("خطوة الإعداد (مرة واحدة): الصق Client ID و Client Secret من Google Cloud.", color = Pal.ink, fontSize = fs(16), fontFamily = Body)
-            Spacer(Modifier.height(dp(6)))
-            BigField(id, { id = it.trim() }, "Client ID", Modifier.fillMaxWidth(), height = 54)
-            Spacer(Modifier.height(dp(6)))
-            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 54, password = true)
-            Spacer(Modifier.height(dp(8)))
-            GhostBtn("حفظ", {
-                if (id.isBlank() || secret.isBlank()) toast("اكتب الاتنين")
-                else if (b.setClient(id, secret)) { secret = ""; showClient = false; tick++; toast("اتحفظ") }
-                else toast("مقدرتش أحفظ إعدادات جوجل على القرص — اتأكد من مساحة القرص وحاول تاني")
-            }, Modifier.width(dp(160)), height = 50)
-        } else if (!b.signedIn) {
+        if (!b.signedIn) {
             GhostBtn(if (working == "signin") "استنى... كمّل في المتصفح" else "ربط حساب جوجل", {
                 run("signin") { b.signIn { openUrl(it) } }
             }, Modifier.width(dp(260)), height = 54)
-            if (!b.builtInClient) {
-                Spacer(Modifier.height(dp(8)))
-                GhostBtn("تغيير Client ID", { showClient = true }, Modifier.width(dp(200)), height = 44)
-            }
         } else {
             Text("مربوط بحساب: ${b.cfg.email.ifBlank { "جوجل" }}", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
             Spacer(Modifier.height(dp(4)))
@@ -181,23 +164,16 @@ fun RestoreFromGoogle(store: Store) {
     val b = store.backup
     var working by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
-    var id by remember { mutableStateOf("") }
-    var secret by remember { mutableStateOf("") }
     var open by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }
     var fetched by remember { mutableStateOf<String?>(null) }
     var fetchedInfo by remember { mutableStateOf("" to 0) }
     @Suppress("UNUSED_EXPRESSION") tick
-    GhostBtn("عندي نسخة على جوجل: دخول واسترجاع", { open = !open }, Modifier.fillMaxWidth(), height = 52)
-    if (open) {
+    // بيظهر بس لو فيه عميل جوجل جاهز مع البرنامج — مفيش حقول إعداد على الشاشة
+    if (b.hasClient) GhostBtn("عندي نسخة على جوجل: دخول واسترجاع", { open = !open }, Modifier.fillMaxWidth(), height = 52)
+    if (open && b.hasClient) {
         Spacer(Modifier.height(dp(8)))
-        if (!b.hasClient) {
-            BigField(id, { id = it.trim() }, "Client ID", Modifier.fillMaxWidth(), height = 52)
-            Spacer(Modifier.height(dp(6)))
-            BigField(secret, { secret = it.trim() }, "Client Secret", Modifier.fillMaxWidth(), height = 52, password = true)
-            Spacer(Modifier.height(dp(6)))
-            GhostBtn("حفظ", { if (id.isNotBlank() && secret.isNotBlank()) { b.setClient(id, secret); tick++ } else msg = "اكتب الاتنين" }, Modifier.fillMaxWidth(), height = 46)
-        } else if (fetched == null) {
+        if (fetched == null) {
             GhostBtn(if (working.isNotEmpty()) "استنى... $working" else "سجّل دخول جوجل وهات آخر نسخة", {
                 if (working.isEmpty()) {
                     working = "كمّل في المتصفح"; msg = ""

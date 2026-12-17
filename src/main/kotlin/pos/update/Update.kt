@@ -36,7 +36,12 @@ object Update {
     /** رقم النسخة الحالية (1.0.X -> X) — للعرض بس؛ المقارنة بقت بالنسخة الكاملة */
     fun currentVersion(): Int = AppInfo.VERSION.substringAfterLast('.').toIntOrNull() ?: 0
 
-    /** النسخة الحالية كاملة زي ما هي مكتوبة (1.0.59) */
+    /**
+     * النسخة الحالية كاملة زي ما هي مكتوبة (1.1.101).
+     * المصدر الوحيد للرقم في البرنامج كله: gradle.properties (appVersion) -> BuildVer.V -> AppInfo.VERSION.
+     * أي مكان في الواجهة بيعرض نسخة البرنامج لازم يقرأ من هنا (أو من AppInfo.VERSION_LABEL)،
+     * وممنوع رقم مكتوب بالإيد في أي شاشة.
+     */
     fun currentText(): String = AppInfo.VERSION
 
     /**
@@ -60,10 +65,17 @@ object Update {
         return false
     }
 
-    /** يقرا نص latest.json. بيرجع null لو النص ناقص حقل أو مش JSON — مفيش استثناء بيطلع بره */
+    /**
+     * يقرا نص latest.json. بيرجع null لو النص ناقص حقل أو مش JSON — مفيش استثناء بيطلع بره.
+     *
+     * نص النسخة المنشورة بيتقرا من «versionText» لو موجود، وبعدها «version».
+     * السبب: ملف latest.json القديم كان بيحط رقم تشغيل الـCI في «version» (زي 81)، والعميل كان
+     * بيعرضه كأنه نسخة البرنامج. الـCI بقى بيكتب النسخة الحقيقية (1.1.101) في «versionText»،
+     * وبيسيب «version» رقم صحيح للتوافق مع الأجهزة القديمة اللي لسه بتقارن رقم برقم.
+     */
     fun parseLatest(body: String): Latest? = try {
         val o = json.parseToJsonElement(body).jsonObject
-        val vt = o.getValue("version").jsonPrimitive.content
+        val vt = (o["versionText"] ?: o.getValue("version")).jsonPrimitive.content
         Latest(
             vt.substringAfterLast('.').toIntOrNull() ?: 0,
             vt,

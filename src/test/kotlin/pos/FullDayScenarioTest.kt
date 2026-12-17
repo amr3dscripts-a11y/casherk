@@ -62,7 +62,8 @@ class FullDayScenarioTest {
         val sh = s.openShiftOf(m)
         assertNotNull(sh)
         val expected = s.shiftFigures(sh.startTs, "9999-12-31T23:59:59", 2000.0).expected
-        assertNotNull(s.shiftCloseProblem(m, expected - 30.0, ""))   // عجز من غير سبب مكتوب = مرفوض
+        // سبب الفرق بقى اختياري (قرار أمر ١٨/١٢): عجز ٣٠ من غير سبب مكتوب مايمنعش القفلة
+        assertNull(s.shiftCloseProblem(m, expected - 30.0, ""))
         val closed = s.closeShift(m, expected - 30.0, note = "عجز ٣٠ ج.م — اتأكدت من الكاشير")
         assertNotNull(closed)
         assertEquals(-30.0, Math.round(closed.variance * 100.0) / 100.0)

@@ -24,7 +24,7 @@ class CafeTabInMenuTest {
     @Test fun cafeAccountIsInTheManagerMenuForAShopThatOwnsIt() {
         val t = tabs("play")
         assertTrue("cafeacct" in t.map { it.first }, "حساب الكافيه ناقص من قايمة المدير")
-        assertTrue("حساب الكافيه" in t.map { it.second }, "اسم التاب غلط في القايمة")
+        assertTrue("حساب تصنيع" in t.map { it.second }, "اسم التاب غلط في القايمة")
     }
 
     @Test fun cafeAccountIsNotInTheMenuForAShopWithoutIt() {

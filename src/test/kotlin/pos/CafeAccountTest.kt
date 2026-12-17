@@ -126,10 +126,30 @@ class CafeAccountTest {
         assertEquals(0, sh.s.db.invoices.size, "مفيش فاتورة اتعملت")
     }
 
+    @Test fun pullingStockNeedsThePermission() {
+        val sh = shop("super")
+        assertEquals(null, sh.s.receiveGoods(listOf(GoodsLine(sh.coffee, 2, 1, 300.0)), "shop", "مورد البن", Pay.CASH, sh.m, "", 0.0, 0L, -1.0, cafe = false))
+        val cashier = User("c1", "كاشير", "cashier", "2222", "oday")
+        sh.s.upsertUser(cashier)
+
+        // من غير صلاحية: مرفوض من الـStore نفسه، والرصيد مايتلمسش
+        val err = sh.s.transferToManufacturing(sh.coffee, 1, cashier)
+        assertTrue(err != null, "السحب من غير صلاحية لازم يترفض")
+        assertEquals(2, sh.s.db.items.first { it.id == sh.coffee }.qty, "الرصيد مااتلمسش")
+        assertTrue(sh.s.db.manuTransfers.isEmpty(), "ومفيش سحب اتسجل")
+
+        // بالصلاحية: بيتم والرصيد ينقص
+        assertTrue(sh.s.setPerm(cashier.id, "manu.pull", true))
+        val allowed = sh.s.db.users.first { it.id == cashier.id }
+        assertEquals(null, sh.s.transferToManufacturing(sh.coffee, 1, allowed), "بالصلااحية السحب بيتم")
+        assertEquals(1, sh.s.db.items.first { it.id == sh.coffee }.qty, "الرصيد نقص")
+        assertEquals(1, sh.s.db.manuTransfers.size, "والسحب اتسجل")
+    }
+
     @Test fun transferToManufacturingIsSupermarketOnly() {
         val sh = shop("play")
         assertEquals(null, sh.s.receiveGoods(listOf(GoodsLine(sh.coffee, 1, 1, 300.0)), "shop", "مورد البن", Pay.CASH, sh.m, "", 0.0, 0L, -1.0, cafe = false))
-        assertEquals("التحويل للتصنيع للسوبر ماركت بس", sh.s.transferToManufacturing(sh.coffee, 1, sh.m),
+        assertEquals("السحب للتصنيع للسوبر ماركت بس", sh.s.transferToManufacturing(sh.coffee, 1, sh.m),
             "البلايستيشن مش بيعمل تحويل تصنيع")
         assertTrue(sh.s.db.manuTransfers.isEmpty(), "ومفيش تحويل اتسجل")
         assertEquals(1, sh.s.db.items.first { it.id == sh.coffee }.qty, "والرصيد مااتلمسش")

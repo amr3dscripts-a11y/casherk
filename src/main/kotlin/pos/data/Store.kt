@@ -1463,6 +1463,9 @@ class Store(val dir: File = dataDir()) {
 
     fun upsertItem(item: Item): String? {
         beginWrite()?.let { return it }
+        // نفس قاعدة التكرار على التعديل كمان
+        barcodeConflict(item.barcode, item.id)?.let { return it }
+        barcodeConflict(item.packBarcode, item.id, isPack = true)?.let { return it }
         // الباب اللي بيتقفل: صنف بوحدة أو قسم أو نوع مش من نشاط المحل مايتحفظش، والسبب بيرجع للشاشة
         BizSchema.checkItem(db.settings, item, isNew = db.items.none { it.id == item.id })?.let { return it }
         mutate { d0 ->
@@ -1497,17 +1500,22 @@ class Store(val dir: File = dataDir()) {
                 } else if (name.isBlank() || bc.isBlank()) "rejected: باركود أو اسم ناقص"
                 else {
                     val ut = when (body["unitWord"]?.trim()) { "كيلو" -> "kg"; "لتر" -> "l"; "متر" -> "m"; else -> "piece" }
-                    val itm = addItem(name, body["group"]?.trim()?.ifBlank { "أخرى" } ?: "أخرى",
-                        body["sellPrice"]?.toDoubleOrNull() ?: 0.0, body["buyPrice"]?.toDoubleOrNull() ?: 0.0,
-                        today(), 0, 2, bc, body["perPack"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1)
-                    if (ut != "piece") upsertItem(itm.copy(unitType = ut))
-                    val openQty = body["qty"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                    if (openQty > 0) mutate { d ->   // رصيد افتتاحي بطبقة استلام في المحل
-                        val cost = d.items.first { it.id == itm.id }.buyPrice
-                        d.copy(items = d.items.map { if (it.id == itm.id) it.copy(qty = it.qty + openQty) else it },
-                            layers = d.layers + CostLayer(d.nextLayer, itm.id, nowStamp(), openQty, openQty, cost, "shop"), nextLayer = d.nextLayer + 1)
+                    val itm = runCatching {
+                        addItem(name, body["group"]?.trim()?.ifBlank { "أخرى" } ?: "أخرى",
+                            body["sellPrice"]?.toDoubleOrNull() ?: 0.0, body["buyPrice"]?.toDoubleOrNull() ?: 0.0,
+                            today(), 0, 2, bc, body["perPack"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1)
+                    }.getOrNull()
+                    if (itm == null) "rejected: " + lastGuard
+                    else {
+                        if (ut != "piece") upsertItem(itm.copy(unitType = ut))
+                        val openQty = body["qty"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        if (openQty > 0) mutate { d ->   // رصيد افتتاحي بطبقة استلام في المحل
+                            val cost = d.items.first { it.id == itm.id }.buyPrice
+                            d.copy(items = d.items.map { if (it.id == itm.id) it.copy(qty = it.qty + openQty) else it },
+                                layers = d.layers + CostLayer(d.nextLayer, itm.id, nowStamp(), openQty, openQty, cost, "shop"), nextLayer = d.nextLayer + 1)
+                        }
+                        "applied"
                     }
-                    "applied"
                 }
             }
             "price.set" -> {
@@ -1728,7 +1736,30 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
+    /** باركود مكرر: استثناء برسالة جاهزة للعرض — أي مسار بيضيف صنف بيترفض قبل ما يتكتب أي حاجة */
+    class DuplicateBarcode(message: String) : Exception(message)
+
+    /** رسالة آخر رفض لباركود مكرر — الشاشة بتعرضها للكاشير */
+    var lastGuard: String by mutableStateOf("")
+
+    /**
+     * باركود مكرر: بيرجع رسالة فيها اسم الصنف اللي واخد الباركود، أو null لو الباركود حر.
+     * الفحص هنا في البيانات نفسها، مش في الشاشة — أي مسار بيضيف صنف (كاشير، استيراد، إضافة سريعة) بيعدي عليه.
+     */
+    fun barcodeConflict(code: String, exceptId: String?, isPack: Boolean = false): String? {
+        val c = code.trim()
+        if (c.isBlank()) return null
+        val owner = barcodeOwner(c, exceptId) ?: return null
+        lastGuard = "الباركود " + c + " متسجل على «" + owner.name + "»" + (if (isPack) " كباركود علبة" else "") + " — مش هينفع يتكرر"
+        return lastGuard
+    }
+
     fun addItem(name: String, group: String, sale: Double, buy: Double, buyDate: String, qty: Int, lowAt: Int, barcode: String = "", perPack: Int = 1, packPrice: Double = 0.0, packBarcode: String = "", noStock: Boolean = false, tillCreated: Boolean = false, serialOnSale: Boolean = SerialRules.autoFlag(group)): Item {
+        // باركود مكرر = رفض: المسح بعد كده بيبيع أول تطابق، فالتكرار معناه بيع صنف غلط.
+        // الرفض هنا بيرمي استثناء برسالة عربية — كل مسار بيضيف صنف بيمسكها ويعرضها للكاشير،
+        // ومفيش صنف بيتحفظ بالغلط (كان ممكن يتعمل صنفين بنفس الباركود والمسح يبيع واحد منهم).
+        barcodeConflict(barcode, null)?.let { throw DuplicateBarcode(it) }
+        barcodeConflict(packBarcode, null)?.let { throw DuplicateBarcode(it) }
         val grp = group.trim().ifBlank { "أخرى" }
         if (allGroups.none { it == grp }) mutate { d -> d.copy(settings = d.settings.copy(groups = allGroups + grp)) }
         val item = Item(
@@ -1756,7 +1787,7 @@ class Store(val dir: File = dataDir()) {
         val group = if (t == "play") "مشروبات" else "مشروبات ساخنة"
         fun one(name: String, sizes: List<Pair<String, Double>>) {
             if (db.items.any { !it.archived && norm(it.name) == norm(name) }) return
-            val it0 = addItem(name, group, sizes.first().second, 0.0, today(), 0, 0, "", 1, 0.0, "", true)
+            val it0 = runCatching { addItem(name, group, sizes.first().second, 0.0, today(), 0, 0, "", 1, 0.0, "", true) }.getOrNull() ?: return
             setMatrix(it0.id, sizes.map { it.first }, listOf("بدون"))
             sizes.forEach { (sz, pr) -> setVariantQty(it0.id, sz, "بدون", 0, pr, "") }
         }
@@ -3940,9 +3971,9 @@ class Store(val dir: File = dataDir()) {
     private fun autoCreateFromDraft(x: NewItemDraft) {
         val bc = x.barcode.trim()
         val existing = if (bc.isNotEmpty()) db.items.firstOrNull { !it.archived && (it.barcode == bc || it.packBarcode == bc) } else null
-        val id = existing?.id ?: addItem(x.name.ifBlank { "(صنف جديد)" }, "أخرى", 0.0, 0.0, today(), 0, 2, bc).let { n ->
+        val id = existing?.id ?: runCatching { addItem(x.name.ifBlank { "(صنف جديد)" }, "أخرى", 0.0, 0.0, today(), 0, 2, bc) }.getOrNull()?.let { n ->
             upsertItem(n.copy(needsCompletion = true)); n.id
-        }
+        } ?: return
         mutate { d -> d.copy(newItemDrafts = d.newItemDrafts.map { if (it.uuid == x.uuid && it.status == "pending") it.copy(status = "approved", decidedAt = nowStamp(), decidedBy = "تلقائي", createdItemId = id) else it }) }
         newItemsDirty = true
     }
@@ -5258,7 +5289,7 @@ class Store(val dir: File = dataDir()) {
         val desc = "شراء مستعمل — " + itemName.trim() + (if (imei.isBlank()) "" else " · " + imei.trim()) + " من " + sellerName.trim()
         addExpense("شراء مستعمل", amt, desc + (if (note.isBlank()) "" else " · " + note), by, paidFrom, sellerName.trim())?.let { return "" to it }
         val expId = db.expenses.lastOrNull()?.id ?: 0L
-        val it0 = addItem(itemName.trim(), "أخرى", 0.0, amt, today(), 1, 1, barcode = imei.trim())
+        val it0 = runCatching { addItem(itemName.trim(), "أخرى", 0.0, amt, today(), 1, 1, barcode = imei.trim()) }.getOrNull() ?: return "خطأ" to lastGuard
         upsertItem(it0.copy(needsCompletion = true))
         var id = 0L
         mutate { d ->

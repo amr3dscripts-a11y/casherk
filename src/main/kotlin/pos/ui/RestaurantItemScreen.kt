@@ -52,8 +52,10 @@ fun RestaurantItemScreen(store: Store, user: User, toast: (String) -> Unit, onCl
         val base = src
         if (base == null) {
             // صنف جديد: بنستخدم addItem عشان الكود والتاريخ والترقيم يفضلوا زي باقي البرنامج
-            val created = store.addItem(name.trim(), group.trim().ifBlank { "أخرى" }, saleV, buy.toDoubleOrNull() ?: 0.0, today(),
-                qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, noStock = madeHere)
+            val created = runCatching {
+                store.addItem(name.trim(), group.trim().ifBlank { "أخرى" }, saleV, buy.toDoubleOrNull() ?: 0.0, today(),
+                    qty.toIntOrNull() ?: 0, lowAt.toIntOrNull() ?: 2, noStock = madeHere)
+            }.getOrElse { toast(it.message ?: "باركود مكرر"); return }
             val e = store.upsertItem(created.copy(sizes = sizes, station = if (bar) "bar" else "", mods = mods, taxPct = tax, noStock = madeHere))
             if (e != null) toast(e) else { toast("الصنف اتضاف"); selId = created.id; creating = false }
         } else {

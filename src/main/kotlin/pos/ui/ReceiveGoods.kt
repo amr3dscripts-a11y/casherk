@@ -132,8 +132,9 @@ fun ReceiveGoodsDialog(store: Store, user: User?, onClose: () -> Unit, toast: (S
                             Chip("+ ضيف «${q.trim()}»", false, {
                                 val sp = newSale.toDoubleOrNull() ?: 0.0
                                 if (sp <= 0) toast("اكتب سعر البيع الأول.") else {
-                                    val it2 = store.addItem(q.trim(), "أخرى", sp, 0.0, "", 0, 2, "", (newPer.toIntOrNull() ?: 1).coerceAtLeast(1), 0.0)
-                                    picked.add(it2); ns[it2.id] = "1"; q = ""; newSale = ""; newPer = ""
+                                    val it2 = runCatching { store.addItem(q.trim(), "أخرى", sp, 0.0, "", 0, 2, "", (newPer.toIntOrNull() ?: 1).coerceAtLeast(1), 0.0) }.getOrNull()
+                                    if (it2 == null) toast(store.lastGuard.ifBlank { "باركود مكرر" })
+                                    else { picked.add(it2); ns[it2.id] = "1"; q = ""; newSale = ""; newPer = "" }
                                 }
                             })
                         }

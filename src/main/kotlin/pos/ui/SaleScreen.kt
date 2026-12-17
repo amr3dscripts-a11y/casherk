@@ -310,7 +310,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         if (pr == null || pr <= 0) { toast("اكتب سعر صحيح"); return }
         // القسم من آخر صنف، الوحدة قطعة، والتكلفة والصلاحية فاضيين — نص المواصفة C6
         val grp = items.lastOrNull()?.group?.takeIf { it.isNotBlank() } ?: "أخرى"
-        val made = store.addItem(nm, grp, pr, 0.0, java.time.LocalDate.now().toString(), 0, 0, qaBarcode.trim(), tillCreated = true)
+        val made = runCatching { store.addItem(nm, grp, pr, 0.0, java.time.LocalDate.now().toString(), 0, 0, qaBarcode.trim(), tillCreated = true) }
+            .getOrElse { toast(it.message ?: "باركود مكرر"); return }
         val ok = add(made)
         if (ok) {
             toast("اتسجل واتضاف: " + made.name)

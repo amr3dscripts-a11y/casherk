@@ -28,8 +28,10 @@ import pos.data.*
 /**
  * سطر المخزون اللي تحت العنوان: **اللي بيتعرض لازم يقعد في المساحة**، والباقي بيتفتح بالدوس.
  * العيب اللي الدالة دي بتمنعه: على ٩٠٠×٦٠٠ كانت الجملة أطول من المساحة فاتقطعت في نصها
- * («6 بلا · نشاط تاني مش ظ...»). فاللي يظهر: العدد + القيمة + «بلا نشاط»،
- * واللي يفتح بالدوس: عدد الأصناف اللي من نشاط تاني (والفرق في المخزن في الشاشة الواسعة).
+ * («6 بلا · نشاط تاني مش ظ...»). فاللي يظهر على الضيقة: العدد + القيمة بس،
+ * واللي يفتح بالدوس: «بلا نشاط» + عدد الأصناف اللي من نشاط تاني (والفرق في المخزن في الواسعة).
+ * ليه «بلا نشاط» طلعت من السطر: طولها ~18 حرف في عمود عرضه ~350 بكسل، وكانت هي اللي
+ * بتقصّ الرقم نفسه («6 بلا ن…»). العلامة نفسها على كل صنف في الجدول، فمفيش معلومة ضاعت.
  */
 internal fun stockHeaderTexts(
     count: Int, value: String, warehouse: String, blankType: Int, otherType: Int, narrow: Boolean
@@ -38,8 +40,8 @@ internal fun stockHeaderTexts(
     val other = if (otherType > 0) " · $otherType نشاط تاني مش ظاهرين" else ""
     val head = if (narrow) "$count صنف · $value ج.م" else "$count صنف · قيمة المحل بالتكلفة $value ج.م"
     val wh = if (!narrow && warehouse.isNotBlank()) " · المخزن $warehouse ج.م" else ""
-    val shown = head + wh + blank
-    return shown to (shown + other)
+    val shown = if (narrow) head else head + wh + blank
+    return shown to (shown + (if (narrow) blank else "") + other)
 }
 
 @Composable

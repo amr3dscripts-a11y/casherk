@@ -3851,20 +3851,32 @@ class Store(val dir: File = dataDir()) {
         return if (milli > 0) milli else null
     }
 
-    /** كل الأشكال اللي ممكن الملصق يتقرا بيها: الشكل المحفوظ، وبعده بادئة رقمين (20-29) لو البادئة المحفوظة رقم واحد */
+    /**
+     * مفيش تخمين: الملصق إما يطابق التقسيم المضبوط بالحرف (مع رقم تحقق واحد اختياري في الآخر)،
+     * أو يترفض. مفيش «أقرب قراية» ولا أرقام بتتقال على الأرض — أي رقمين زيادة أو أكتر = ملصق مرفوض،
+     * وأي قرايتين مختلفتين تحت تقسيمين مسموحين = ملصق مرفوض (عمره ما يدّي صنف غلط).
+     *
+     * الأشكال المسموحة: الشكل المحفوظ في الإعدادات، وبعده بادئة رقمين (20-29) لو الملصق 13 رقم.
+     */
     private fun scaleReads(q: String): List<ScaleRead> {
-        if (q.length != 13 || !q.all { it.isDigit() }) return emptyList()
+        if (q.length < 6 || !q.all { it.isDigit() }) return emptyList()
         val s = db.settings
         val layouts = LinkedHashSet<Triple<String, Int, Int>>()
         if (s.scalePrefix.isNotBlank()) layouts.add(Triple(s.scalePrefix, s.scaleCodeLen, s.scaleValLen))
-        if (q.startsWith("2")) {
+        // بادئة رقمين (20-29): شكل بديل بس لما الملصق 13 رقم — نفس الطول القديم، ومابيخلطش مع الشكل المحفوظ
+        if (q.length == 13 && q.startsWith("2")) {
             val vl = s.scaleValLen.coerceIn(1, 8)
-            val cl = 13 - 1 - 2 - vl
+            val cl = q.length - 2 - vl - 1   // بادئة رقمين + كود + قيمة + رقم تحقق واحد في الآخر
             if (cl in 1..8) layouts.add(Triple(q.substring(0, 2), cl, vl))
         }
         val out = ArrayList<ScaleRead>()
         for ((p, cl, vl) in layouts) {
-            if (!q.startsWith(p) || cl < 1 || vl < 1 || p.length + cl + vl > 12) continue
+            // التقسيم لازم يستهلك أرقام الملصق كلها: أي رقم مش داخل في الشكل = ملصق مرفوض
+            // التقسيم لازم يغطي الملصق: مسموح صفر أو رقم واحد زيادة بس (رقم التحقق في آخر الملصق)،
+            // أي رقمين أو أكتر مش داخلين في الشكل = ملصق مرفوض (كان بيقرا ملصقين مختلفين بنفس الوزن)
+            if (!q.startsWith(p) || cl < 1 || vl < 1) continue
+            val slack = q.length - (p.length + cl + vl)
+            if (slack < 0 || slack > 1) continue
             val code = q.substring(p.length, p.length + cl)
             val v = q.substring(p.length + cl, p.length + cl + vl).toIntOrNull() ?: continue
             val item = scaleItem(code) ?: continue
@@ -3872,6 +3884,14 @@ class Store(val dir: File = dataDir()) {
             out += ScaleRead(p, cl, vl, item, milli)
         }
         return out
+    }
+
+    /** ملصق ميزان؟ (أرقام كلها وبطول ملصق الميزان) — عشان الملصق المرفوض مايروحش للإضافة السريعة كأنه باركود صنف */
+    fun looksLikeScaleLabel(raw: String): Boolean {
+        val q = raw.trim()
+        if (!db.settings.looseItems) return false
+        if (q.length < 8 || !q.all { it.isDigit() }) return false
+        return q.length == 13 || q.startsWith(db.settings.scalePrefix)
     }
 
     /** باركود الميزان: بادئة + كود الصنف + قيمة (وزن بالجرام أو سعر بالقرش) حسب إعدادات الشكل.
@@ -3894,7 +3914,7 @@ class Store(val dir: File = dataDir()) {
             val cl = 13 - 1 - pl - vl
             if (cl < 1 || cl > 8) continue
             val code = q.substring(pl, pl + cl)
-            val v = q.substring(pl + cl, 12).toIntOrNull() ?: continue
+            val v = q.substring(pl + cl, pl + cl + vl).toIntOrNull() ?: continue
             val item = scaleItem(code) ?: continue
             val milli = scaleValueMilli(item, v) ?: continue
             found += ScaleGuess(q.substring(0, pl), cl, vl, item, milli)

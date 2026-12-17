@@ -821,13 +821,18 @@ class StoreTest {
         assertEquals(750, s.parseScale("2101234007501")!!.second)            // وبالبادئة الصح برضه
     }
 
-    // الميزان: لو الملصق ينفع يتقري بشكلين لصنفين مختلفين، بنرفضه (عمره ما يدّي صنف غلط)
+    // الميزان: القراية الواحدة المطابقة للتقسيم المضبوط بتتقبل، ولو فيه قرايتين مختلفتين تحت تقسيمين
+    // مسموحين بنرفض الملصق (عمره ما يدّي صنف غلط). التضييق هو اللي حلّ الغموض، مش خلق مشكلة.
     @Test fun scaleLabelRejectsAmbiguousReads() {
         val s = newStore()
-        s.updateSettings { it.copy(looseItems = true) }
+        // شكلين مسموحين على نفس الملصق: (2 + 6 + 5 + تحقق) و(21 + 5 + 5 + تحقق)
+        s.updateSettings { it.copy(looseItems = true, scalePrefix = "2", scaleCodeLen = 6, scaleValLen = 5) }
         val a = s.addItem("طماطم", "خضار", 15.0, 8.0, "2026-01-01", 0, 1, "01234")
-        val b = s.addItem("خيار", "خضار", 10.0, 5.0, "2026-01-01", 0, 1, "10123")
         s.upsertItem(s.db.items.first { it.id == a.id }.copy(unitType = "kg"))
+        // قراية واحدة بس: تتقبل
+        assertEquals(a.id, s.parseScale("2101234007501")!!.first.id)
+        // ضيفنا صنف تاني يخلي نفس الملصق ينفع يتقري بشكلين لصنفين → يترفض
+        val b = s.addItem("خيار", "خضار", 10.0, 5.0, "2026-01-01", 0, 1, "101234")
         s.upsertItem(s.db.items.first { it.id == b.id }.copy(unitType = "kg"))
         assertNull(s.parseScale("2101234007501"))
     }

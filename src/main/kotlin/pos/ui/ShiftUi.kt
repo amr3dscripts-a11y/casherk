@@ -340,16 +340,15 @@ fun ShiftsScreen(store: Store, user: User? = null) {
     xreport?.let { ShiftReportDialog(store, it, user, readOnly = true) { xreport = null } }
     val d = today()
     val todayShifts = list.filter { it.startTs.take(10) == d }
-    // أرقام كل وردية بتتحسب من دفتر الحركات نفسه (shiftFigures) — نفس الحساب اللي تقرير الوردية و X بيستخدموه،
-    // مش من الأرقام المخزّنة على الوردية، عشان الكارت والتقرير مايختلفوش على نفس الوردية ونفس اللحظة
-    val now = nowStamp()
-    val figs = list.associate { it.id to store.shiftFigures(it.startTs, it.endTs.ifBlank { now }, it.openFloat) }
-    val cashToday = todayShifts.sumOf { figs[it.id]?.cashSales ?: 0.0 }
-    val expToday = todayShifts.sumOf { figs[it.id]?.drawerExp ?: 0.0 }
+    // الوردية المفتوحة أرقامها لسه مش مخزّنة (بتتكتب وقت القفلة بس) فبتتحسب من دفتر الحركات بنفس دالة التقرير.
+    // الوردية المقفولة بتعرض أرقامها المخزّنة وقت القفلة زي ما هي — مانعيدش حساب تاريخ ولا نخمّن رقم لسجل ناقص.
     val open = list.firstOrNull { !it.closed }
+    val openFig = open?.let { store.shiftFigures(it.startTs, it.endTs.ifBlank { nowStamp() }, it.openFloat) }
+    val cashToday = todayShifts.sumOf { if (it.id == open?.id) openFig?.cashSales ?: 0.0 else it.cashSales }
+    val expToday = todayShifts.sumOf { if (it.id == open?.id) openFig?.drawerExp ?: 0.0 else it.drawerExp }
     // المتوقع في الدرج دلوقتي: نفس معادلة التقرير — أول الدرج + كاش البيع − مرتجعات كاش + تحصيل آجل
     // − مصروفات من الدرج − سحب المدير + إيداعات الدرج + ترحيل الفكة الداخل − الخارج
-    val drawerNow = open?.let { figs[it.id]?.expected }
+    val drawerNow = openFig?.expected
     val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
     // الصفحة كلها بتـscroll: على ٩٠٠×٦٠٠ الأرقام والصفوف وحركة الدرج أطول من النافذة،
     // فبدل ما حاجة تتقص تحت الحد، كل حاجة توصلها بالسكرول
@@ -379,7 +378,7 @@ fun ShiftsScreen(store: Store, user: User? = null) {
         } else {
             // الورديات بارتفاعها الطبيعي جوه صفحة بتـscroll — الصفوف كلها بتتوصل، مفيش صف بيتقص
             CardBox(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s, managerFigures, figs[s.id]) { report = s } } }
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s, managerFigures, if (s.id == open?.id) openFig else null) { report = s } } }
             }
         }
         DrawerPanel(store, d, Modifier.fillMaxWidth().height(dp(330)))

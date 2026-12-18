@@ -854,7 +854,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         // المفتاح لازم يكون فريد: سطور الخدمة (تركيب/تصليح/عقد) كلها itemId فاضي،
                         // فسطرين خدمة في نفس الفاتورة كانوا بيكسروا القايمة (Key already used) ويقفلوا الشاشة.
                         if (priceNotes.isNotEmpty()) item(key = "price-notes") {
-                            PriceChangeCard(priceNotes, onDismiss = { priceNotes = emptyList() })
+                            PriceChangeCard(priceNotes.map { it.name + ": " + money(it.from) + " ← " + money(it.to) + " ج.م" }, onDismiss = { priceNotes = emptyList() })
                         }
                         itemsIndexed(cart.toList(), key = { i, l -> l.lineKey + "#" + i }) { _, line ->
                             val stp = if (line.scale > 1) 250 else 1
@@ -3052,13 +3052,13 @@ private fun AlternativesDialog(base: Item, alts: List<Item>, onAdd: (Item) -> Un
  * والسطر ده بيقول للمستخدم القديم والجديد قبل الدفع.
  */
 @Composable
-private fun PriceChangeCard(changes: List<Store.PriceChange>, onDismiss: () -> Unit) {
+private fun PriceChangeCard(lines: List<String>, onDismiss: () -> Unit) {
     CardBox(Modifier.fillMaxWidth().padding(bottom = dp(6))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("السعر اتغير والسلة محفوظة", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                changes.forEach { c ->
-                    Text(c.name + ": " + money(c.from) + " ← " + money(c.to) + " ج.م", color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 1)
+                lines.forEach { t ->
+                    Text(t, color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 1)
                 }
             }
             GhostBtn("تمام", { onDismiss() }, Modifier.width(dp(80)), height = 38)

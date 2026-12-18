@@ -310,7 +310,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         .clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
                         .clickable { if (user?.allows("item.edit") != false) editing = item }
-                        .padding(horizontal = dp(14), vertical = dp(if (narrow) 7 else 12)),
+                        .padding(horizontal = dp(14), vertical = dp(if (narrow) 4 else 12)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -325,7 +325,13 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
-                        Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
+                        val whLine = narrowWarehouseLabel(item.qty, item.wqty, store.showsWarehouse, item.stockText(item.wqty))
+                        if (whLine == null) Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
+                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
+                            // المخزن على الشاشة الضيقة: سطر صغير جوّا نفس الخانة، والصف مابيزيدش ارتفاعه
+                            Text(whLine, color = Pal.ink2, fontSize = fs(11), fontFamily = Body, maxLines = 1)
+                        }
                     }
                     if (!narrow && store.showsWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
                         if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
@@ -344,6 +350,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ
                             if (adj && restaurant) { GhostBtn(if (item.station == "bar") "بار" else "مطبخ", { stationFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
                             if (adj && sizesRowAllowed) { GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
+                            if (adj && store.showsWarehouse && item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40)
                             if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(56)), height = 40)
                         } else {
                         if (store.showsWarehouse) {
@@ -1746,3 +1753,14 @@ private fun ScrapBuyDialog(store: Store, user: User?, onClose: () -> Unit, toast
         }
     )
 }
+
+/**
+ * سطر المخزن تحت كمية المحل على الشاشة الضيقة (٩٠٠×٦٠٠): عمود «في المخزن» بيتخفي
+ * لما `narrow`، فالمخزن كان بيختفي خالص والصنف اللي في المحل صفر كان بيبان «خلص»
+ * وهو فيه ٤٠ في المخزن.
+ *
+ * القاعدة: يظهر لو النشاط ليه مخزون وفيه رقم فعلًا (محل أو مخزن). الاتنين صفر = ضجيج،
+ * مايتعرضش. بيرجع النص الجاهز أو null.
+ */
+fun narrowWarehouseLabel(qty: Int, wqty: Int, stockOn: Boolean, wqtyText: String): String? =
+    if (!stockOn || (qty <= 0 && wqty <= 0)) null else "المخزن " + wqtyText

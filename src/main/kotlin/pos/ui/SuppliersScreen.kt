@@ -136,10 +136,11 @@ fun SuppliersScreen(store: Store, user: User, toast: (String) -> Unit, mode: Str
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
                             .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
-                            .clickable { supEdit = s }.padding(dp(16)),
+                            .padding(dp(16)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        // الدوس على اسم المورد بس بيفتح التعديل — أزرار الكارت (سداد/كشف حساب/مرتجع) كانت بتتبلع
+                        Column(Modifier.weight(1f).clickable { supEdit = s }) {
                             Text(s.name, color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
                             val sub = listOf(s.phone, s.notes).filter { it.isNotBlank() }.joinToString(" · ")
                             if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

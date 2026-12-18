@@ -1,5 +1,8 @@
 package pos
 
+import pos.data.MobileCount
+import pos.data.MobileCountLine
+import pos.data.nowStamp
 import pos.data.Store
 import pos.licence.LicPhase
 import pos.licence.Licence
@@ -58,6 +61,8 @@ class FalseSuccessTest {
         val closed = s.closeShift(m, 500.0)
         assertNull(closed, "closeShift قال إنه قفل والحفظ فشل — نجاح كاذب")
         assertTrue(s.writeFailed() != null, "مفيش رسالة فشل حفظ")
+        assertNotNull(s.openShiftOf(m))
+        assertNotNull(Store(d).openShiftOf(m))
     }
 
     /** النجاح الطبيعي لسه شغال: الوردية بتتقفل فعلًا وبتتحفظ */
@@ -96,8 +101,11 @@ class FalseSuccessTest {
         s.startCount(m, "shop")
         s.setCount(it0.id, 4)
         brokenDisk(d)
-        val n = s.confirmCount(m, emptyMap(), m.name)
-        assertTrue(n < 0, "confirmCount رجّع $n والحفظ فشل — نجاح كاذب")
+        val n = s.confirmCount(m, mapOf(it0.id to "جرد"), m.name)
+        assertTrue(n < 0, "confirmCount رجّع $n والحفظ فشل")
+        assertNotNull(s.db.stocktake)
+        assertNotNull(Store(d).db.stocktake)
+        assertEquals(10, s.db.items.first { it.id == it0.id }.qty)
     }
 
     /** النجاح الطبيعي: الفرق بيتطبق ويتسجل */
@@ -131,10 +139,15 @@ class FalseSuccessTest {
     @Test fun raisingPricesWhenTheSaveFailsReportsFailure() {
         val d = dir()
         val s = Store(d)
-        s.addItem("لبن", "بقالة", 50.0, 30.0, "2026-01-01", 5, 0)
+        val item = s.addItem("لبن", "بقالة", 50.0, 30.0, "2026-01-01", 5, 0)
         brokenDisk(d)
         val n = s.applyRaise(setOf("بقالة"), 10.0, false)
-        assertTrue(n < 0, "applyRaise رجّع $n والحفظ فشل — نجاح كاذب")
+        assertTrue(n < 0, "applyRaise رجّع $n والحفظ فشل")
+        assertEquals(50.0, s.db.items.first { it.id == item.id }.salePrice)
+        assertEquals(50.0, Store(d).db.items.first { it.id == item.id }.salePrice)
+        assertTrue(File(d, "shop.tmp").delete())
+        assertEquals(1, s.applyRaise(setOf("بقالة"), 10.0, false))
+        assertEquals(55.0, Store(d).db.items.first { it.id == item.id }.salePrice)
     }
 
     /** النجاح الطبيعي: الأسعار بتترفع فعلًا */
@@ -145,4 +158,45 @@ class FalseSuccessTest {
         assertEquals(1, n, "عدد الأصناف اللي اترفعت غلط")
         assertEquals(110.0, s.db.items.first { it.id == it0.id }.salePrice, "السعر ماترفعش")
     }
+
+    @Test fun managerForcedCloseStaysOpenUntilSaveSucceeds() {
+        val d = dir()
+        val s = Store(d)
+        val manager = manager(s)
+        val employee = pos.data.User("c1", "موظف", "cashier", "2222", "cashier").also { s.upsertUser(it) }
+        assertNull(s.startShift(employee, 500.0))
+        withLicence(LicPhase.READ_ONLY) { assertNull(s.closeShift(employee, 500.0, manager)) }
+        assertNotNull(s.openShiftOf(employee))
+        brokenDisk(d)
+        assertNull(s.closeShift(employee, 500.0, manager))
+        assertNotNull(s.openShiftOf(employee))
+        assertNotNull(Store(d).openShiftOf(employee))
+        assertTrue(File(d, "shop.tmp").delete())
+        assertEquals(manager.name, s.closeShift(employee, 500.0, manager)?.closedBy)
+        assertNull(Store(d).openShiftOf(employee))
+    }
+
+    @Test fun mobileCountStaysInReviewUntilSaveSucceeds() {
+        val d = dir()
+        val s = Store(d)
+        val m = manager(s)
+        val item = s.addItem("أرز", "بقالة", 20.0, 10.0, "2026-01-01", 10, 0, "555")
+        s.importMobileCount(MobileCount(uuid = "c1", createdAt = nowStamp(), place = "shop",
+            lines = listOf(MobileCountLine(lineId = "l1", name = "أرز", barcode = "555", countedQty = 7.0, note = "جرد"))))
+        val apply = mapOf("l1" to 7)
+        withLicence(LicPhase.READ_ONLY) { assertEquals(-1, s.applyMobileCount("c1", m, apply)) }
+        assertEquals("submitted", s.db.mobileCounts.single().status)
+        assertTrue(!s.countsDirty)
+        brokenDisk(d)
+        assertEquals(-1, s.applyMobileCount("c1", m, apply))
+        assertEquals("submitted", s.db.mobileCounts.single().status)
+        assertEquals(10, s.db.items.first { it.id == item.id }.qty)
+        assertEquals("submitted", Store(d).db.mobileCounts.single().status)
+        assertTrue(File(d, "shop.tmp").delete())
+        assertEquals(1, s.applyMobileCount("c1", m, apply))
+        val fresh = Store(d)
+        assertEquals("applied", fresh.db.mobileCounts.single().status)
+        assertEquals(7, fresh.db.items.first { it.id == item.id }.qty)
+    }
+
 }

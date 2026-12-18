@@ -60,6 +60,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
     val adjusted = remember(c.uuid) { mutableStateMapOf<String, Int>() }
     val applyCount = matched.count { included[it.l.lineId] == true && (it.diff != 0 || adjusted.containsKey(it.l.lineId)) }
     var mgrPin by remember { mutableStateOf("") }   // موافقة المدير لو اللي بيطبّق مش مدير
+    var applyError by remember(c.uuid) { mutableStateOf("") }
     val ageH = try { java.time.Duration.between(java.time.LocalDateTime.parse(c.createdAt.take(19)), java.time.LocalDateTime.now()).toHours() } catch (_: Throwable) { -1L }
     WideAlertDialog(width = 668, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -69,11 +70,11 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
                 val approver = if (user.role == "manager") user else store.userByCode(mgrPin)
                 val prob = store.mobileCountApplyProblem(c.uuid, map, emptyMap(), approver, approver?.name ?: "")
                 if (prob != null) {
-                    toast(prob)
+                    applyError = prob
                 } else {
                     val n = store.applyMobileCount(c.uuid, approver, map, approvedBy = approver?.name ?: "")
                     // n < 0 = التطبيق ماتسجّلش: الشاشة تفضل مفتوحة والسبب يبان
-                    if (n < 0) toast(store.lastWriteError() ?: "تطبيق الجرد ماتسجّلش — حاول تاني")
+                    if (n < 0) applyError = store.lastWriteError() ?: "تطبيق الجرد ماتسجّلش. حاول تاني."
                     else {
                         onClose()
                         toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت")
@@ -91,6 +92,7 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
         title = { Text("جرد من الموبايل" + (if (c.number.isNotBlank()) " · ${c.number}" else "") + (if (c.kind.isNotBlank()) " · ${countKindLabel(c.kind)}" else ""), fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             ScrollCol(Modifier.width(dp(620)).heightIn(max = dp(440)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (applyError.isNotBlank()) Text(applyError, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Text((if (c.place == "wh") "المخزن" else "المحل") + " · عدّه ${c.countedBy.ifBlank { "الموبايل" }}" + (if (c.name.isNotBlank()) " · ${c.name}" else "") + " · ${fmtDate(c.createdAt.take(10))} ${fmtTime(c.createdAt)}" + (if (ageH >= 24) " · من ${ageH / 24} يوم" else if (ageH >= 1) " · من $ageH ساعة" else ""),
                     color = if (ageH >= 6) Pal.amber else Pal.ink2, fontSize = fs(15), fontWeight = if (ageH >= 6) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
                 if (user.role != "manager" && applyCount > 0) {
@@ -381,6 +383,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
         // سبب مكتوب لكل فرق + موافقة مدير لو اللي بيعتمد مش مدير (قاعدة المخزن نفسها بترفض من غيرهم)
         var reasons by remember { mutableStateOf(mapOf<String, String>()) }
         var mgrPin by remember { mutableStateOf("") }
+        var applyError by remember { mutableStateOf("") }
         val notCounted = scope.size - done
         WideAlertDialog(width = 608, 
             onDismissRequest = { review = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -389,11 +392,11 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
                     val approver = if (user.role == "manager") user else store.userByCode(mgrPin)
                     val prob = store.countApplyProblem(approver, reasons, approver?.name ?: "")
                     if (prob != null) {
-                        toast(prob)
+                        applyError = prob
                     } else {
                         val n = store.confirmCount(approver, reasons, approver?.name ?: "")
                         // n < 0 = الاعتماد ماتسجّلش: مفيش «الجرد خلص» ومفيش قفل للمراجعة
-                        if (n < 0) toast(store.lastWriteError() ?: "اعتماد الجرد ماتسجّلش — حاول تاني")
+                        if (n < 0) applyError = store.lastWriteError() ?: "اعتماد الجرد ماتسجّلش. حاول تاني."
                         else {
                             review = false
                             toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل السبب والموافقة")
@@ -405,6 +408,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
             title = { Text("مراجعة الفروق", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
                 ScrollCol(Modifier.width(dp(560)).heightIn(max = dp(420)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                    if (applyError.isNotBlank()) Text(applyError, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     if (rows.isEmpty()) Text("مفيش أي فرق في اللي اتعد.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                     rows.forEach { (i, e, d) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {

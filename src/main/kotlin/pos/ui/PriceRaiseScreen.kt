@@ -151,6 +151,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
     }
 
     if (confirm) {
+        var applyError by remember { mutableStateOf("") }
         WideAlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = Pal.white,
@@ -160,7 +161,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                 TextButton(tip = "طبّق", onClick = {
                     val n = store.applyRaise(selected, percent, round5)
                     // n < 0 = الأسعار ماتحفظتش: مفيش «اترفعت الأسعار» ومفيش قفل لشاشة التأكيد
-                    if (n < 0) toast(store.lastWriteError() ?: "الأسعار ماترفعتش — حاول تاني")
+                    if (n < 0) applyError = store.lastWriteError() ?: "الأسعار ماترفعتش. حاول تاني."
                     else {
                         confirm = false
                         toast("اترفعت الأسعار $percent% على $n صنف")
@@ -170,8 +171,11 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
             dismissButton = { TextButton(tip = "إلغاء", onClick = { confirm = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },
             title = { Text("تأكيد رفع الأسعار", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
             text = {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) {
+                if (applyError.isNotBlank()) Text(applyError, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Text("هترفع أسعار البيع $percent% على ${preview.size} صنف في ${selected.size} مجموعة.\n$changed سعر هيتغير. سعر الشراء مش هيتأثر.",
                     fontSize = fs(18), fontFamily = Body)
+                }
             }
         )
     }

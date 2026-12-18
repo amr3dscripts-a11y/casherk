@@ -138,6 +138,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
     val sh = remember { store.openShiftOf(user) }
     var counted by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var closeError by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Shift?>(null) }
     var askOpen by remember { mutableStateOf(false) }   // تنبيه الطاولات المفتوحة قبل القفل
     var apprAsk by remember { mutableStateOf(false) }   // الفرق فوق الحد: كود شخص تاني بيوافق
@@ -148,7 +149,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
         val tot = open.sumOf { it.total }
         WideAlertDialog(width = 568, 
             onDismissRequest = { askOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note, apprWho); if (pr != null) toast(pr) else { result = store.closeShift(user, c, note = note, approver = apprWho); if (result == null) toast(store.lastWriteError() ?: "الشيفت ماقفلش — حاول تاني") } } }) {
+            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note, apprWho); if (pr != null) toast(pr) else { result = store.closeShift(user, c, note = note, approver = apprWho); if (result == null) closeError = store.lastWriteError() ?: "الشيفت ماقفلش. حاول تاني." } } }) {
                 Text("اقفل برضه", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
             dismissButton = { TextButton(onClick = { askOpen = false; onCancel() }) { Text("رجوع للطاولات", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text(if (open.size == 1) "فيه طاولة مفتوحة" else "فيه ${open.size} طاولات مفتوحة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -208,7 +209,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     else {
                         result = store.closeShift(user, c, note = note, approver = apprWho)
                         // قفلة ماتسجّلتش: مفيش شاشة «اتقفل الشيفت» — نقول السبب والوردية تفضل مفتوحة
-                        if (result == null) toast(store.lastWriteError() ?: "الشيفت ماقفلش — حاول تاني")
+                        if (result == null) closeError = store.lastWriteError() ?: "الشيفت ماقفلش. حاول تاني."
                     }
                 }
             }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
@@ -220,6 +221,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                 val x = r ?: f
                 Text("${user.name} · من ${fmtTime(sh.startTs)} · ${x.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 if (r == null) {
+                    if (closeError.isNotBlank()) Text(closeError, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     // المتوقع وأرقام الكاش مخفيين لحد ما الموظف يعدّ ويكتب، عشان محدش يكتب الرقم المتوقع من غير عدّ
                     BigField(counted, { v -> counted = v.filter { c -> c.isDigit() || c == '.' } }, "اكتب الكاش اللي عدّيته في الدرج", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                     BigField(note, { v -> note = v.take(120) }, "ملاحظة (اختياري)", Modifier.fillMaxWidth(), height = 52)

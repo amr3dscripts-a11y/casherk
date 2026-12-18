@@ -575,7 +575,7 @@ class Store(val dir: File = dataDir()) {
         files.filter { daily.matches(it.name) }.sortedByDescending { it.name }.drop(60).forEach { it.delete() }
     }
 
-    private fun save(next: Db) {
+    private fun save(next: Db, retainedInMemory: Boolean = true) {
         if (loadFailed) return   // مش هنكتب فوق ملف ماقدرناش نقراه
         try {
             val text = json.encodeToString(Db.serializer(), next)
@@ -592,8 +592,13 @@ class Store(val dir: File = dataDir()) {
             try { rotateBackups(File(dir, "backups").also { it.mkdirs() }, text) } catch (_: Throwable) {}
         } catch (t: Throwable) {
             saveErrorTech = (t.message ?: t.javaClass.simpleName)
-            saveError = "⚠ الحفظ متوقف — الفاتورة في الذاكرة ومش محفوظة على الجهاز."
+            saveError = if (retainedInMemory) "⚠ الحفظ متوقف — الفاتورة في الذاكرة ومش محفوظة على الجهاز."
+                else "⚠ الحفظ فشل — التغيير ماتسجّلش. اتأكد من مساحة القرص وحاول تاني."
         }
+        if (retainedInMemory) notifySaved()
+    }
+
+    private fun notifySaved() {
         try { onSaved?.invoke() } catch (_: Throwable) {}
     }
 
@@ -718,7 +723,7 @@ class Store(val dir: File = dataDir()) {
         else saveError.ifBlank { "الحفظ فشل والبيانات في الذاكرة بس. اتأكد من مساحة القرص، واعمل نسخة احتياطية قبل ما تقفل البرنامج. لو فضلت المشكلة قول للمدير." }
 
     /** true لو الكتابة حصلت فعلًا. false = العملية اترفضت (ترخيص منتهي أو ملف مش مقروء) ومفيش حاجة اتكتبت. */
-    private fun mutate(f: (Db) -> Db): Boolean {
+    private fun mutate(commitBeforeDisplay: Boolean = false, f: (Db) -> Db): Boolean {
         // الترخيص الموقوف = قراءة فقط: مفيش أي كتابة على بيانات المحل. القراءة والتقارير والتصدير شغالين عادي.
         lastWriteOk = true
         if (writeBlockReason() != null) {
@@ -728,8 +733,14 @@ class Store(val dir: File = dataDir()) {
         }
         synchronized(lock) {
             val next = endTillException(f(db))
-            db = next
-            save(next)
+            // مسارات المراجعة تفضل على الحالة القديمة لو الحفظ فشل، عشان ينفع تعيد المحاولة.
+            if (commitBeforeDisplay) {
+                save(next, retainedInMemory = false)
+                if (saveError.isEmpty()) { db = next; notifySaved() }
+            } else {
+                db = next
+                save(next)
+            }
         }
         writeBlocked = false
         lastWriteOk = saveError.isEmpty()
@@ -3667,7 +3678,7 @@ class Store(val dir: File = dataDir()) {
             closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
         // القفلة مش ناجحة غير لما الكتابة تحصل فعلًا: لو الترخيص قراءة فقط أو الحفظ فشل،
         // مفيش «اتقفل الشيفت» — الشاشة تفضل مفتوحة والوردية تفضل مفتوحة زي ما هي.
-        val ok = mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
+        val ok = mutate(commitBeforeDisplay = true) { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
         if (!ok) return null
         // فرق فوق الحد: القفلة عدّت بموافقة شخص تاني — بتتسجل في سجل الاستثناءات باسم اللي وافق
         val vDiff = Math.round((counted - f.expected) * 100.0) / 100.0
@@ -4074,9 +4085,9 @@ class Store(val dir: File = dataDir()) {
     fun applyMobileCount(uuid: String, by: User?, apply: Map<String, Int>, byName: String = "", rejected: List<String> = emptyList(),
                          reasons: Map<String, String> = emptyMap(), approvedBy: String = ""): Int {
         // نفس قاعدة اعتماد الجرد: فرق من غير سبب مكتوب مايتطبقش، وغير المدير محتاج موافقة
-        if (mobileCountApplyProblem(uuid, apply, reasons, by, approvedBy) != null) return 0
+        if (mobileCountApplyProblem(uuid, apply, reasons, by, approvedBy) != null) return -1
         var n = 0
-        val ok = mutate { d ->
+        val ok = mutate(commitBeforeDisplay = true) { d ->
             val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
             if (i < 0) return@mutate d
             val c = d.mobileCounts[i]
@@ -4108,7 +4119,7 @@ class Store(val dir: File = dataDir()) {
                     resMatched = matched, resUnmatched = c.lines.count { matchCountLine(it) == null }, resDiff = adj.size, resRejected = rejected) },
                 nextCount = d.nextCount + 1)
         }
-        countsDirty = true
+        if (ok) countsDirty = true
         // -1 = التطبيق ماتسجّلش (ترخيص قراءة فقط أو فشل حفظ)
         return if (ok) n else -1
     }
@@ -4167,9 +4178,9 @@ class Store(val dir: File = dataDir()) {
     /** تأكيد الجرد: بنزوّد/ننقّص الفرق على الكمية الحالية، فالمبيعات اللي حصلت بعد العدّ تفضل محسوبة */
     fun confirmCount(by: User?, reasons: Map<String, String> = emptyMap(), approvedBy: String = ""): Int {
         // الحاجز في المخزن نفسه: مفيش اعتماد جرد بفرق من غير سبب مكتوب، وغير المدير محتاج موافقة
-        if (countApplyProblem(by, reasons, approvedBy) != null) return 0
+        if (countApplyProblem(by, reasons, approvedBy) != null) return -1
         var n = 0
-        val ok = mutate { d ->
+        val ok = mutate(commitBeforeDisplay = true) { d ->
             val sc = d.stocktake ?: return@mutate d
             var next = d.nextCount
             val adj = ArrayList<StockAdjust>()
@@ -6763,7 +6774,7 @@ class Store(val dir: File = dataDir()) {
     // ---------- أسعار ----------
     fun applyRaise(groups: Set<String>, percent: Double, round5: Boolean = db.settings.roundTo5): Int {
         var changed = 0
-        val ok = mutate { d ->
+        val ok = mutate(commitBeforeDisplay = true) { d ->
             val items = d.items.map { item ->
                 if (item.group !in groups) item else {
                     val np = raisedPrice(item.salePrice, percent, round5)

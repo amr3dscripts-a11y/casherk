@@ -351,7 +351,9 @@ fun ShiftsScreen(store: Store, user: User? = null) {
     // − مصروفات من الدرج − سحب المدير + إيداعات الدرج + ترحيل الفكة الداخل − الخارج
     val drawerNow = open?.let { figs[it.id]?.expected }
     val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
-    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+    // الصفحة كلها بتـscroll: على ٩٠٠×٦٠٠ الأرقام والصفوف وحركة الدرج أطول من النافذة،
+    // فبدل ما حاجة تتقص تحت الحد، كل حاجة توصلها بالسكرول
+    ScrollCol(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("الورديات", if (managerFigures) "كل شيفت، مين قفله، والعجز أو الزيادة." else "كل شيفت ومين قفله.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
             StatCard("كاش النهاردة", money(cashToday), if (todayShifts.isEmpty()) "لسه مفيش وردية النهاردة" else "من ${todayShifts.size} ${if (todayShifts.size == 1) "وردية" else "ورديات"}", Modifier.weight(1f))
@@ -370,20 +372,17 @@ fun ShiftsScreen(store: Store, user: User? = null) {
         }
         if (list.isEmpty()) {
             CardBox(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(dp(150)), contentAlignment = Alignment.Center) {
                     EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
                 }
             }
         } else {
-            // الورديات في إطار بياخد المساحة المتاحة وبيـscroll جواه — عشان صفوفها وبياناتها تفضل قابلة للوصول
-            // على ٩٠٠×٦٠٠ مهما كان عدد الورديات (الإطار القديم كان بيكبر على قد المحتوى فبيتقص تحت النافذة)
-            CardBox(Modifier.fillMaxWidth().weight(1.1f)) {
-                LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    items(list) { s -> ShiftRow(s, managerFigures, figs[s.id]) { report = s } }
-                }
+            // الورديات بارتفاعها الطبيعي جوه صفحة بتـscroll — الصفوف كلها بتتوصل، مفيش صف بيتقص
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s, managerFigures, figs[s.id]) { report = s } } }
             }
         }
-        DrawerPanel(store, d, Modifier.fillMaxWidth().weight(1f))
+        DrawerPanel(store, d, Modifier.fillMaxWidth().height(dp(330)))
     }
 }
 

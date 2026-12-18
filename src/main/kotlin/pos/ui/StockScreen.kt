@@ -310,11 +310,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     Modifier.fillMaxWidth().padding(bottom = dp(7))
                         .clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
-                        .clickable { if (user?.allows("item.edit") != false) editing = item }
                         .padding(horizontal = dp(14), vertical = dp(if (narrow) 4 else 12)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    // الدوس على الاسم بيفتح التعديل — مش على الصف كله، عشان أزرار الصف («+»، «نقل»، «⋮») تستقبل الدوسة
+                    Column(Modifier.weight(1f).clickable { if (user?.allows("item.edit") != false) editing = item }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             Text(item.name, color = Pal.ink, fontSize = fs(if (narrow) 16 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)

@@ -3665,7 +3665,10 @@ class Store(val dir: File = dataDir()) {
         val done = sh.copy(endTs = f.endTs, counted = counted, expected = f.expected, variance = counted - f.expected, closed = true,
             cashSales = f.cashSales, cashRefunds = f.cashRefunds, collected = f.collected, drawerExp = f.drawerExp, byMethod = f.byMethod, salesCount = f.salesCount, deliveryLoss = f.deliveryLoss,
             closedBy = if (closer != null && closer.id != u.id) closer.name else "", note = note.trim(), cashTakes = f.cashTakes)
-        mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
+        // القفلة مش ناجحة غير لما الكتابة تحصل فعلًا: لو الترخيص قراءة فقط أو الحفظ فشل،
+        // مفيش «اتقفل الشيفت» — الشاشة تفضل مفتوحة والوردية تفضل مفتوحة زي ما هي.
+        val ok = mutate { d -> d.copy(shifts = d.shifts.map { if (it.id == sh.id) done else it }) }
+        if (!ok) return null
         // فرق فوق الحد: القفلة عدّت بموافقة شخص تاني — بتتسجل في سجل الاستثناءات باسم اللي وافق
         val vDiff = Math.round((counted - f.expected) * 100.0) / 100.0
         if (shiftDiffNeedsApproval(vDiff)) logException("shift_diff", u.name, approver?.name ?: "",
@@ -4073,7 +4076,7 @@ class Store(val dir: File = dataDir()) {
         // نفس قاعدة اعتماد الجرد: فرق من غير سبب مكتوب مايتطبقش، وغير المدير محتاج موافقة
         if (mobileCountApplyProblem(uuid, apply, reasons, by, approvedBy) != null) return 0
         var n = 0
-        mutate { d ->
+        val ok = mutate { d ->
             val i = d.mobileCounts.indexOfFirst { it.uuid == uuid }
             if (i < 0) return@mutate d
             val c = d.mobileCounts[i]
@@ -4106,7 +4109,8 @@ class Store(val dir: File = dataDir()) {
                 nextCount = d.nextCount + 1)
         }
         countsDirty = true
-        return n
+        // -1 = التطبيق ماتسجّلش (ترخيص قراءة فقط أو فشل حفظ)
+        return if (ok) n else -1
     }
     /** تجاهل الجرد من غير ما يتطبق */
     fun dismissMobileCount(uuid: String, by: User?) = mutate { d ->
@@ -4165,7 +4169,7 @@ class Store(val dir: File = dataDir()) {
         // الحاجز في المخزن نفسه: مفيش اعتماد جرد بفرق من غير سبب مكتوب، وغير المدير محتاج موافقة
         if (countApplyProblem(by, reasons, approvedBy) != null) return 0
         var n = 0
-        mutate { d ->
+        val ok = mutate { d ->
             val sc = d.stocktake ?: return@mutate d
             var next = d.nextCount
             val adj = ArrayList<StockAdjust>()
@@ -4188,7 +4192,8 @@ class Store(val dir: File = dataDir()) {
             n = adj.size
             d.copy(items = items, layers = layers, nextLayer = nextL, adjustments = d.adjustments + adj, stocktake = null, nextCount = next)
         }
-        return n
+        // -1 = الاعتماد ماتسجّلش (ترخيص قراءة فقط أو فشل حفظ). صفر معناها «مفيش فروق» بس.
+        return if (ok) n else -1
     }
 
     // ---------- جرد عشوائي ----------
@@ -6758,7 +6763,7 @@ class Store(val dir: File = dataDir()) {
     // ---------- أسعار ----------
     fun applyRaise(groups: Set<String>, percent: Double, round5: Boolean = db.settings.roundTo5): Int {
         var changed = 0
-        mutate { d ->
+        val ok = mutate { d ->
             val items = d.items.map { item ->
                 if (item.group !in groups) item else {
                     val np = raisedPrice(item.salePrice, percent, round5)
@@ -6772,7 +6777,8 @@ class Store(val dir: File = dataDir()) {
             }
             d.copy(items = items)
         }
-        return changed
+        // -1 = الأسعار ماتحفظتش (ترخيص قراءة فقط أو فشل حفظ) — مفيش «اترفعت الأسعار»
+        return if (ok) changed else -1
     }
 
     // ---------- اليوم ----------

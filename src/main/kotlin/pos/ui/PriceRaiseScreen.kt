@@ -159,8 +159,12 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
             confirmButton = {
                 TextButton(tip = "طبّق", onClick = {
                     val n = store.applyRaise(selected, percent, round5)
-                    confirm = false
-                    toast("اترفعت الأسعار $percent% على $n صنف")
+                    // n < 0 = الأسعار ماتحفظتش: مفيش «اترفعت الأسعار» ومفيش قفل لشاشة التأكيد
+                    if (n < 0) toast(store.lastWriteError() ?: "الأسعار ماترفعتش — حاول تاني")
+                    else {
+                        confirm = false
+                        toast("اترفعت الأسعار $percent% على $n صنف")
+                    }
                 }) { Text("طبّق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },
             dismissButton = { TextButton(tip = "إلغاء", onClick = { confirm = false }) { Text("إلغاء", fontSize = fs(18), fontFamily = Body) } },

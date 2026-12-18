@@ -148,7 +148,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
         val tot = open.sumOf { it.total }
         WideAlertDialog(width = 568, 
             onDismissRequest = { askOpen = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
-            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note, apprWho); if (pr != null) toast(pr) else result = store.closeShift(user, c, note = note, approver = apprWho) } }) {
+            confirmButton = { TextButton(onClick = { askOpen = false; val c = counted.toDoubleOrNull(); if (c != null) { val pr = store.shiftCloseProblem(user, c, note, apprWho); if (pr != null) toast(pr) else { result = store.closeShift(user, c, note = note, approver = apprWho); if (result == null) toast(store.lastWriteError() ?: "الشيفت ماقفلش — حاول تاني") } } }) {
                 Text("اقفل برضه", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.red) } },
             dismissButton = { TextButton(onClick = { askOpen = false; onCancel() }) { Text("رجوع للطاولات", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) } },
             title = { Text(if (open.size == 1) "فيه طاولة مفتوحة" else "فيه ${open.size} طاولات مفتوحة", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -205,7 +205,11 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                         if (apprWho == null && store.shiftCloseNeedsApproval(user, c)) apprAsk = true else toast(pr)
                     }
                     else if (open.isNotEmpty() && !askOpen) askOpen = true      // مش بنقفل من غير ما نقوله
-                    else result = store.closeShift(user, c, note = note, approver = apprWho)
+                    else {
+                        result = store.closeShift(user, c, note = note, approver = apprWho)
+                        // قفلة ماتسجّلتش: مفيش شاشة «اتقفل الشيفت» — نقول السبب والوردية تفضل مفتوحة
+                        if (result == null) toast(store.lastWriteError() ?: "الشيفت ماقفلش — حاول تاني")
+                    }
                 }
             }) { Text(if (r != null) "تمام، تسجيل خروج" else "إنهاء الشيفت", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -252,6 +256,8 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
 @Composable
 fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: Boolean = false, onClose: () -> Unit) {
     var mgrCount by remember { mutableStateOf("") }
+    // رسالة فشل القفلة من هنا (المدير بيقفل وردية الموظف): النافذة مالهاش توست برة
+    var closeErr by remember { mutableStateOf("") }
     val f = store.shiftFigures(sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs, sh.openFloat)
     WideAlertDialog(width = 608, 
         onDismissRequest = onClose, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
@@ -300,9 +306,14 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
                         HLine()
                         Text("الوردية لسه مفتوحة. عدّ الدرج واقفلها بدل ${sh.userName}:", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         BigField(mgrCount, { v -> mgrCount = v.replace(',', '.').filter { c -> c.isDigit() || c == '.' }.take(9) }, "الكاش اللي في الدرج", Modifier.fillMaxWidth(), height = 54, keyboardNumbers = true)
+                        if (closeErr.isNotBlank()) Text(closeErr, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                         PrimaryBtn("اقفل الشيفت", {
                             val c = mgrCount.toDoubleOrNull()
-                            if (c != null) { store.closeShift(owner, c, closer); onClose() }
+                            if (c != null) {
+                                // قفلة المدير لوردية الموظف: نفس القاعدة — لو ماتسجّلتش، الشاشة تفضل والسبب يبان
+                                val done = store.closeShift(owner, c, closer)
+                                if (done != null) onClose() else closeErr = store.lastWriteError() ?: "الشيفت ماقفلش — حاول تاني"
+                            }
                         }, Modifier.fillMaxWidth(), enabled = mgrCount.toDoubleOrNull() != null)
                     }
                 }

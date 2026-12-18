@@ -72,8 +72,12 @@ private fun MobileCountReview(store: Store, c: MobileCount, user: User, onClose:
                     toast(prob)
                 } else {
                     val n = store.applyMobileCount(c.uuid, approver, map, approvedBy = approver?.name ?: "")
-                    onClose()
-                    toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت") 
+                    // n < 0 = التطبيق ماتسجّلش: الشاشة تفضل مفتوحة والسبب يبان
+                    if (n < 0) toast(store.lastWriteError() ?: "تطبيق الجرد ماتسجّلش — حاول تاني")
+                    else {
+                        onClose()
+                        toast(if (n == 0) "مفيش فروق اتطبقت" else "اتطبقت $n تعديلات على المخزون واتسجلت")
+                    }
                 }
             }) { Text("تطبيق المحدد ($applyCount)", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
         },
@@ -388,8 +392,12 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
                         toast(prob)
                     } else {
                         val n = store.confirmCount(approver, reasons, approver?.name ?: "")
-                        review = false
-                        toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل السبب والموافقة")
+                        // n < 0 = الاعتماد ماتسجّلش: مفيش «الجرد خلص» ومفيش قفل للمراجعة
+                        if (n < 0) toast(store.lastWriteError() ?: "اعتماد الجرد ماتسجّلش — حاول تاني")
+                        else {
+                            review = false
+                            toast(if (n == 0) "الجرد خلص ومفيش فروق" else "اتعدّل المخزون لـ $n صنف واتسجل السبب والموافقة")
+                        }
                     }
                 }) { Text("تأكيد وتعديل المخزون", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
             },

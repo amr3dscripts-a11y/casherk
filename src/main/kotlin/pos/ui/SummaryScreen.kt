@@ -35,7 +35,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
     val sellers = store.sellerTotals()
 
     Column(Modifier.fillMaxSize().padding(dp(20))) {
-        ScreenHeader("ملخص المدير", dateAr()) {
+        ScreenHeader(if (user.maySeeManagerFigures) "ملخص المدير" else "ملخص المبيعات", dateAr()) {
             GhostBtn("حفظ تقرير اليوم", {
                 val f = store.closeDay(user)
                 toast(if (f != null) "التقرير اتحفظ: ${f.name}" else "حصلت مشكلة في حفظ التقرير")
@@ -52,18 +52,13 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
                     Pill("$cashCount فاتورة", Pal.tealDeep, Pal.tealSoft)
                 }
                 Spacer(Modifier.height(dp(6)))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(0.8f)) {
-                        Text("${money(cash)} ج.م", color = Pal.tealDeep, fontSize = fs(30), fontWeight = FontWeight.Bold, fontFamily = Head)
-                        Text("ده اللي بتعدّه في الدرج آخر اليوم", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
-                    }
-                    Spacer(Modifier.width(dp(10)))
-                    Column(Modifier.weight(1.2f)) {
-                        KeyRow("فواتير الكاش", "$cashCount")
-                        KeyRow("خصومات على الكاش", money(cashDiscounts))
-                        KeyRow("مرتجعات كاش", "$cashReturns")
-                    }
-                }
+                // المبلغ والوحدة في سطر بعرض الكارت، مش في عمود ضيق جنب التفصيل.
+                Text("${money(cash)} ج.م", Modifier.fillMaxWidth(), color = Pal.tealDeep, fontSize = fs(30),
+                    fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, softWrap = false)
+                Text("إجمالي عمليات الكاش", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                KeyRow("فواتير الكاش", "$cashCount")
+                KeyRow("خصومات على الكاش", money(cashDiscounts))
+                KeyRow("مرتجعات كاش", "$cashReturns")
             }
             Spacer(Modifier.width(dp(12)))
             CardBox(Modifier.weight(1f), pad = 14) {

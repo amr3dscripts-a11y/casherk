@@ -108,4 +108,40 @@ class XReportTotalsTest {
         // الأرقام المخزّنة على الوردية لسه صفر (ماتحدّثتش) — والحساب مابيعتمدش عليها
         assertEquals(0.0, s.db.shifts.first { !it.closed }.cashSales, "الوردية المفتوحة مخزّن عليها صفر ومش مصدر الرقم")
     }
+
+    // x4) وردية مقفولة جنب المفتوحة: أرقام المقفولة تفضل زي ما اتثبتت وقت القفلة، وأي بيع أو حركة بعدها مايغيّرهاش
+    @Test fun closedShiftStaysFrozenNextToOpenOne() {
+        val s = store(); val m = manager(s)
+        val it0 = milk(s)
+        s.startShift(m, 300.0)
+        assertTrue(s.sell(listOf(SaleLine(it0.id, it0.name, 20.0, 5)), m, null, Pay.CASH, 100.0) > 0)
+        val closed = s.closeShift(m, 400.0)
+        assertTrue(closed != null, "الوردية اتقفلت")
+        assertEquals(400.0, closed!!.expected, "متوقع وقت القفلة: 300 فكة + 100 كاش")
+        assertEquals(0.0, closed.variance, "اتسلّم زي المتوقع")
+
+        // وردية تانية مفتوحة بعدها، وبيع جديد فيها
+        s.startShift(m, 400.0)
+        assertTrue(s.sell(listOf(SaleLine(it0.id, it0.name, 20.0, 3)), m, null, Pay.CASH, 60.0) > 0)
+
+        val frozen = s.db.shifts.first { it.closed }
+        assertEquals(400.0, frozen.expected, "الوردية المقفولة ماغيّرتش بعد البيع الجديد")
+        assertEquals(0.0, frozen.variance, "فرقها المثبت ماغيّرش")
+        // نفس الحساب اللي الشاشة بتستخدمه لصف الوردية المقفولة (بوقت القفلة) لازم يطابق المثبت
+        val shown = s.shiftFigures(frozen.startTs, frozen.endTs, frozen.openFloat)
+        assertEquals(frozen.expected, shown.expected, "صف الوردية المقفولة بيعرض رقمها المثبت")
+        assertEquals(1, shown.salesCount, "فاتورة الوردية المقفولة واحدة، البيع الجديد مش منها")
+
+        // والوردية المفتوحة شايفة الجديد بس
+        val open = s.db.shifts.first { !it.closed }
+        assertEquals(400.0 + 60.0, s.shiftFigures(open.startTs, nowStamp(), open.openFloat).expected, "المفتوحة: فكة 400 + بيع 60")
+    }
+
+    // x5) الموظف: مفيش رقم متوقع ولا مكوّنات تخليه يستنتج الفرق، حتى لو معاه صلاحية التقارير
+    @Test fun employeeNeverSeesManagerFigures() {
+        val s = store(); val m = manager(s)
+        val emp = User("e1", "موظف", "employee", "2222", "cashier", perms = listOf("reports")).also { s.upsertUser(it) }
+        assertTrue(!emp.maySeeManagerFigures, "الموظف مابيشوفش أرقام المدير حتى لو معاه صلاحية التقارير")
+        assertTrue(m.maySeeManagerFigures, "المدير بيشوفها")
+    }
 }

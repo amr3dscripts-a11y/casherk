@@ -18,7 +18,7 @@ class CafeTabInMenuTest {
     private fun tabs(type: String): List<Pair<String, String>> {
         val s = Store(Files.createTempDirectory("cafetab").toFile())
         val settings = s.db.settings.copy(businessType = type)
-        return moneyTabs(settings, chequesOn = false, expLabel = "المصروفات")
+        return moneyTabs(settings, chequesOn = false, expLabel = "المصروفات", managerUser = pos.data.User(id = "u-m", name = "مدير", role = "manager"))
     }
 
     @Test fun cafeAccountIsInTheManagerMenuForAShopThatOwnsIt() {

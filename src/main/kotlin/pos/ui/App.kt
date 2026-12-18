@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -708,12 +710,12 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             val versionLine = if (AppInfo.VERSION_LABEL.startsWith("نسخة")) AppInfo.VERSION_LABEL else "نسخة " + AppInfo.VERSION_LABEL
             if (showName || !showLogo) {
                 if (showLogo || bm != "name") Spacer(Modifier.width(dp(8)))
-                Column {
-                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
+                // اسم المحل بياخد الوزن: أي اسم طويل بيتقص بنقط بدل ما يزق «خروج» لبرة الشاشة
+                Column(Modifier.weight(1f)) {
+                    Text(store.db.settings.shopName.ifBlank { AppInfo.NAME }, color = Pal.ink, fontSize = fs(if (compact) 19 else 24), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!compact) TrialVersionText(store, AppInfo.SUB + " · " + versionLine, Pal.ink2, fs(12))
                 }
             } else TrialVersionText(store, versionLine, Pal.ink2, fs(12), Modifier.padding(start = dp(10)))
-            Spacer(Modifier.weight(1f))
             DisplayControls(scale, onScale, onDark, compact)
             Spacer(Modifier.width(dp(8)))
             Text(user.name, color = Pal.ink, fontSize = fs(if (compact) 15 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
@@ -728,10 +730,11 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                 ) { Text("إنهاء الشيفت", color = Pal.onAccent, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body) }
                 Spacer(Modifier.width(dp(8)))
             }
+            // «خروج» بعرض مضمون: عمره ما يتقاس صفر مهما طال اسم المحل أو زادت عناصر الهيدر
             Box(
-                Modifier.clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
+                Modifier.width(dp(if (compact) 74 else 92)).clip(RoundedCornerShape(dp(12))).background(Pal.redSoft)
                     .border(BorderStroke(dp(1.5f), Pal.red), RoundedCornerShape(dp(12)))
-                    .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(horizontal = dp(if (compact) 10 else 14), vertical = dp(if (compact) 5 else 10)),
+                    .clickable { if (store.openShiftOf(user) != null) onEndShift() else onLogout() }.padding(vertical = dp(if (compact) 5 else 10)),
                 contentAlignment = Alignment.Center
             ) { Text("خروج", color = Pal.red, fontSize = fs(if (compact) 14 else 16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, softWrap = false) }
             }
@@ -744,7 +747,9 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
             Modifier.fillMaxWidth().padding(horizontal = dp(if (tinyTabs) 8 else if (tight) 8 else 18), vertical = dp(if (tinyTabs) 3 else if (tight) 5 else 8)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dp(if (tight) 5 else 8))) {
+            val tabScroll = rememberScrollState()
+            val tabScope = androidx.compose.runtime.rememberCoroutineScope()
+            Row(Modifier.weight(1f).horizontalScroll(tabScroll), horizontalArrangement = Arrangement.spacedBy(dp(if (tight) 5 else 8))) {
                 cur.second.forEach { (key, label) ->
                     val on = key == tab
                     Tip(label.substringBefore(" (")) { Box {
@@ -760,6 +765,12 @@ private fun TopNav(store: Store, tab: String, groups: List<Pair<String, List<Pai
                     NumBadge(badges[key] ?: 0, Modifier.align(Alignment.TopStart).offset(x = dp(4), y = dp(-8)))
                     } }
                 }
+            }
+            // سهمين على ٩٠٠×٦٠٠: التابات اللي برة الشاشة كانت بتتقص من غير أي مؤشر
+            if (tight) {
+                GhostBtn("‹", { tabScope.launch { tabScroll.animateScrollBy(if (tabScroll.canScrollBackward) -240f else 240f) } }, Modifier.width(dp(34)), height = 34)
+                Spacer(Modifier.width(dp(4)))
+                GhostBtn("›", { tabScope.launch { tabScroll.animateScrollBy(if (tabScroll.canScrollForward) 240f else -240f) } }, Modifier.width(dp(34)), height = 34)
             }
         }
         }

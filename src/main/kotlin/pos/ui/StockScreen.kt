@@ -323,6 +323,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         }
                         if (!narrow) Text((if (store.showGroups) "${item.group} · " else "") + item.code + (if (item.models.isNotEmpty()) " · يركب على: " + item.models.joinToString("، ") else "") + (if (item.wholePrice > 0) " · جملة ${money(item.wholePrice)}" else "") + (if (item.belowCost) " · تحت التكلفة" else "") + (if (item.badPack) " · سعر العلبة غلط" else "") + (rollText(item.qty, item.scale, item.rollSize).let { if (it.isNotBlank()) " · $it" else "" }) + (store.reserved(item.id).let { if (it > 0) " · محجوز $it في معلقة" else "" }),
                             color = if (item.belowCost || item.badPack) Pal.red else Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                        // على الشاشة الضيقة عمود «سعر البيع» بيتشال — فالسعر بينزل سطر صغير تحت الاسم
+                        // بدل ما يختفي خالص. الصف مابيطولش: خانة الكمية (رصيد + سطر المخزن) هي اللي بتحكم الارتفاع.
+                        val priceLine = narrowPriceLabel(item.salePrice)
+                        if (narrow && priceLine != null) Text(priceLine, color = if (item.belowCost) Pal.red else Pal.ink,
+                            fontSize = fs(12), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                     }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         val whLine = narrowWarehouseLabel(item.qty, item.wqty, store.showsWarehouse, item.stockText(item.wqty))
@@ -350,8 +355,30 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ
                             if (adj && restaurant) { GhostBtn(if (item.station == "bar") "بار" else "مطبخ", { stationFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
                             if (adj && sizesRowAllowed) { GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
-                            if (adj && store.showsWarehouse && item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40)
-                            if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(56)), height = 40)
+                            if (adj && store.showsWarehouse && item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(56)), height = 40)
+                            if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(48)), height = 40)
+                            // «هالك» و«طبقات» مايتشالوش من الشاشة الضيقة — بيتلموا في قايمة ⋮
+                            if (adj) {
+                                var moreOpen by remember { mutableStateOf(false) }
+                                Box {
+                                    GhostBtn("⋮", { moreOpen = true }, Modifier.width(dp(40)), height = 40)
+                                    androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false },
+                                        modifier = Modifier.background(Pal.white)) {
+                                        narrowMoreActions(item.qty, item.loose, store.showsWarehouse && item.wqty > 0).forEach { act ->
+                                            androidx.compose.material3.DropdownMenuItem(
+                                                text = { Text(act, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) },
+                                                onClick = {
+                                                    moreOpen = false
+                                                    when (act) {
+                                                        "هالك" -> wasting = item
+                                                        "طبقات" -> layersFor = item
+                                                        "نقل" -> moving = item
+                                                    }
+                                                })
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                         if (store.showsWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
@@ -1764,3 +1791,18 @@ private fun ScrapBuyDialog(store: Store, user: User?, onClose: () -> Unit, toast
  */
 fun narrowWarehouseLabel(qty: Int, wqty: Int, stockOn: Boolean, wqtyText: String): String? =
     if (!stockOn || (qty <= 0 && wqty <= 0)) null else "المخزن " + wqtyText
+
+/** سطر سعر البيع على الشاشة الضيقة — عمود «البيع» بيتخفي لما `narrow`، فالسعر كان بيختفي خالص. */
+fun narrowPriceLabel(salePrice: Double): String? =
+    if (salePrice <= 0.0) null else "${money(salePrice)} ج.م"
+
+/**
+ * الأزرار اللي بتتحول لقايمة ⋮ على الشاشة الضيقة (٩٠٠×٦٠٠).
+ * القاعدة: مفيش زرار يختفي عشان المقاس — يتلم في القايمة.
+ */
+fun narrowMoreActions(qty: Int, loose: Boolean, warehouseHas: Boolean): List<String> =
+    buildList {
+        if (loose && qty > 0) add("هالك")
+        add("طبقات")
+        if (warehouseHas) add("نقل")
+    }

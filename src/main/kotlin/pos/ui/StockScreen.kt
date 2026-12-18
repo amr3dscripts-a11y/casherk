@@ -310,7 +310,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     Modifier.fillMaxWidth().padding(bottom = dp(7))
                         .clip(RoundedCornerShape(dp(12))).background(Pal.white)
                         .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12)))
-                        .padding(horizontal = dp(14), vertical = dp(if (narrow) 4 else 12)),
+                        .padding(horizontal = dp(14), vertical = dp(if (narrow) 2 else 12)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // الدوس على الاسم بيفتح التعديل — مش على الصف كله، عشان أزرار الصف («+»، «نقل»، «⋮») تستقبل الدوسة

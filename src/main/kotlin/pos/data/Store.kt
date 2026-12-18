@@ -158,6 +158,8 @@ class Store(val dir: File = dataDir()) {
     var saveError: String by mutableStateOf("")
     /** التفاصيل التقنية لآخر فشل حفظ — بتظهر جوه «تفاصيل» وفي اللوج بس، مش على شاشة الكاشير */
     var saveErrorTech: String by mutableStateOf("")
+    var saveFailureKeptPendingChange: Boolean by mutableStateOf(true)
+        private set
     /** من فين رجّعنا البيانات لو الملف الأساسي كان تالف (فاضي = الملف الأساسي سليم) */
     var recoveredFrom: String by mutableStateOf("")
         private set
@@ -591,6 +593,7 @@ class Store(val dir: File = dataDir()) {
             saveErrorTech = ""
             try { rotateBackups(File(dir, "backups").also { it.mkdirs() }, text) } catch (_: Throwable) {}
         } catch (t: Throwable) {
+            saveFailureKeptPendingChange = retainedInMemory
             saveErrorTech = (t.message ?: t.javaClass.simpleName)
             saveError = if (retainedInMemory) "⚠ الحفظ متوقف — الفاتورة في الذاكرة ومش محفوظة على الجهاز."
                 else "⚠ الحفظ فشل — التغيير ماتسجّلش. اتأكد من مساحة القرص وحاول تاني."

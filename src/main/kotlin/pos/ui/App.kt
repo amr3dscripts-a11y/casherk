@@ -336,8 +336,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
             Box(Modifier.fillMaxSize()) {
             // شاشة الخطأ المشتركة: أي خطأ غير متوقع بيفتح نفس الديالوج، والتفاصيل بتتكتب في لوج على الجهاز
             ErrorHost()
-            LaunchedEffect(store.saveError) {
-                if (store.saveError.isNotBlank()) ErrorBus.show("مقدرتش أحفظ الفاتورة", "SAVE", store.saveErrorTech)
+            LaunchedEffect(store.saveError, store.saveFailureKeptPendingChange) {
+                if (store.saveError.isNotBlank() && store.saveFailureKeptPendingChange) ErrorBus.show("مقدرتش أحفظ الفاتورة", "SAVE", store.saveErrorTech)
             }
             Column(Modifier.fillMaxSize()
                 .onPreviewKeyEvent { e ->
@@ -378,8 +378,8 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(store.saveError, color = Pal.onAccent, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(dp(12)))
-                    Box(
+                    if (store.saveFailureKeptPendingChange) Spacer(Modifier.width(dp(12)))
+                    if (store.saveFailureKeptPendingChange) Box(
                         Modifier.clip(RoundedCornerShape(dp(10))).background(Pal.white)
                             .clickable { store.retrySave() }.padding(horizontal = dp(16), vertical = dp(8))
                     ) { Text("حاول تاني", color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body) }

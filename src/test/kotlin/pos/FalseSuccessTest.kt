@@ -61,6 +61,7 @@ class FalseSuccessTest {
         val closed = s.closeShift(m, 500.0)
         assertNull(closed, "closeShift قال إنه قفل والحفظ فشل — نجاح كاذب")
         assertTrue(s.writeFailed() != null, "مفيش رسالة فشل حفظ")
+        assertTrue(!s.saveFailureKeptPendingChange)
         assertNotNull(s.openShiftOf(m))
         assertNotNull(Store(d).openShiftOf(m))
     }

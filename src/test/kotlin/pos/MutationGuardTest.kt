@@ -200,6 +200,7 @@ class MutationGuardTest {
         val err = st.addGroup(name)
         assertTrue(err != null, "الحفظ فشل والعملية رجّعت null (نجاح كاذب)")
         assertTrue(st.saveError.isNotBlank(), "مفيش رسالة فشل ظاهرة للكاشير")
+        assertTrue(st.saveFailureKeptPendingChange)
         assertTrue(err!!.contains("الحفظ") || err.contains("القرص"), "الرسالة مش مفهومة للكاشير: $err")
         assertTrue(st.writeFailed() != null, "writeFailed لسه بيقول تمام رغم إن الحفظ فشل")
         assertTrue(!File(dir, "shop.json").exists(), "اتكتب ملف المحل رغم إن الكتابة المفروض تفشل")

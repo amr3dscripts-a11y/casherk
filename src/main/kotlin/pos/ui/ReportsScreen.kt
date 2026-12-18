@@ -111,26 +111,28 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
         }
     )
     Column(Modifier.fillMaxSize().padding(dp(18), dp(8))) {
-        ScreenHeader("التقارير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}")
+        ScreenHeader("التقارير", if (from == to) dateAr(from) else "من ${dateAr(from)} إلى ${dateAr(to)}") {
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(6))) {
+                GhostBtn("تصدير PDF", {
+                    try {
+                        val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"), user)
+                        toast("اتحفظ التقرير: " + f.name)
+                        try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {}
+                    } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
+                }, Modifier.width(dp(146)), height = 42)
+                if (onDeadStock != null) GhostBtn("أصناف راكدة", { onDeadStock() }, Modifier.width(dp(148)), height = 42)
+                if (onSizes != null) GhostBtn("المقاسات والألوان", { onSizes() }, Modifier.width(dp(174)), height = 42)
+                if (onExceptions != null) GhostBtn("الاستثناءات", { onExceptions() }, Modifier.width(dp(146)), height = 42)
+            }
+        }
         Spacer(Modifier.height(dp(8)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
             listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "الأسبوع", "month" to "الشهر", "year" to "السنة", "custom" to "من - إلى")
                 .forEach { (k, n) -> Chip(n, mode == k, { mode = k }) }
-            if (mode == "custom") {
-                DateBox("من", cFrom) { cFrom = it }
-                DateBox("إلى", cTo) { cTo = it }
-            }
-            Spacer(Modifier.weight(1f))
-            if (onExceptions != null) GhostBtn("الاستثناءات", { onExceptions() }, Modifier.width(dp(160)), height = 50)
-            if (onSizes != null) GhostBtn("المقاسات والألوان", { onSizes() }, Modifier.width(dp(190)), height = 50)
-            if (onDeadStock != null) GhostBtn("أصناف راكدة", { onDeadStock() }, Modifier.width(dp(170)), height = 50)
-            GhostBtn("تصدير PDF", {
-                try {
-                    val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"), user)
-                    toast("اتحفظ التقرير: " + f.name)
-                    try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {}
-                } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
-            }, Modifier.width(dp(150)), height = 50)
+        }
+        if (mode == "custom") Row(horizontalArrangement = Arrangement.spacedBy(dp(8))) {
+            DateBox("من", cFrom) { cFrom = it }
+            DateBox("إلى", cTo) { cTo = it }
         }
         Spacer(Modifier.height(dp(8)))
         CardBox(Modifier.fillMaxWidth().weight(1f)) {

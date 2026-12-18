@@ -4,6 +4,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import pos.data.*
 
@@ -29,6 +31,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
     var selected by remember { mutableStateOf(setOf<String>()) }
     var percentText by remember { mutableStateOf("10") }
     var round5 by remember { mutableStateOf(store.db.settings.roundTo5) }
+    var namePreview by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
 
     val percent = percentText.replace(",", "").toDoubleOrNull() ?: 0.0
@@ -39,7 +42,7 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
     val belowCost = preview.count { it.buyPrice > 0 && newPrice(it) < it.buyPrice }
 
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
-        ScreenHeader("رفع الأسعار بنسبة", "نسبة واحدة على مجموعة أصناف — وسعر الشراء القديم يفضل محفوظ") {
+        ScreenHeader("رفع الأسعار بنسبة", "دوس على اسم أي صنف عشان تشوفه كامل. سعر الشراء مش هيتغير.") {
             if (belowCost > 0) Pill("$belowCost تحت تكلفة الاستبدال", Pal.red, Pal.redSoft)
         }
         Spacer(Modifier.height(dp(14)))
@@ -126,13 +129,11 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = dp(11), horizontal = dp(6)),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    // الاسم بيتقص بنقط عشان الصف مايتكسرش، والاسم الكامل بيتفتح بالوقوف عليه
-                                    Tip(item.name) {
-                                        Text(item.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                                    Text(item.name, color = Pal.tealDeep, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = TextDecoration.Underline,
+                                        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "اعرض اسم الصنف الكامل") { namePreview = item.name })
                                     Text(if (item.buyDate.isBlank()) item.group else "${item.group} · شراء ${fmtDate(item.buyDate)}",
-                                        color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                                        color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(money(item.salePrice), color = Pal.ink2, fontSize = fs(17), fontFamily = Body,
                                     modifier = Modifier.width(dp(90)), textAlign = TextAlign.End)
@@ -148,6 +149,14 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    namePreview?.let { name ->
+        WideAlertDialog(width = 560,
+            onDismissRequest = { namePreview = null }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+            title = { Text("اسم الصنف الكامل", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
+            text = { ScrollCol(Modifier.heightIn(max = dp(320))) { Text(name, fontSize = fs(20), fontFamily = Body) } },
+            confirmButton = { TextButton(onClick = { namePreview = null }) { Text("تمام", color = Pal.tealDeep, fontSize = fs(18), fontFamily = Body) } })
     }
 
     if (confirm) {

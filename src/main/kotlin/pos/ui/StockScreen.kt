@@ -57,6 +57,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var bulkAdd by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<Item?>(null) }
     var moving by remember { mutableStateOf<Item?>(null) }
+    var moreFor by remember { mutableStateOf<Item?>(null) }
     var receiving by remember { mutableStateOf(false) }
     var wasting by remember { mutableStateOf<Item?>(null) }
     var layersFor by remember { mutableStateOf<Item?>(null) }
@@ -358,27 +359,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             if (adj && store.showsWarehouse && item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(56)), height = 40)
                             if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(48)), height = 40)
                             // «هالك» و«طبقات» مايتشالوش من الشاشة الضيقة — بيتلموا في قايمة ⋮
-                            if (adj) {
-                                var moreOpen by remember { mutableStateOf(false) }
-                                Box {
-                                    GhostBtn("⋮", { moreOpen = true }, Modifier.width(dp(40)), height = 40)
-                                    androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false },
-                                        modifier = Modifier.background(Pal.white)) {
-                                        narrowMoreActions(item.qty, item.loose, store.showsWarehouse && item.wqty > 0).forEach { act ->
-                                            androidx.compose.material3.DropdownMenuItem(
-                                                text = { Text(act, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) },
-                                                onClick = {
-                                                    moreOpen = false
-                                                    when (act) {
-                                                        "هالك" -> wasting = item
-                                                        "طبقات" -> layersFor = item
-                                                        "نقل" -> moving = item
-                                                    }
-                                                })
-                                        }
-                                    }
-                                }
-                            }
+                            if (adj) Box(
+                                Modifier.width(dp(40)).height(dp(40)).clip(RoundedCornerShape(dp(14))).background(Pal.white)
+                                    .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
+                                    .clickable { moreFor = item },
+                                contentAlignment = Alignment.Center
+                            ) { Text("⋮", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body) }
                         } else {
                         if (store.showsWarehouse) {
                             if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
@@ -464,6 +450,24 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
             onCreated = { store.markNewItemDraft(x.uuid, "approved", user, it.id) })
+    }
+    // قايمة ⋮ على الشاشة الضيقة: «هالك» و«طبقات» و«نقل» — مفيش زرار بيختفي عشان المقاس
+    moreFor?.let { item ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { moreFor = null },
+            confirmButton = {},
+            dismissButton = { Text("إلغاء", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.clickable { moreFor = null }.padding(dp(8))) },
+            title = { Text(item.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1) },
+            text = {
+                Column {
+                    narrowMoreActions(item.qty, item.loose, store.showsWarehouse && item.wqty > 0).forEach { act ->
+                        GhostBtn(act, {
+                            moreFor = null
+                            when (act) { "هالك" -> wasting = item; "طبقات" -> layersFor = item; "نقل" -> moving = item }
+                        }, Modifier.fillMaxWidth().padding(bottom = dp(8)), height = 46)
+                    }
+                }
+            })
     }
     moving?.let { item -> MoveDialog(store, user, item, onClose = { moving = null }, toast = toast) }
     quickAdd?.let { item ->

@@ -126,8 +126,11 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = dp(11), horizontal = dp(6)),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(item.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    // الاسم بيتقص بنقط عشان الصف مايتكسرش، والاسم الكامل بيتفتح بالوقوف عليه
+                                    Tip(item.name) {
+                                        Text(item.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                     Text(if (item.buyDate.isBlank()) item.group else "${item.group} · شراء ${fmtDate(item.buyDate)}",
                                         color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                                 }

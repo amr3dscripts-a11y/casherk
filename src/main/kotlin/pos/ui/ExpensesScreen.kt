@@ -1,5 +1,7 @@
 package pos.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +43,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     // الصفحة كلها بتتسكرول (شريط ظاهر)، وقايمة النهارده ليها ارتفاع ثابت باسكرول خاص — فمابتضايقش مهما كبر كارت التسجيل أو الخط
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val narrowExp = maxWidth < dp(1000) || maxHeight < dp(700)
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         ScreenHeader("المصروفات", "من الدرج أو بتحويل، وبتظهر في آخر اليوم") {}
         Spacer(Modifier.height(dp(8)))
@@ -48,8 +52,10 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             StatCard("مصروفات $dayLabel", "${money(total)} ج.م", "${list.size} مصروف", Modifier.weight(1f), if (total > 0) Pal.red else Pal.ink)
         }
         Spacer(Modifier.height(dp(8)))
-        // كارت التسجيل بيسكرول لوحده، وقايمة مصروفات النهاردة بتاخد باقي الشاشة وتسكرول جوه إطارها
-        ScrollCol(Modifier.fillMaxWidth().weight(1.25f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        // على ٩٠٠×٦٠٠ القايمة كانت بتاخد شريحة صغيرة فسطر التفاصيل مايبانش خالص — بتاخد نصيب أكبر
+        val listW = if (narrowExp) 1.25f else 1f
+        val formW = if (narrowExp) 1f else 1.25f
+        ScrollCol(Modifier.fillMaxWidth().weight(formW), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         CardBox(Modifier.fillMaxWidth()) {
             Text("مصروف جديد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(10)))
@@ -162,7 +168,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             Text("${list.size} مصروف · ${money(total)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
         Spacer(Modifier.height(dp(6)))
-        CardBox(Modifier.fillMaxWidth().weight(1f)) {
+        CardBox(Modifier.fillMaxWidth().weight(listW)) {
             LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             items(list) { e ->
                 Row(
@@ -171,9 +177,9 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(e.type, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text(e.type, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sub = listOf(if (e.paidFrom == Pay.CASH) "من الدرج" else Pay.label(e.paidFrom), if (e.paidTo.isNotBlank()) "لـ ${e.paidTo}" else "", e.note, if (e.by.isNotBlank()) "سجّله ${e.by}" else "").filter { it.isNotBlank() }.joinToString(" · ")
-                        if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                        if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(16), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text("${money(e.amount)} ج.م", color = Pal.red, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                     if (user.allows("reports")) {
@@ -193,6 +199,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
         }
+    }
     }
 
     // مسح مصروف في يوم مفتوح: كود مدير إلزامي (لو اللي داخل مش مدير)، والسجل بيحفظ مين مسحه

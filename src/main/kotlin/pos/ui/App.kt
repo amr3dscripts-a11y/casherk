@@ -235,6 +235,50 @@ fun moneyTabs(settings: pos.data.Settings, chequesOn: Boolean, expLabel: String,
 fun sizesTabOn(settings: pos.data.Settings, user: pos.data.User): Boolean =
     pos.data.BusinessTypes.effective(settings) == "clothes" && !settings.looseItems && user.allows("reports")
 
+/**
+ * مجموعات القايمة (المدير والموظف) — دالة برة الـcomposable عن قصد.
+ *
+ * القايمة كانت مكتوبة جوه الشاشة، فأي تاب بيتضاف أو يتشال مكانش أي تست يقدر
+ * يقراه. `SupermarketMenuTest` بيقفل قايمة السوبر ماركت كاملة من هنا: أي تاب
+ * جديد في أي نشاط بيفشّل التست لحد ما سطر السوبر ماركت يتحدّث بوعي.
+ */
+fun menuGroups(
+    settings: pos.data.Settings,
+    user: pos.data.User,
+    isManager: Boolean,
+    chequesOn: Boolean,
+    expLabel: String
+): List<Pair<String, List<Pair<String, String>>>> =
+    if (isManager) listOf(
+        "البيع" to listOfNotNull(if (pos.data.BusinessTypes.effective(settings) == "restaurant") "hall" to "الصالة" else null, if (pos.data.BusinessTypes.effective(settings) == "restaurant") "recipes" to "الوصفات" else null, if (pos.data.BusinessTypes.effective(settings) == "restaurant") "ritem" to "نموذج الصنف" else null, "sale" to "البيع", if (pos.data.BusinessTypes.effective(settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(settings) in setOf("mobile", "camera")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(settings) in setOf("mobile", "camera")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "quotes" to "عروض الأسعار" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "dayschedule" to "اليوم" else null),
+        "القاعة" to listOf("ps" to "البلايستيشن"),
+        "المخزون" to (listOf("stock" to "المخزون") + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة") + (if (settings.deliveryEnabled) listOf("van" to "العربية") else emptyList())),
+        "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
+        "الفلوس" to moneyTabs(settings, chequesOn, expLabel, user),
+        "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
+        "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
+    ) else listOf("البيع" to listOfNotNull(if (pos.data.BusinessTypes.effective(settings) == "restaurant") "hall" to "الصالة" else null, if (pos.data.BusinessTypes.effective(settings) == "restaurant" && user.allows("stock")) "recipes" to "الوصفات" else null, if (pos.data.BusinessTypes.effective(settings) == "restaurant" && user.allows("stock")) "ritem" to "نموذج الصنف" else null, "sale" to "البيع", if (pos.data.BusinessTypes.effective(settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(settings) in setOf("mobile", "camera")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(settings) in setOf("mobile", "camera")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "quotes" to "عروض الأسعار" else null, if (pos.data.BusinessTypes.effective(settings) == "camera") "dayschedule" to "اليوم" else null)) + (if (pos.data.BusinessTypes.effective(settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
+        (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
+        // صلاحيات إضافية من المدير
+        listOf(
+            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null, if (settings.deliveryEnabled && user.allows("stock")) "van" to "العربية" else null, if (user.allows("stock") || user.allows("reports")) "deadstock" to "أصناف راكدة" else null)),
+            "التوريد" to (if (user.allows("suppliers")) listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين", "purchases" to "المشتريات") else emptyList()),
+            "الفلوس" to listOfNotNull(
+                if (user.allows("customers") || user.allows("collect")) "customers" to "العملاء" else null,
+                if ((user.allows("collect") || user.allows("cheque")) && chequesOn) "cheques" to "الشيكات" else null,
+                if (user.allows("invoices")) "invoices" to "الفواتير" else null,
+                if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
+                if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null,
+                if (user.allows("reports")) "cafeacct" to "حساب تصنيع" else null,
+                if (sizesTabOn(settings, user)) "sizes" to "المقاسات والألوان" else null,
+                if (user.allows("reports")) "exceptions" to "الاستثناءات" else null),
+            // الحضور للمدير بس — الموظف مابيشوفهوش خالص
+            "الفريق" to listOfNotNull(
+                if (user.allows("staff")) "staff" to "ترتيب الموظفين" else null, if (user.allows("offers")) "offers" to "العروض" else null,
+                if (user.allows("prices")) "raise" to "رفع الأسعار" else null),
+            "الإعدادات" to (if (user.allows("settings")) listOf("settings" to "الإعدادات", "perms" to "الصلاحيات") else emptyList())
+        ).filter { it.second.isNotEmpty() }
+
 @Composable
 private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float) -> Unit, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
     // محل بلايستيشن: القاعة هي الصفحة الرئيسية، مش البيع
@@ -265,35 +309,7 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
         if (user.canReceive) store.openOrders().filter { it.status != "draft" }.size.takeIf { it > 0 }?.let { put("استلام الموردين", it); put("receive", it) }
     }
     val expLabel = store.unseenExpenses(user.id).let { if (it > 0) "المصروفات ($it)" else "المصروفات" }
-    val groups: List<Pair<String, List<Pair<String, String>>>> = if (isManager) listOf(
-        "البيع" to listOfNotNull(if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") "hall" to "الصالة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") "recipes" to "الوصفات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") "ritem" to "نموذج الصنف" else null, "sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "quotes" to "عروض الأسعار" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "dayschedule" to "اليوم" else null),
-        "القاعة" to listOf("ps" to "البلايستيشن"),
-        "المخزون" to (listOf("stock" to "المخزون") + listOf("purchases" to "المشتريات", "stocktake" to "الجرد", "deadstock" to "أصناف راكدة") + (if (store.db.settings.deliveryEnabled) listOf("van" to "العربية") else emptyList())),
-        "التوريد" to listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين"),
-        "الفلوس" to moneyTabs(store.db.settings, store.chequesTabOn(), expLabel, user),
-        "الفريق" to listOf("staff" to "ترتيب الموظفين", "attendance" to "الحضور", "offers" to "العروض", "raise" to "رفع الأسعار"),
-        "الإعدادات" to listOf("settings" to "الإعدادات", "perms" to "الصلاحيات")
-    ) else listOf("البيع" to listOfNotNull(if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant") "hall" to "الصالة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant" && user.allows("stock")) "recipes" to "الوصفات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "restaurant" && user.allows("stock")) "ritem" to "نموذج الصنف" else null, "sale" to "البيع", if (pos.data.BusinessTypes.effective(store.db.settings) == "clothes") "exchange" to "الاستبدال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "mobile") "repairs" to "صيانة الموبايلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera")) "serialunits" to "سجل السيريال" else null, if (pos.data.BusinessTypes.effective(store.db.settings) in setOf("mobile", "camera")) "serial" to "السجل المشترك" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "sweets") "preorders" to "الطلبات المسبقة" else null, if (store.db.settings.deliveryEnabled) "delivery" to "التوصيل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "coils" to "الكويلات" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "vape") "liquids" to "السوائل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "workorders" to "أوامر الشغل" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "contracts" to "عقود الصيانة" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "quotes" to "عروض الأسعار" else null, if (pos.data.BusinessTypes.effective(store.db.settings) == "camera") "dayschedule" to "اليوم" else null)) + (if (pos.data.BusinessTypes.effective(store.db.settings) == "play") listOf("القاعة" to listOf("ps" to "البلايستيشن")) else emptyList()) + (if (user.canReceive || user.canSupReturn) listOf("استلام الموردين" to listOf("receive" to "استلام الموردين")) else emptyList()) +
-        (if (user.canExpense) listOf("المصروفات" to listOf("expenses" to "المصروفات")) else emptyList()) +
-        // صلاحيات إضافية من المدير
-        listOf(
-            "المخزون" to (listOfNotNull(if (user.allows("stock")) "stock" to "المخزون" else null, if (user.canStocktake) "stocktake" to "الجرد" else null, if (store.db.settings.deliveryEnabled && user.allows("stock")) "van" to "العربية" else null, if (user.allows("stock") || user.allows("reports")) "deadstock" to "أصناف راكدة" else null)),
-            "التوريد" to (if (user.allows("suppliers")) listOf("orders" to "طلبات التوريد", "suppliers" to "الموردين", "purchases" to "المشتريات") else emptyList()),
-            "الفلوس" to listOfNotNull(
-                if (user.allows("customers") || user.allows("collect")) "customers" to "العملاء" else null,
-                if ((user.allows("collect") || user.allows("cheque")) && store.chequesTabOn()) "cheques" to "الشيكات" else null,
-                if (user.allows("invoices")) "invoices" to "الفواتير" else null,
-                if (user.allows("reports")) "day" to "آخر اليوم" else null, if (user.allows("reports")) "shifts" to "الورديات" else null,
-                if (user.allows("reports")) "summary" to "الملخص" else null, if (user.allows("reports")) "reports" to "التقارير" else null,
-                if (user.allows("reports")) "cafeacct" to "حساب تصنيع" else null,
-                if (sizesTabOn(store.db.settings, user)) "sizes" to "المقاسات والألوان" else null,
-                if (user.allows("reports")) "exceptions" to "الاستثناءات" else null),
-            // الحضور للمدير بس — الموظف مابيشوفهوش خالص
-            "الفريق" to listOfNotNull(
-                if (user.allows("staff")) "staff" to "ترتيب الموظفين" else null, if (user.allows("offers")) "offers" to "العروض" else null,
-                if (user.allows("prices")) "raise" to "رفع الأسعار" else null),
-            "الإعدادات" to (if (user.allows("settings")) listOf("settings" to "الإعدادات", "perms" to "الصلاحيات") else emptyList())
-        ).filter { it.second.isNotEmpty() }
+    val groups: List<Pair<String, List<Pair<String, String>>>> = menuGroups(store.db.settings, user, isManager, store.chequesTabOn(), expLabel)
     // ملكية نوع النشاط: القائمة كلها بتتفلتر من الأقسام اللي النوع بيملكها، فالقسم الغريب على النوع مايظهرش
     val ownedSections = pos.data.BusinessTypes.sectionsOf(store.db.settings)
     val ownedGroups = groups.map { (g, items) -> g to items.filter { it.first in ownedSections } }.filter { it.second.isNotEmpty() }

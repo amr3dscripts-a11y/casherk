@@ -648,7 +648,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                         if (f == null) toast("كود المدير غلط — مفيش ملف اتصدّر")
                         else {
                             toast("اتحفظ: " + f.name)
-                            try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (_: Throwable) {}
+                            // ما نفتحش مجلد التقارير القديمة من حساب الموظف. نفتح الملف اللي لسه اتصدر بس.
+                            try { java.awt.Desktop.getDesktop().open(if (me.maySeeManagerFigures) f.parentFile else f) } catch (_: Throwable) {}
                         }
                     } catch (t: Throwable) { toast("معرفش يصدّر الملف") }
                     busy = ""

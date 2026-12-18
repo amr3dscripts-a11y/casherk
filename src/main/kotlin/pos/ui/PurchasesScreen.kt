@@ -143,7 +143,7 @@ fun StaffScreen(store: Store, user: User, toast: (String) -> Unit) {
                     BigField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "المبلغ", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                     Text("اتدفعت من:", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     PayMethodsRow(store, from, { from = it }, cashLabel = "من الدرج", extra = listOf(Pay.OUTSIDE to "اتدفع من بره الدرج"))
-                    if (from == Pay.CASH) Text("المتاح في الدرج دلوقتي: ${money(drawer)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                    if (from == Pay.CASH && user.maySeeManagerFigures) Text("المتاح في الدرج دلوقتي: ${money(drawer)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                     if (overDrawer) Text("المبلغ أكبر من الكاش الموجود في الدرج — قلّل المبلغ أو اختار طريقة تانية.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Text("بتتسجل مصروف نوعه «مكافأة» واسم الموظف مكتوب كمستلم.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 }

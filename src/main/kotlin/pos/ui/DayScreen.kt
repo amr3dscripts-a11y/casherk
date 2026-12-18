@@ -494,7 +494,7 @@ private fun CashTakeDialog(store: Store, user: User, toast: (String) -> Unit, on
         title = { Text("استلام إيراد من الدرج", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
         text = {
             Column(Modifier.width(dp(520))) {
-                Text("رصيد الدرج دلوقتي: ${money(store.drawerNow())} ج.م", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
+                if (user.maySeeManagerFigures) Text("رصيد الدرج دلوقتي: ${money(store.drawerNow())} ج.م", color = Pal.tealDeep, fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.height(dp(12)))
                 BigField(amount, { v -> amount = v.filter { c -> c.isDigit() || c == '.' } }, "المبلغ اللي خدته", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                 Spacer(Modifier.height(dp(8)))

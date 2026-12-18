@@ -33,6 +33,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     val cafeAllowed = BusinessTypes.hasField(store.db.settings, "madeInShop")
     var cafeExp by remember { mutableStateOf(false) }
     var askRev by remember { mutableStateOf<Expense?>(null) }
+    var showingForm by remember { mutableStateOf(false) }
     LaunchedEffect(store.db.expenses.size) { store.markExpensesSeen(user.id) }
     val isSupPay = type.trim() == "سداد مورد"
     LaunchedEffect(isSupPay) { if (!isSupPay) supPay = null }
@@ -42,25 +43,36 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
     val total = list.sumOf { it.amount }
     val amt = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
 
-    // الصفحة كلها بتتسكرول (شريط ظاهر)، وقايمة النهارده ليها ارتفاع ثابت باسكرول خاص — فمابتضايقش مهما كبر كارت التسجيل أو الخط
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // في النافذة القصيرة: القايمة والفورم كل واحد ياخد المساحة كلها لوحده.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
     val narrowExp = maxWidth < dp(1000) || maxHeight < dp(700)
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
-        ScreenHeader("المصروفات", "من الدرج أو بتحويل، وبتظهر في آخر اليوم") {}
-        Spacer(Modifier.height(dp(8)))
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("مصروفات $dayLabel", "${money(total)} ج.م", "${list.size} مصروف", Modifier.weight(1f), if (total > 0) Pal.red else Pal.ink)
+        if (narrowExp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (showingForm) "تسجيل مصروف" else "مصروفات $dayLabel · ${list.size} · ${money(total)} ج.م",
+                    fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink,
+                    modifier = Modifier.weight(1f))
+                GhostBtn(if (showingForm) "رجوع للمصروفات" else "+ مصروف جديد", { showingForm = !showingForm },
+                    Modifier.width(dp(205)), height = 44)
+            }
+        } else {
+            ScreenHeader("المصروفات", "من الدرج أو بتحويل، وبتظهر في آخر اليوم") {}
+            Spacer(Modifier.height(dp(8)))
+            StatCard("مصروفات $dayLabel", "${money(total)} ج.م", "${list.size} مصروف", Modifier.fillMaxWidth(), if (total > 0) Pal.red else Pal.ink)
         }
         Spacer(Modifier.height(dp(8)))
-        // على ٩٠٠×٦٠٠ القايمة كانت بتاخد شريحة صغيرة فسطر التفاصيل مايبانش خالص — بتاخد نصيب أكبر
-        val listW = if (narrowExp) 1.25f else 1f
-        val formW = if (narrowExp) 1f else 1.25f
-        ScrollCol(Modifier.fillMaxWidth().weight(formW), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+        if (!narrowExp || showingForm) ScrollCol(Modifier.fillMaxWidth().weight(1.25f), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         CardBox(Modifier.fillMaxWidth()) {
-            Text("مصروف جديد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
+            if (!narrowExp) Text("مصروف جديد", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.height(dp(10)))
+            if (narrowExp) {
+                Text("نوع المصروف", color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                Spacer(Modifier.height(dp(4)))
+                BigField(type, { type = it }, "نوع المصروف", Modifier.fillMaxWidth(), height = 58)
+                Spacer(Modifier.height(dp(8)))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                BigField(type, { type = it }, "نوع المصروف", Modifier.weight(1.3f), height = 58)
+                if (!narrowExp) BigField(type, { type = it }, "نوع المصروف", Modifier.weight(1.3f), height = 58)
                 BigField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' }.take(9) }, "المبلغ", Modifier.weight(0.8f), height = 58, keyboardNumbers = true)
                 if (isSupPay) {
                     // سداد مورد: الاختيار من قايمة الموردين بس — ممنوع كتابة اسم حر عشان الدفعة تتسجل على حسابه
@@ -102,13 +114,13 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
                         val s = supPay ?: return@PrimaryBtn
                         val err = store.paySupplierExpense(s, amt, note, from, user)
                         if (err != null) toast(err)
-                        else { toast("اتسجل سداد ${money(amt)} ج.م لـ ${s.name} · الباقي عليه ${money(store.owedTo(s.id))} ج.م"); type = ""; amount = ""; note = ""; supPay = null }
+                        else { toast("اتسجل سداد ${money(amt)} ج.م لـ ${s.name} · الباقي عليه ${money(store.owedTo(s.id))} ج.م"); type = ""; amount = ""; note = ""; supPay = null; showingForm = false }
                     } else {
                         val err = store.addExpense(type, amt, note, user, from, paidTo, cafe = cafeExp)
                         if (err != null) toast(err)
                         else {
                             toast("اتسجل مصروف ${money(amt)} ج.م: ${type.trim()}" + (if (cafeExp) " (تصنيع)" else ""))
-                            type = ""; amount = ""; note = ""; paidTo = ""; cafeExp = false
+                            type = ""; amount = ""; note = ""; paidTo = ""; cafeExp = false; showingForm = false
                         }
                     }
                 }, Modifier.width(dp(150)), color = Pal.tealBtn, height = 58, enabled = type.isNotBlank() && amt > 0 && (!isSupPay || supPay != null))
@@ -127,7 +139,7 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             Spacer(Modifier.height(dp(12)))
             Text("مصدر الفلوس:", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
             PayMethodsRow(store, from, { from = it }, cashLabel = "من الدرج", extra = listOf(Pay.OUTSIDE to "اتدفع من بره الدرج"))
-            if (from == Pay.CASH) Text("اللي في الدرج دلوقتي: ${money(store.drawerNow())} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+            if (from == Pay.CASH && user.maySeeManagerFigures) Text("اللي في الدرج دلوقتي: ${money(store.drawerNow())} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
             Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                 Text("أجور العمال:", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 listOf("يومية", "أسبوعي", "شهري").forEach { t -> Chip(t, type.trim() == t, { type = t }) }
@@ -157,23 +169,24 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
             }
         }
         }
+        if (!narrowExp || !showingForm) {
         if (list.isEmpty()) {
             Spacer(Modifier.height(dp(6)))
             Text("مفيش مصروفات $dayLabel.", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
         } else {
         Spacer(Modifier.height(dp(6)))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (!narrowExp) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("مصروفات $dayLabel", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
             Spacer(Modifier.weight(1f))
             Text("${list.size} مصروف · ${money(total)} ج.م", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
         }
         Spacer(Modifier.height(dp(6)))
-        CardBox(Modifier.fillMaxWidth().weight(listW)) {
+        CardBox(Modifier.fillMaxWidth().weight(1f), pad = if (narrowExp) 8 else 16) {
             LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
             items(list) { e ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(dp(12))).background(Pal.white)
-                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(dp(16)),
+                        .border(BorderStroke(dp(1.2f), Pal.hair), RoundedCornerShape(dp(12))).padding(horizontal = dp(16), vertical = dp(if (narrowExp) 8 else 16)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -200,6 +213,8 @@ fun ExpensesScreen(store: Store, user: User, toast: (String) -> Unit) {
         }
         }
     }
+    }
+
     }
 
     // مسح مصروف في يوم مفتوح: كود مدير إلزامي (لو اللي داخل مش مدير)، والسجل بيحفظ مين مسحه

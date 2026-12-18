@@ -1387,12 +1387,12 @@ models = item.models, wholePrice = item.wholePrice, warrantyMonths = item.warran
                     BigField(projP, { projP = it.filter { c -> c.isDigit() || c == '.' } }, "سيبه فاضي لو مفيش شريحة مشروع", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
                     val buyNow = buy.replace(",", "").toDoubleOrNull() ?: 0.0
                     val projNow = projP.replace(",", "").toDoubleOrNull() ?: 0.0
-                    if (buyNow > 0 && spNow > 0) {
+                    if (by.maySeeManagerFigures && buyNow > 0 && spNow > 0) {
                         val mg = spNow - buyNow
                         val pct = Math.round(mg / spNow * 1000.0) / 10.0
                         Text("هامش التجزئة: ${money(mg)} ج.م (" + pct + "%) — سعر البيع ${money(spNow)} − التزويد ${money(buyNow)}", color = if (mg < 0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
-                    if (buyNow > 0 && projNow > 0) {
+                    if (by.maySeeManagerFigures && buyNow > 0 && projNow > 0) {
                         val pmg = projNow - buyNow
                         val ppct = Math.round(pmg / projNow * 1000.0) / 10.0
                         Text("هامش شريحة المشروع: ${money(pmg)} ج.م (" + ppct + "%) — سعر المشروع ${money(projNow)} − التزويد ${money(buyNow)}", color = if (pmg < 0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)

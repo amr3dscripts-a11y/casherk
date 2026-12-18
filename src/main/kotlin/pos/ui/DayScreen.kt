@@ -51,7 +51,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
             GhostBtn("سجل العمليات (${store.txnsOf().size})", { showLog = true }, Modifier.width(dp(210)), height = 56)
             Spacer(Modifier.width(dp(10)))
             GhostBtn("حفظ تقرير اليوم", {
-                val f = store.closeDay()
+                val f = store.closeDay(user)
                 toast(if (f != null) "التقرير اتحفظ: ${f.name}" else "حصلت مشكلة في حفظ التقرير")
             }, Modifier.width(dp(210)), height = 56)
         }
@@ -60,7 +60,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
         Spacer(Modifier.height(dp(18)))
         Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
             StatCard(if (isManager) "مبيعات اليوم" else "مبيعاتي", "${money(sales.sumOf { it.total })} ج.م", "${sales.size} فاتورة", Modifier.weight(1f))
-            if (isManager) StatCard("الربح التقديري", "${money(profit)} ج.م", "على أسعار الشراء المسجلة", Modifier.weight(1f), Pal.tealDeep)
+            if (user.maySeeManagerFigures) StatCard("الربح التقديري", "${money(profit)} ج.م", "على أسعار الشراء المسجلة", Modifier.weight(1f), Pal.tealDeep)
             StatCard("مرتجعات", "$returnsN", if (returnsN == 0) "مفيش النهاردة" else "اترجعت للمخزون", Modifier.weight(1f))
             StatCard("أصناف قربت تخلص", "${low.size}", "راجعها قبل بكرة", Modifier.weight(1f), if (low.isEmpty()) Pal.ink else Pal.red)
         }
@@ -136,7 +136,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
         }
         // سجل الكاش والتدقيق: كل حركة في الدرج، وأي فلوس اتحركت من غير تفسير مكتوب
         val moves = store.cashLog()
-        val audit = store.cashAudit()
+        val audit = store.cashAudit(includeShiftDiff = user.maySeeManagerFigures)
         val auditRed = audit.count { it.sev == "red" }
         CardBox(Modifier.fillMaxWidth(), color = if (audit.isNotEmpty()) Pal.amberSoft else Pal.white,
             border = if (audit.isNotEmpty()) Pal.amber else Pal.hair) {
@@ -323,7 +323,7 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
     if (showCashTake) CashTakeDialog(store, user, toast, onDismiss = { showCashTake = false })
     if (showClothes) ClothesTicketsDialog(store, onDismiss = { showClothes = false })
     if (showCarry) PendingChangeDialog(store, user, toast, onDismiss = { showCarry = false })
-    if (showCashLog) CashLogDialog(store, onDismiss = { showCashLog = false })
+    if (showCashLog) CashLogDialog(store, user, onDismiss = { showCashLog = false })
 }
 
 /**
@@ -331,9 +331,9 @@ fun DayScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, toast
  * وفوقهم أي حاجة محتاجة تفسير (فرق من غير سبب، حركة من غير اسم).
  */
 @Composable
-private fun CashLogDialog(store: Store, onDismiss: () -> Unit) {
+private fun CashLogDialog(store: Store, user: User, onDismiss: () -> Unit) {
     val moves = store.cashLog()
-    val audit = store.cashAudit()
+    val audit = store.cashAudit(includeShiftDiff = user.maySeeManagerFigures)
     val inSum = moves.filter { it.amount > 0 }.sumOf { it.amount }
     val outSum = moves.filter { it.amount < 0 }.sumOf { -it.amount }
     WideAlertDialog(width = 1000,

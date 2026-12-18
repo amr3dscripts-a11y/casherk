@@ -74,6 +74,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
         else -> (if (cFrom.isAfter(cTo)) cTo else cFrom) to (if (cFrom.isAfter(cTo)) cFrom else cTo)
     }
     val r = store.reportFor(from, to)
+    val managerFigures = user.maySeeManagerFigures
     var shiftReport by remember { mutableStateOf<Shift?>(null) }
     var deficitPick by remember { mutableStateOf(false) }
     fun m(v: Double) = money(v) + " ج.م"
@@ -87,8 +88,8 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
             else -> toast("مفيش ورديات اتقفلت في الفترة دي.")
         }
     }
-    shiftReport?.let { ShiftReportDialog(store, it, user) { shiftReport = null } }
-    if (deficitPick) WideAlertDialog(width = 508, 
+    shiftReport?.takeIf { managerFigures }?.let { ShiftReportDialog(store, it, user) { shiftReport = null } }
+    if (managerFigures && deficitPick) WideAlertDialog(width = 508,
         onDismissRequest = { deficitPick = false }, containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = { TextButton(onClick = { deficitPick = false }) { Text("رجوع", fontSize = fs(18), fontFamily = Body) } },
         title = { Text("العجز من أنهي وردية؟", fontSize = fs(22), fontWeight = FontWeight.Bold, fontFamily = Head) },
@@ -125,7 +126,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
             if (onDeadStock != null) GhostBtn("أصناف راكدة", { onDeadStock() }, Modifier.width(dp(170)), height = 50)
             GhostBtn("تصدير PDF", {
                 try {
-                    val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"))
+                    val f = pos.print.ReportPdf.save(r, store.db.settings.shopName, store.db.settings.looseItems, java.io.File(store.dir, "reports"), user)
                     toast("اتحفظ التقرير: " + f.name)
                     try { java.awt.Desktop.getDesktop().open(f) } catch (_: Throwable) {}
                 } catch (t: Throwable) { toast("معرفتش أعمل الـ PDF") }
@@ -136,20 +137,20 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
         ScrollCol(Modifier.fillMaxSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
-                RCard("الأرباح", Modifier.fillMaxWidth()) {
+                RCard(if (managerFigures) "الأرباح" else "المبيعات", Modifier.fillMaxWidth()) {
                     RLine("المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
                     RLine("المرتجعات", m(-Math.abs(r.returns)))
                     RLine("صافي المبيعات", m(r.net), bold = true)
-                    RLine("تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
-                    RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
+                    if (managerFigures) RLine("تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
+                    if (managerFigures) RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
                     RLine("المصروفات", m(-Math.abs(r.expensesTotal)))
-                    if (r.wasteTotal > 0 || store.db.settings.looseItems) RLine("الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
-                    if (r.netProfit < 0) RLine("عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
-                    else RLine("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
+                    if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RLine("الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
+                    if (managerFigures && r.netProfit < 0) RLine("عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
+                    else if (managerFigures) RLine("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
                     if (r.deliveryCount > 0) RLine("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
                     if (r.failedCount > 0) RLine("توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
                 }
-                if (r.wasteTotal > 0 || store.db.settings.looseItems) RCard("الهالك والتلف", Modifier.fillMaxWidth()) {
+                if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RCard("الهالك والتلف", Modifier.fillMaxWidth()) {
                     if (r.waste.isEmpty()) Text("مفيش هالك في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.waste.forEach { (t, v) -> RLine(t, m(v)) }
                     r.wasteFlags.forEach { Text("⚠ " + it, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
@@ -208,7 +209,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                     }
                     if (peak != null) RLine("ساعة الذروة", peak.first, sub = "أعلى مبيعات في اليوم", bold = true, color = Pal.tealDeep)
                 }
-                RCard("عجز وزيادة الورديات", Modifier.fillMaxWidth()) {
+                if (managerFigures) RCard("عجز وزيادة الورديات", Modifier.fillMaxWidth()) {
                     if (r.shifts.isEmpty()) Text("مفيش ورديات اتقفلت في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.shifts.forEach { s ->
                         val tag = if (s.auto) "اتقفلت من غير جرد" else if (s.variance < 0) "عجز" else if (s.variance > 0) "زيادة" else "مظبوطة"

@@ -160,7 +160,16 @@ object ExcelExport {
     }
 
     /** الورديات: عدّ الدرج والفرق — أساس مراجعة الكاش */
-    private fun shiftsSheet(x: Xlsx, store: Store) {
+    private fun shiftsSheet(x: Xlsx, store: Store, managerFigures: Boolean = true) {
+        if (!managerFigures) {
+            x.sheet("الورديات", listOf(10.0, 20.0, 22.0, 22.0, 10.0, 10.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0))
+            x.head("رقم الوردية", "الموظف", "البداية", "النهاية", "مقفولة", "تلقائي", "مبيعات كاش", "مرتجعات كاش", "تحصيل", "مصروفات من الدرج", "سحب إيراد", "توصيل فاشل", "عدد الفواتير")
+            store.db.shifts.sortedBy { it.startTs }.forEach { s ->
+                x.row(s.id, s.userName, s.startTs, s.endTs, if (s.closed) "نعم" else "لا", if (s.auto) "نعم" else "لا",
+                    s.cashSales, s.cashRefunds, s.collected, s.drawerExp, s.cashTakes, s.deliveryLoss, s.salesCount)
+            }
+            return
+        }
         x.sheet("الورديات", listOf(10.0, 20.0, 22.0, 22.0, 12.0, 12.0, 12.0, 12.0, 10.0, 10.0, 12.0, 12.0, 12.0, 14.0, 12.0, 12.0, 12.0, 18.0, 28.0, 12.0))
         x.head("رقم الوردية", "الموظف", "البداية", "النهاية", "بداية الدرج", "المتوقع", "المعدود", "الفرق", "مقفولة", "تلقائي",
             "مبيعات كاش", "مرتجعات كاش", "تحصيل", "مصروفات من الدرج", "سحب إيراد", "توصيل فاشل", "عدد الفواتير", "قفلها", "ملاحظة", "فرق الافتتاح")
@@ -350,7 +359,7 @@ object ExcelExport {
         }
     }
 
-    private fun reportsSheet(x: Xlsx, store: Store) {
+    private fun reportsSheet(x: Xlsx, store: Store, managerFigures: Boolean = true) {
         val d = store.db
         val from = d.invoices.filter { it.status == "sale" }.mapNotNull { runCatching { LocalDate.parse(it.ts.take(10)) }.getOrNull() }.minOrNull() ?: LocalDate.now()
         val to = LocalDate.now()
@@ -362,15 +371,15 @@ object ExcelExport {
         x.row("المبيعات", r.sales, if (r.salesCount == 1) "فاتورة واحدة" else "${r.salesCount} فواتير")
         x.row("المرتجعات", -Math.abs(r.returns), "")
         x.row("صافي المبيعات", r.net, "")
-        x.row("تكلفة البضاعة المباعة", -Math.abs(r.cogs), "بسعر الشراء وقت البيع")
-        x.row("مجمل الربح", r.gross, "")
+        if (managerFigures) x.row("تكلفة البضاعة المباعة", -Math.abs(r.cogs), "بسعر الشراء وقت البيع")
+        if (managerFigures) x.row("مجمل الربح", r.gross, "")
         x.row("المصروفات", -Math.abs(r.expensesTotal), "")
-        x.row("الهالك والتلف", -Math.abs(r.wasteTotal), "بسعر الشراء")
-        x.row("صافي الربح", r.netProfit, "")
+        if (managerFigures) x.row("الهالك والتلف", -Math.abs(r.wasteTotal), "بسعر الشراء")
+        if (managerFigures) x.row("صافي الربح", r.netProfit, "")
         x.row("المشتريات", r.purchases, "")
         x.row("آجل اتصدر", r.creditIssued, "")
         x.row("آجل اتحصّل", r.creditCollected, "")
-        x.row("فروقات الورديات", r.shiftVariance, "سالب = عجز")
+        if (managerFigures) x.row("فروقات الورديات", r.shiftVariance, "سالب = عجز")
         x.row("", "", "")
         x.head("طريقة الدفع", "عدد الفواتير", "الإجمالي")
         r.byMethod.forEach { (m, c, v) -> x.row(methodAr(m), c, v) }
@@ -400,7 +409,9 @@ object ExcelExport {
      * تصدير قسم واحد. section: items | customers | invoices | purchases | returns | reports | all
      * محتاج كود مدير — والمراجعة هنا قبل أي ملف يتكتب (مش في الشاشة بس). null = الكود غلط، مفيش ملف.
      */
-    fun saveSection(store: Store, section: String, managerPin: String): File? {
+    fun saveSection(store: Store, section: String, managerPin: String, viewer: User? = null): File? {
+        // مسارات النسخ/الاسترجاع الداخلية تستعمل تحقق كود المدير، والواجهة بتمرّر الحساب المفتوح.
+        val managerFigures = viewer == null || viewer.maySeeManagerFigures
         if (store.managerGate(managerPin) != null) return null
         return when (section) {
         "items" -> write(store, "items") { itemsSheet(it, store) }
@@ -411,16 +422,16 @@ object ExcelExport {
         "expenses" -> write(store, "expenses") { expensesSheet(it, store) }
         "debts" -> write(store, "debts") { debtsSheet(it, store) }
         "wastes" -> write(store, "wastes") { wastesSheet(it, store) }
-        "shifts" -> write(store, "shifts") { shiftsSheet(it, store) }
+        "shifts" -> write(store, if (managerFigures) "shifts" else "shift-activity") { shiftsSheet(it, store, managerFigures) }
         "cashtakes" -> write(store, "cashtakes") { cashTakesSheet(it, store) }
         "suppliers" -> write(store, "suppliers") { suppliersSheets(it, store) }
         "settings" -> write(store, "settings") { settingsSheet(it, store) }
-        "reports" -> write(store, "reports") { reportsSheet(it, store) }
+        "reports" -> write(store, if (managerFigures) "reports" else "sales-report") { reportsSheet(it, store, managerFigures) }
         "stocktake" -> write(store, "stocktake") { stocktakeSheet(it, store) }
         "offers" -> write(store, "offers") { offersSheet(it, store) }
         "attendance" -> write(store, "attendance") { attendanceSheet(it, store) }
         "orders" -> write(store, "orders") { ordersSheet(it, store) }
-        else -> saveAllUnchecked(store)
+        else -> saveAllUnchecked(store, managerFigures)
         }
     }
 
@@ -430,7 +441,7 @@ object ExcelExport {
         return saveAllUnchecked(store)
     }
 
-    private fun saveAllUnchecked(store: Store): File = write(store, "all") { x -> buildAll(x, store) }
+    private fun saveAllUnchecked(store: Store, managerFigures: Boolean = true): File = write(store, if (managerFigures) "all" else "all-activity") { x -> buildAll(x, store, managerFigures) }
 
     /** بصمة محتوى التصدير كله — بتتقارن قبل/بعد تغيير الإعدادات عشان نتأكد إن مفيش رقم اتغير */
     fun contentSignature(store: Store): String {
@@ -441,7 +452,7 @@ object ExcelExport {
     }
 
     /** كل الشيتات في ملف واحد */
-    private fun buildAll(x: Xlsx, store: Store) {
+    private fun buildAll(x: Xlsx, store: Store, managerFigures: Boolean = true) {
         shopSheet(x, store)
         itemsSheet(x, store)
         invoiceSheets(x, store)
@@ -450,7 +461,7 @@ object ExcelExport {
         expensesSheet(x, store)
         debtsSheet(x, store)
         wastesSheet(x, store)
-        shiftsSheet(x, store)
+        shiftsSheet(x, store, managerFigures)
         cashTakesSheet(x, store)
         suppliersSheets(x, store)
         settingsSheet(x, store)
@@ -459,6 +470,6 @@ object ExcelExport {
         offersSheet(x, store)
         attendanceSheet(x, store)
         ordersSheet(x, store)
-        reportsSheet(x, store)
+        reportsSheet(x, store, managerFigures)
     }
 }

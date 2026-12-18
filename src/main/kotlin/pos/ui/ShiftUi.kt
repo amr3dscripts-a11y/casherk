@@ -69,7 +69,7 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: 
                 if (say2.isNotBlank()) Text(say2, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 BigField(float, { v -> float = v.filter { c -> c.isDigit() || c == '.' }; confirmMismatch = false }, "الكاش اللي في الدرج دلوقتي", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                 // الرقم القديم ملاحظة تحت الخانة، مش جواها
-                if (lastCount > 0) Text("آخر مرة اتعدّت: ${money(lastCount)} ج.م",
+                if (user.maySeeManagerFigures && lastCount > 0) Text("آخر مرة اتعدّت: ${money(lastCount)} ج.م",
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 val fv = float.toDoubleOrNull()
                 // أرقام الفرق للمدير بس (قرار أمر ١٨/١٢): الكاشير بيعدّ ويكتب وخلاص.
@@ -237,12 +237,12 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     if (x.cashTakes > 0) Line("− إيراد سحبه المدير", "${money(x.cashTakes)} ج.م")
                     if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                     HLine()
-                    Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
+                    if (user.maySeeManagerFigures) Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
                     val pend = store.pendingChangeCarries().sumOf { it.amount }
                     if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
                     // رقم الفرق للمدير بس
-                    if (user.role == "manager") {
+                    if (user.maySeeManagerFigures) {
                         val v = r.variance
                         Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
                     }
@@ -257,6 +257,7 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
 /** تقرير وردية مقفولة للمدير: نفس أرقام قفلة الشيفت (بيعرضها التقارير عند العجز، وشاشة الورديات بالضغط على أي وردية) */
 @Composable
 fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: Boolean = false, onClose: () -> Unit) {
+    val managerFigures = closer.maySeeManagerFigures
     var mgrCount by remember { mutableStateOf("") }
     // رسالة فشل القفلة من هنا (المدير بيقفل وردية الموظف): النافذة مالهاش توست برة
     var closeErr by remember { mutableStateOf("") }
@@ -271,7 +272,7 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
                 XSalesTotal(store, sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs)
                 HLine()
                 Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
-                if (sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                if (managerFigures && sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Line("+ مبيعات كاش", "${money(f.cashSales)} ج.م")
                 if (f.collected > 0) Line("+ تحصيل آجل كاش", "${money(f.collected)} ج.م")
                 if (f.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(f.cashRefunds)} ج.م")
@@ -281,7 +282,7 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
                 if (f.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(f.drawerExp)} ج.م")
                 if (f.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(f.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
                 HLine()
-                Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
+                if (managerFigures) Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
                 val pend = store.pendingChangeCarries().sumOf { it.amount }
                 if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 HLine()
@@ -292,11 +293,13 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
                 if (sh.auto) Text("اتقفلت من غير جرد — مفيش عدّ فعلي يتقارن.", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 else if (sh.closed) {
                     if (sh.closedBy.isNotBlank()) Text("اتقفلت بواسطة المدير ${sh.closedBy}", color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                    Line("اللي اتعدّ", "${money(sh.counted)} ج.م", bold = true)
-                    val v = sh.variance
-                    Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                    if (managerFigures) {
+                        Line("اللي اتعدّ", "${money(sh.counted)} ج.م", bold = true)
+                        val v = sh.variance
+                        Line(if (v < 0) "عجز" else if (v > 0) "زيادة" else "الفرق", if (v == 0.0) "مظبوط ✓" else "${signed(v)} ج.م", bold = true, color = if (v < 0) Pal.red else if (v > 0) Pal.amber else Pal.tealDeep)
+                    }
                 }
-                else if (readOnly) {
+                else if (readOnly || !managerFigures) {
                     // تقرير نص الوردية (X): قراءة بس — مفيش عدّ ولا تقفيل ولا أي تغيير في أي رقم
                     HLine()
                     Text("ده تقرير قراءة بس — مفيش عدّ ومفيش تقفيل. للتقفيل اضغط على الوردية نفسها من القايمة.", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
@@ -327,6 +330,7 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
 /** للمدير: كل الشيفتات والفروقات */
 @Composable
 fun ShiftsScreen(store: Store, user: User? = null) {
+    val managerFigures = user.maySeeManagerFigures
     val list = store.db.shifts.sortedByDescending { it.id }
     var report by remember { mutableStateOf<Shift?>(null) }
     var xreport by remember { mutableStateOf<Shift?>(null) }
@@ -341,11 +345,11 @@ fun ShiftsScreen(store: Store, user: User? = null) {
     val drawerNow = open?.let { it.openFloat + it.cashSales + it.collected - it.drawerExp - it.cashTakes }
     val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-        ScreenHeader("الورديات", "كل شيفت، مين قفله، والعجز أو الزيادة.")
+        ScreenHeader("الورديات", if (managerFigures) "كل شيفت، مين قفله، والعجز أو الزيادة." else "كل شيفت ومين قفله.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(10))) {
             StatCard("كاش النهاردة", money(cashToday), if (todayShifts.isEmpty()) "لسه مفيش وردية النهاردة" else "من ${todayShifts.size} ${if (todayShifts.size == 1) "وردية" else "ورديات"}", Modifier.weight(1f))
-            StatCard(if (open != null) "المتوقع في الدرج دلوقتي" else "المتوقع آخر الشيفت", money(drawerNow ?: todayShifts.sumOf { it.expected }), if (open != null) "الشيفت شغال دلوقتي" else "كله مقفول", Modifier.weight(1f))
-            StatCard("إجمالي الفروقات", if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", "مصروفات من الدرج ${money(expToday)}", Modifier.weight(1f), accent = if (tot < 0) Pal.red else Pal.ink)
+            if (managerFigures) StatCard(if (open != null) "المتوقع في الدرج دلوقتي" else "المتوقع آخر الشيفت", money(drawerNow ?: todayShifts.sumOf { it.expected }), if (open != null) "الشيفت شغال دلوقتي" else "كله مقفول", Modifier.weight(1f))
+            if (managerFigures) StatCard("إجمالي الفروقات", if (tot == 0.0) "مفيش فروقات" else "${signed(tot)} ج.م", "مصروفات من الدرج ${money(expToday)}", Modifier.weight(1f), accent = if (tot < 0) Pal.red else Pal.ink)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("الورديات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
@@ -366,12 +370,12 @@ fun ShiftsScreen(store: Store, user: User? = null) {
         } else if (list.size <= 3) {
             // ورديات قليلة: الإطار على قد المحتوى، والمساحة اللي فضلت تاخدها حركة الدرج تحت
             CardBox(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s) { report = s } } }
+                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s, managerFigures) { report = s } } }
             }
         } else {
             CardBox(Modifier.fillMaxWidth().weight(1.1f)) {
                 LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    items(list) { s -> ShiftRow(s) { report = s } }
+                    items(list) { s -> ShiftRow(s, managerFigures) { report = s } }
                 }
             }
         }
@@ -444,29 +448,30 @@ private fun MoveRow(m: DrawerMove) {
 
 /** سطر الوردية: كل اللي يهم المدير في نظرة — بداية ونهاية، مبيعات، فواتير، مصروفات، متوقع، اتسلّم، الفرق */
 @Composable
-private fun ShiftRow(s: Shift, onOpen: () -> Unit) {
+private fun ShiftRow(s: Shift, managerFigures: Boolean, onOpen: () -> Unit) {
     CardBox(Modifier.fillMaxWidth().clickable { onOpen() }) {
         Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.userName, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.width(dp(10)))
                 Text("${fmtDate(s.startTs.take(10))} · من ${fmtTime(s.startTs)}" + (if (s.endTs.isNotBlank()) " لـ ${fmtTime(s.endTs)}" else " · شغال دلوقتي"), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
-                if (s.openDiff != 0.0) {
+                if (managerFigures && s.openDiff != 0.0) {
                     Spacer(Modifier.width(dp(8)))
                     Text("فرق افتتاحي ${signed(s.openDiff)}", color = if (s.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 Spacer(Modifier.weight(1f))
                 if (s.auto) Pill("اتقفل من غير جرد", Pal.amber, Pal.amberSoft)
-                else if (s.closed) Pill(if (s.variance == 0.0) "مظبوط" else if (s.variance < 0) "عجز ${money(-s.variance)}" else "زيادة ${money(s.variance)}", if (s.variance < 0) Pal.red else Pal.tealDeep, Pal.sand)
+                else if (s.closed && managerFigures) Pill(if (s.variance == 0.0) "مظبوط" else if (s.variance < 0) "عجز ${money(-s.variance)}" else "زيادة ${money(s.variance)}", if (s.variance < 0) Pal.red else Pal.tealDeep, Pal.sand)
+                else if (s.closed) Pill("مقفولة", Pal.ink, Pal.sand)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                 ShiftCell("أول الدرج", money(s.openFloat))
                 ShiftCell("مبيعات كاش", money(s.cashSales))
                 ShiftCell("فواتير", "${s.salesCount}")
                 ShiftCell("مصروفات", money(s.drawerExp))
-                ShiftCell("متوقع", money(s.expected))
-                ShiftCell("اتسلّم", if (s.closed) money(s.counted) else "—")
-                ShiftCell("الفرق", if (!s.closed) "—" else signed(s.variance), if (s.closed && s.variance < 0) Pal.red else Pal.ink)
+                if (managerFigures) ShiftCell("متوقع", money(s.expected))
+                if (managerFigures) ShiftCell("اتسلّم", if (s.closed) money(s.counted) else "—")
+                if (managerFigures) ShiftCell("الفرق", if (!s.closed) "—" else signed(s.variance), if (s.closed && s.variance < 0) Pal.red else Pal.ink)
             }
         }
     }

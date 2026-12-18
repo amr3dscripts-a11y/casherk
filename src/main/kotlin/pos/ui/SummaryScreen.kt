@@ -37,7 +37,7 @@ fun SummaryScreen(store: Store, user: User, toast: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(dp(20))) {
         ScreenHeader("ملخص المدير", dateAr()) {
             GhostBtn("حفظ تقرير اليوم", {
-                val f = store.closeDay()
+                val f = store.closeDay(user)
                 toast(if (f != null) "التقرير اتحفظ: ${f.name}" else "حصلت مشكلة في حفظ التقرير")
             }, Modifier.width(dp(210)), height = 56)
         }

@@ -27,6 +27,7 @@ fun RecipesScreen(store: Store, user: User, toast: (String) -> Unit, onClose: ()
     val sel = items.firstOrNull { it.id == selId }
     var lines by remember(selId) { mutableStateOf(sel?.recipe ?: emptyList()) }
 
+    val managerFigures = user.maySeeManagerFigures
     val low = withRecipe.count { store.itemMarginPct(it) < 60.0 }
     val month = today().take(7)
     val waste = store.db.wastes.filter { it.date.startsWith(month) }.groupBy { it.itemName }
@@ -35,7 +36,7 @@ fun RecipesScreen(store: Store, user: User, toast: (String) -> Unit, onClose: ()
     Column(Modifier.fillMaxSize().padding(horizontal = dp(14), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(6))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(10))) {
             Text("الوصفات وهالك الخامات", color = Pal.tealDeep, fontSize = fs(26), fontWeight = FontWeight.Bold, fontFamily = Head)
-            Text("· ${withRecipe.size} وصفة" + (if (low > 0) " · هامش أقل من ٦٠٪: $low" else ""), color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
+            Text("· ${withRecipe.size} وصفة" + (if (managerFigures && low > 0) " · هامش أقل من ٦٠٪: $low" else ""), color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
             Spacer(Modifier.weight(1f))
             GhostBtn("الصالة", onClose, Modifier.width(dp(110)), height = 44)
         }
@@ -53,7 +54,7 @@ fun RecipesScreen(store: Store, user: User, toast: (String) -> Unit, onClose: ()
                 lines = store.liveItems.firstOrNull { it.id == selId }?.recipe ?: emptyList()
             }, Modifier.width(dp(240)), height = 46)
             Spacer(Modifier.weight(1f))
-            Text("الهامش = (سعر البيع − التكلفة) ÷ سعر البيع", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            if (managerFigures) Text("الهامش = (سعر البيع − التكلفة) ÷ سعر البيع", color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
         }
 
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.Top) {
@@ -61,9 +62,9 @@ fun RecipesScreen(store: Store, user: User, toast: (String) -> Unit, onClose: ()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(5))) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = dp(8)), verticalAlignment = Alignment.CenterVertically) {
                     Text("الصنف", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
-                    Text("التكلفة", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    if (managerFigures) Text("التكلفة", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     Text("البيع", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                    Text("الهامش", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    if (managerFigures) Text("الهامش", color = Pal.ink2, fontSize = fs(14), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 }
                 withRecipe.forEach { it0 ->
                     val cost = store.recipeCost(it0)
@@ -77,9 +78,9 @@ fun RecipesScreen(store: Store, user: User, toast: (String) -> Unit, onClose: ()
                             Text(it0.name, color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                             Text((if (it0.station == "bar") "بار" else "مطبخ") + " · " + it0.recipe.joinToString("، ") { l -> l.name }, color = Pal.ink2, fontSize = fs(13), fontFamily = Body, maxLines = 1)
                         }
-                        Text(money(cost), color = Pal.ink, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        if (managerFigures) Text(money(cost), color = Pal.ink, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         Text(money(it0.salePrice), color = Pal.ink, fontSize = fs(15), fontFamily = Body, modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                        Text("${plainNum(m)}%", color = if (m < 60.0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
+                        if (managerFigures) Text("${plainNum(m)}%", color = if (m < 60.0) Pal.red else Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body,
                             modifier = Modifier.width(dp(70)), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }
                 }
@@ -90,7 +91,7 @@ fun RecipesScreen(store: Store, user: User, toast: (String) -> Unit, onClose: ()
             CardBox(Modifier.width(dp(330))) {
                 Text(if (sel == null) "وصفة" else "وصفة " + sel!!.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
                 if (sel != null) {
-                    Text("سعر البيع " + money(sel!!.salePrice) + " · تكلفة الطبق " + money(lines.sumOf { it.qty * it.unitCost }), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                    Text("سعر البيع " + money(sel!!.salePrice) + (if (managerFigures) " · تكلفة الطبق " + money(lines.sumOf { it.qty * it.unitCost }) else ""), color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
                     Spacer(Modifier.height(dp(6)))
                     Column(Modifier.heightIn(max = dp(220)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dp(4))) {
                         lines.forEachIndexed { i, l ->

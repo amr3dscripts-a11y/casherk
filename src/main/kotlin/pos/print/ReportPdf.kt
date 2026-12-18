@@ -2,6 +2,8 @@ package pos.print
 
 import pos.data.Pay
 import pos.data.Report
+import pos.data.User
+import pos.data.maySeeManagerFigures
 import pos.data.money
 import pos.ui.dateAr
 import java.awt.Color
@@ -85,30 +87,31 @@ object ReportPdf {
         fun note(s: String, c: Color = grey) { need(60); text(s, W - M - 14, y, fSmall, 2, c); y += 50 }
     }
 
-    fun render(r: Report, shop: String, looseOn: Boolean): List<BufferedImage> {
+    fun render(r: Report, shop: String, looseOn: Boolean, viewer: User?): List<BufferedImage> {
+        val managerFigures = viewer.maySeeManagerFigures
         val period = if (r.from == r.to) dateAr(r.from) else "من ${dateAr(r.from)} إلى ${dateAr(r.to)}"
         val d = Doc(shop, period)
         d.text(shop, W - M, d.y, fTitle); d.y += 72
-        d.text("تقرير المبيعات والأرباح", W - M, d.y, fSec, 2, teal); d.y += 56
+        d.text(if (managerFigures) "تقرير المبيعات والأرباح" else "تقرير المبيعات", W - M, d.y, fSec, 2, teal); d.y += 56
         d.text(period, W - M, d.y, fReg, 2, grey)
         d.text("اتطبع: " + dateAr(java.time.LocalDate.now()), M, d.y, fSmall, 0, grey); d.y += 30
         d.g.color = ink; d.g.fillRect(M, d.y, W - 2 * M, 4); d.y += 20
 
-        d.section("الأرباح")
+        d.section(if (managerFigures) "الأرباح" else "المبيعات")
         val prof = ArrayList<List<String>>(); val col = ArrayList<Color?>()
         fun add(l: String, v: String, c: Color? = null) { prof.add(listOf(l, v)); col.add(c) }
         add("المبيعات - ${r.salesCount} فاتورة", m(r.sales))
         add("المرتجعات", m(-r.returns))
         add("صافي المبيعات", m(r.net))
-        add("تكلفة البضاعة المباعة", m(-r.cogs))
-        add("مجمل الربح", m(r.gross), if (r.gross >= 0) teal else red)
+        if (managerFigures) add("تكلفة البضاعة المباعة", m(-r.cogs))
+        if (managerFigures) add("مجمل الربح", m(r.gross), if (r.gross >= 0) teal else red)
         add("المصروفات", m(-r.expensesTotal))
-        if (r.wasteTotal > 0 || looseOn) add("الهالك والتلف", m(-r.wasteTotal))
-        add("صافي الربح", m(r.netProfit), if (r.netProfit >= 0) teal else red)
+        if (managerFigures && (r.wasteTotal > 0 || looseOn)) add("الهالك والتلف", m(-r.wasteTotal))
+        if (managerFigures) add("صافي الربح", m(r.netProfit), if (r.netProfit >= 0) teal else red)
         if (r.deliveryCount > 0) add("رسوم توصيل للمندوب (${r.deliveryCount}) - خارج المبيعات", m(r.deliveryFees))
         if (r.failedCount > 0) add("توصيل فاشل (${r.failedCount}) - داخل المصروفات", m(-r.failedLoss), red)
         d.table(emptyList(), listOf(0.6, 0.4), prof, col, boldLast = true)
-        d.note("التكلفة بسعر الشراء الحالي لكل صنف.")
+        if (managerFigures) d.note("التكلفة بسعر الشراء الحالي لكل صنف.")
 
         d.section("المبيعات حسب طريقة الدفع")
         if (r.byMethod.isEmpty()) d.note("مفيش مبيعات في الفترة دي")
@@ -129,7 +132,7 @@ object ReportPdf {
         if (r.expenses.isEmpty()) d.note("مفيش مصروفات في الفترة دي")
         else d.table(listOf("النوع", "المبلغ"), listOf(0.6, 0.4), r.expenses.map { (t, v) -> listOf(t, m(v)) } + listOf(listOf("الإجمالي", m(r.expensesTotal))), boldLast = true)
 
-        if (r.wasteTotal > 0 || looseOn) {
+        if (managerFigures && (r.wasteTotal > 0 || looseOn)) {
             d.section("الهالك والتلف")
             if (r.waste.isEmpty()) d.note("مفيش هالك في الفترة دي")
             else d.table(listOf("السبب", "القيمة بسعر الشراء"), listOf(0.6, 0.4), r.waste.map { (t, v) -> listOf(t, m(v)) } + listOf(listOf("الإجمالي", m(r.wasteTotal))), boldLast = true)
@@ -140,11 +143,13 @@ object ReportPdf {
         d.table(emptyList(), listOf(0.6, 0.4), listOf(listOf("بضاعة اتشترت", m(r.purchases))))
         d.note("مش بتتخصم من الربح، التكلفة محسوبة عند البيع.")
 
+        if (managerFigures) {
         d.section("عجز وزيادة الورديات")
         if (r.shifts.isEmpty()) d.note("مفيش ورديات اتقفلت في الفترة دي")
         else d.table(listOf("الموظف", "التاريخ", "الحالة", "الفرق"), listOf(0.28, 0.24, 0.24, 0.24),
             r.shifts.map { s -> listOf(s.userName, s.endTs.take(10), if (s.auto) "من غير جرد" else if (s.variance < 0) "عجز" else if (s.variance > 0) "زيادة" else "مظبوطة", if (s.auto) "—" else m(s.variance)) }
                 + listOf(listOf("الإجمالي", "", "", m(r.shiftVariance))), boldLast = true)
+        }
         d.footer(); d.g.dispose()
         return d.pages
     }
@@ -202,10 +207,10 @@ object ReportPdf {
         return f
     }
 
-    fun save(r: Report, shop: String, looseOn: Boolean, dir: File): File {
+    fun save(r: Report, shop: String, looseOn: Boolean, dir: File, viewer: User?): File {
         dir.mkdirs()
-        val f = File(dir, "report-${r.from}" + (if (r.from == r.to) "" else "_${r.to}") + ".pdf")
-        f.writeBytes(pdfBytes(render(r, shop, looseOn)))
+        val f = File(dir, (if (viewer.maySeeManagerFigures) "report-" else "sales-report-") + "${r.from}" + (if (r.from == r.to) "" else "_${r.to}") + ".pdf")
+        f.writeBytes(pdfBytes(render(r, shop, looseOn, viewer)))
         return f
     }
 }

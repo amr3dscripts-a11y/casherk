@@ -49,14 +49,14 @@ fun ExceptionsScreen(store: Store, user: User, toast: (String) -> Unit) {
     val fromTs = if (fromIso.isBlank()) "" else fromIso + "T00:00"
     val toTs = if (toIso.isBlank()) "" else toIso + "T23:59:59"
     // الصفحة الأولى بس بتتحسب؛ «المزيد» بيوسّعها — السجل الكامل مابيتجابش للشاشة مرة واحدة
-    val (rows, total) = store.exceptionPage(kind, fromTs, toTs, 0, shown)
+    val (rows, total) = store.exceptionPage(kind, fromTs, toTs, 0, shown, includeShiftDiff = user.maySeeManagerFigures)
 
     var pick by remember { mutableStateOf("") }   // أنهي فلتر مفتوح: date / kind
     val dateName = listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "آخر ٧ أيام", "month" to "الشهر", "all" to "الكل").firstOrNull { it.first == range }?.second ?: "الكل"
 
     // قايمة منسدلة بسيطة: الفلتر كله في سطر واحد، فالقايمة بتاخد الشاشة كلها
     if (pick.isNotEmpty()) {
-        val opts = if (pick == "date") listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "آخر ٧ أيام", "month" to "الشهر", "all" to "الكل") else excKinds
+        val opts = if (pick == "date") listOf("today" to "النهارده", "yesterday" to "أمس", "week" to "آخر ٧ أيام", "month" to "الشهر", "all" to "الكل") else excKinds.filter { user.maySeeManagerFigures || it.first != "shift_diff" }
         WideAlertDialog(
             onDismissRequest = { pick = "" },
             containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,

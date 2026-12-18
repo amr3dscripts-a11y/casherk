@@ -15,6 +15,7 @@ import pos.data.allows
 import pos.data.cafeAccount
 import pos.data.fmtQ
 import pos.data.money
+import pos.data.maySeeManagerFigures
 import java.time.LocalDate
 
 /**
@@ -65,7 +66,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         Spacer(Modifier.height(dp(10)))
 
         // الرقم الكبير: صافي التصنيع — مش بيتأثر بأي مصروف عام
-        CardBox(Modifier.fillMaxWidth(), pad = 8, radius = 14) {
+        if (user.maySeeManagerFigures) CardBox(Modifier.fillMaxWidth(), pad = 8, radius = 14) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("صافي التصنيع", color = Pal.ink, fontSize = fs(21), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Spacer(Modifier.weight(1f))
@@ -82,9 +83,9 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         // وصفّين بياكلوا ارتفاع التفصيل تحت. إجمالي التحويلات بقى جوه كارت التحويلات تحت.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
             StatCard("مبيعات التصنيع", m(a.sales), modifier = Modifier.weight(1f), accent = Pal.tealDeep)
-            StatCard("مشتريات التصنيع", m(a.purchases), modifier = Modifier.weight(1f))
-            StatCard("مصروفات التصنيع", m(a.expenses), modifier = Modifier.weight(1f))
-            StatCard("تكلفة التصنيع", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
+            if (user.maySeeManagerFigures) StatCard("مشتريات التصنيع", m(a.purchases), modifier = Modifier.weight(1f))
+            if (user.maySeeManagerFigures) StatCard("مصروفات التصنيع", m(a.expenses), modifier = Modifier.weight(1f))
+            if (user.maySeeManagerFigures) StatCard("تكلفة التصنيع", m(a.cost), modifier = Modifier.weight(1f), accent = Pal.amber)
         }
         Spacer(Modifier.height(dp(6)))
         Text(invoiceLine(a.salesCount) + " · التكلفة = مشتريات + مصروفات" + (if (canTransfer) " + تحويلات للتصنيع" else ""),
@@ -126,7 +127,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("آخر عمليات السحب للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(12)))
-                    Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (user.maySeeManagerFigures) Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 if (a.transferList.isEmpty()) {
                     Spacer(Modifier.height(dp(4)))
@@ -136,7 +137,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(t.itemName + " · " + fmtQ(t.qty, t.scale) + (if (t.unitWord.isNotBlank()) " " + t.unitWord else ""),
                             color = Pal.ink2, fontSize = fs(15), fontFamily = Body, modifier = Modifier.weight(1f))
-                        Text(m(t.cost), color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        if (user.maySeeManagerFigures) Text(m(t.cost), color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
                     }
                 }
             }

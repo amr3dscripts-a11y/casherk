@@ -644,7 +644,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                 busy = section
                 Thread {
                     try {
-                        val f = pos.data.ExcelExport.saveSection(store, section, pin)
+                        val f = pos.data.ExcelExport.saveSection(store, section, pin, me)
                         if (f == null) toast("كود المدير غلط — مفيش ملف اتصدّر")
                         else {
                             toast("اتحفظ: " + f.name)

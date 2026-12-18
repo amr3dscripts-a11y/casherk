@@ -3703,6 +3703,7 @@ class Store(val dir: File = dataDir()) {
         // اللي بيفضل إلزامي: موافقة شخص تاني على الفرق اللي فوق الحد.
         // حد الفرق: فوقه القفلة محتاجة موافقة شخص تاني بكوده، والموافقة بتتسجل في سجل الاستثناءات
         if (shiftDiffNeedsApproval(v)) {
+            if (approver == null && !u.maySeeManagerFigures) return "القفلة محتاجة موافقة شخص تاني بكوده"
             if (approver == null) return "الفرق " + money(Math.abs(v)) + " ج.م فوق حد " + money(db.settings.shiftDiffLimit) + " ج.م — محتاج موافقة شخص تاني بكوده"
             if (approver.id == u.id) return "مينفعش توافق على فرق ورديتك بنفسك — لازم شخص تاني"
             if (approvers(u.id).none { it.id == approver.id }) return "الكود ده مش لشخص معاه تيك «الموافقة على استثناء شخص تاني»"
@@ -5889,9 +5890,9 @@ class Store(val dir: File = dataDir()) {
      * صفحة من الاستثناءات، الأحدث الأول: بترجع صفوف الصفحة والعدد الكلي مع بعض.
      * الشاشة بتطلب صفحة صفحة، فالسجل مايتحمّلش كله في الذاكرة ولا بيترسم مرة واحدة.
      */
-    fun exceptionPage(kind: String = "", fromTs: String = "", toTs: String = "", offset: Int = 0, limit: Int = 60): Pair<List<ExceptionLog>, Int> {
+    fun exceptionPage(kind: String = "", fromTs: String = "", toTs: String = "", offset: Int = 0, limit: Int = 60, includeShiftDiff: Boolean = true): Pair<List<ExceptionLog>, Int> {
         val hit = db.exceptions.sortedByDescending { it.ts }.filter {
-            (kind.isBlank() || it.kind == kind) && (fromTs.isBlank() || it.ts >= fromTs) && (toTs.isBlank() || it.ts <= toTs)
+            (includeShiftDiff || it.kind != "shift_diff") && (kind.isBlank() || it.kind == kind) && (fromTs.isBlank() || it.ts >= fromTs) && (toTs.isBlank() || it.ts <= toTs)
         }
         return hit.drop(offset.coerceAtLeast(0)).take(limit.coerceAtLeast(1)) to hit.size
     }
@@ -6012,10 +6013,10 @@ class Store(val dir: File = dataDir()) {
      * تدقيق الكاش: بيدوّر على أي فلوس اتحركت في اليوم من غير تفسير مكتوب أو من غير اسم.
      * فاضي = كل حركة ليها صاحب وسبب. مش فاضي = الأسطر اللي محتاجة تفسير.
      */
-    fun cashAudit(day: String = reportDay()): List<CashAuditRow> {
+    fun cashAudit(day: String = reportDay(), includeShiftDiff: Boolean = true): List<CashAuditRow> {
         val out = ArrayList<CashAuditRow>()
         // وردية مقفولة بفرق من غير سبب مكتوب
-        db.shifts.filter { it.startTs.take(10) == day && it.closed && !it.auto }.forEach { sh ->
+        if (includeShiftDiff) db.shifts.filter { it.startTs.take(10) == day && it.closed && !it.auto }.forEach { sh ->
             if (Math.abs(sh.variance) > 0.004 && sh.note.isBlank())
                 out += CashAuditRow("red", "وردية ${sh.userName}: ${if (sh.variance < 0) "عجز" else "زيادة"} ${money(Math.abs(sh.variance))} ج.م من غير سبب مكتوب", sh.userName, sh.endTs)
         }
@@ -7116,16 +7117,16 @@ class Store(val dir: File = dataDir()) {
     fun deliveryCountOf(date: String = reportDay()): Int = salesOf(date).count { it.delivery && !failedDelivery(it.id) }
     fun failedDeliveriesOf(date: String = reportDay()): List<ReturnRec> = returnRecs(date).filter { it.failedDelivery }
 
-    fun closeDay(): File? = try {
+    fun closeDay(viewer: User? = null): File? = try {
         val day = reportDay()
-        val report = buildDayReport()
-        val f = File(dir, "day-$day.txt")
+        val report = buildDayReport(viewer)
+        val f = File(dir, if (viewer.maySeeManagerFigures) "day-$day.txt" else "day-sales-$day.txt")
         f.writeText(report)
         mutate { d -> d.copy(settings = d.settings.copy(lastDayClose = day)) }
         f
     } catch (t: Throwable) { null }
 
-    fun buildDayReport(): String {
+    fun buildDayReport(viewer: User? = null): String {
         val sb = StringBuilder()
         val sales = salesOf()
         val returns = returnsOf()
@@ -7133,7 +7134,7 @@ class Store(val dir: File = dataDir()) {
         sb.appendLine("========================")
         sb.appendLine("عدد الفواتير: ${sales.size}")
         sb.appendLine("إجمالي المبيعات: ${money(revenueOf())} ج.م")
-        sb.appendLine("الربح التقديري: ${money(profitOf())} ج.م")
+        if (viewer.maySeeManagerFigures) sb.appendLine("الربح التقديري: ${money(profitOf())} ج.م")
         sb.appendLine("مرتجعات: ${returnCount()}" + (if (returnRecs().isNotEmpty()) " (${money(returnRecs().sumOf { it.amount })} ج.م)" else ""))
         if (deliveryCountOf() > 0) sb.appendLine("توصيل: ${deliveryCountOf()} فاتورة، رسوم ${money(deliveryFeesOf())} ج.م للمندوب (خارج المبيعات)")
         failedDeliveriesOf().forEach { sb.appendLine("توصيل فاشل: فاتورة ${ltr("#${it.invoiceId}")} — مصروف ${money(it.deliveryLoss)} ج.م للمندوب") }

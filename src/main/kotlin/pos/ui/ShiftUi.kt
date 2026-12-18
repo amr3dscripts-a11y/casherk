@@ -340,11 +340,16 @@ fun ShiftsScreen(store: Store, user: User? = null) {
     xreport?.let { ShiftReportDialog(store, it, user, readOnly = true) { xreport = null } }
     val d = today()
     val todayShifts = list.filter { it.startTs.take(10) == d }
-    val cashToday = todayShifts.sumOf { it.cashSales }
-    val expToday = todayShifts.sumOf { it.drawerExp }
+    // أرقام كل وردية بتتحسب من دفتر الحركات نفسه (shiftFigures) — نفس الحساب اللي تقرير الوردية و X بيستخدموه،
+    // مش من الأرقام المخزّنة على الوردية، عشان الكارت والتقرير مايختلفوش على نفس الوردية ونفس اللحظة
+    val now = nowStamp()
+    val figs = list.associate { it.id to store.shiftFigures(it.startTs, it.endTs.ifBlank { now }, it.openFloat) }
+    val cashToday = todayShifts.sumOf { figs[it.id]?.cashSales ?: 0.0 }
+    val expToday = todayShifts.sumOf { figs[it.id]?.drawerExp ?: 0.0 }
     val open = list.firstOrNull { !it.closed }
-    // المتوقع في الدرج دلوقتي: أول الدرج + كاش البيع + تحصيل آجل − مصروفات − سحب المدير
-    val drawerNow = open?.let { it.openFloat + it.cashSales + it.collected - it.drawerExp - it.cashTakes }
+    // المتوقع في الدرج دلوقتي: نفس معادلة التقرير — أول الدرج + كاش البيع − مرتجعات كاش + تحصيل آجل
+    // − مصروفات من الدرج − سحب المدير + إيداعات الدرج + ترحيل الفكة الداخل − الخارج
+    val drawerNow = open?.let { figs[it.id]?.expected }
     val tot = list.filter { it.closed && !it.auto }.sumOf { it.variance }
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
         ScreenHeader("الورديات", if (managerFigures) "كل شيفت، مين قفله، والعجز أو الزيادة." else "كل شيفت ومين قفله.")
@@ -369,15 +374,12 @@ fun ShiftsScreen(store: Store, user: User? = null) {
                     EmptyNote("لسه مفيش ورديات", "بتظهر هنا لما الموظف يبدأ ويقفل شيفت.")
                 }
             }
-        } else if (list.size <= 3) {
-            // ورديات قليلة: الإطار على قد المحتوى، والمساحة اللي فضلت تاخدها حركة الدرج تحت
-            CardBox(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s, managerFigures) { report = s } } }
-            }
         } else {
+            // الورديات في إطار بياخد المساحة المتاحة وبيـscroll جواه — عشان صفوفها وبياناتها تفضل قابلة للوصول
+            // على ٩٠٠×٦٠٠ مهما كان عدد الورديات (الإطار القديم كان بيكبر على قد المحتوى فبيتقص تحت النافذة)
             CardBox(Modifier.fillMaxWidth().weight(1.1f)) {
                 LazyCol(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dp(8))) {
-                    items(list) { s -> ShiftRow(s, managerFigures) { report = s } }
+                    items(list) { s -> ShiftRow(s, managerFigures, figs[s.id]) { report = s } }
                 }
             }
         }
@@ -450,7 +452,7 @@ private fun MoveRow(m: DrawerMove) {
 
 /** سطر الوردية: كل اللي يهم المدير في نظرة — بداية ونهاية، مبيعات، فواتير، مصروفات، متوقع، اتسلّم، الفرق */
 @Composable
-private fun ShiftRow(s: Shift, managerFigures: Boolean, onOpen: () -> Unit) {
+private fun ShiftRow(s: Shift, managerFigures: Boolean, fig: Shift? = null, onOpen: () -> Unit) {
     CardBox(Modifier.fillMaxWidth().clickable { onOpen() }) {
         Column(verticalArrangement = Arrangement.spacedBy(dp(6))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -468,10 +470,10 @@ private fun ShiftRow(s: Shift, managerFigures: Boolean, onOpen: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                 ShiftCell("أول الدرج", money(s.openFloat))
-                ShiftCell("مبيعات كاش", money(s.cashSales))
-                ShiftCell("فواتير", "${s.salesCount}")
-                ShiftCell("مصروفات", money(s.drawerExp))
-                if (managerFigures) ShiftCell("متوقع", money(s.expected))
+                ShiftCell("مبيعات كاش", money(fig?.cashSales ?: s.cashSales))
+                ShiftCell("فواتير", "${fig?.salesCount ?: s.salesCount}")
+                ShiftCell("مصروفات", money(fig?.drawerExp ?: s.drawerExp))
+                if (managerFigures) ShiftCell("متوقع", money(fig?.expected ?: s.expected))
                 if (managerFigures) ShiftCell("اتسلّم", if (s.closed) money(s.counted) else "—")
                 if (managerFigures) ShiftCell("الفرق", if (!s.closed) "—" else signed(s.variance), if (s.closed && s.variance < 0) Pal.red else Pal.ink)
             }

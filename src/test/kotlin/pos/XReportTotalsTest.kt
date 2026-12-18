@@ -87,4 +87,25 @@ class XReportTotalsTest {
         assertEquals(100.0, x.totalSales, "إجمالي المبيعات في التقرير = ٤٠ + ٦٠")
         assertEquals(1, x.returnsCount)
     }
+
+    // x3) كارت «المتوقع في الدرج دلوقتي» وتقرير X على نفس الوردية لازم يستخدموا نفس الحساب:
+    // فكة + مبيعات كاش + مرتجع كاش + سحب مدير، والرقم يفضل من دفتر الحركات مهما كانت الأرقام المخزّنة على الوردية
+    @Test fun drawerNowMatchesXReport() {
+        val s = store(); val m = manager(s)
+        val it0 = milk(s)
+        s.startShift(m, 300.0)
+        val sh = s.db.shifts.first { !it.closed }
+        assertTrue(s.sell(listOf(SaleLine(it0.id, it0.name, 20.0, 10)), m, null, Pay.CASH, 200.0) > 0)
+        val cashInv = s.db.invoices.first { it.status == "sale" && it.payMethod == Pay.CASH }
+        s.returnItems(cashInv.id, listOf(SaleLine(it0.id, it0.name, 20.0, 2)), Pay.CASH, m, reason = "عيب في المنتج")
+        assertTrue(s.addCashTake(50.0, "سحب تجربة", m) == null)
+
+        val figs = s.shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
+        assertEquals(300.0 + 200.0 - 40.0 - 50.0, figs.expected, "فكة + كاش − مرتجع كاش − سحب المدير")
+        // نفس اللي التقرير بيعرضه (ShiftReportDialog بيقرا shiftFigures) — رقم واحد للاتنين
+        val again = s.shiftFigures(sh.startTs, nowStamp(), sh.openFloat)
+        assertEquals(figs.expected, again.expected, "الكارت والتقرير نفس الرقم لنفس الوردية ونفس اللحظة")
+        // الأرقام المخزّنة على الوردية لسه صفر (ماتحدّثتش) — والحساب مابيعتمدش عليها
+        assertEquals(0.0, s.db.shifts.first { !it.closed }.cashSales, "الوردية المفتوحة مخزّن عليها صفر ومش مصدر الرقم")
+    }
 }

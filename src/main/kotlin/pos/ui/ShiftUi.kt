@@ -273,16 +273,20 @@ fun ShiftReportDialog(store: Store, sh: Shift, closer: User? = null, readOnly: B
                 Text("من ${fmtTime(sh.startTs)}" + (if (sh.endTs.isNotBlank()) " إلى ${fmtTime(sh.endTs)}" else " · الشيفت لسه مفتوح — ده تقرير نص الوردية (X)، مفيش أي تقفيل") + " · ${f.salesCount} فاتورة", color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
                 XSalesTotal(store, sh.startTs, if (sh.endTs.isBlank()) nowStamp() else sh.endTs)
                 HLine()
-                Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
-                if (managerFigures && sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
-                Line("+ مبيعات كاش", "${money(f.cashSales)} ج.م")
-                if (f.collected > 0) Line("+ تحصيل آجل كاش", "${money(f.collected)} ج.م")
-                if (f.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(f.cashRefunds)} ج.م")
-                // مرتجعات كل موظف في الفترة دي (الحد التراكمي بيتحسب عليها)
-                store.db.returns.filter { it.ts >= sh.startTs && (sh.endTs.isBlank() || it.ts <= sh.endTs) && !it.failedDelivery && it.refund > 0.004 }
-                    .groupBy { it.byName }.forEach { (n, l) -> Line("مرتجعات $n المتردة", "${money(l.sumOf { it.refund })} ج.م") }
-                if (f.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(f.drawerExp)} ج.م")
-                if (f.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(f.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
+                // مكونات الدرج (فكة + كاش + تحصيل − مرتجعات − مصروفات) للمدير بس:
+                // لو ظهرت للموظف يقدر يجمعها ويطلع المتوقع، ومعاه عدّه، فيحسب الفرق — وده اللي بيتقفل هنا.
+                if (managerFigures) {
+                    Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
+                    if (sh.openDiff != 0.0) Text("فرق افتتاحي عن آخر قفلة: ${signed(sh.openDiff)} ج.م", color = if (sh.openDiff < 0) Pal.red else Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Line("+ مبيعات كاش", "${money(f.cashSales)} ج.م")
+                    if (f.collected > 0) Line("+ تحصيل آجل كاش", "${money(f.collected)} ج.م")
+                    if (f.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(f.cashRefunds)} ج.م")
+                    // مرتجعات كل موظف في الفترة دي (الحد التراكمي بيتحسب عليها)
+                    store.db.returns.filter { it.ts >= sh.startTs && (sh.endTs.isBlank() || it.ts <= sh.endTs) && !it.failedDelivery && it.refund > 0.004 }
+                        .groupBy { it.byName }.forEach { (n, l) -> Line("مرتجعات $n المتردة", "${money(l.sumOf { it.refund })} ج.م") }
+                    if (f.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(f.drawerExp)} ج.م")
+                    if (f.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(f.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
+                }
                 HLine()
                 if (managerFigures) Line("المتوقع في الدرج", "${money(f.expected)} ج.م", bold = true)
                 val pend = store.pendingChangeCarries().sumOf { it.amount }
@@ -381,7 +385,8 @@ fun ShiftsScreen(store: Store, user: User? = null) {
                 Column(verticalArrangement = Arrangement.spacedBy(dp(8))) { list.forEach { s -> ShiftRow(s, managerFigures, if (s.id == open?.id) openFig else null) { report = s } } }
             }
         }
-        DrawerPanel(store, d, Modifier.fillMaxWidth().height(dp(330)))
+        // حركة الدرج بالتفصيل للمدير بس — الموظف يقدر يجمع حركاتها ويطلع المتوقع
+        if (managerFigures) DrawerPanel(store, d, Modifier.fillMaxWidth().height(dp(330)))
     }
 }
 

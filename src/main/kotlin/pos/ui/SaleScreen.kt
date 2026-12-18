@@ -114,11 +114,21 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showPrinter by remember { mutableStateOf(false) }
     var undoLine by remember { mutableStateOf<SaleLine?>(null) }
     var undoIdx by remember { mutableStateOf(0) }
+    // سطور كان سعرها اتغير والسلة محفوظة: بتتعرض فوق السلة قبل الدفع
+    var priceNotes by remember { mutableStateOf<List<Store.PriceChange>>(emptyList()) }
     // مسودة الفاتورة: بترجع لو البرنامج اتقفل (كهربا مثلًا) وبتتحفظ مع كل تغيير، وبتتمسح أول ما الفاتورة تتقفل أو تتفرغ
     LaunchedEffect(Unit) {
         if (cart.isEmpty() && TableState.active == 0) {
             val d = store.cartDraftOf(user.id)
-            if (d != null && d.lines.isNotEmpty()) { cart.addAll(d.lines); toast("رجّعنا الفاتورة اللي كانت مفتوحة قبل ما البرنامج يتقفل") }
+            if (d != null && d.lines.isNotEmpty()) {
+                // السلة بترجع بسعر النهاردة: سعر الجرام/الأسعار بتتغير والسلة مفتوحة
+                val (fixed, changes) = store.repriceDraft(d.lines) { store.priceFor(it, tier) }
+                cart.addAll(fixed)
+                if (changes.isNotEmpty()) {
+                    priceNotes = changes
+                    toast("السعر اتغير على " + changes.size + " سطر — راجع السلة قبل الدفع")
+                } else toast("رجّعنا الفاتورة اللي كانت مفتوحة قبل ما البرنامج يتقفل")
+            }
         }
         snapshotFlow { cart.toList() }.collect { lines -> if (TableState.active > 0) store.saveTableOrder(TableState.active, lines) else store.saveCartDraft(user.id, user.name, lines) }
     }
@@ -843,6 +853,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     ) {
                         // المفتاح لازم يكون فريد: سطور الخدمة (تركيب/تصليح/عقد) كلها itemId فاضي،
                         // فسطرين خدمة في نفس الفاتورة كانوا بيكسروا القايمة (Key already used) ويقفلوا الشاشة.
+                        if (priceNotes.isNotEmpty()) item(key = "price-notes") {
+                            PriceChangeCard(priceNotes, onDismiss = { priceNotes = emptyList() })
+                        }
                         itemsIndexed(cart.toList(), key = { i, l -> l.lineKey + "#" + i }) { _, line ->
                             val stp = if (line.scale > 1) 250 else 1
                             // على ٦٠٠ بكسل: السطر بيصغر شوية عشان يبانوا ٣ سطور كاملة قبل السكرول
@@ -3031,4 +3044,24 @@ private fun AlternativesDialog(base: Item, alts: List<Item>, onAdd: (Item) -> Un
             }
         }
     )
+}
+
+/**
+ * سطر «السعر اتغير» فوق السلة: بيتعرض لما السلة المحفوظة ترجع بسعر مختلف عن سعرها
+ * وقت الحفظ (سعر الجرام اتغير، أو رفع أسعار). الفاتورة بتتحسب بالسعر الجديد،
+ * والسطر ده بيقول للمستخدم القديم والجديد قبل الدفع.
+ */
+@Composable
+private fun PriceChangeCard(changes: List<Store.PriceChange>, onDismiss: () -> Unit) {
+    CardBox(Modifier.fillMaxWidth().padding(bottom = dp(6))) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("السعر اتغير والسلة محفوظة", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                changes.forEach { c ->
+                    Text(c.name + ": " + money(c.from) + " ← " + money(c.to) + " ج.م", color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 1)
+                }
+            }
+            GhostBtn("تمام", { onDismiss() }, Modifier.width(dp(80)), height = 38)
+        }
+    }
 }

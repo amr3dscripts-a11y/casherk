@@ -5734,6 +5734,41 @@ class Store(val dir: File = dataDir()) {
         return v
     }
     fun cartDraftOf(userId: String): CartDraft? = db.cartDrafts.firstOrNull { it.userId == userId }
+
+    /** سطر اتغير سعره وقت إرجاع المسودة: الاسم، السعر القديم، السعر الحالي */
+    data class PriceChange(val name: String, val from: Double, val to: Double)
+
+    /**
+     * إعادة تسعير سلة محفوظة على أسعار النهاردة.
+     *
+     * العيب اللي بيمنعه: المسودة كانت بترجع بسعرها وقت الحفظ (`cartDrafts`)، والفاتورة
+     * بتتحسب من أسعار السطور (`sell` → `lines.sumOf { it.total }`). يعني سلة اتسابت مفتوحة
+     * قبل تغيير سعر الجرام كانت بتتقفل بسعر امبارح. القاعدة: الفاتورة دايمًا بسعر الصنف
+     * الحالي، والفرق بيظهر للمستخدم قبل الدفع مش بيتخبى.
+     *
+     * مفيش تغيير = نفس السطور بالظبط (نفس المرجع، مش نسخة).
+     */
+    fun repriceDraft(lines: List<SaleLine>, priceNow: (Item) -> Double = { it.salePrice }): Pair<List<SaleLine>, List<PriceChange>> {
+        val changes = ArrayList<PriceChange>()
+        var touched = false
+        val out = lines.map { l ->
+            val item = db.items.firstOrNull { it.id == l.itemId } ?: return@map l
+            // الذهب بيتسعّر بسعر جرام النهاردة، مش بسعر القايمة
+            val now = when {
+                item.isGold -> goldPriceOf(item)
+                l.size.isNotBlank() -> item.sizes.firstOrNull { it.name == l.size }?.price ?: return@map l
+                else -> priceNow(item)
+            }
+            if (now <= 0.0 || Math.abs(now - l.price) < 0.005) l
+            else {
+                touched = true
+                changes += PriceChange(l.name, l.price, now)
+                l.copy(price = now, priceBefore = 0.0)
+            }
+        }
+        return (if (touched) out else lines) to changes
+    }
+
     fun saveCartDraft(userId: String, userName: String, lines: List<SaleLine>) = mutate { d ->
         val rest = d.cartDrafts.filterNot { it.userId == userId }
         d.copy(cartDrafts = if (lines.isEmpty()) rest else rest + CartDraft(userId, userName, nowStamp(), lines.map { it.copy() }))

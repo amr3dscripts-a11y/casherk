@@ -227,19 +227,21 @@ fun EndShiftDialog(store: Store, user: User, onCancel: () -> Unit, onDone: () ->
                     BigField(note, { v -> note = v.take(120) }, "ملاحظة (اختياري)", Modifier.fillMaxWidth(), height = 52)
                     apprWho?.let { Line("موافقة الفرق", it.name, color = Pal.tealDeep) }
                 } else {
-                    (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
-                    HLine()
-                    Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
-                    Line("+ مبيعات كاش", "${money(x.cashSales)} ج.م")
-                    if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
-                    if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
-                    if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
-                    if (x.cashTakes > 0) Line("− إيراد سحبه المدير", "${money(x.cashTakes)} ج.م")
-                    if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
-                    HLine()
-                    if (user.maySeeManagerFigures) Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
-                    val pend = store.pendingChangeCarries().sumOf { it.amount }
-                    if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (user.maySeeManagerFigures) {
+                        (x.byMethod.entries.toList()).forEach { (m, v) -> Line("مبيعات ${Pay.label(m)}", "${money(v)} ج.م") }
+                        HLine()
+                        Line("الفكة أول الدرج", "${money(sh.openFloat)} ج.م")
+                        Line("+ مبيعات كاش", "${money(x.cashSales)} ج.م")
+                        if (x.collected > 0) Line("+ تحصيل آجل كاش", "${money(x.collected)} ج.م")
+                        if (x.cashRefunds > 0) Line("− مرتجعات رجعت كاش", "${money(x.cashRefunds)} ج.م")
+                        if (x.drawerExp > 0) Line("− مصروفات ومشتريات من الدرج", "${money(x.drawerExp)} ج.م")
+                        if (x.cashTakes > 0) Line("− إيراد سحبه المدير", "${money(x.cashTakes)} ج.م")
+                        if (x.deliveryLoss > 0) Text("منها توصيل فاشل للمندوب ${money(x.deliveryLoss)} ج.م", color = Pal.red, fontSize = fs(14), fontFamily = Body)
+                        HLine()
+                        Line("المتوقع في الدرج", "${money(x.expected)} ج.م", bold = true)
+                        val pend = store.pendingChangeCarries().sumOf { it.amount }
+                        if (pend > 0.004) Text("منها ${money(pend)} ج.م فكة معلّقة على العملاء — مش حق المحل", color = Pal.amber, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
                     Line("اللي اتعدّ", "${money(r.counted)} ج.م", bold = true)
                     // رقم الفرق للمدير بس
                     if (user.maySeeManagerFigures) {

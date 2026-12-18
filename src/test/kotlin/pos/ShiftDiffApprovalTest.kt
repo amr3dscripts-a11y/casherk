@@ -43,6 +43,7 @@ class ShiftDiffApprovalTest {
         val msg = s.shiftCloseProblem(e, 380.0, "عجز في العدّ")
         assertNotNull(msg, "فرق ٨٠ فوق حد ٥٠ لازم يترفض")
         assertTrue(msg!!.contains("محتاج موافقة شخص تاني"), "الرسالة بتوضح المطلوب: $msg")
+        assertTrue(msg.none { it.isDigit() }, "الموظف يشوف طلب الموافقة من غير ما يظهر الرقم")
         assertNull(s.closeShift(e, 380.0, note = "عجز في العدّ"), "من غير موافقة مفيش قفلة")
         assertTrue(s.db.shifts.none { it.closed }, "الوردية لسه مفتوحة")
 

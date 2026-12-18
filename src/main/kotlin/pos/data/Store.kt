@@ -3703,7 +3703,7 @@ class Store(val dir: File = dataDir()) {
         // اللي بيفضل إلزامي: موافقة شخص تاني على الفرق اللي فوق الحد.
         // حد الفرق: فوقه القفلة محتاجة موافقة شخص تاني بكوده، والموافقة بتتسجل في سجل الاستثناءات
         if (shiftDiffNeedsApproval(v)) {
-            if (approver == null && !u.maySeeManagerFigures) return "القفلة محتاجة موافقة شخص تاني بكوده"
+            if (approver == null && !u.maySeeManagerFigures) return "قفل الشيفت محتاج موافقة شخص تاني بكوده"
             if (approver == null) return "الفرق " + money(Math.abs(v)) + " ج.م فوق حد " + money(db.settings.shiftDiffLimit) + " ج.م — محتاج موافقة شخص تاني بكوده"
             if (approver.id == u.id) return "مينفعش توافق على فرق ورديتك بنفسك — لازم شخص تاني"
             if (approvers(u.id).none { it.id == approver.id }) return "الكود ده مش لشخص معاه تيك «الموافقة على استثناء شخص تاني»"

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import pos.data.money
+import pos.data.maySeeManagerFigures
 import pos.data.Pay
 import pos.data.fmtQty
 import pos.data.Store

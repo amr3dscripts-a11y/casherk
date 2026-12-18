@@ -453,6 +453,11 @@ private fun MoveRow(m: DrawerMove) {
     }
 }
 
+/** «أول الدرج» في صف الوردية: للمدير بس.
+ *  جنب «مبيعات كاش» و«مصروفات» ومع عدّ الموظف بتكوّن معادلة جاهزة تطلّع المتوقع والفرق،
+ *  فمش بنحطها في صف تقرير الموظف. الموظف بيكتب الفكة بنفسه في بداية الشيفت وبيقفل بعدّها. */
+internal fun shiftRowShowsOpenFloat(managerFigures: Boolean): Boolean = managerFigures
+
 /** سطر الوردية: كل اللي يهم المدير في نظرة — بداية ونهاية، مبيعات، فواتير، مصروفات، متوقع، اتسلّم، الفرق */
 @Composable
 private fun ShiftRow(s: Shift, managerFigures: Boolean, fig: Shift? = null, onOpen: () -> Unit) {
@@ -472,7 +477,10 @@ private fun ShiftRow(s: Shift, managerFigures: Boolean, fig: Shift? = null, onOp
                 else if (s.closed) Pill("مقفولة", Pal.ink, Pal.sand)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8))) {
-                ShiftCell("أول الدرج", money(s.openFloat))
+                // «أول الدرج» في صف الوردية للمدير بس: جنب «مبيعات كاش» و«مصروفات» ومع عدّ الموظف
+                // بتبقى معادلة جاهزة تطلّع المتوقع والفرق. الموظف بيكتب الفكة في خطوة بداية الشيفت
+                // وبيراجعها في شاشة بداية اليوم، فمش محتاجها في صف تقرير الوردية.
+                if (shiftRowShowsOpenFloat(managerFigures)) ShiftCell("أول الدرج", money(s.openFloat))
                 ShiftCell("مبيعات كاش", money(fig?.cashSales ?: s.cashSales))
                 ShiftCell("فواتير", "${fig?.salesCount ?: s.salesCount}")
                 ShiftCell("مصروفات", money(fig?.drawerExp ?: s.drawerExp))

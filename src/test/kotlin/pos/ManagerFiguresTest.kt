@@ -7,6 +7,7 @@ import java.util.zip.ZipFile
 import kotlin.test.*
 import pos.data.*
 import pos.print.ReportPdf
+import pos.ui.shiftRowShowsOpenFloat
 
 class ManagerFiguresTest {
     private val manager = User("m2", "مدير تاني", "manager", "4444", "manager2")
@@ -86,5 +87,12 @@ class ManagerFiguresTest {
         assertEquals(1, count)
         assertEquals("discount", rows.single().kind)
         assertEquals(0, store.exceptionPage(kind = "shift_diff", includeShiftDiff = false).second)
+    }
+
+    @Test fun employeeShiftRowDoesNotShowTheOpenFloat() {
+        // صف الوردية عند الموظف من غير «أول الدرج»: مع مبيعات كاش ومصروفات وعدّه كانت معادلة جاهزة
+        assertFalse(shiftRowShowsOpenFloat(employee.maySeeManagerFigures))
+        assertTrue(shiftRowShowsOpenFloat(manager.maySeeManagerFigures))
+        assertTrue(shiftRowShowsOpenFloat(employee.copy(role = "manager").maySeeManagerFigures))
     }
 }

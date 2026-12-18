@@ -27,6 +27,9 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: 
     var mgrPin by remember { mutableStateOf("") }
     var mgrOk by remember { mutableStateOf<User?>(null) }
     var lockTick by remember { mutableStateOf(0) }
+    // رسالة الرفض لازم تبان جوه النافذة: الشريط اللي تحت الهيدر بيترسم ورا النافذة،
+    // فالموظف على ٩٠٠x٦٠٠ كان بيضغط ويستنى ومش شايف ليه الشيفت مابيبدأش.
+    var say2 by remember { mutableStateOf("") }
     val lockedSec = remember(lockTick) { store.pinLockedSeconds() }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); lockTick++ } }
     WideAlertDialog(width = 568, 
@@ -41,14 +44,14 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: 
         confirmButton = {
             TextButton(tip = "ابدأ الشيفت", onClick = {
                 val v = float.toDoubleOrNull()
-                if (v == null) toast("اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر).")
+                if (v == null) { say2 = "اكتب الفلوس اللي في الدرج دلوقتي (ممكن صفر)."; toast(say2) }
                 else {
                     val needMgr = user.role != "manager" && kotlin.math.abs(v - lastCount) > 50.0 && lastCount > 0
-                    if (needMgr && mgrOk == null) toast("محتاج موافقة المدير عشان تبدأ.")
+                    if (needMgr && mgrOk == null) { say2 = "محتاج موافقة المدير عشان تبدأ."; toast(say2) }
                     else if (lastCount > 0 && kotlin.math.abs(v - lastCount) > 0.004 && !confirmMismatch) confirmMismatch = true
                     else {
                         val err = store.startShift(user, v)
-                        if (err != null) toast(err) else toast("بدأ الشيفت. يوم موفق يا ${user.name}")
+                        if (err != null) { say2 = err; toast(err) } else toast("بدأ الشيفت. يوم موفق يا ${user.name}")
                     }
                 }
             }) {
@@ -63,6 +66,7 @@ fun StartShiftDialog(store: Store, user: User, toast: (String) -> Unit, onBack: 
         text = {
             Column(Modifier.width(dp(520)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
                 Text("أهلًا ${user.name}. عُد الكاش اللي في الدرج واكتبه بنفسك.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                if (say2.isNotBlank()) Text(say2, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 BigField(float, { v -> float = v.filter { c -> c.isDigit() || c == '.' }; confirmMismatch = false }, "الكاش اللي في الدرج دلوقتي", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true)
                 // الرقم القديم ملاحظة تحت الخانة، مش جواها
                 if (lastCount > 0) Text("آخر مرة اتعدّت: ${money(lastCount)} ج.م",

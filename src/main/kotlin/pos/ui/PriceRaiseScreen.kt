@@ -1,5 +1,7 @@
 package pos.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,7 +126,8 @@ fun PriceRaiseScreen(store: Store, toast: (String) -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = dp(11), horizontal = dp(6)),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(item.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                    Text(item.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(if (item.buyDate.isBlank()) item.group else "${item.group} · شراء ${fmtDate(item.buyDate)}",
                                         color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                                 }

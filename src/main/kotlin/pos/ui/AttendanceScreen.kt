@@ -321,4 +321,14 @@ private fun ManualAttDialog(store: Store, user: User, onClose: () -> Unit, toast
 }
 
 private fun hhmm(ts: String): String = if (ts.contains('T')) ts.substringAfter('T').take(5) else ts
-private fun minsText(m: Int): String = if (m < 0) "—" else if (m == 0) "0 د" else "${m / 60} س ${m % 60} د"
+/**
+ * مدة الحضور كنص. العربية بتقلب ترتيب الأرقام حوالين الحروف: «0 س 45 د» كانت بتتعرض
+ * «س 0 45 د». الحل: أقل من ساعة تتكتب «45 د» من غير جزء الساعات، وفوق ساعة كل رقم
+ * متلفوف بعلامة اتجاه (LRM) عشان يفضل مكانه.
+ */
+private const val LRM = "\u200E"
+internal fun minsText(m: Int): String = when {
+    m < 0 -> "—"
+    m < 60 -> "$m د"
+    else -> "$LRM${m / 60}$LRM س $LRM${m % 60}$LRM د"
+}

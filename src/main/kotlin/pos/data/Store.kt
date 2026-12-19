@@ -6479,8 +6479,22 @@ class Store(val dir: File = dataDir()) {
                 }
             }
             val balApplied = if (credit) 0.0 else minOf(balUse, owedIn, total)   // الرصيد بيتخصم تلقائي لأنه جوه owed: صافي الحساب (balanceOf) بيقل بنفس المبلغ
+            // سجل خصم السطر: أي خصم على أي سطر بيتسجل بمين عمله وإمتى وكام وعلى أنهي فاتورة — سلوك الخصم نفسه مااتغيرش
+            val discRows = lines.filter { it.discount > 0.004 }.mapIndexed { i, l ->
+                val amt = Math.round(l.discount * 100.0) / 100.0            // مبلغ الخصم
+                val afterTot = Math.round(l.total * 100.0) / 100.0           // إجمالي السطر بعد الخصم
+                val beforeTot = Math.round((afterTot + amt) * 100.0) / 100.0 // إجمالي السطر قبل الخصم
+                ExceptionLog(
+                    id = d.nextExc + i, ts = nowStamp(), kind = "discount",
+                    askedBy = seller?.name ?: "", approvedBy = "",
+                    before = beforeTot, after = afterTot, amount = amt,
+                    reason = "خصم على سطر", doc = "فاتورة #" + id + " · " + l.name
+                )
+            }
             d.copy(
                 layers = layers,
+                exceptions = (d.exceptions + discRows).takeLast(2000),
+                nextExc = d.nextExc + discRows.size,
                 rolls = rolls2,
                 wastes = d.wastes + autoW,
                 nextInvoice = id + 1,

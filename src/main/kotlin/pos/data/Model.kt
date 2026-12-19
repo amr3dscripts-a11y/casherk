@@ -613,6 +613,8 @@ fun qtyParts(q: Int, scale: Int, unitWord: String): Pair<String, String> {
     if (unitWord.isBlank()) return fmtQ(q, scale) to ""
     val a = Math.abs(q)
     val sign = if (q < 0) "-" else ""
+    // قرار الوالد: الكيلو بيتكتب بالكيلو في كل الشاشات والورق («0.5 كيلو»، «24.5 كيلو») — مفيش «500 جرام» ولا «24500 جرام»
+    if (unitWord == "كيلو") return sign + fmtQ(a, scale) to unitWord
     if (a in 1 until scale) return sign + a to smallUnit(unitWord)
     return sign + fmtQ(a, scale) to unitWord
 }
@@ -1081,8 +1083,9 @@ data class ExceptionLog(
     val kind: String = "other",      // discount | stock | return | draft_takeover | shift_diff | other
     val askedBy: String = "",        // مين طلب الاستثناء
     val approvedBy: String = "",     // مين وافق (فاضي = نفّذ من غير موافقة، لعدم وجود شخص عنده التيك)
-    val before: Double = 0.0,        // القيمة قبل
-    val after: Double = 0.0,         // القيمة بعد
+    val before: Double = 0.0,        // الإجمالي قبل التغيير
+    val after: Double = 0.0,         // الإجمالي بعد التغيير
+    val amount: Double = 0.0,        // المبلغ اللي اتغيّر فعلاً (للخصم: مبلغ الخصم نفسه) — صفر = مفيش
     val reason: String = "",
     val doc: String = ""             // رقم الفاتورة/المستند لو موجود
 )

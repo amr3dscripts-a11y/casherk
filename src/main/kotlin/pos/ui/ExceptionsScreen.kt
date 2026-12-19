@@ -130,7 +130,9 @@ private fun ExcRow(e: ExceptionLog) {
             Text(e.reason.ifBlank { "—" } + if (e.doc.isNotBlank()) " · " + e.doc else "", color = Pal.ink, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(dp(10)))
             if (e.before > 0.004 || e.after > 0.004) {
-                Text(money(e.before) + " ← " + money(e.after), color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Head)
+                // خصم: مبلغ الخصم نفسه جنب الإجمالي قبل/بعد — «2.00» لوحدها كانت بتتقري غلط إنها الإجمالي الجديد
+                val amtTxt = if (e.amount > 0.004) "خصم " + money(e.amount) + " · " else ""
+                Text(amtTxt + money(e.before) + " ← " + money(e.after), color = Pal.ink, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Head)
                 Spacer(Modifier.width(dp(10)))
             }
             Text("طلب: " + e.askedBy.ifBlank { "—" }, color = Pal.ink, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body)

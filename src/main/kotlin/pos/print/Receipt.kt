@@ -6,6 +6,7 @@ import pos.data.Pay
 import pos.data.fmtDate
 import pos.data.fmtTime
 import pos.data.money
+import pos.data.fmtQ
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
@@ -165,27 +166,27 @@ object Receipt {
         y += 4
         dashed(y); y += 30
 
-        // ---------- الأصناف ----------
-        // أعمدة ثابتة: الإجمالي في أقصى الشمال، الكمية في عمود ثابت في النص،
-        // والصنف يمين بعرض ثابت وبيلف على سطرين لو طويل — الكمية مبتتداخلش مع الاسم أبدًا
-        val nameFont = f(26f, true)
-        val qtyFont = f(24f, false)
+        // ---------- الأصناف: جدول بأعمدة واضحة ----------
+        val nameFont = f(24f, true)
+        val qtyFont = f(23f, false)
+        val priceFont = f(23f, false)
         val totalFont = f(24f, true)
-        val priceFont = f(20f, false)
-        val qtyCX = left + (178 * k).toInt()            // مركز عمود الكمية الثابت
-        val qtyMaxW = (150 * k).toInt()                 // أقصى عرض لنص الكمية
-        val nameLeft = left + (270 * k).toInt()         // بداية عمود الصنف
+        val headFont = f(20f, true)
+        val totalRight = left + (104 * k).toInt()
+        val priceRight = left + (226 * k).toInt()
+        val qtyRight = left + (318 * k).toInt()
+        val nameLeft = left + (326 * k).toInt()
         val nameW = right - nameLeft
 
-        /** يلف الاسم على maxLines سطر جوه عرض ثابت، ويحط … لو فضل كلام */
+        /** يلف الاسم على سطرين جوه عرض ثابت، ويحط … لو فضل كلام */
         fun wrapName(s: String, font: Font, maxW: Int, maxLines: Int): List<String> {
             g.font = font
             val fm = g.fontMetrics
             val words = s.split(" ").filter { it.isNotEmpty() }
-            val lines = mutableListOf<String>()
+            val out2 = mutableListOf<String>()
             var cur = ""
             var i = 0
-            while (i < words.size && lines.size < maxLines) {
+            while (i < words.size && out2.size < maxLines) {
                 val t = if (cur.isEmpty()) words[i] else cur + " " + words[i]
                 if (fm.stringWidth(t) <= maxW) { cur = t; i++ } else {
                     if (cur.isEmpty()) {
@@ -193,68 +194,81 @@ object Receipt {
                         while (w.length > 1 && fm.stringWidth(w + "…") > maxW) w = w.dropLast(1)
                         cur = w + "…"; i++
                     }
-                    lines.add(cur); cur = ""
+                    out2.add(cur); cur = ""
                 }
             }
-            if (cur.isNotEmpty() && lines.size < maxLines) lines.add(cur)
-            if (i < words.size && lines.isNotEmpty()) {
-                var last = lines.last()
+            if (cur.isNotEmpty() && out2.size < maxLines) out2.add(cur)
+            if (i < words.size && out2.isNotEmpty()) {
+                var last = out2.last()
                 if (!last.endsWith("…")) {
-                    while (last.length > 1 && fm.stringWidth("$last …") > maxW) last = last.dropLast(1)
-                    lines[lines.size - 1] = "$last …"
+                    while (last.length > 1 && fm.stringWidth(last + " …") > maxW) last = last.dropLast(1)
+                    out2[out2.size - 1] = last + " …"
                 }
             }
-            return lines
+            return out2
         }
 
+        fun m2(v: Double) = String.format(java.util.Locale.US, "%.2f", v)
+
+        // رأس الجدول: إجمالي | سعر | عدد | الصنف
+        textAt("إجمالي", totalRight, y, headFont, 2)
+        textAt("سعر", priceRight, y, headFont, 2)
+        textAt("عدد", qtyRight, y, headFont, 2)
+        textAt("الصنف", right, y, headFont, 2, maxW = nameW)
+        y += 9
+        g.stroke = java.awt.BasicStroke(1.8f); g.drawLine(left, y, right, y); g.stroke = java.awt.BasicStroke(1f)
+        y += 28
+
         inv.lines.forEach { line ->
-            textAt(line.qtyText, qtyCX, y, qtyFont, 1, maxW = qtyMaxW)
-            leftText(money(line.total), y, totalFont)
-            wrapName(line.fullLabel, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 30 }
+            val qtyStr = if (line.scale > 1) fmtQ(line.qty, line.scale) + " " + line.unitWord else line.qty.toString()
+            textAt(qtyStr, qtyRight, y, qtyFont, 2, maxW = (84 * k).toInt())
+            textAt(m2(line.price), priceRight, y, priceFont, 2, maxW = (92 * k).toInt())
+            textAt(m2(line.total), totalRight, y, totalFont, 2, maxW = (104 * k).toInt())
+            wrapName(line.fullLabel, nameFont, nameW, 2).forEach { rightText(it, y, nameFont); y += 28 }
             if (line.mods.isNotEmpty()) {
-                // كل إضافة على سطرها — السطر الواحد الطويل بيتقص بـ«…» والكاشير يخسر معلومة
                 line.mods.forEach { m ->
                     val mt = if (m.price > 0) m.name + " +" + money(m.price) else m.name
                     rightText(mt, y, f(19f, false), maxW = nameW); y += 24
                 }
             }
-            // السيريال مطبوع تحت سطر الجهاز: العميل والضمان بيمسكوا الرقم من الورقة نفسها
             if (line.serials.isNotEmpty()) {
                 line.serials.filter { it.isNotBlank() }.forEach { sn ->
                     rightText("سيريال: " + sn, y, f(19f, false), maxW = nameW); y += 24
                 }
             } else if (line.serialOverride) {
-                // البيع اتعدّى بموافقة المدير من غير سيريال — لازم يبان على الورقة مش يتسجل في البرنامج بس
                 rightText("سيريال مش مسجل — اتعدّى بموافقة المدير", y, f(17f, false), maxW = nameW); y += 22
             }
-            // سعر الوحدة × الكمية = إجمالي السطر — الحساب يبان على الورقة زي ما العميل بيحسبه
-            if (line.scale <= 1 && line.qty > 1) {
-                val unitPrice = Math.round(line.total / line.qty * 100.0) / 100.0
-                rightText(money(unitPrice) + " × " + line.qty + " = " + money(line.total), y, priceFont, maxW = nameW)
-                y += 22
-            }
-            // سعر الوحدة يظهر للأصناف اللي بتتجزأ بس؛ القطعة عليها إجماليها
-            if (line.scale > 1) {
-                val priceWord = if (line.isPack) "سعر العلبة" else "سعر ال${line.unitWord}"
-                rightText("$priceWord ${money(line.price)} ج.م", y, priceFont, maxW = nameW)
-                y += 22
-            }
-            g.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_MITER, 10f, floatArrayOf(1f, 6f), 0f)
-            g.drawLine(left + 120, y, left + 225, y)
-            g.stroke = java.awt.BasicStroke(1f)
-            y += 28
+            y += 4
+            g.color = java.awt.Color(185, 185, 185)
+            g.stroke = java.awt.BasicStroke(1f); g.drawLine(left, y, right, y)
+            g.color = java.awt.Color.BLACK
+            y += 22
         }
 
         dashed(y); y += 32
 
         // ---------- الإجماليات ----------
-        val gross = inv.lines.sumOf { it.total }   // مجموع الأسطر المقرّبة (مستقل عن الضريبة)
-        if (inv.discount > 0 || inv.service > 0.004) {
-            rightText("الإجمالي", y, f(24f, false)); leftText(money(gross), y, f(24f, false)); y += 30
+        // خصم السطر بيتشال من إجمالي السطر نفسه، فالورق لازم يفكّه: الإجمالي قبل خصم السطور،
+        // وبعده سطر «خصم سطور»، وبعده خصم الفاتورة (لو موجود) كسطر منفصل باسمه — عشان الحساب يقفل على الورق
+        val lineDisc = Math.round(inv.lines.sumOf { it.discount } * 100.0) / 100.0
+        val netLines = inv.lines.sumOf { it.total }   // مجموع الأسطر المقرّبة بعد خصم السطر (مستقل عن الضريبة)
+        val gross = Math.round((netLines + lineDisc) * 100.0) / 100.0
+        // قرار الوالد: صفوف الإجمالي والخصم بنفس الشكل بخانتين عشريتين («9.00» و«-2.00») — «9» و«-2» كانوا مش متناسقين
+        fun m2t(v: Double): String { val t = money(v); return if (t.contains('.')) t else t + ".00" }
+        if (lineDisc > 0.004 || inv.discount > 0 || inv.service > 0.004) {
+            rightText("الإجمالي", y, f(24f, false)); leftText(m2t(gross), y, f(24f, false)); y += 30
+        }
+        if (lineDisc > 0.004) {
+            rightText(if (inv.discount > 0) "خصم سطور" else "خصم", y, f(24f, false), maxW = 360)
+            leftText("-" + m2t(lineDisc), y, f(24f, false)); y += (if (inv.discount > 0 || inv.service > 0.004) 30 else 24)
         }
         if (inv.discount > 0) {
-            val label = if (inv.offerName.isNotBlank()) inv.offerName else "خصم"
-            rightText(label, y, f(24f, false), maxW = 360); leftText("-${money(inv.discount)}", y, f(24f, false)); y += (if (inv.service > 0.004) 30 else 24)
+            val label = when {
+                inv.offerName.isNotBlank() -> inv.offerName
+                lineDisc > 0.004 -> "خصم فاتورة"
+                else -> "خصم"
+            }
+            rightText(label, y, f(24f, false), maxW = 360); leftText("-" + m2t(inv.discount), y, f(24f, false)); y += (if (inv.service > 0.004) 30 else 24)
         }
         if (inv.service > 0.004) {
             val pct = if (gross > 0) Math.round(inv.service / gross * 10000.0) / 100.0 else 0.0
@@ -265,8 +279,8 @@ object Receipt {
             rightText(if (opts.taxInclusive) "منها ضريبة" else "ضريبة", y, f(24f, false), maxW = 380)
             leftText((if (opts.taxInclusive) "" else "+") + money(inv.tax), y, f(24f, false)); y += 30
             // تفصيل الضريبة: الخاضع والمعفى في سطرين قصيرين — العميل بس اللي بيحتاجهم، مش جدول
-            if (taxRateOf != null && gross > 0.0) {
-                val factor = ((gross - inv.discount.coerceAtMost(gross) + inv.service).coerceAtLeast(0.0)) / gross
+            if (taxRateOf != null && netLines > 0.0) {
+                val factor = ((netLines - inv.discount.coerceAtMost(netLines) + inv.service).coerceAtLeast(0.0)) / netLines
                 var taxable = 0.0
                 inv.lines.forEach { l -> if (taxRateOf(l.itemId) > 0.0) taxable += l.total * factor }
                 val exempt = Math.round(((gross - inv.discount.coerceAtMost(gross) + inv.service).coerceAtLeast(0.0) - taxable) * 100.0) / 100.0

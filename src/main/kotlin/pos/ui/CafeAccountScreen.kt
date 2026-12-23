@@ -159,7 +159,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         }
     }
 
-    if (transferOpen) TransferToManuDialog(store, { transferOpen = false }, { transferTick++ }, toast)
+    if (transferOpen) TransferToManuDialog(store, user, { transferOpen = false }, { transferTick++ }, toast)
 }
 
 /** عدد الفواتير بجمع عربي مظبوط: ٢ «فاتورتين»، ٣-١٠ «فواتير»، ١١+ «فاتورة» */
@@ -176,10 +176,12 @@ fun invoiceLine(n: Int): String = when {
  * مكان واحد بس في البرنامج: من شاشة حساب التصنيع.
  */
 @Composable
-private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
+private fun TransferToManuDialog(store: Store, user: pos.data.User, onClose: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf<pos.data.Item?>(null) }
     var qty by remember { mutableStateOf("") }
+    // رسالة الفشل بتظهر جوه الديالوج نفسه: الديالوج بيفضل مفتوح، والتوست اللي وراه مش كفاية
+    var errMsg by remember { mutableStateOf("") }
     // بحث بسيط: بالاسم أو الكود، والأصناف اللي ليها رصيد في المحل بس
     val found = if (q.isBlank()) emptyList() else store.liveItems
         .filter { !it.noStock && it.qty > 0 && (it.name.contains(q.trim()) || it.code.contains(q.trim()) || it.barcode == q.trim()) }
@@ -192,8 +194,8 @@ private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -
         confirmButton = {
             TextButton(onClick = {
                 val it0 = pick ?: return@TextButton
-                val err = store.transferToManufacturing(it0.id, n, null)
-                if (err != null) toast(err) else {
+                val err = store.transferToManufacturing(it0.id, n, user)
+                if (err != null) { errMsg = err; toast(err) } else {
                     toast("اتسحب ${it0.name} للتصنيع — نقص من المخزون")
                     onDone(); onClose()
                 }
@@ -205,12 +207,16 @@ private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -
             Column(Modifier.width(dp(660))) {
                 Text("الكمية بتخرج من رصيد المخزون بتكلفتها، وبتتسجل مدخل تصنيع — مش بيعة ومش مصروف، ومابتأثرش على تقرير الأرباح.",
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (errMsg.isNotBlank()) {
+                    Spacer(Modifier.height(dp(8)))
+                    Text(errMsg, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
                 Spacer(Modifier.height(dp(8)))
                 if (pick == null) {
                     BigField(q, { q = it }, "ابحث عن الصنف اللي رايح للتصنيع…", Modifier.fillMaxWidth(), height = 54)
                     Spacer(Modifier.height(dp(8)))
                     found.forEach { it0 ->
-                        CardBox(Modifier.fillMaxWidth().clickable { pick = it0; q = "" }) {
+                        CardBox(Modifier.fillMaxWidth().clickable { pick = it0; q = ""; errMsg = "" }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(it0.name, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
                                 Text(it0.stockText(it0.qty), color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
@@ -223,8 +229,8 @@ private fun TransferToManuDialog(store: Store, onClose: () -> Unit, onDone: () -
                     Text(it0.name + " · المتاح " + it0.stockText(it0.qty), color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body)
                     Spacer(Modifier.height(dp(8)))
                     Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
-                        BigField(qty, { v -> qty = v.filter { c -> c.isDigit() }.take(7) }, "الكمية الرايحة للتصنيع", Modifier.width(dp(320)), height = 54, keyboardNumbers = true)
-                        GhostBtn("صنف تاني", { pick = null; qty = "" }, Modifier.width(dp(150)), height = 54)
+                        BigField(qty, { v -> qty = v.filter { c -> c.isDigit() }.take(7); errMsg = "" }, "الكمية الرايحة للتصنيع", Modifier.width(dp(320)), height = 54, keyboardNumbers = true)
+                        GhostBtn("صنف تاني", { pick = null; qty = ""; errMsg = "" }, Modifier.width(dp(150)), height = 54)
                     }
                 }
             }

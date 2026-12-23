@@ -57,16 +57,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var bulkAdd by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<Item?>(null) }
     var moving by remember { mutableStateOf<Item?>(null) }
-    var moreFor by remember { mutableStateOf<Item?>(null) }
     var receiving by remember { mutableStateOf(false) }
-    var wasting by remember { mutableStateOf<Item?>(null) }
-    var layersFor by remember { mutableStateOf<Item?>(null) }
     var matrixFor by remember { mutableStateOf<Item?>(null) }
     var rollsFor by remember { mutableStateOf<Item?>(null) }
     var goldFor by remember { mutableStateOf<Item?>(null) }
     var specsFor by remember { mutableStateOf<Item?>(null) }
     var scrapBuy by remember { mutableStateOf(false) }
-    var recipeFor by remember { mutableStateOf<Item?>(null) }
     var sizesFor by remember { mutableStateOf<Item?>(null) }   // مقاسات المشروب (مطاعم وكافيهات)
     var stationFor by remember { mutableStateOf<Item?>(null) } // محطة الصنف: مطبخ / بار (شاشة المطبخ)
     var draftApprove by remember { mutableStateOf<NewItemDraft?>(null) }
@@ -356,26 +352,14 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ
                             if (adj && restaurant) { GhostBtn(if (item.station == "bar") "بار" else "مطبخ", { stationFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
                             if (adj && sizesRowAllowed) { GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
-                            if (adj && store.showsWarehouse && item.wqty > 0) GhostBtn("نقل", { moving = item }, Modifier.width(dp(56)), height = 40)
+                            if (adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(56)), height = 40)
                             if (adj) GhostBtn("+", { quickAdd = item }, Modifier.width(dp(48)), height = 40)
-                            // «هالك» و«طبقات» مايتشالوش من الشاشة الضيقة — بيتلموا في قايمة ⋮
-                            if (adj) Box(
-                                Modifier.width(dp(40)).height(dp(40)).clip(RoundedCornerShape(dp(14))).background(Pal.white)
-                                    .border(BorderStroke(dp(1.5f), Pal.hair), RoundedCornerShape(dp(14)))
-                                    .clickable { moreFor = item },
-                                contentAlignment = Alignment.Center
-                            ) { Text("⋮", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body) }
                         } else {
-                        if (store.showsWarehouse) {
-                            if (item.wqty > 0 && adj) GhostBtn("نقل", { moving = item }, Modifier.width(dp(64)), height = 40) else Spacer(Modifier.width(dp(64)))
-                            Spacer(Modifier.width(dp(8)))
-                        }
-                        if (adj && store.db.settings.looseItems && item.qty > 0) { GhostBtn("هالك", { wasting = item }, Modifier.width(dp(76)), height = 40); Spacer(Modifier.width(dp(8))) }
                         if (adj) {
+                            GhostBtn("نقل", { moving = item }, Modifier.width(dp(84)), height = 40)
+                            Spacer(Modifier.width(dp(8)))
                             GhostBtn("+", { quickAdd = item },
                                 Modifier.width(dp(56)), height = 40)
-                            Spacer(Modifier.width(dp(8)))
-                            GhostBtn("طبقات", { layersFor = item }, Modifier.width(dp(84)), height = 40)
                             Spacer(Modifier.width(dp(8)))
                             // المقاسات والألوان للنشاط اللي بيلبس/بيقاس بس — مش لكل محل
                             if (sizesRowAllowed) GhostBtn("مقاسات", { matrixFor = item }, Modifier.width(dp(84)), height = 40)
@@ -410,8 +394,6 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                                 Spacer(Modifier.width(dp(8)))
                             }
                         }
-                        GhostBtn("وصفة", { recipeFor = item }, Modifier.width(dp(84)), height = 40)
-                        Spacer(Modifier.width(dp(8)))
                         if (restaurant) {
                             GhostBtn(if (item.sizes.isEmpty()) "مقاسات" else "مقاسات (" + item.sizes.size + ")", { sizesFor = item }, Modifier.width(dp(96)), height = 40)
                             Spacer(Modifier.width(dp(8)))
@@ -431,43 +413,22 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     if (bulkAdd) BulkItemsDialog(store, { bulkAdd = false }, toast)
 
     if (creating) {
-        ItemDialog(store, null, onClose = { creating = false }, toast = toast, onOpenExisting = { creating = false; editing = it }, onAddStock = { creating = false; quickAdd = it })
+        ItemDialog(store, null, onClose = { creating = false }, toast = toast, onOpenExisting = { creating = false; editing = it }, onAddStock = { creating = false; quickAdd = it }, by = user)
     }
     editing?.let { item ->
         ItemDialog(store, item, onClose = { editing = null }, toast = toast, onOpenExisting = { editing = it }, canPrice = user?.allows("prices") != false, canDelete = user?.allows("item.delete") != false, by = user)
     }
-    wasting?.let { item -> WasteDialog(store, user, item, onClose = { wasting = null }, toast = toast) }
-    layersFor?.let { item -> LayersDialog(store, user, item, onClose = { layersFor = null }, toast = toast) }
     matrixFor?.let { item -> MatrixDialog(store, item, onClose = { matrixFor = null }, toast = toast) }
     rollsFor?.let { item -> RollsDialog(store, item, user, onClose = { rollsFor = null }, toast = toast) }
     goldFor?.let { item -> GoldDialog(store, item, onClose = { goldFor = null }, toast = toast) }
     specsFor?.let { item -> SpecsDialog(store, item, user, onClose = { specsFor = null }, toast = toast) }
     if (scrapBuy) ScrapBuyDialog(store, user, onClose = { scrapBuy = false }, toast = toast)
-    recipeFor?.let { item -> RecipeDialog(store, item, onClose = { recipeFor = null }, toast = toast) }
     sizesFor?.let { item -> SizesDialog(store, item, onClose = { sizesFor = null }, toast = toast) }
     stationFor?.let { item -> StationDialog(store, item, onClose = { stationFor = null }, toast = toast) }
     draftApprove?.let { x ->
         ItemDialog(store, null, onClose = { draftApprove = null }, toast = toast,
             prefill = Item(id = "", name = x.name, barcode = x.barcode),
             onCreated = { store.markNewItemDraft(x.uuid, "approved", user, it.id) })
-    }
-    // قايمة ⋮ على الشاشة الضيقة: «هالك» و«طبقات» و«نقل» — مفيش زرار بيختفي عشان المقاس
-    moreFor?.let { item ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { moreFor = null },
-            confirmButton = {},
-            dismissButton = { Text("إلغاء", color = Pal.ink2, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.clickable { moreFor = null }.padding(dp(8))) },
-            title = { Text(item.name, color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1) },
-            text = {
-                Column {
-                    narrowMoreActions(item.qty, item.loose, store.showsWarehouse && item.wqty > 0).forEach { act ->
-                        GhostBtn(act, {
-                            moreFor = null
-                            when (act) { "هالك" -> wasting = item; "طبقات" -> layersFor = item; "نقل" -> moving = item }
-                        }, Modifier.fillMaxWidth().padding(bottom = dp(8)), height = 46)
-                    }
-                }
-            })
     }
     moving?.let { item -> MoveDialog(store, user, item, onClose = { moving = null }, toast = toast) }
     quickAdd?.let { item ->
@@ -870,6 +831,10 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
     var more by remember { mutableStateOf(false) }
     var unitType by remember { mutableStateOf(item?.unitType ?: "piece") }
     var wastePct by remember { mutableStateOf(item?.wastePct?.takeIf { it > 0 }?.toString() ?: "") }
+    // «هالك» وقت الإضافة: الكمية اللي هتدخل بتتسجل هالك باسم اللي أضاف، والصنف بيبدأ من غير رصيد
+    var wasteOn by remember { mutableStateOf(false) }
+    // وزن التارة (العلبة الفارغة) بالجرام — بيتخصم من الوزن عند البيع بالكيلو
+    var tare by remember { mutableStateOf(item?.tareG?.takeIf { it > 0 }?.let { if (it == Math.floor(it)) it.toInt().toString() else it.toString() } ?: "") }
     // حقول الصنف بتيجي من مخطط النشاط (biz-schema.json) — مفيش قايمة عامة في الكود:
     // الموبايلات مالهاش مقاسات هدوم، والمطعم مالهوش «يركب على موديلات»، والهدوم مالهاش إضافات كافيه.
     val packsAllowed = BusinessTypes.hasField(store.db.settings, "packs")
@@ -1026,7 +991,14 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     val byName = store.db.items.firstOrNull { !it.archived && it.id != item?.id && pos.data.norm(it.name) == nn }
                     if (byName != null && !dupOk) { dup = byName; dupByCode = false; return@TextButton }
                 }
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyFinal), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn, serialOnSale = serialOn)).also { saveCells(it.id) }.also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyFinal), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn, serialOnSale = serialOn)).also { created ->
+                        val tv = tare.replace(",", ".").toDoubleOrNull() ?: 0.0
+                        if (tv > 0) store.upsertItem(created.copy(tareG = tv))
+                        if (wasteOn && qtyFinal > 0) {
+                            val live = store.db.items.firstOrNull { x -> x.id == created.id } ?: created
+                            store.recordWaste(live, qtyFinal, "هالك عند الإضافة", by)
+                        }
+                    }.also { saveCells(it.id) }.also(onCreated)
                     toast(store.lastWriteError() ?: ("اتضاف: $name"))
                     name = ""; sale = ""; buy = ""; qty = "0"; barcode = ""; packBarcode = ""; perPack = ""; packPrice = ""
                 }) { Text("حفظ وإضافة تاني", fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.ink) }
@@ -1063,7 +1035,14 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                     unitType = item.unitType; return@TextButton
                 }
                 if (item == null) {
-                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyFinal), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn, serialOnSale = serialOn)).also { saveCells(it.id) }.also(onCreated)
+                    finish(store.addItem(name, group.trim().ifBlank { "أخرى" }, s, b, buyDate, (if (noStockOn) 0 else qtyFinal), (if (noStockOn) 0 else (lowIn(lowAt, isLoose) ?: 2)), barcode, ppIn(isLoose || !packOn, perPack), (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0), if (packOn && !isLoose) packBarcode.trim() else "", noStockOn, serialOnSale = serialOn)).also { created ->
+                        val tv = tare.replace(",", ".").toDoubleOrNull() ?: 0.0
+                        if (tv > 0) store.upsertItem(created.copy(tareG = tv))
+                        if (wasteOn && qtyFinal > 0) {
+                            val live = store.db.items.firstOrNull { x -> x.id == created.id } ?: created
+                            store.recordWaste(live, qtyFinal, "هالك عند الإضافة", by)
+                        }
+                    }.also { saveCells(it.id) }.also(onCreated)
                     store.lastWriteError()?.let { toast(it); return@TextButton }
                     toast("اتضاف: $name")
                 } else {
@@ -1072,7 +1051,7 @@ fun ItemDialog(store: Store, item: Item?, onClose: () -> Unit, toast: (String) -
                         perPack = ppIn(isLoose || !packOn, perPack), packPrice = (if (packOn && !isLoose) packPrice.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0),
                         unitType = if (pieceOnly) "piece" else if (looseOn) unitType else item.unitType, wastePct = if (isLoose) wastePct.replace(",", ".").toDoubleOrNull() ?: 0.0 else 0.0,
                         needsCompletion = if (s > 0) false else item.needsCompletion,
-models = item.models, wholePrice = item.wholePrice, warrantyMonths = item.warrantyMonths, serialOnSale = serialOn))
+models = item.models, wholePrice = item.wholePrice, warrantyMonths = item.warrantyMonths, serialOnSale = serialOn, tareG = (tare.replace(",", ".").toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)))
                     saveCells(item.id)
                     toast(store.lastWriteError() ?: ("اتحفظ: $name"))
                 }
@@ -1276,6 +1255,21 @@ models = item.models, wholePrice = item.wholePrice, warrantyMonths = item.warran
                         }
                     }
                 }
+                if (item == null) {
+                    Spacer(Modifier.height(dp(16)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = wasteOn
+    , onCheckedChange = { wasteOn = it }, modifier = Modifier.graphicsLayer(scaleX = 1.3f, scaleY = 1.3f))
+                        Column {
+                            Text("هالك — بضاعة تالفة", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                            Text("الكمية اللي هتدخل هتتسجل هالك باسمك في سجل الهالك، والصنف هيبدأ من غير رصيد.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(dp(16)))
+                lbl("وزن التارة (جرام)")
+                BigField(tare, { v -> tare = v.filter { c -> c.isDigit() || c == '.' }.take(6) }, "0", Modifier.width(dp(240)), height = 54, keyboardNumbers = true)
+                Text("وزن العلبة الفارغة اللي بيتخصم من الوزن عند البيع بالكيلو.", color = Pal.ink2, fontSize = fs(13), fontFamily = Body)
                 // الخانة اللي شاشة البيع بتقراها: صنف عليه العلامة دي مايتباعش من غير سيريال
                 if (BusinessTypes.hasField(store.db.settings, "serials")) {
                     Spacer(Modifier.height(dp(16)))

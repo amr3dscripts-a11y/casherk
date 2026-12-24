@@ -6385,6 +6385,20 @@ class Store(val dir: File = dataDir()) {
         return null
     }
 
+    /** رصيد مكوّنات الخلطة: كل مكوّن لازم يكفي وزنه، وإلا رسالة واضحة ومفيش بيع */
+    fun mixStockProblem(lines: List<SaleLine>): String? {
+        if (!pos.data.BizSchema.stockOn(db.settings)) return null
+        val need = LinkedHashMap<String, Int>()
+        lines.forEach { l -> l.mix.forEach { p -> need[p.itemId] = (need[p.itemId] ?: 0) + p.qty } }
+        need.forEach { (id, n) ->
+            val it0 = db.items.firstOrNull { it.id == id } ?: return@forEach
+            if (it0.noStock || it0.tillCreated) return@forEach
+            val have = available(id)
+            if (n > have) return "مكوّن «" + it0.name + "» رصيده مش كفاية: مطلوب " + fmtQ(n, it0.scale) + " والمتاح " + fmtQ(have, it0.scale)
+        }
+        return null
+    }
+
     fun stockSaleProblem(lines: List<SaleLine>): String? {
         // نشاط مالوش مخزون (الذهب): مفيش فحص رصيد أصلًا — مش فحص بيرجع صفر
         if (!pos.data.BizSchema.stockOn(db.settings)) return null
@@ -6416,6 +6430,7 @@ class Store(val dir: File = dataDir()) {
         // قاعدة أمر: مفيش بيع بمخزون سالب. الاستثناء بكود مدير وسبب مكتوب، وبيتسجل على الفاتورة.
         if (minCutProblem(lines) != null) return 0
         if (!stockAlreadyOut && (stockOverrideBy.isBlank() || stockOverrideReason.trim().length < 4)) {
+            if (mixStockProblem(lines) != null) return 0
             if (stockSaleProblem(lines) != null) return 0
         }
         // بوابة السن في الفيب: مفيش بيع من غير تأكيد إن العميل ١٨ سنة أو أكتر، ومفيش استثناء
@@ -6460,7 +6475,13 @@ class Store(val dir: File = dataDir()) {
             invoiceId = id
             // تكلفة FIFO: خصم من طبقات المحل الأقدم تاريخًا، ومتوسط التكلفة الفعلي بيتسجل على السطر (ثابت بعد كده)
             // الهالك التلقائي (wastePct) بيتخصم من الطبقات هو كمان بتكلفته الفعلية، عشان الطبقات تفضل = الرصيد
-            val pcs0 = if (stockAlreadyOut) emptyMap<String, Int>() else lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+            // سطر الخلطة مالوش صنف: الرصيد بيتخصم من مكوّناته بوزن كل واحد
+            val pcs0 = if (stockAlreadyOut) emptyMap<String, Int>() else {
+                val m = HashMap<String, Int>()
+                lines.filter { it.mix.isEmpty() }.forEach { l -> m[l.itemId] = (m[l.itemId] ?: 0) + l.pieces }
+                lines.forEach { l -> l.mix.forEach { p -> m[p.itemId] = (m[p.itemId] ?: 0) + p.qty } }
+                m
+            }
             var layers = d.layers
             val fifoCost = HashMap<String, Double>()
             val wasteQty = HashMap<String, Int>()
@@ -6477,7 +6498,16 @@ class Store(val dir: File = dataDir()) {
                 }
             }
             val lines = lines.map { l ->
-                if (stockAlreadyOut) l.copy(cost = (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0))
+                if (l.mix.isNotEmpty()) {
+                    // تكلفة الوحدة الصغرى لسطر الخلطة = مجموع تكلفة المكوّنات ÷ وزن السطر
+                    val partsCost = l.mix.sumOf { p ->
+                        val c = if (stockAlreadyOut) (d.items.firstOrNull { it.id == p.itemId }?.buyPrice ?: 0.0) else (fifoCost[p.itemId] ?: 0.0)
+                        c * p.qty / p.scale.coerceAtLeast(1)
+                    }
+                    val units = l.qty.toDouble() / l.scale.coerceAtLeast(1)
+                    l.copy(cost = if (units > 0) Math.round(partsCost / units * 100.0) / 100.0 else 0.0)
+                }
+                else if (stockAlreadyOut) l.copy(cost = (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0))
                 else l.copy(cost = fifoCost[l.itemId] ?: (d.items.firstOrNull { it.id == l.itemId }?.buyPrice ?: 0.0))
             }
             val gross = lines.sumOf { it.total }
@@ -6491,7 +6521,11 @@ class Store(val dir: File = dataDir()) {
             val credit = mEff == Pay.CREDIT
             val cust = if (customerId.isNotBlank()) d.customers.firstOrNull { it.id == customerId } else null
             val comm = if (sp.isNotEmpty()) sp.sumOf { it.commission } else if (Pay.isCash(method) || credit) 0.0 else Math.round(commission.coerceAtLeast(0.0) * 100.0) / 100.0
-            val pcs = lines.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf { it.pieces } }
+            // نفس قاعدة pcs0: مكوّنات الخلطة بتتخصم بوزنها من رصيدها هي، وسطر الخلطة نفسه مالوش صنف
+            val pcs = HashMap<String, Int>().also { m ->
+                lines.filter { it.mix.isEmpty() }.forEach { l -> m[l.itemId] = (m[l.itemId] ?: 0) + l.pieces }
+                lines.forEach { l -> l.mix.forEach { p -> m[p.itemId] = (m[p.itemId] ?: 0) + p.qty } }
+            }
             val autoW = ArrayList<Waste>()
             val items = if (stockAlreadyOut) d.items else d.items.map { item ->
                 val n = pcs[item.id]

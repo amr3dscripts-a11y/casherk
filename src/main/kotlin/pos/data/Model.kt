@@ -146,6 +146,15 @@ data class Item(
 @Serializable
 data class SizePrice(val name: String = "", val price: Double = 0.0)
 
+/** مكوّن في سطر خلطة: كمية من صنف بوزنه، وبسعره هو — السطر بيتباع بسعر محسوب من المكوّنين */
+@Serializable
+data class MixPart(
+    val itemId: String, val name: String, val qty: Int, val scale: Int = 1000,
+    val unitWord: String = "", val price: Double = 0.0
+) {
+    val total: Double get() = Math.round(price * qty / scale.coerceAtLeast(1) * 100.0) / 100.0
+}
+
 @Serializable
 data class SaleLine(
     val itemId: String,
@@ -167,7 +176,9 @@ data class SaleLine(
     val discount: Double = 0.0,            // خصم على السطر نفسه (بالجنيه): بيتشال قبل خصم العرض — الترتيب المعتمد
     val priceBefore: Double = 0.0,         // سعر القايمة وقت البيع قبل العرض/سعر الفئة — صفر = مفيش «قبل»
     // محطة التحضير وقت ما السطر راح للمطبخ (snapshot): تغيير محطة الصنف بعد كده بيأثر على التكتات الجديدة بس
-    val station: String = ""
+    val station: String = "",
+    // سطر خلطة: المكوّنين ووزن كل واحد — الرصيد بيتخصم من كل مكوّن بوزنه، والسطر نفسه مالوش صنف
+    val mix: List<MixPart> = emptyList()
 ) {
     val pieces: Int get() = qty * unit
     val isPack: Boolean get() = unit > 1

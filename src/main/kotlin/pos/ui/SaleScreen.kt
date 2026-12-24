@@ -100,6 +100,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var showLow by remember { mutableStateOf(false) }
     var showShortcuts by remember { mutableStateOf(false) }
     var showDiscount by remember { mutableStateOf(false) }
+    var mixOpen by remember { mutableStateOf(false) }
     var discountOff by remember { mutableStateOf(false) }   // المدير شال الخصم من الفاتورة دي
     // الإضافة السريعة: باركود مجهول → مربع تلات خانات تحت السلة (وحوار فوق شريط الدفع لو اللوحة مضغوطة)
     var qaOpen by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     var kbCols by remember { mutableStateOf(2) }
     // خانة الباركود/البحث تفضل متركّزة طول ما مفيش نافذة مفتوحة، فالسكانر يكتب فيها على طول بعد أي زرار
     val dialogOpen = showPay || showReturn || showInquiry || showHeld || looseFor != null || confirmClear || receiving ||
-        showShortcuts || showDiscount || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen || discAsk != null || discLineKey != null
+        showShortcuts || showDiscount || mixOpen || modsFor != null || zeroPriceFor != null || variantFor != null || showLow || qaOpen || discAsk != null || discLineKey != null
     LaunchedEffect(dialogOpen) {
         while (!dialogOpen) {
             // ماينفعش نسحب التركيز لو فيه خانة كتابة تانية شايلة الفوكس (نافذة فيها حقل، أو أي حقل في الشاشة)
@@ -963,6 +964,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     if (store.canDiscount(user)) KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    KeyBtn("خلطة", "", { mixOpen = true }, Modifier.weight(1f), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("مسح", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
@@ -1324,6 +1326,12 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     if (showShortcuts) ShortcutsDialog(onDismiss = { showShortcuts = false })
 
     if (showPrinter) PrinterDialog(store) { showPrinter = false }
+
+    if (mixOpen) MixDialog(store, onClose = { mixOpen = false }, onAdd = { line ->
+        cart.add(line)
+        mixOpen = false
+        toast("اتضافت الخلطة — " + line.name)
+    })
 
     if (showDiscount) {
         val linesNow = cart.toList()
@@ -3089,6 +3097,120 @@ private fun PriceChangeCard(lines: List<String>, onDismiss: () -> Unit) {
                 }
             }
             GhostBtn("تمام", { onDismiss() }, Modifier.width(dp(80)), height = 38)
+        }
+    }
+}
+
+
+/**
+ * الخلطة: مكوّنين من السوبر ماركت، الوزن الكلي، والنسبة (أزرار جاهزة أو كتابة).
+ * سطر واحد في الفاتورة، سعره محسوب من وزن كل مكوّن × سعره، والرصيد بيتخصم من كل مكوّن بوزنه.
+ * النسبة بتتغير لكل عميل — مفيش وصفة محفوظة ولا صنف خلطة.
+ */
+@Composable
+private fun MixDialog(store: Store, onClose: () -> Unit, onAdd: (SaleLine) -> Unit) {
+    var qA by remember { mutableStateOf("") }
+    var qB by remember { mutableStateOf("") }
+    var a by remember { mutableStateOf<Item?>(null) }
+    var b by remember { mutableStateOf<Item?>(null) }
+    var totalKg by remember { mutableStateOf("") }
+    var tareG by remember { mutableStateOf("") }
+    var pctA by remember { mutableStateOf(50) }
+    var pctTxt by remember { mutableStateOf("50") }
+    var err by remember { mutableStateOf("") }
+    fun find(q: String) = if (q.isBlank()) emptyList() else store.liveItems
+        .filter { it.scale > 1 && (it.name.contains(q.trim()) || it.code.contains(q.trim()) || it.barcode == q.trim()) }
+        .take(6)
+    val a0 = a; val b0 = b
+    val totalG = Math.round((totalKg.toDoubleOrNull() ?: 0.0) * 1000.0).toInt() - (tareG.toIntOrNull() ?: 0)
+    val wA = Math.round(totalG * pctA / 100.0).toInt()
+    val wB = totalG - wA
+    val pricePerKg = if (a0 != null && b0 != null && totalG > 0)
+        Math.round((a0.salePrice * wA / a0.scale + b0.salePrice * wB / b0.scale) / (totalG / 1000.0) * 100.0) / 100.0
+    else 0.0
+    WideAlertDialog(
+        width = 760,
+        onDismissRequest = onClose,
+        containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                err = when {
+                    a0 == null || b0 == null -> "اختار المكوّنين الأول"
+                    totalG <= 0 -> "اكتب الوزن الكلي (أكبر من التارة)"
+                    pctA < 0 || pctA > 100 -> "النسبة من ٠ لـ١٠٠"
+                    wA > store.available(a0.id) -> "رصيد «${a0.name}» مش كفاية: محتاج ${fmtQ(wA, a0.scale)} والمتاح ${fmtQ(store.available(a0.id), a0.scale)}"
+                    wB > store.available(b0.id) -> "رصيد «${b0.name}» مش كفاية: محتاج ${fmtQ(wB, b0.scale)} والمتاح ${fmtQ(store.available(b0.id), b0.scale)}"
+                    pricePerKg <= 0.0 -> "سعر المكوّنين مش محدد"
+                    else -> ""
+                }
+                if (err.isBlank()) {
+                    val nm = "خلطة " + a0!!.name + " + " + b0!!.name + " (" + pctA + "/" + (100 - pctA) + ")"
+                    onAdd(
+                        SaleLine(
+                            itemId = "mix:" + System.nanoTime(), name = nm, price = pricePerKg, qty = totalG,
+                            unit = 1, scale = 1000, unitWord = "كيلو",
+                            mix = listOf(
+                                MixPart(a0.id, a0.name, wA, a0.scale, a0.unitWord, a0.salePrice),
+                                MixPart(b0.id, b0.name, wB, b0.scale, b0.unitWord, b0.salePrice)
+                            )
+                        )
+                    )
+                }
+            }) { Text("ضيف للفاتورة", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", color = Pal.ink, fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("خلطة", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(700))) {
+                Text("اختار المكوّنين، اكتب الوزن الكلي، وحدّد النسبة. سطر واحد في الفاتورة، والرصيد بيتخصم من كل مكوّن بوزنه.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (err.isNotBlank()) { Spacer(Modifier.height(dp(6))); Text(err, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
+                Spacer(Modifier.height(dp(8)))
+                // المكوّن الأول
+                MixPick("المكوّن الأول", qA, { qA = it; err = "" }, a0, { a = it }, { a = null }, find(qA))
+                Spacer(Modifier.height(dp(8)))
+                MixPick("المكوّن التاني", qB, { qB = it; err = "" }, b0, { b = it }, { b = null }, find(qB))
+                Spacer(Modifier.height(dp(10)))
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    BigField(totalKg, { v -> totalKg = v.filter { c -> c.isDigit() || c == '.' }; err = "" }, "الوزن الكلي (كجم)", Modifier.width(dp(230)), height = 54, keyboardNumbers = true)
+                    BigField(tareG, { v -> tareG = v.filter { c -> c.isDigit() }.take(5); err = "" }, "التارة (جم)", Modifier.width(dp(170)), height = 54, keyboardNumbers = true)
+                }
+                Spacer(Modifier.height(dp(10)))
+                Text("النسبة", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(50, 70, 30, 60, 100).forEach { p ->
+                        Chip("$p/${100 - p}", pctA == p, { pctA = p; pctTxt = "$p" })
+                    }
+                    BigField(pctTxt, { v -> val t = v.filter { c -> c.isDigit() }.take(3); pctTxt = t; pctA = (t.toIntOrNull() ?: 0).coerceIn(0, 100); err = "" }, "% للأول", Modifier.width(dp(140)), height = 50, keyboardNumbers = true)
+                }
+                Spacer(Modifier.height(dp(10)))
+                if (a0 != null && b0 != null && totalG > 0) {
+                    Text("وزن أول ${fmtQ(wA, a0.scale)} " + a0.unitWord + " · وزن تاني ${fmtQ(wB, b0.scale)} " + b0.unitWord,
+                        color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                    Text("سعر الكيلو ${money(pricePerKg)} ج.م · إجمالي السطر ${money(pricePerKg * totalG / 1000.0)} ج.م",
+                        color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun MixPick(label: String, q: String, onQ: (String) -> Unit, picked: Item?, onPick: (Item) -> Unit, onClear: () -> Unit, found: List<Item>) {
+    Column(Modifier.fillMaxWidth()) {
+        if (picked == null) {
+            BigField(q, onQ, "$label — ابحث بالاسم أو الكود", Modifier.fillMaxWidth(), height = 50)
+            found.forEach { it0 ->
+                Row(Modifier.fillMaxWidth().clickable { onPick(it0) }.padding(vertical = dp(6)), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it0.name, color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                    Text(it0.stockText(it0.qty) + " · " + money(it0.salePrice) + " ج.م/" + it0.unitWord, color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(picked.name + " · " + money(picked.salePrice) + " ج.م/" + picked.unitWord, color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                GhostBtn("تغيير", onClear, Modifier.width(dp(110)), height = 44)
+            }
         }
     }
 }

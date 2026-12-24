@@ -1466,7 +1466,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 toast("اختار العميل اللي هيتسجل باسمه الرصيد، أو خلّي الباقي معلّق على المحل.")
                 return@PayDialog
             }
-            val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
+            // سطر الخلطة معرّفه mix:… ومفيش له صنف/رصيد — التحقق من رصيد المكوّنات بيحصل جوه store.sell
+            val over = cart.firstOrNull { it.mix == null && stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
                 toast("⚠️ المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
@@ -1529,7 +1530,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                 }
             )
         }, onSplit = { parts, owedS, offer, customerId, overrideBy, dv ->
-            val over = cart.firstOrNull { stockOf(it.itemId) < inCart(it.itemId) }
+            // سطر الخلطة معرّفه mix:… ومفيش له صنف/رصيد — التحقق من رصيد المكوّنات بيحصل جوه store.sell
+            val over = cart.firstOrNull { it.mix == null && stockOf(it.itemId) < inCart(it.itemId) }
             if (over != null) {
                 showPay = false
                 toast("⚠️ المتاح من «${over.name}» ${(itemOf(over.itemId)?.stockText(stockOf(over.itemId).coerceAtLeast(0))) ?: ""} بس، عدّل الكمية")
@@ -3120,6 +3122,7 @@ private fun MixDialog(store: Store, onClose: () -> Unit, onAdd: (SaleLine) -> Un
     var pctA by remember { mutableStateOf(50) }
     var pctTxt by remember { mutableStateOf("50") }
     var err by remember { mutableStateOf("") }
+    var confirmBig by remember { mutableStateOf(false) }
     fun find(q: String) = if (q.isBlank()) emptyList() else store.liveItems
         .filter { it.scale > 1 && (it.name.contains(q.trim()) || it.code.contains(q.trim()) || it.barcode == q.trim()) }
         .take(6)
@@ -3130,12 +3133,23 @@ private fun MixDialog(store: Store, onClose: () -> Unit, onAdd: (SaleLine) -> Un
     val pricePerKg = if (a0 != null && b0 != null && totalG > 0)
         Math.round((a0.salePrice * wA / a0.scale + b0.salePrice * wB / b0.scale) / (totalG / 1000.0) * 100.0) / 100.0
     else 0.0
+    // التحقق جوه الديالوج: الرصيد بيتقارن أول ما الوزن/النسبة يتغيروا، مش عند الحفظ بس
+    val availA = a0?.let { store.available(it.id) } ?: 0
+    val availB = b0?.let { store.available(it.id) } ?: 0
+    val shortMsg = when {
+        a0 != null && b0 != null && totalG > 0 && wA > availA -> "رصيد «${a0.name}» ${fmtQ(availA, a0.scale)} — المطلوب ${fmtQ(wA, a0.scale)}"
+        a0 != null && b0 != null && totalG > 0 && wB > availB -> "رصيد «${b0.name}» ${fmtQ(availB, b0.scale)} — المطلوب ${fmtQ(wB, b0.scale)}"
+        else -> ""
+    }
+    val blocked = shortMsg.isNotBlank()
+    val bigKg = totalG > 100000
     WideAlertDialog(
         width = 760,
         onDismissRequest = onClose,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = !blocked, onClick = confirm@{
+                if (bigKg && !confirmBig) { confirmBig = true; return@confirm }
                 err = when {
                     a0 == null || b0 == null -> "اختار المكوّنين الأول"
                     totalG <= 0 -> "اكتب الوزن الكلي (أكبر من التارة)"
@@ -3174,7 +3188,7 @@ private fun MixDialog(store: Store, onClose: () -> Unit, onAdd: (SaleLine) -> Un
                 MixPick("المكوّن التاني", qB, { qB = it; err = "" }, b0, { b = it }, { b = null }, find(qB))
                 Spacer(Modifier.height(dp(10)))
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
-                    BigField(totalKg, { v -> totalKg = v.filter { c -> c.isDigit() || c == '.' }; err = "" }, "الوزن الكلي (كجم)", Modifier.width(dp(230)), height = 54, keyboardNumbers = true)
+                    BigField(totalKg, { v -> totalKg = v.filter { c -> c.isDigit() || c == '.' }; err = ""; confirmBig = false }, "الوزن الكلي (كجم)", Modifier.width(dp(230)), height = 54, keyboardNumbers = true)
                     BigField(tareG, { v -> tareG = v.filter { c -> c.isDigit() }.take(5); err = "" }, "التارة (جم)", Modifier.width(dp(170)), height = 54, keyboardNumbers = true)
                 }
                 Spacer(Modifier.height(dp(10)))
@@ -3189,8 +3203,14 @@ private fun MixDialog(store: Store, onClose: () -> Unit, onAdd: (SaleLine) -> Un
                 if (a0 != null && b0 != null && totalG > 0) {
                     Text("وزن أول ${fmtQ(wA, a0.scale)} " + a0.unitWord + " · وزن تاني ${fmtQ(wB, b0.scale)} " + b0.unitWord,
                         color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
-                    Text("سعر الكيلو ${money(pricePerKg)} ج.م · إجمالي السطر ${money(pricePerKg * totalG / 1000.0)} ج.م",
-                        color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (blocked) {
+                        Text(shortMsg, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        Text("الرصيد مش كفاية — قلّل الوزن أو غيّر النسبة", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                    } else {
+                        Text("سعر الكيلو ${money(pricePerKg)} ج.م · إجمالي السطر ${money(pricePerKg * totalG / 1000.0)} ج.م",
+                            color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                        if (bigKg && !confirmBig) Text("الوزن أكبر من ١٠٠ كجم — اضغط «ضيف للفاتورة» تاني للتأكيد", color = Pal.red, fontSize = fs(15), fontFamily = Body)
+                    }
                 }
             }
         }

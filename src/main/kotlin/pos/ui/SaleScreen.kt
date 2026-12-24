@@ -1564,31 +1564,49 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
         val idx = cart.indexOfFirst { it.lineKey == key }
         if (idx >= 0) {
             val lineNow = cart[idx]
-            val capNow = Math.round(lineNow.price * lineNow.qty / lineNow.scale * 100.0) / 100.0
+            // سقف الخصم = قيمة السطر كاملة (السعر + الإضافات × الكمية / معامل الوحدة)
+            val capNow = Math.round((lineNow.price + lineNow.mods.sumOf { it.price }) * lineNow.qty / lineNow.scale * 100.0) / 100.0
             var txt by remember(key) { mutableStateOf(if (lineNow.discount > 0.004) money(lineNow.discount) else "") }
+            // رسالة رفض واضحة بدل ما الرقم يتقص بصمت
+            var lineErr by remember(key) { mutableStateOf("") }
             WideAlertDialog(
                 onDismissRequest = { discLineKey = null },
                 title = { Text("خصم على السطر", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
                 text = {
                     Text("${lineNow.name} — قيمته ${money(capNow)} ج.م. الخصم بيتشال قبل خصم العرض.", fontSize = fs(17), fontFamily = Body)
                     Spacer(Modifier.height(dp(12)))
-                    BigField(txt, { v -> txt = v.filter { c -> c.isDigit() || c == '.' } }, "مبلغ الخصم بالجنيه", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    BigField(txt, { v -> txt = v.filter { c -> c.isDigit() || c == '.' }; lineErr = "" }, "مبلغ الخصم بالجنيه", Modifier.fillMaxWidth(), height = 58, keyboardNumbers = true)
+                    if (lineErr.isNotEmpty()) {
+                        Spacer(Modifier.height(dp(8)))
+                        Text(lineErr, color = Pal.red, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    }
                 },
                 confirmButton = {
                     TextButton(tip = "طبّق", onClick = {
-                        val v = (txt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, capNow)
-                        if (store.discountNeedsApproval(user, v) && store.approvers(user.id).isNotEmpty()) {
-                            // فوق الحد: لازم موافقة شخص تاني عنده تيك approve.other
-                            discAsk = idx to Math.round(v * 100.0) / 100.0; discAskNote = ""
-                            discLineKey = null
-                        } else {
-                            cart[idx] = lineNow.copy(discount = Math.round(v * 100.0) / 100.0)
-                            // فوق الحد ومفيش حد عنده تيك الموافقة: بينفّذ ويتسجل (K10)
-                            if (store.discountNeedsApproval(user, v)) store.logException(
-                                "discount", user.name, "", lineNow.discount, v,
-                                "فوق حد ${money(user.discountLimit)} ج.م ومفيش شخص عنده تيك الموافقة — نفّذ واتسجل", ""
-                            )
-                            discLineKey = null
+                        val raw = txt.trim().toDoubleOrNull()
+                        when {
+                            raw == null -> lineErr = "اكتب مبلغ الخصم بالأرقام"
+                            raw < 0.0 -> lineErr = "الخصم مابيكونش بالسالب"
+                            raw > capNow + 0.004 -> lineErr = "الخصم أكبر من قيمة السطر (${money(capNow)} ج.م)"
+                            else -> {
+                                val v = Math.round(raw * 100.0) / 100.0
+                                if (store.discountNeedsApproval(user, v) && store.approvers(user.id).isNotEmpty()) {
+                                    // فوق الحد: لازم موافقة شخص تاني عنده تيك approve.other
+                                    discAsk = idx to v; discAskNote = ""
+                                    discLineKey = null
+                                } else {
+                                    cart[idx] = lineNow.copy(discount = v)
+                                    // كل خصم على سطر بيتسجل — مين، السطر، قبل/بعد، والسبب (مش بس اللي فوق الحد)
+                                    store.logException(
+                                        "discount", user.name, "", lineNow.discount, v,
+                                        if (store.discountNeedsApproval(user, v))
+                                            "فوق حد ${money(user.discountLimit)} ج.م ومفيش شخص عنده تيك الموافقة — نفّذ واتسجل"
+                                        else "خصم على سطر",
+                                        lineNow.fullLabel
+                                    )
+                                    discLineKey = null
+                                }
+                            }
                         }
                     }) { Text("طبّق", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body, color = Pal.tealDeep) }
                 },

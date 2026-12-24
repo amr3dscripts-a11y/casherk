@@ -327,16 +327,31 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
         jump = null
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8)), verticalArrangement = Arrangement.spacedBy(dp(8))) {
+    // على ٩٠٠×٦٠٠ (مقاس جهاز عمرو) الرأس وكروت الأرقام كانوا بياكلوا الشاشة، فصفوف الأصناف
+    // كانت بتتقص والشريط السفلي يغطيها. الوضع المضغوط بيقصّر الرأس ويسيب مساحة للسكرول.
+    val diffs = sc.entries.filter { (id, e) -> scope.any { it.id == id } && store.countDiff(e) != 0 }.size
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val compact = maxHeight < dp(600)
+    Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = if (compact) dp(4) else dp(8)), verticalArrangement = Arrangement.spacedBy(if (compact) dp(5) else dp(8))) {
         ScreenHeader("جرد شغّال", (if (sc.place == "wh") "المخزن · " else "المحل · ") + (if (sc.all) "كل الأصناف" else "مجموعة ${sc.group}") + " · بدأه ${sc.byName} ${fmtTime(sc.startedTs)}") {
             GhostBtn("إلغاء الجرد", { cancelAsk = true }, Modifier.width(dp(150)), height = 54, tint = Pal.red)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
-            StatCard("اتعد", "$done من ${scope.size}", "الباقي ${scope.size - done}", Modifier.weight(1f), Pal.tealDeep)
-            val diffs = sc.entries.filter { (id, e) -> scope.any { it.id == id } && store.countDiff(e) != 0 }.size
-            StatCard("فيه فرق", "$diffs", if (diffs == 0) "لحد دلوقتي مفيش" else "هتتراجع قبل التأكيد", Modifier.weight(1f), if (diffs > 0) Pal.red else Pal.ink)
+        if (compact) {
+            // سطر أرقام مضغوط بدل الكروت — نفس المعلومة في ربع المساحة
+            Row(Modifier.fillMaxWidth().padding(horizontal = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+                Text("اتعد $done من ${scope.size}", color = Pal.tealDeep, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Head)
+                Spacer(Modifier.width(dp(16)))
+                Text("الباقي ${scope.size - done}", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.width(dp(16)))
+                Text(if (diffs == 0) "مفيش فروق" else "فيه فرق $diffs", color = if (diffs > 0) Pal.red else Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(12))) {
+                StatCard("اتعد", "$done من ${scope.size}", "الباقي ${scope.size - done}", Modifier.weight(1f), Pal.tealDeep)
+                StatCard("فيه فرق", "$diffs", if (diffs == 0) "لحد دلوقتي مفيش" else "هتتراجع قبل التأكيد", Modifier.weight(1f), if (diffs > 0) Pal.red else Pal.ink)
+            }
         }
-        BigField(q, { q = it }, "ابحث بالاسم، أو اقرا الباركود وهيروح للصنف…", Modifier.fillMaxWidth(), height = 60, onEnter = {
+        BigField(q, { q = it }, "ابحث بالاسم، أو اقرا الباركود وهيروح للصنف…", Modifier.fillMaxWidth(), height = if (compact) 46 else 60, onEnter = {
             val hit = store.findByBarcode(q.trim())?.takeIf { b -> scope.any { it.id == b.id } }
             if (hit != null) { q = ""; jump = hit.id } else if (shown.size == 1) jump = shown[0].id
         })
@@ -372,10 +387,13 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
                 }
             }
         }
+        // الشريط السفلي منفصل بخط عن منطقة الصفوف — مايغطيهاش ولا يتحرك مع السكرول
+        HLine()
         Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
             PrimaryBtn("إنهاء ومراجعة الفروق", { review = true }, Modifier.weight(1f), color = Pal.tealBtn, enabled = done > 0)
             GhostBtn("حفظ وكمّل بعدين", { store.db.stocktake?.let { toast("الجرد محفوظ، ارجع له من تبويب الجرد") } }, Modifier.width(dp(220)))
         }
+    }
     }
 
     if (review) {

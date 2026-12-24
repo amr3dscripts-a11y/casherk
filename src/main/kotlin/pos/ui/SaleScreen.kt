@@ -966,6 +966,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     if (store.canDiscount(user)) KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("مسح", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
+                    KeyBtn("خلطة", "", { mixOpen = true }, Modifier.weight(1f), height = if (veryTight) 32 else if (tight) 38 else 46)
                 }
                 Spacer(Modifier.height(dp(6)))
                 if (!veryTight) Box(Modifier.fillMaxWidth().clickable { showShortcuts = true }, contentAlignment = Alignment.Center) {

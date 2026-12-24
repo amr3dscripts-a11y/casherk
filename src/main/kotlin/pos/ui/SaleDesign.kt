@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import pos.data.Item
+import pos.data.fmtQ
 import pos.data.SaleLine
 import pos.data.money
 import pos.data.plainNum
@@ -347,6 +348,11 @@ fun SaleLineRow(
     offerShare: Double = 0.0           // نصيب السطر من خصم العرض (بالجنيه) — بيتعرض «قبل/بعد» على السطر
 ) {
     val shownTotal = Math.round((line.total - offerShare).coerceAtLeast(0.0) * 100.0) / 100.0
+    // سطر الخلطة اسمه طويل («خلطة بطاطس فحص + عسل فحص (70/30)») وكان بيتقص في السلة —
+    // الكاشير محتاج يعرف هو بيبيع إيه: اسم مختصر + النسبة، وتفصيل المكوّنين في سطر تحته
+    val mixTxt = line.mix?.takeIf { it.isNotEmpty() }?.let { ps -> ps.joinToString(" + ") { it.name.substringBefore(' ') + " " + fmtQ(it.qty, it.scale) } + " " + ps.first().unitWord } ?: ""
+    val mixRatio = if (mixTxt.isNotEmpty()) Regex("\\((\\d+/\\d+)\\)").find(line.name)?.groupValues?.get(1) ?: "" else ""
+    val dispName = if (mixTxt.isNotEmpty()) "خلطة" + (if (mixRatio.isNotEmpty()) " (" + mixRatio + ")" else "") else line.name
     val rowShape = RoundedCornerShape(dp(12))
     Row(
         Modifier.fillMaxWidth()
@@ -358,9 +364,10 @@ fun SaleLineRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                line.name + nameSuffix, color = Pal.ink, fontSize = fs(18),
+                dispName + nameSuffix, color = Pal.ink, fontSize = fs(18),
                 fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
+            if (mixTxt.isNotEmpty()) Text(mixTxt, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (line.specText.isNotBlank()) Text(line.specText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // سطر السعر × الكمية للأصناف اللي بتتجزأ بس (كيلو/لتر/متر) — القطعة بتظهر بإجماليها بس

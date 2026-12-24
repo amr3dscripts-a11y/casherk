@@ -374,6 +374,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     return true
                 }
+                Key.F7 -> { mixOpen = true; return true }
                 Key.F4 -> {
                     // الخصم للمدير بس — أي مسار كيبورد بيطلّع نفس الرسالة
                     if (cart.isNotEmpty()) { if (store.canDiscount(user)) showDiscount = true else toast("الخصم للمدير بس") }
@@ -964,7 +965,6 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                         if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     if (store.canDiscount(user)) KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
-                    KeyBtn("خلطة", "", { mixOpen = true }, Modifier.weight(1f), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("مسح", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
@@ -1009,6 +1009,8 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 }
                             }
                             PaperBtn("الطباعة", toolH, true) { showPrinter = true }
+                            // الخلطة: مكوّنين + وزن + نسبة → سطر واحد بسعر محسوب
+                            PaperBtn("خلطة", toolH, true) { mixOpen = true }
                         }
                     }
                     }

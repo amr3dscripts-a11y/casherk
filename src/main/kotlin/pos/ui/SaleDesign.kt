@@ -371,7 +371,8 @@ fun SaleLineRow(
             if (line.specText.isNotBlank()) Text(line.specText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (modsText.isNotEmpty()) Text(modsText, color = Pal.tealDeep, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // سطر السعر × الكمية للأصناف اللي بتتجزأ بس (كيلو/لتر/متر) — القطعة بتظهر بإجماليها بس
-            if (line.scale > 1) {
+            // سطر الخلطة مستثنى: الكمية والسعر ظاهرين في سطر السلة نفسه، والسطر ده كان بيتقص «...»
+            if (line.scale > 1 && mixTxt.isEmpty()) {
                 Text(
                     "$qtyText × ${money(line.price)} / ${unitWord}" + (if (line.mods.any { it.price > 0 }) " + إضافات" else ""),
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body, maxLines = 1, overflow = TextOverflow.Ellipsis

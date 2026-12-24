@@ -1010,8 +1010,6 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 }
                             }
                             PaperBtn("الطباعة", toolH, true) { showPrinter = true }
-                            // الخلطة: مكوّنين + وزن + نسبة → سطر واحد بسعر محسوب
-                            PaperBtn("خلطة", toolH, true) { mixOpen = true }
                         }
                     }
                     }

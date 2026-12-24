@@ -3872,6 +3872,43 @@ class Store(val dir: File = dataDir()) {
         return writeFailed()
     }
 
+    /** المتبقي من سحب تصنيع بعد كل الإرجاعات اللي اتعملت عليه */
+    fun manuRemaining(t: ManuTransfer): Int = t.qty - db.manuReturns.filter { it.transferId == t.id }.sumOf { it.qty }
+
+    /**
+     * إرجاع من التصنيع للمخزون: بياخد سحب تصنيع موجود بالذات، والكمية بحد أقصى المتبقي منه.
+     * بيرجّع الرصيد للمحل بنفس تكلفة السحب، وبيسجل صف عكس مرتبط بالسحب (السحب الأصلي مايتمسحش).
+     * تكلفة التصنيع في الحساب بتقل بمقدار اللي رجع (Reports.cafeAccount).
+     */
+    fun returnFromManufacturing(transferId: Long, qty: Int, reason: String, by: User?): String? {
+        beginWrite()?.let { return it }
+        if (BusinessTypes.effective(db.settings) != "super") return "الإرجاع من التصنيع للسوبر ماركت بس"
+        if (by == null || !by.allows("manu.pull")) return "الإرجاع من التصنيع محتاج صلاحية السحب من المخزون للتصنيع — المدير يفعّلها من الصلاحيات"
+        val t = db.manuTransfers.firstOrNull { it.id == transferId } ?: return "السحب مش موجود"
+        if (qty <= 0) return "اكتب الكمية"
+        val rem = manuRemaining(t)
+        if (rem <= 0) return "السحب ده رجع كله قبل كده — مفيش متبقي"
+        if (qty > rem) return "الكمية أكبر من المتبقي من السحب (${rem})"
+        if (reason.isBlank()) return "اكتب سبب الإرجاع"
+        val item = db.items.firstOrNull { it.id == t.itemId } ?: return "الصنف مش موجود"
+        val unitCost = if (t.qty > 0) t.cost / t.qty else 0.0
+        val cost = Math.round(unitCost * qty * 100.0) / 100.0
+        mutate { d ->
+            val cur = qtyAt(item, "shop")
+            val nq = cur + qty
+            val rc = fifoReconcile(d.layers, d.nextLayer, item.id, "shop", cur, nq, item.buyPrice)
+            d.copy(
+                items = d.items.map { if (it.id == item.id) withQty(it, "shop", nq) else it },
+                layers = rc.first, nextLayer = rc.second,
+                manuReturns = d.manuReturns + ManuReturn(
+                    id = d.manuReturns.size.toLong() + 1, ts = nowStamp(), date = today(), transferId = t.id,
+                    itemId = item.id, itemName = item.name, qty = qty, scale = item.scale, unitWord = item.unitWord,
+                    cost = cost, byId = by?.id ?: "", byName = by?.name ?: "", reason = reason.trim(), workDay = workDay())
+            )
+        }
+        return writeFailed()
+    }
+
     /** الأصناف اللي بتتباع بالمتر */
     fun meterItems(): List<Item> = liveItems.filter { it.unitType == "m" }.sortedBy { it.name }
     /**
@@ -5901,8 +5938,15 @@ class Store(val dir: File = dataDir()) {
     fun approvers(userId: String): List<User> =
         db.users.filter { it.id != userId && (it.role == "manager" || it.perms.contains("approve.other")) }
 
-    /** الخصم محتاج موافقة شخص تاني؟ (حد صفر = مفيش حد، والسلوك الحالي زي ما هو) */
-    fun discountNeedsApproval(u: User, amount: Double): Boolean = u.discountLimit > 0.004 && amount > u.discountLimit + 0.004
+    /**
+     * الخصم للمدير بس (قرار عمرو ٢٤ ديسمبر): الموظف مالهوش خصم خالص، لا على سطر ولا على فاتورة.
+     * المدير بيخصم لحد قيمة السطر، والحد الرقمي (discountLimit) لو اتحط بيحتاج موافقة شخص تاني فوقه.
+     */
+    fun canDiscount(u: User): Boolean = u.role == "manager"
+
+    /** الخصم محتاج موافقة شخص تاني؟ (الموظف محتاج مدير دايماً، والمدير محتاج موافقة فوق حده لو محدد) */
+    fun discountNeedsApproval(u: User, amount: Double): Boolean =
+        !canDiscount(u) || (u.discountLimit > 0.004 && amount > u.discountLimit + 0.004)
 
     /** سجل المسح/العكس لمصروف، أو السجل كله */
     fun expenseHistory(id: Long = 0): List<ExpenseLog> =

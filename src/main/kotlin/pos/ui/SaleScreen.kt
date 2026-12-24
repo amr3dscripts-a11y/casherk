@@ -373,7 +373,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     return true
                 }
-                Key.F4 -> { if (cart.isNotEmpty()) showDiscount = true; return true }
+                Key.F4 -> {
+                    // الخصم للمدير بس — أي مسار كيبورد بيطلّع نفس الرسالة
+                    if (cart.isNotEmpty()) { if (store.canDiscount(user)) showDiscount = true else toast("الخصم للمدير بس") }
+                    return true
+                }
                 Key.F8 -> { if (cart.isNotEmpty()) confirmClear = true; return true }
                 Key.F9 -> { if (e.isShiftPressed) showInquiry = true; return true }
                 Key.Escape -> {
@@ -884,7 +888,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 unitWord = line.unitWord,
                                 modsText = if (line.mods.isNotEmpty()) line.modsText else "",
                                 offerShare = offerShares[line.lineKey] ?: 0.0,
-                                onDiscount = { discLineKey = line.lineKey }
+                                onDiscount = if (store.canDiscount(user)) ({ discLineKey = line.lineKey }) else null
                             )
                             val it0 = itemOf(line.itemId)
                             if (!line.isPack && it0 != null && it0.hasPack && line.qty >= it0.perPack && it0.packSale * (line.qty / it0.perPack) < line.price * it0.perPack * (line.qty / it0.perPack) - 0.001) {
@@ -958,7 +962,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                     KeyBtn("تعليق", "F3", {
                         if (cart.isNotEmpty()) { holdName = ""; holdOpen = true }
                     }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
-                    KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
+                    if (store.canDiscount(user)) KeyBtn("خصم", "F4", { if (cart.isNotEmpty()) showDiscount = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 32 else if (tight) 38 else 46)
                     KeyBtn("مسح", "F8", { confirmClear = true }, Modifier.weight(1f), enabled = cart.isNotEmpty(), height = if (veryTight) 34 else if (tight) 40 else 50, danger = true)
                 }
                 Spacer(Modifier.height(dp(6)))
@@ -1562,7 +1566,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     // خصم على سطر واحد: بيتشال قبل خصم العرض، ومابيزيدش عن قيمة السطر
     discLineKey?.let { key ->
         val idx = cart.indexOfFirst { it.lineKey == key }
-        if (idx >= 0) {
+        if (!store.canDiscount(user)) {
+            // حتى لو وصل هنا بأي طريقة: مفيش خصم لغير المدير
+            discLineKey = null
+            toast("الخصم للمدير بس")
+        } else if (idx >= 0) {
             val lineNow = cart[idx]
             // سقف الخصم = قيمة السطر كاملة (السعر + الإضافات × الكمية / معامل الوحدة)
             val capNow = Math.round((lineNow.price + lineNow.mods.sumOf { it.price }) * lineNow.qty / lineNow.scale * 100.0) / 100.0
@@ -1588,6 +1596,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             raw == null -> lineErr = "اكتب مبلغ الخصم بالأرقام"
                             raw < 0.0 -> lineErr = "الخصم مابيكونش بالسالب"
                             raw > capNow + 0.004 -> lineErr = "الخصم أكبر من قيمة السطر (${money(capNow)} ج.م)"
+                            !store.canDiscount(user) -> lineErr = "الخصم للمدير بس"
                             else -> {
                                 val v = Math.round(raw * 100.0) / 100.0
                                 if (store.discountNeedsApproval(user, v) && store.approvers(user.id).isNotEmpty()) {

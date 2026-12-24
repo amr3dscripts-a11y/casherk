@@ -41,6 +41,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
     }
     val a = store.cafeAccount(from, to)
     var transferOpen by remember { mutableStateOf(false) }
+    var returnOpen by remember { mutableStateOf(false) }
     var transferTick by remember { mutableStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") transferTick
     fun m(v: Double) = money(v) + " ج.م"
@@ -62,6 +63,8 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
         if (canTransfer) {
             Spacer(Modifier.height(dp(8)))
             PrimaryBtn("اسحب مكونات من المخزون", { transferOpen = true }, Modifier.fillMaxWidth(), height = 52)
+            Spacer(Modifier.height(dp(8)))
+            GhostBtn("إرجاع من التصنيع للمخزون", { returnOpen = true }, Modifier.fillMaxWidth(), height = 52)
         }
         Spacer(Modifier.height(dp(10)))
 
@@ -127,7 +130,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("آخر عمليات السحب للتصنيع", color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.width(dp(12)))
-                    if (user.maySeeManagerFigures) Text("إجمالي ${m(a.transfers)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    if (user.maySeeManagerFigures) Text("إجمالي ${m(a.transfers - a.manuReturns)}", color = Pal.amber, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body)
                 }
                 if (a.transferList.isEmpty()) {
                     Spacer(Modifier.height(dp(4)))
@@ -160,6 +163,7 @@ fun CafeAccountScreen(store: Store, user: pos.data.User, toast: (String) -> Unit
     }
 
     if (transferOpen) TransferToManuDialog(store, user, { transferOpen = false }, { transferTick++ }, toast)
+    if (returnOpen) ReturnFromManuDialog(store, user, { returnOpen = false }, { transferTick++ }, toast)
 }
 
 /** عدد الفواتير بجمع عربي مظبوط: ٢ «فاتورتين»، ٣-١٠ «فواتير»، ١١+ «فاتورة» */
@@ -232,6 +236,75 @@ private fun TransferToManuDialog(store: Store, user: pos.data.User, onClose: () 
                         BigField(qty, { v -> qty = v.filter { c -> c.isDigit() }.take(7); errMsg = "" }, "الكمية الرايحة للتصنيع", Modifier.width(dp(320)), height = 54, keyboardNumbers = true)
                         GhostBtn("صنف تاني", { pick = null; qty = ""; errMsg = "" }, Modifier.width(dp(150)), height = 54)
                     }
+                }
+            }
+        }
+    )
+}
+
+
+/**
+ * إرجاع من التصنيع للمخزون: بتختار سحب تصنيع موجود بالذات، وتكتب الكمية (بحد أقصى المتبقي منه) والسبب.
+ * الرصيد بيرجع للمحل بنفس تكلفة السحب، وتكلفة التصنيع بتقل بمقدار اللي رجع، وبيتسجل صف عكس باسم اللي عمله.
+ */
+@Composable
+private fun ReturnFromManuDialog(store: Store, user: pos.data.User, onClose: () -> Unit, onDone: () -> Unit, toast: (String) -> Unit) {
+    // السحوبات اللي لسه فيها متبقي، الأحدث الأول
+    val rows = store.db.manuTransfers.sortedByDescending { it.id }.map { it to store.manuRemaining(it) }.filter { it.second > 0 }
+    var pick by remember { mutableStateOf<pos.data.ManuTransfer?>(null) }
+    var qty by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var errMsg by remember { mutableStateOf("") }
+    val n = qty.toIntOrNull() ?: 0
+    WideAlertDialog(
+        width = 720,
+        onDismissRequest = onClose,
+        containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
+        confirmButton = {
+            TextButton(onClick = {
+                val t = pick ?: return@TextButton
+                val err = store.returnFromManufacturing(t.id, n, reason, user)
+                if (err != null) { errMsg = err; toast(err) } else {
+                    toast("اترجعت ${t.itemName} للمخزون")
+                    onDone(); onClose()
+                }
+            }) { Text("ارجع للمخزون", color = Pal.tealDeep, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء", color = Pal.ink, fontSize = fs(18), fontFamily = Body) } },
+        title = { Text("إرجاع من التصنيع للمخزون", fontSize = fs(23), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column(Modifier.width(dp(660))) {
+                Text("بترجع كمية من سحب تصنيع موجود بالذات. الرصيد بيرجع للمحل بنفس تكلفة السحب، وتكلفة التصنيع بتقل بمقدار اللي رجع.",
+                    color = Pal.ink2, fontSize = fs(15), fontFamily = Body)
+                if (errMsg.isNotBlank()) {
+                    Spacer(Modifier.height(dp(8)))
+                    Text(errMsg, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                }
+                Spacer(Modifier.height(dp(8)))
+                if (rows.isEmpty()) {
+                    Text("مفيش سحوبات تصنيع فيها متبقي.", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                } else if (pick == null) {
+                    rows.take(12).forEach { (t, rem) ->
+                        CardBox(Modifier.fillMaxWidth().clickable { pick = t; errMsg = "" }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(t.itemName + " · " + fmtQ(rem, t.scale) + (if (t.unitWord.isNotBlank()) " " + t.unitWord else "") + " متبقي",
+                                    color = Pal.ink, fontSize = fs(17), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                                Text("#" + t.id + " · " + t.byName, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+                            }
+                        }
+                        Spacer(Modifier.height(dp(6)))
+                    }
+                } else {
+                    val t = pick!!
+                    Text(t.itemName + " · المتبقي " + fmtQ(store.manuRemaining(t), t.scale) + (if (t.unitWord.isNotBlank()) " " + t.unitWord else ""),
+                        color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold, fontFamily = Body)
+                    Spacer(Modifier.height(dp(8)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        BigField(qty, { v -> qty = v.filter { c -> c.isDigit() }.take(7); errMsg = "" }, "الكمية الراجعة", Modifier.width(dp(240)), height = 54, keyboardNumbers = true)
+                        GhostBtn("سحب تاني", { pick = null; qty = ""; errMsg = "" }, Modifier.width(dp(150)), height = 54)
+                    }
+                    Spacer(Modifier.height(dp(8)))
+                    BigField(reason, { v -> reason = v; errMsg = "" }, "سبب الإرجاع (مطلوب)", Modifier.fillMaxWidth(), height = 54)
                 }
             }
         }

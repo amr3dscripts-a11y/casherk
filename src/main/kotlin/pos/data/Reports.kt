@@ -88,12 +88,14 @@ data class CafeAccount(
     val purchases: Double, val expenses: Double, val generalExpenses: Double,
     val sales: Double, val returns: Double, val lines: List<CafeLine>, val salesCount: Int,
     // تحويلات من المخزون للتصنيع (بتكلفتها) — مدخل تالت جنب المشتريات والمصروفات
-    val transfers: Double = 0.0, val transferList: List<ManuTransfer> = emptyList()
+    val transfers: Double = 0.0, val transferList: List<ManuTransfer> = emptyList(),
+    // إرجاعات من التصنيع للمخزون — بتقلل تكلفة التصنيع بمقدارها
+    val manuReturns: Double = 0.0, val returnList: List<ManuReturn> = emptyList()
 ) {
-    val cost: Double get() = purchases + expenses + transfers
+    val cost: Double get() = purchases + expenses + transfers - manuReturns
     val net: Double get() = sales - cost
     val costPct: Double get() = if (sales <= 0.004) 0.0 else Math.round(cost / sales * 1000.0) / 10.0
-    val isEmpty: Boolean get() = purchases <= 0.004 && expenses <= 0.004 && transfers <= 0.004 && sales <= 0.004 && lines.isEmpty()
+    val isEmpty: Boolean get() = purchases <= 0.004 && expenses <= 0.004 && transfers <= 0.004 && manuReturns <= 0.004 && sales <= 0.004 && lines.isEmpty()
 }
 
 fun Store.cafeAccount(from: LocalDate, to: LocalDate): CafeAccount {
@@ -108,6 +110,8 @@ fun Store.cafeAccount(from: LocalDate, to: LocalDate): CafeAccount {
     val genExp = d.expenses.filter { !it.cafe && it.purchaseId == 0L && inR(it.date.ifBlank { it.ts }) }.sumOf { it.amount }
     val transfers = d.manuTransfers.filter { inR(it.date.ifBlank { it.ts }) }
     val transferSum = transfers.sumOf { it.cost }
+    val manuRets = d.manuReturns.filter { inR(it.date.ifBlank { it.ts }) }
+    val manuRetSum = manuRets.sumOf { it.cost }
     // الأصناف المصنّعة: اللي عليها «معمول في المحل». أي صنف بباركود مش متعلّم عليها → بره الحساب لوحده
     val made = d.items.filter { it.noStock }.map { it.id }.toSet()
     val saleLines = d.invoices.filter { it.status == "sale" && inR(it.ts) }.flatMap { it.lines }.filter { it.itemId in made }
@@ -123,5 +127,6 @@ fun Store.cafeAccount(from: LocalDate, to: LocalDate): CafeAccount {
     val count = d.invoices.count { it.status == "sale" && inR(it.ts) && it.lines.any { l -> l.itemId in made } }
     return CafeAccount(from, to, Math.round(purchases * 100.0) / 100.0, Math.round(cafeExp * 100.0) / 100.0,
         Math.round(genExp * 100.0) / 100.0, Math.round((gross - retVal) * 100.0) / 100.0, Math.round(retVal * 100.0) / 100.0, lines, count,
-        Math.round(transferSum * 100.0) / 100.0, transfers.sortedByDescending { it.id }.take(12))
+        Math.round(transferSum * 100.0) / 100.0, transfers.sortedByDescending { it.id }.take(12),
+        Math.round(manuRetSum * 100.0) / 100.0, manuRets.sortedByDescending { it.id }.take(12))
 }

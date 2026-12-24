@@ -300,7 +300,7 @@ data class User(
     val canReceive: Boolean = false,  // موظف مسموحله يستلم بضاعة ويعمل مرتجع لمورد (للأصناف المسجلة بس، السعر تلقائي)
     val perms: List<String> = emptyList(),   // صلاحيات إضافية بيديها المدير للموظف (مفاتيح Perm.all). إضافة جديدة، النسخ القديمة بتتجاهلها
     val approvalPin: String = "",           // كود موافقة المدير (منفصل عن كود الدخول). فاضي = بيستخدم كود الدخول
-    val discountLimit: Double = 0.0         // أقصى خصم على السطر بالجنيه من غير موافقة شخص تاني. صفر = مفيش حد
+    val discountLimit: Double = 0.0         // الخصم للمدير بس. الحد ده للمدير: فوقه محتاج موافقة شخص تاني. صفر = مفيش حد إضافي للمدير
 )
 
 /** كل الصلاحيات اللي المدير يقدر يدّيها لموظف. المدير نفسه معاه كلها دايمًا. */
@@ -1183,6 +1183,8 @@ data class Db(
     val wastes: List<Waste> = emptyList(),
     // تحويلات المخزون للتصنيع (مش مبيعات ومش مصروفات) — إضافة، الملفات القديمة بتتجاهلها
     val manuTransfers: List<ManuTransfer> = emptyList(),
+    // إرجاعات من التصنيع للمخزون (صفوف عكس مرتبطة بسحب) — إضافة، الملفات القديمة بتتجاهلها
+    val manuReturns: List<ManuReturn> = emptyList(),
     val goldWastes: List<GoldWaste> = emptyList(),   // هالك الذهب بالجرام لكل عيار (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val clothesTickets: List<ClothesTicket> = emptyList(),   // تيكيتات بيع الملابس (إضافة جديدة — النسخ القديمة بتتجاهلها)
     val nextClothesTicket: Long = 1,
@@ -1393,6 +1395,19 @@ data class ManuTransfer(
     val id: Long, val ts: String, val date: String, val itemId: String, val itemName: String,
     val qty: Int, val scale: Int = 1, val unitWord: String = "", val cost: Double = 0.0,
     val byName: String = "", val note: String = "", val workDay: String = ""
+)
+
+/**
+ * إرجاع من التصنيع للمخزون: بيرجّع كمية من سحب تصنيع معيّن (transferId) بيكمّل رصيد الصنف
+ * بنفس تكلفة السحب، وبيقلل تكلفة التصنيع في الحساب بمقدار اللي رجع.
+ * السحب الأصلي مابيتمسحش — ده صف عكس مرتبط بيه، عشان الأثر التاريخي يفضل.
+ */
+@Serializable
+data class ManuReturn(
+    val id: Long, val ts: String, val date: String, val transferId: Long,
+    val itemId: String, val itemName: String, val qty: Int, val scale: Int = 1,
+    val unitWord: String = "", val cost: Double = 0.0,
+    val byId: String = "", val byName: String = "", val reason: String = "", val workDay: String = ""
 )
 
 /** سحب إيراد من الدرج: المدير بياخد فلوس من الدرج كإيراد المحل (مش مصروف). مسجّلة بمين وامتى. */

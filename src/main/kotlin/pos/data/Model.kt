@@ -445,6 +445,10 @@ data class Settings(
     // يعني «الحقل مش موجود» معناها القيمة الافتراضية (1.0 / فاتح)، مش إن الحفظ فشل.
     val uiScale: Float = 1f,
     val darkMode: Boolean = false,
+    // ترتيب قايمة المخزون اللي المستخدم اختاره آخر مرة (طلب عمرو): فاضي = زي ما هي.
+    // القيم: name | code | wh | shop | sale | buy | date — والاتجاه في stockSortDesc.
+    val stockSort: String = "",
+    val stockSortDesc: Boolean = false,
     val lastDayClose: String = "",
     val roundTo5: Boolean = true,
     val looseItems: Boolean = false,

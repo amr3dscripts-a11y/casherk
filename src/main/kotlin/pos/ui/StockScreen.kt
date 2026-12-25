@@ -44,6 +44,80 @@ internal fun stockHeaderTexts(
     return shown to (shown + (if (narrow) blank else "") + other)
 }
 
+/** بنود الترتيب في شاشة المخزون — الاسم اللي بيظهر للمستخدم ومفتاحه. */
+private val stockSortFields = listOf(
+    "name" to "اسم الصنف",
+    "code" to "الكود",
+    "wh" to "المخزن",
+    "shop" to "المعروض في المحل",
+    "sale" to "سعر البيع",
+    "buy" to "سعر الشراء",
+    "date" to "تاريخ الشراء",
+)
+
+/** اسم قصير للزر — «المعروض في المحل» بتلف على سطرين في الزر */
+private val stockSortShort = mapOf(
+    "name" to "الاسم", "code" to "الكود", "wh" to "المخزن",
+    "shop" to "المحل", "sale" to "البيع", "buy" to "الشراء", "date" to "التاريخ",
+)
+
+private val stockArCollator: java.text.Collator = java.text.Collator.getInstance(java.util.Locale("ar"))
+
+private fun stockSortLabel(key: String, desc: Boolean): String {
+    val n = stockSortShort[key] ?: return "ترتيب بحسب"
+    return "ترتيب: $n " + if (desc) "↓" else "↑"
+}
+
+/** مقارنة بند واحد. الفاضي في التاريخ بيروح الآخر في التصاعدي عشان مايبقاش فوق الجديد. */
+private fun stockSortCmp(a: Item, b: Item, key: String): Int = when (key) {
+    "name" -> stockArCollator.compare(a.name, b.name)
+    "code" -> a.code.compareTo(b.code, ignoreCase = true)
+    // الكمية المخزّنة بالجرام للأصناف بالوزن، فبنقارن باللي بيظهر على الشاشة (÷ scale)
+    // عشان ٢٠ كيلو تيجي فوق ٧٩ قطعة زي ما القايمة بتبان، مش العكس.
+    "wh" -> (a.wqty.toDouble() / a.scale.coerceAtLeast(1)).compareTo(b.wqty.toDouble() / b.scale.coerceAtLeast(1))
+    "shop" -> (a.qty.toDouble() / a.scale.coerceAtLeast(1)).compareTo(b.qty.toDouble() / b.scale.coerceAtLeast(1))
+    "sale" -> a.salePrice.compareTo(b.salePrice)
+    "buy" -> a.buyPrice.compareTo(b.buyPrice)
+    "date" -> a.buyDate.ifBlank { "9999-99-99" }.compareTo(b.buyDate.ifBlank { "9999-99-99" })
+    else -> 0
+}
+
+@Composable
+private fun StockSortDialog(current: String, desc: Boolean, store: Store, onClose: () -> Unit) {
+    val pick = { key: String, d: Boolean -> store.updateSettings { st -> st.copy(stockSort = key, stockSortDesc = d) }; onClose() }
+    WideAlertDialog(
+        onDismissRequest = onClose, width = 660,
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                GhostBtn("إلغاء الترتيب", { pick("", false) }, Modifier.width(dp(190)), height = 46)
+                TextButton(onClick = onClose) { Text("إغلاق", fontSize = fs(18), fontFamily = Body, color = Pal.ink2) }
+            }
+        },
+        title = { Text("ترتيب الأصناف", fontSize = fs(24), fontWeight = FontWeight.Bold, fontFamily = Head) },
+        text = {
+            Column {
+                Text("اختار البند والاتجاه. الترتيب بيشتغل على كل أصناف النشاط مش الظاهر على الشاشة بس، وبيتحفظ ويفتح عليه تاني مرة.",
+                    color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
+                Spacer(Modifier.height(dp(10)))
+                stockSortFields.forEach { (key, label) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = dp(4)), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = Pal.ink, fontSize = fs(19), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+                        if (current == key && !desc) PrimaryBtn("تصاعدي", { pick(key, false) }, Modifier.width(dp(120)), height = 44)
+                        else GhostBtn("تصاعدي", { pick(key, false) }, Modifier.width(dp(120)), height = 44)
+                        Spacer(Modifier.width(dp(8)))
+                        if (current == key && desc) PrimaryBtn("تنازلي", { pick(key, true) }, Modifier.width(dp(120)), height = 44)
+                        else GhostBtn("تنازلي", { pick(key, true) }, Modifier.width(dp(120)), height = 44)
+                    }
+                }
+            }
+        }
+    )
+}
+
+/** فاصل رأسي بين خانات صف المخزون — الصف بقى جدول بخانات (طلب عمرو في الفويس). */
+@Composable
+private fun ColSep() { Box(Modifier.width(dp(1)).height(dp(38)).background(Pal.hair)) }
+
 @Composable
 fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     val hasVan = store.db.items.any { it.vqty > 0 }
@@ -58,6 +132,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     var quickAdd by remember { mutableStateOf<Item?>(null) }
     var moving by remember { mutableStateOf<Item?>(null) }
     var receiving by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
     var matrixFor by remember { mutableStateOf<Item?>(null) }
     var rollsFor by remember { mutableStateOf<Item?>(null) }
     var goldFor by remember { mutableStateOf<Item?>(null) }
@@ -83,6 +158,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         // بحث بالمقاس: بيدور في مفاتيح الخصائص وقيمها (المقطع، الأمبير، القطر...)
         val bySpec = all.filter { i -> i.specs.values.any { it.contains(q, true) } || i.specs.keys.any { it.contains(q, true) } }
         (base + bySpec).distinctBy { it.id }
+    }
+    // الترتيب بيتطبق على النتيجة بعد فلتر البحث، فالفلتر مايتكسرش والترتيب على كل الأصناف
+    val sortKey = store.db.settings.stockSort
+    val sortDesc = store.db.settings.stockSortDesc
+    val shownSorted = if (sortKey.isBlank()) shown else shown.sortedWith { a, b ->
+        val c = stockSortCmp(a, b, sortKey); if (sortDesc) -c else c
     }
     val lowCount = all.count { it.low }
     // قيمة مخزون المحل بتكلفة الطبقات الفعلية (FIFO)، واللي مش متغطي بطبقات بسعر الشراء الحالي
@@ -243,6 +324,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             warehouse = if (store.showsWarehouse) money(whValue) else "",
             blankType = blankType, otherType = otherType, narrow = narrow)
         ScreenHeader("المخزون", sub, subFull) {
+            // قرار عمرو: زر «ترتيب بحسب» جنب زراير الشاشة — على العريض بس عشان ٩٠٠ يفضل زي ما هو
+            if (wideRow) {
+                GhostBtn(stockSortLabel(sortKey, sortDesc), { sortOpen = true }, Modifier.width(dp(250)), height = 48)
+                Spacer(Modifier.width(dp(10)))
+            }
             if (store.db.settings.businessType == "gold") {
                 GhostBtn("شراء كسر", { scrapBuy = true }, Modifier.width(dp(150)), height = 48)
                 Spacer(Modifier.width(dp(10)))
@@ -260,6 +346,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                 Spacer(Modifier.width(dp(10)))
                 PrimaryBtn("+ صنف جديد", { creating = true }, Modifier.width(dp(190)), height = 48)
             }
+
         }
         Spacer(Modifier.height(dp(6)))
         if (!narrow) {
@@ -298,13 +385,20 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         // على العريض بس: بناخد نفس الـ٢٦dp في سطر العناوين فيقع كل رقم تحت عنوانه بالظبط.
         Row(Modifier.fillMaxWidth().padding(start = dp(if (wideRow) 40 else 14), end = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = if (wideRow) Modifier.weight(1f) else Modifier.weight(1f))
+            if (wideRow) ColSep()
             // قرار عمرو: كل رقم لازم يقع تحت عنوان عموده بالظبط — عنوان الكمية كان عرضه ٨٠ والخلية ١٧٦
             // فكل الأعمدة اللي بعده كانت مزحوزة ~٩٦ بكسل. على العريض بقى بنفس عرض الخلية بالحرف.
             Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(if (wideRow) wQty else 80)), textAlign = TextAlign.Center)
+            if (wideRow) ColSep()
+            if (wideRow && !narrow && store.showsWarehouse) ColSep()
             if (!narrow && store.showsWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wWh)), textAlign = TextAlign.Center)
+            if (wideRow && !narrow && hasVan) ColSep()
             if (!narrow && hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
+            if (wideRow) ColSep()
             if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wSale)), textAlign = TextAlign.End)
+            if (wideRow) ColSep()
             if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wBuy)), textAlign = TextAlign.End)
+            if (wideRow) ColSep()
             if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wDate)), textAlign = TextAlign.Center)
             // على العريض: عنوان «تاريخ الشراء» كان بيسيب ٣١٢ والصف بيسيب ٢٦٨ لزراير الصف
             // (بعد ما الزراير اتلمّت جنب الأرقام) — الفرق ٤٤ بكسل كان بيزحّ كل العناوين.
@@ -321,7 +415,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
         }
         LazyCol(Modifier.weight(1f).fillMaxWidth()) {
-            items(shown, key = { it.id }) { item ->
+            items(shownSorted, key = { it.id }) { item ->
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = dp(7))
                         .clip(RoundedCornerShape(dp(12))).background(Pal.white)
@@ -346,6 +440,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         if (narrow && priceLine != null) Text(priceLine, color = if (item.belowCost) Pal.red else Pal.ink,
                             fontSize = fs(12), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                     }
+                    if (wideRow) ColSep()
                     // على الشاشة الضيقة زرار «تعديل» كان بيتشال خالص (كان جوه فرع !narrow)، فالتعديل
                     // كان بيتلاقى بالدوس على الاسم بس — مفيش أي علامة تقول إن الاسم بيتدوس.
                     // الزرار هنا في الفراغ اللي بين الاسم وخانة الكمية، مش مزنوق على «+» و«نقل».
@@ -362,18 +457,25 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Text(whLine, color = Pal.ink2, fontSize = fs(11), fontFamily = Body, maxLines = 1)
                         }
                     }
+                    if (wideRow) ColSep()
+                    if (wideRow && !narrow && store.showsWarehouse) ColSep()
                     if (!narrow && store.showsWarehouse) Box(Modifier.width(dp(wWh)), contentAlignment = Alignment.Center) {
                         if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
                     }
+                    if (wideRow && !narrow && hasVan) ColSep()
                     if (!narrow && hasVan) Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         Pill(item.stockText(item.vqty), if (item.vqty > 0) Pal.ink else Pal.ink2, Pal.sand)
                     }
+                    if (wideRow) ColSep()
                     if (!narrow) Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
                         fontFamily = Head, modifier = Modifier.width(dp(wSale)), textAlign = TextAlign.End)
+                    if (wideRow) ColSep()
                     if (!narrow) Text(if (item.hasPack && !item.loose) "${money(Math.round(item.buyPrice * item.perPack * 100.0) / 100.0)} /علبة" else "${money(item.buyPrice)}", color = Pal.ink2, fontSize = fs(17),
                         fontFamily = Body, modifier = Modifier.width(dp(wBuy)), textAlign = TextAlign.End)
+                    if (wideRow) ColSep()
                     if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(wDate)), textAlign = TextAlign.Center)
+                    if (wideRow) ColSep()
                     Row(Modifier.width(dp(if (wideRow) 268 else if (narrow) (if (restaurant) 248 else 164) else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (narrow) {
                             // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ
@@ -439,6 +541,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     }
     }
 
+    if (sortOpen) StockSortDialog(sortKey, sortDesc, store, onClose = { sortOpen = false })
     if (bulkAdd) BulkItemsDialog(store, { bulkAdd = false }, toast)
 
     if (creating) {

@@ -293,16 +293,24 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         }
         // متنفس بين خانة البحث وسطر العناوين — كان لازق فيها فالسطر كان بيبان ملزوق في الخانة
         Spacer(Modifier.height(dp(12)))
-        Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
+        // صفوف القايمة جوّه LazyCol اللي بياخد ٢٦dp من جهة البداية (مكان السكرول بار)،
+        // فالعناوين كانت أوسع من الصفوف بـ٢٦dp وكل عنوان مزحوز ~١٣ بكسل عن رقمه.
+        // على العريض بس: بناخد نفس الـ٢٦dp في سطر العناوين فيقع كل رقم تحت عنوانه بالظبط.
+        Row(Modifier.fillMaxWidth().padding(start = dp(if (wideRow) 40 else 14), end = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = if (wideRow) Modifier.weight(1f) else Modifier.weight(1f))
-            Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
+            // قرار عمرو: كل رقم لازم يقع تحت عنوان عموده بالظبط — عنوان الكمية كان عرضه ٨٠ والخلية ١٧٦
+            // فكل الأعمدة اللي بعده كانت مزحوزة ~٩٦ بكسل. على العريض بقى بنفس عرض الخلية بالحرف.
+            Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(if (wideRow) wQty else 80)), textAlign = TextAlign.Center)
             if (!narrow && store.showsWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wWh)), textAlign = TextAlign.Center)
             if (!narrow && hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
             if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wSale)), textAlign = TextAlign.End)
             if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wBuy)), textAlign = TextAlign.End)
             if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wDate)), textAlign = TextAlign.Center)
+            // على العريض: عنوان «تاريخ الشراء» كان بيسيب ٣١٢ والصف بيسيب ٢٦٨ لزراير الصف
+            // (بعد ما الزراير اتلمّت جنب الأرقام) — الفرق ٤٤ بكسل كان بيزحّ كل العناوين.
+            // دلوقتي الاثنين بيسيبوا نفس عرض بلوك الزراير ٢٦٨ بالظبط.
+            if (wideRow) Spacer(Modifier.width(dp(268))) else Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.showsWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
             if (wideRow) Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.showsWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
         }
         Spacer(Modifier.height(dp(6)))
         if (all.isEmpty()) {

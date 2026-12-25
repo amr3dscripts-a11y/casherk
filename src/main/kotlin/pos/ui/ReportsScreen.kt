@@ -32,6 +32,33 @@ private fun RLine(label: String, value: String, bold: Boolean = false, color: Co
     }
 }
 
+/**
+ * نفس RLine بس الرقم تحت الوصف مش جنبه (طلب عمرو على شاشة التقارير العريضة):
+ * الوصف فوق، والرقم تحته على نفس المحور، والخط الفاصل زي ما هو.
+ * دالة جديدة عمدًا بدل باراميتر في RLine — الباراميتر على composable مستخدم في ملف
+ * واحد بيخلّي النسخة القديمة والجديدة تتصادم لو الملفات اتكومبايلت لوحدها.
+ */
+@Composable
+private fun RLineUnder(label: String, value: String, bold: Boolean = false, color: Color = Pal.ink, sub: String = "", onClick: (() -> Unit)? = null) {
+    Column {
+        Column(Modifier.fillMaxWidth().let { if (onClick != null) it.clickable { onClick() } else it }.padding(vertical = dp(6))) {
+            Text(label, color = if (bold) Pal.ink else Pal.ink2, fontSize = fs(if (bold) 19 else 18), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontFamily = Body)
+            if (sub.isNotEmpty()) Text(sub, color = Pal.ink2, fontSize = fs(14), fontFamily = Body)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(value, color = color, fontSize = fs(if (bold) 22 else 19), fontWeight = FontWeight.Bold, fontFamily = Head)
+                if (onClick != null) Text(" ‹", color = Pal.ink2, fontSize = fs(20), fontFamily = Body)
+            }
+        }
+        HLine()
+    }
+}
+
+/** يختار الشكل: العريض = الرقم تحت الوصف، الضيق = زي الأصل بالحرف (٩٠٠ ماتتغيّرش). */
+@Composable
+private fun RLineWide(wide: Boolean, label: String, value: String, bold: Boolean = false, color: Color = Pal.ink, sub: String = "", onClick: (() -> Unit)? = null) {
+    if (wide) RLineUnder(label, value, bold, color, sub, onClick) else RLine(label, value, bold, color, sub, onClick)
+}
+
 @Composable
 private fun RCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     CardBox(modifier) {
@@ -143,17 +170,17 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
             val wideCards = maxWidth >= dp(1400)
             val leftA: @Composable () -> Unit = {
                 RCard(if (managerFigures) "الأرباح" else "المبيعات", Modifier.fillMaxWidth()) {
-                    RLine("المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
-                    RLine("المرتجعات", m(-Math.abs(r.returns)))
-                    RLine("صافي المبيعات", m(r.net), bold = true)
-                    if (managerFigures) RLine("تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
-                    if (managerFigures) RLine("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
-                    RLine("المصروفات", m(-Math.abs(r.expensesTotal)))
-                    if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RLine("الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
-                    if (managerFigures && r.netProfit < 0) RLine("عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
-                    else if (managerFigures) RLine("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
-                    if (r.deliveryCount > 0) RLine("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
-                    if (r.failedCount > 0) RLine("توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
+                    RLineWide(wideCards, "المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
+                    RLineWide(wideCards, "المرتجعات", m(-Math.abs(r.returns)))
+                    RLineWide(wideCards, "صافي المبيعات", m(r.net), bold = true)
+                    if (managerFigures) RLineWide(wideCards, "تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
+                    if (managerFigures) RLineWide(wideCards, "مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
+                    RLineWide(wideCards, "المصروفات", m(-Math.abs(r.expensesTotal)))
+                    if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RLineWide(wideCards, "الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
+                    if (managerFigures && r.netProfit < 0) RLineWide(wideCards, "عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
+                    else if (managerFigures) RLineWide(wideCards, "صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
+                    if (r.deliveryCount > 0) RLineWide(wideCards, "رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
+                    if (r.failedCount > 0) RLineWide(wideCards, "توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
                 }
                 if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RCard("الهالك والتلف", Modifier.fillMaxWidth()) {
                     if (r.waste.isEmpty()) Text("مفيش هالك في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

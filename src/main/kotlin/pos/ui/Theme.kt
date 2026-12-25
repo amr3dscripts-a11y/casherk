@@ -606,13 +606,13 @@ fun WideAlertDialog(
 ) {
     AutoDialog(onDismissRequest = onDismissRequest, width = width, maxHeight = maxHeight + 150) { w ->
         CompositionLocalProvider(LocalContentColor provides Pal.ink, LocalTextStyle provides LocalTextStyle.current.copy(color = Pal.ink)) {
-            Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(dp(18))) {
+            Box(Modifier.clip(RoundedCornerShape(dp(20))).background(Pal.white).padding(start = dp(18), end = dp(18), top = dp(18), bottom = dp(22))) {
                 Column(Modifier.width(w)) {
                     title()
                     Spacer(Modifier.height(dp(10)))
                     // مساحة السكرول بتاخد اللي فاضل بعد العنوان والزراير بس — عشان مفيش حاجة تتقطع في أي طول شاشة أو أكبر خط
-                    Box(Modifier.weight(1f, fill = false)) { ScrollCol(Modifier.fillMaxWidth(), tail = 0.dp, keys = true) { text() } }
-                    Spacer(Modifier.height(dp(10)))
+                    Box(Modifier.weight(1f, fill = false)) { ScrollColFade(Modifier.fillMaxWidth(), tail = 34.dp, keys = true, edgeFade = true) { text() } }
+                    Spacer(Modifier.height(dp(14)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(8)), verticalAlignment = Alignment.CenterVertically) {
                         dismissButton()
                         Spacer(Modifier.weight(1f))

@@ -44,9 +44,23 @@ fun ScrollCol(
     tail: androidx.compose.ui.unit.Dp = 32.dp,   // مسافة تحت المحتوى؛ صفر جوه النوافذ اللي تحت المحتوى زراير
     keys: Boolean = false,                       // أسهم/PageUp/PageDown من الكيبورد للنافذة اللي مالهاش سكرول غيرها
     content: @Composable ColumnScope.() -> Unit
+) { ScrollColFade(modifier, verticalArrangement, tail, keys, false, content) }
+
+/** نفس ScrollCol + تلاشي أبيض تحت منطقة السكرول، عشان السطر اللي على الحد مايبانش مقطوع في نصه */
+@Composable
+fun ScrollColFade(
+    modifier: Modifier = Modifier,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    tail: androidx.compose.ui.unit.Dp = 32.dp,
+    keys: Boolean = false,
+    edgeFade: Boolean = false,                   // تلاشي فوق وتحت منطقة السكرول: السطر اللي على الحد مايبانش مقطوع في نصه
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val page = with(androidx.compose.ui.platform.LocalDensity.current) { 400.dp.roundToPx() }
     val st = rememberScrollState()
+    // derivedStateOf: إعادة الرسم بتحصل لما الحالة تتغيّر بس (فوق/تحت)، مش مع كل بكسل سكرول
+    val showTop = remember(st) { androidx.compose.runtime.derivedStateOf { st.value > 4 } }
+    val showBottom = remember(st) { androidx.compose.runtime.derivedStateOf { st.maxValue > 0 && st.value < st.maxValue - 2 } }
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
     if (keys) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
@@ -66,6 +80,17 @@ fun ScrollCol(
         if (st.maxValue > 0 && maxHeight >= 110.dp) {
             Box(Modifier.matchParentSize()) {
                 VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Color(0x1A000000), RoundedCornerShape(9.dp)), style = wideStyle())
+            }
+        }
+        // المحتوى بيسكرول تحت الحد، فالسطر اللي في النص عند الحد بيتقص نصّين. التلاشي ده بيقول «فيه كمان» بدل ما يبان الكلام مقطوع
+        if (edgeFade) {
+            if (showTop.value) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Pal.white, Pal.white.copy(alpha = 0.97f), Pal.white.copy(alpha = 0f)))))
+            }
+            if (showBottom.value) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(26.dp)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Pal.white.copy(alpha = 0f), Pal.white.copy(alpha = 0.97f), Pal.white))))
             }
         }
     }

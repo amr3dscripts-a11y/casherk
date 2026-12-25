@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -316,6 +317,10 @@ private fun AutoDialog(
     // هامش واضح فوق وتحت: على شاشة كبيرة الكارت مايلزقش في حرف الشاشة، والحقل اللي فوق مايبانش مقطوع
     val maxH = with(dens) { winPx.height.toDp() } - dp(80)
     val w = minOf(dp(width), maxW)
+    // عمق النافذة دي وقت ما اتفتحت. أي نافذة بتفتح بعدها بتبقى فوقها، والنافذة اللي بقت تحت بتتشال من الرسم
+    // (مكانها في الشجرة بيفضل زي ما هو فمفيش حقل بيضيع قيمته) — عشان مفيش عنصر من اللي تحت يبان فوق اللي فوق.
+    val myDepth = androidx.compose.runtime.remember { DialogLayer.depth + 1 }
+    val onTop = DialogLayer.depth <= myDepth
     androidx.compose.runtime.DisposableEffect(Unit) {
         DialogLayer.depth += 1
         // النافذة وهي بتتشال: لو لوحة الأرقام كانت مفتوحة على حقل جواها، الحقل ده بيختفي معاها.
@@ -344,7 +349,7 @@ private fun AutoDialog(
             contentAlignment = Alignment.Center
         ) {
             CompositionLocalProvider(LocalKbInline provides true) {
-                Column(Modifier.widthIn(max = maxW).heightIn(max = maxH)) {
+                Column(Modifier.widthIn(max = maxW).heightIn(max = maxH).alpha(if (onTop) 1f else 0f)) {
                     // اللوحة فاتحة = المحتوى بياخد اللي فاضل بعد اللوحة، عشان مفاتيحها كلها تفضل جوه الكارت
                     val k = Kb.active
                     Box(Modifier.weight(1f, fill = k != null).pointerInput(Unit) { detectTapGestures { } }) { body(w) }

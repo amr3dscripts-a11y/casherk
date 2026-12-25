@@ -409,7 +409,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                     Spacer(Modifier.weight(1f))
                     GhostBtn("إضافة موظف +", { creating = true }, Modifier.width(dp(170)), height = 50)
                     Spacer(Modifier.width(dp(8)))
-                    GhostBtn("كود استرجاع جديد", { showRecovery = true }, Modifier.width(dp(210)), height = 50)
+                    GhostBtn("كود احتياطي على ورق", { showRecovery = true }, Modifier.width(dp(230)), height = 50)
                 }
                 Spacer(Modifier.height(dp(6)))
                 Text(

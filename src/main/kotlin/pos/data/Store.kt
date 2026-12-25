@@ -789,7 +789,6 @@ class Store(val dir: File = dataDir()) {
             users = listOf(hashUser(User(id = "u-" + UUID.randomUUID().toString().substring(0, 6), name = managerName.trim(), role = "manager", pin = pin, username = username.trim())))
         )
     }
-        .also { issueRecoveryCode(pos.licence.Licence.fingerprint()) }
 
     // ---------- كود استرجاع صاحب المحل ----------
     /** بيولّد كود جديد، بيخزّن هاشه + بصمة الجهاز، وبيرجّع النص للعرض مرة واحدة بس */

@@ -3,12 +3,13 @@ package pos.data
 import java.security.SecureRandom
 
 /**
- * كود استرجاع صاحب المحل — بيتعرض مرة واحدة وقت الإعداد، وبيتخزن **هاش** بس (نفس طريقة أكواد الدخول:
- * ملح + SHA-256)، ومربوط ببصمة الجهاز. مش بيتحفظ نصًا في أي ملف ولا في السجل.
+ * الكود الاحتياطي (اختياري) لصاحب المحل — المدير بيطلّعه من الإعدادات وقت ما يحب، وبيتخزن **هاش** بس
+ * (نفس طريقة أكواد الدخول: ملح + SHA-256)، ومربوط ببصمة الجهاز. مش بيتحفظ نصًا في أي ملف ولا في السجل.
+ * المسار الأساسي بقى كود الدعم من السيرفر (SupportRecovery).
  */
 object Recovery {
-    // حروف وأرقام من غير اللي بتتلخبط في الكتابة بالإيد: مفيش I / O / 0 / 1
-    private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    // نفس أبجدية كود الدعم بالحرف: من غير I O L U B S Z 0 1 2 5 8
+    const val ABC = "ACDEFGHJKMNPQRTVWXY34679"
     const val BLOCKS = 4
     const val BLOCK_LEN = 3
     const val LEN = BLOCKS * BLOCK_LEN
@@ -25,7 +26,7 @@ object Recovery {
     }
 
     /** الشكل اللي بيتخزن ويتقارن: حروف كبيرة من غير شرطات ولا مسافات */
-    fun normalize(code: String): String = code.uppercase().filter { it in ABC }
+    fun normalize(code: String): String = code.uppercase().filter { it.isLetterOrDigit() }
 
     /** نفس الكود بشكل مقروء */
     fun pretty(code: String): String = normalize(code).chunked(BLOCK_LEN).joinToString("-")
@@ -36,6 +37,15 @@ object Recovery {
         val n = normalize(code)
         if (n.length != LEN || stored.isBlank()) return false
         return Pins.verify(n, stored)
+    }
+
+    /**
+     * رقم الجهاز اللي بيتعرض لصاحب المحل: أول ٦ أرقام من بصمة الجهاز.
+     * مش سر ومش هو اللي بيتحقق — السيرفر بياخد البصمة الكاملة.
+     */
+    fun deviceNo(fingerprint: String): String {
+        val d = fingerprint.filter { it.isDigit() }
+        return if (d.length >= 6) d.take(6) else "%06d".format(kotlin.math.abs(fingerprint.hashCode()) % 1_000_000)
     }
 
     /** كود لسه ما اتعرضش — بيتعرض مرة واحدة على الشاشة وبعدها بيتفضّى (مفيش نسخة نصية على القرص) */

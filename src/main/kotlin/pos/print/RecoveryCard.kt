@@ -52,7 +52,7 @@ object RecoveryCard {
 
         g.color = Color(30, 30, 30)
         draw(g, shop.ifBlank { "Odycash" }, 62, 30f, true)
-        draw(g, "كود استرجاع صاحب المحل", 100, 26f, true)
+        draw(g, "كود احتياطي لصاحب المحل", 100, 26f, true)
 
         g.color = Color(120, 120, 120)
         g.drawLine(36, 120, W - 36, 120)

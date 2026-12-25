@@ -408,14 +408,14 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                     Text("الحسابات والكودات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.weight(1f))
                     GhostBtn("إضافة موظف +", { creating = true }, Modifier.width(dp(170)), height = 50)
-                    Spacer(Modifier.width(dp(8)))
-                    GhostBtn("كود احتياطي على ورق", { showRecovery = true }, Modifier.width(dp(230)), height = 50)
                 }
                 Spacer(Modifier.height(dp(6)))
                 Text(
                     "كل واحد بيدخل بكوده (4 أرقام). غيّر الكود لو حد عرفه، وغيّر الاسم لو حبيت.",
                     color = Pal.ink2, fontSize = fs(15), fontFamily = Body
                 )
+                Spacer(Modifier.height(dp(8)))
+                GhostBtn("كود احتياطي على ورق (اختياري)", { showRecovery = true }, Modifier.fillMaxWidth(), height = 46)
                 Spacer(Modifier.height(dp(10)))
                 ScrollCol(Modifier.heightIn(max = dp(230))) {
                     users.forEach { u ->

@@ -328,6 +328,13 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         if (narrow && priceLine != null) Text(priceLine, color = if (item.belowCost) Pal.red else Pal.ink,
                             fontSize = fs(12), fontWeight = FontWeight.Bold, fontFamily = Head, maxLines = 1)
                     }
+                    // على الشاشة الضيقة زرار «تعديل» كان بيتشال خالص (كان جوه فرع !narrow)، فالتعديل
+                    // كان بيتلاقى بالدوس على الاسم بس — مفيش أي علامة تقول إن الاسم بيتدوس.
+                    // الزرار هنا في الفراغ اللي بين الاسم وخانة الكمية، مش مزنوق على «+» و«نقل».
+                    if (narrow && user?.allows("item.edit") != false) {
+                        GhostBtn("تعديل", { editing = item }, Modifier.width(dp(96)), height = 46)
+                        Spacer(Modifier.width(dp(10)))
+                    }
                     Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         val whLine = narrowWarehouseLabel(item.qty, item.wqty, store.showsWarehouse, item.stockText(item.wqty))
                         if (whLine == null) Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)

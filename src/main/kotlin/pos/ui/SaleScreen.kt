@@ -159,6 +159,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
     // السوبر ماركت: الباركود والوزن قبل شبكة الأصناف
     val superMode = pos.data.BusinessTypes.effective(store.db.settings) == "super"
     val results = remember(query, items) { searchItems(items, query, 10) }
+    val quickAll = remember(items) { items.sortedByDescending { it.soldCount } }
     val quick = remember(items) { items.sortedByDescending { it.soldCount }.take(8) }
     val held = store.heldInvoices()
     val total = cart.sumOf { it.total }
@@ -1213,8 +1214,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             // عدد الأعمدة من عرض الشبكة الحقيقي وأقل عرض بلاطة مقبول (مش رقم ثابت)
                             val minTile = 170.dp
                             val fitCols = (maxWidth / minTile).toInt().coerceAtLeast(1)
-                            val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 4)
-                            val rows = grid.chunked(cols)
+                            // سقف الأعمدة بقى ٨ بدل ٤: على ١٩٢٠ الشبكة بتاخد ٨ أعمدة بحجم بلاطة معقول
+                            // بدل ٤ بلاطات عريضة. على ٩٠٠ العرض بيدي عمودين، فالرقم ده مابيغيّرش حاجة هناك.
+                            val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 8)
                             val gap = 10
                             val avail = maxHeight.value
                             // عدد الصفوف الكاملة اللي بتدخل في الإطار بارتفاع كثيف (138)، وبعدها بنحسب ارتفاع الكارت
@@ -1225,6 +1227,11 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             // مفيش حد أدنى بيزق الشبكة تحت الشاشة: الارتفاع المتاح هو اللي يحكم
                             val usable = (avail - reserve).coerceAtLeast(60f)
                             val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
+                            // تاب «الأكثر مبيعًا» كان بيقف عند ٨ أصناف، فعلى شاشة عريضة كان بيسيب باقي
+                            // الشبكة فاضية. لما الأعمدة تبقى ٦ أو أكتر بناخد اللي يملأ الشاشة (وأكتر شوية للسكرول).
+                            val shown: List<Item> = if (tab.isEmpty() && cols >= 6)
+                                quickAll.take((cols * fitCount * 2).coerceAtLeast(8)) else grid
+                            val rows = shown.chunked(cols)
                             val cardH: Int
                             val leftH: Int
                             if (rows.size <= fitCount) {
@@ -1239,7 +1246,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             val gridH = minOf(avail.toInt(), rows.size.coerceAtMost(fitCount.coerceAtLeast(1)) * rowStep)
                             val gridState = rememberLazyListState()
                             // شبكة الكيبورد: نفس البلاطات اللي على الشاشة بالظبط
-                            LaunchedEffect(grid, cols) { kbGrid = grid; kbCols = cols; if (kbIdx > grid.size - 1) kbIdx = -1 }
+                            LaunchedEffect(shown, cols) { kbGrid = shown; kbCols = cols; if (kbIdx > shown.size - 1) kbIdx = -1 }
                             LaunchedEffect(kbIdx) { if (kbIdx >= 0 && cols > 0) gridState.animateScrollToItem((kbIdx / cols).coerceAtLeast(0)) }
                             // ممنوع الشبكة تتحرك لوحدها (قرار أمر ١٨/١٢): شالنا سناب الصفوف اللي كان
                             // بيعمل animateScrollToItem بعد كل سكرول — كان بيتنازع مع نفسه فبيفضل يزحف
@@ -1267,7 +1274,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                 }
                                 item {
                                     Column(Modifier.fillMaxWidth()) {
-                                        if (grid.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
+                                        if (shown.isEmpty()) Text("مفيش أصناف في المجموعة دي", color = Pal.ink2, fontSize = fs(18), fontFamily = Body)
                                         if (leftH >= 110 && recentSold.isNotEmpty()) {
                                             LastSoldStrip(recentSold, todayInvoices, todayTotal, Modifier.fillMaxWidth().height(dp(leftH))) { it -> add(it, 1) }
                                         }

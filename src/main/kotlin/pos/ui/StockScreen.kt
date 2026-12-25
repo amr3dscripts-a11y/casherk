@@ -220,6 +220,9 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     // شاشة ضيقة/قصيرة (٩٠٠×٦٠٠): القايمة أهم من الأرقام — الكروت بتتشال والأعمدة العريضة بتختفي
     // عشان تبان ٣ صفوف كاملة على الأقل ومن غير نص متقطع
     val narrow = maxWidth < 1000.dp || maxHeight < 700.dp
+    // على العريض (١٤٠٠+): اسم الصنف كان بياخد كل الفراغ فالأرقام بتتزق بعيد عنه.
+    // بنسيب جزء من الفراغ لاسم الصنف والباقي يتنقل بعد الأرقام قبل الأزرار — الأرقام تبقى لازقة في الاسم.
+    val wideRow = !narrow && maxWidth >= 1400.dp
     val restaurant = pos.data.BusinessTypes.effective(store.db.settings) == "restaurant"
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         if (foreign.isNotEmpty()) {
@@ -285,13 +288,14 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         // متنفس بين خانة البحث وسطر العناوين — كان لازق فيها فالسطر كان بيبان ملزوق في الخانة
         Spacer(Modifier.height(dp(12)))
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
-            Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
+            Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = if (wideRow) Modifier.weight(1f) else Modifier.weight(1f))
             Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
             if (!narrow && store.showsWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
             if (!narrow && hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
             if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
             if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
+            if (wideRow) Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.showsWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
         }
         Spacer(Modifier.height(dp(6)))
@@ -312,7 +316,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // الدوس على الاسم بيفتح التعديل — مش على الصف كله، عشان أزرار الصف («+»، «نقل»، «⋮») تستقبل الدوسة
-                    Column(Modifier.weight(1f).clickable { if (user?.allows("item.edit") != false) editing = item }) {
+                    Column(Modifier.then(if (wideRow) Modifier.weight(1f) else Modifier.weight(1f)).clickable { if (user?.allows("item.edit") != false) editing = item }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dp(8))) {
                             Text(item.name, color = Pal.ink, fontSize = fs(if (narrow) 16 else 18), fontWeight = FontWeight.Bold, fontFamily = Body, maxLines = 1)
                             if (item.needsCompletion) Pill("محتاج إكمال", Pal.red, Pal.redSoft)
@@ -356,6 +360,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
                     if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
+                    if (wideRow) Spacer(Modifier.weight(1f))
                     Row(Modifier.width(dp(if (narrow) (if (restaurant) 248 else 164) else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (narrow) {
                             // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ

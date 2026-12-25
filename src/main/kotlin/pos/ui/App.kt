@@ -176,6 +176,14 @@ fun App(store: Store) {
             }
         }
     }
+    // كود الاسترجاع بيتعرض مرة واحدة بس: بعد إنشاء المحل، أو بعد ما يتبدّل من الإعدادات/الاسترجاع
+    var recCode by remember { mutableStateOf("") }
+    LaunchedEffect(store.needsSetup) {
+        if (!store.needsSetup && pos.data.Recovery.pending.isNotBlank()) {
+            recCode = pos.data.Recovery.pending; pos.data.Recovery.pending = ""
+        }
+    }
+    if (recCode.isNotBlank()) RecoveryCodeDialog(store, recCode) { recCode = "" }
 }
 
 /** حجم الخط والوضع الداكن: ظاهرين دايمًا فوق، مهما كبّر الخط */
@@ -807,6 +815,7 @@ private val navTitles = setOf("الحضور", "البيع", "المخزون", "�
 private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
     var username by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
+    var forgot by remember { mutableStateOf(false) }
     // القفل نفسه جوه store.loginChecked (محفوظ على القرص) — الشاشة بتعرض الرسالة بس
     var errMsg by remember { mutableStateOf("") }
     fun submit() {
@@ -860,9 +869,15 @@ private fun LoginScreen(store: Store, onLogin: (User) -> Unit) {
                     .clickable { submit() }.padding(vertical = dp(if (vt) 10 else if (tg) 12 else 16)),
                 contentAlignment = Alignment.Center
             ) { Text("دخول", color = Pal.onAccent, fontSize = fs(if (vt) 20 else 22), fontWeight = FontWeight.Bold, fontFamily = Body) }
+            Spacer(Modifier.height(dp(gS)))
+            // مسار صاحب المحل: الكود اللي اتحفظ وقت الإعداد بيرجّعله كود الدخول
+            TextButton(tip = "نسيت الرقم السري", onClick = { forgot = true }) {
+                Text("نسيت الرقم السري؟", color = Pal.tealDeep, fontSize = fs(16), fontFamily = Body, fontWeight = FontWeight.Bold)
+            }
         }
         }
     }
+    if (forgot) ForgotPinDialog(store) { forgot = false }
 }
 
 @Composable

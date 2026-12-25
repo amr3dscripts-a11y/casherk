@@ -789,6 +789,36 @@ class Store(val dir: File = dataDir()) {
             users = listOf(hashUser(User(id = "u-" + UUID.randomUUID().toString().substring(0, 6), name = managerName.trim(), role = "manager", pin = pin, username = username.trim())))
         )
     }
+        .also { issueRecoveryCode(pos.licence.Licence.fingerprint()) }
+
+    // ---------- كود استرجاع صاحب المحل ----------
+    /** بيولّد كود جديد، بيخزّن هاشه + بصمة الجهاز، وبيرجّع النص للعرض مرة واحدة بس */
+    fun issueRecoveryCode(device: String): String {
+        val code = Recovery.newCode()
+        val h = Recovery.hash(code)
+        mutate { d -> d.copy(settings = d.settings.copy(recHash = h, recDev = device)) }
+        Recovery.pending = code
+        return code
+    }
+    fun recHash(): String = db.settings.recHash
+    fun recDevice(): String = db.settings.recDev
+    fun managerUser(): User? = db.users.firstOrNull { it.role == "manager" }
+
+    /** تغيير كود دخول المدير من مسار الاسترجاع — بعد ما الكود يتحقق بس */
+    fun setManagerPin(pin: String): Boolean {
+        val m = managerUser() ?: return false
+        mutate { d -> d.copy(users = d.users.map { if (it.id == m.id) hashUser(it.copy(pin = pin)) else it }) }
+        return true
+    }
+
+    /** سجل محاولات الاسترجاع على القرص — كل محاولة فاشلة بتتكتب عشان تبان في المحل */
+    fun logRecovery(line: String) {
+        try {
+            java.io.File(dir, "recovery-log.txt").appendText(
+                java.time.LocalDateTime.now().toString() + "  " + line + "\n"
+            )
+        } catch (_: Throwable) {}
+    }
 
     /**
      * نسخة المعاينة بس: مسح شامل والبدء من الأول.

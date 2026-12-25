@@ -37,6 +37,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     val users = store.db.users
     var edit by remember { mutableStateOf<User?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var showRecovery by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<pos.update.Update.Latest?>(null) }
     var updateChecking by remember { mutableStateOf(false) }
     var lastChecked by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
@@ -407,6 +408,8 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
                     Text("الحسابات والكودات", color = Pal.ink, fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Head)
                     Spacer(Modifier.weight(1f))
                     GhostBtn("إضافة موظف +", { creating = true }, Modifier.width(dp(170)), height = 50)
+                    Spacer(Modifier.width(dp(8)))
+                    GhostBtn("كود استرجاع جديد", { showRecovery = true }, Modifier.width(dp(210)), height = 50)
                 }
                 Spacer(Modifier.height(dp(6)))
                 Text(
@@ -792,6 +795,7 @@ fun SettingsScreen(store: Store, me: User, toast: (String) -> Unit) {
     labelItem?.let { (it0, code) ->
         LabelDialog(store, it0.name, it0.salePrice, code, onClose = { labelItem = null }, toast = toast)
     }
+    if (showRecovery) NewRecoveryCodeDialog(store) { showRecovery = false }
     if (edit != null || creating) {
         UserDialog(
             canEditApproval = me.role == "manager",

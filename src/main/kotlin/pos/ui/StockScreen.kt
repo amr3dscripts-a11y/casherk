@@ -366,8 +366,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         fontFamily = Body, modifier = Modifier.width(dp(wBuy)), textAlign = TextAlign.End)
                     if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
                         fontFamily = Body, modifier = Modifier.width(dp(wDate)), textAlign = TextAlign.Center)
-                    if (wideRow) Spacer(Modifier.weight(1f))
-                    Row(Modifier.width(dp(if (narrow) (if (restaurant) 248 else 164) else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(dp(if (wideRow) 268 else if (narrow) (if (restaurant) 248 else 164) else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (narrow) {
                             // المحطة لازم تبان حتى على الشاشة الضيقة: التكت بيتبني عليها في شاشة المطبخ
                             if (adj && restaurant) { GhostBtn(if (item.station == "bar") "بار" else "مطبخ", { stationFor = item }, Modifier.width(dp(84)), height = 40); Spacer(Modifier.width(dp(8))) }
@@ -424,6 +423,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         if (user?.allows("item.edit") != false) GhostBtn("تعديل", { editing = item }, Modifier.width(dp(80)), height = 40)
                         }
                     }
+                    // قرار الوالد (ب): زراير الصف جنب الأرقام على اليمين، والفراغ هامش على الشمال
+                    if (wideRow) Spacer(Modifier.weight(1f))
                 }
             }
         }

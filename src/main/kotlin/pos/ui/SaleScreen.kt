@@ -1214,9 +1214,9 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             // عدد الأعمدة من عرض الشبكة الحقيقي وأقل عرض بلاطة مقبول (مش رقم ثابت)
                             val minTile = 170.dp
                             val fitCols = (maxWidth / minTile).toInt().coerceAtLeast(1)
-                            // سقف الأعمدة بقى ٨ بدل ٤: على ١٩٢٠ الشبكة بتاخد ٨ أعمدة بحجم بلاطة معقول
+                            // سقف الأعمدة ٦: على ١٩٢٠ الشبكة بتاخد ٦ أعمدة بمربعات أكبر
                             // بدل ٤ بلاطات عريضة. على ٩٠٠ العرض بيدي عمودين، فالرقم ده مابيغيّرش حاجة هناك.
-                            val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 8)
+                            val cols = if (grid.size <= 6) minOf(fitCols, 2) else fitCols.coerceIn(1, 6)
                             val gap = 10
                             val avail = maxHeight.value
                             // عدد الصفوف الكاملة اللي بتدخل في الإطار بارتفاع كثيف (138)، وبعدها بنحسب ارتفاع الكارت
@@ -1225,11 +1225,14 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                             // الهامش تحت = المسافة بين الصفوف بالظبط: الصف اللي بعده بيبدأ عند حرف الشاشة، فمافيش كارت مقطوع
                             val reserve = 10f
                             // مفيش حد أدنى بيزق الشبكة تحت الشاشة: الارتفاع المتاح هو اللي يحكم
-                            val usable = (avail - reserve).coerceAtLeast(60f)
+                            // على الشاشة الكبيرة بنسيب ~١٨ بكسل تحت آخر صف: قبل كده الصف الرابع كان
+                            // بيلزق في حرف الشاشة ويبان مقصوص. على ٩٠٠ المساحة صغيرة فمفيش زيادة.
+                            val bottomGap = if (avail > 500f) 18f else 0f
+                            val usable = (avail - reserve - bottomGap).coerceAtLeast(60f)
                             val fitCount = (((usable + gap) / (minH + gap)).toInt()).coerceAtLeast(1)
                             // تاب «الأكثر مبيعًا» كان بيقف عند ٨ أصناف، فعلى شاشة عريضة كان بيسيب باقي
                             // الشبكة فاضية. لما الأعمدة تبقى ٦ أو أكتر بناخد اللي يملأ الشاشة (وأكتر شوية للسكرول).
-                            val shown: List<Item> = if (tab.isEmpty() && cols >= 6)
+                            val shown: List<Item> = if (tab.isEmpty() && cols >= 5)
                                 quickAll.take((cols * fitCount * 2).coerceAtLeast(8)) else grid
                             val rows = shown.chunked(cols)
                             val cardH: Int

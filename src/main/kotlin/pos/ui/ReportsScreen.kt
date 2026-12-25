@@ -137,8 +137,11 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
         Spacer(Modifier.height(dp(8)))
         CardBox(Modifier.fillMaxWidth().weight(1f)) {
         ScrollCol(Modifier.fillMaxSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // على الشاشة العريضة الكروت بتتوزع على ٤ أعمدة بدل عمودين: كارت أضيق وأكتر في الصف
+            // بدل صندوق عريض فاضي. على ٩٠٠ العرض بيقل عن ١٤٠٠ فالتوزيع زي ما هو بالحرف.
+            val wideCards = maxWidth >= dp(1400)
+            val leftA: @Composable () -> Unit = {
                 RCard(if (managerFigures) "الأرباح" else "المبيعات", Modifier.fillMaxWidth()) {
                     RLine("المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
                     RLine("المرتجعات", m(-Math.abs(r.returns)))
@@ -157,6 +160,8 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                     r.waste.forEach { (t, v) -> RLine(t, m(v)) }
                     r.wasteFlags.forEach { Text("⚠ " + it, color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body) }
                 }
+            }
+            val leftB: @Composable () -> Unit = {
                 RCard("المشتريات", Modifier.fillMaxWidth()) {
                     RLine("بضاعة اتشترت", m(r.purchases), sub = "مش بتتخصم من الربح، التكلفة محسوبة فوق عند البيع")
                     if (r.purchasesCafe > 0.004) RLine("منها مشتريات تصنيع", m(r.purchasesCafe), sub = "المشتريات الموسومة «تصنيع» بس")
@@ -180,7 +185,7 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                     r.expenses.forEach { (t, v) -> RLine(t, m(v)) }
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) {
+            val rightA: @Composable () -> Unit = {
                 RCard("المبيعات حسب طريقة الدفع", Modifier.fillMaxWidth()) {
                     if (r.byMethod.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.byMethod.forEach { (k, c, v) -> RLine(Pay.label(k), m(v), sub = "$c فاتورة") }
@@ -198,6 +203,8 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                     r.byGroup.forEach { (g, q, v) -> RLine(g, m(v), sub = "$q قطعة") }
                     if (r.psRevenue > 0.004) RLine("البلايستيشن (وقت وواي فاي)", m(r.psRevenue))
                 }
+            }
+            val rightB: @Composable () -> Unit = {
                 RCard(if (BusinessTypes.hasTables(store.db.settings)) "مبيعات كل ويتر" else "مبيعات كل موظف", Modifier.fillMaxWidth()) {
                     if (r.bySeller.isEmpty()) Text("مفيش مبيعات", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)
                     r.bySeller.forEach { (n, c, v) -> RLine(n, m(v), sub = "$c فاتورة") }
@@ -219,6 +226,15 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
                     }
                     if (r.shifts.isNotEmpty()) RLine("الإجمالي", m(r.shiftVariance), bold = true, color = if (r.shiftVariance < 0) Pal.red else Pal.ink)
                 }
+            }
+            if (wideCards) Row(horizontalArrangement = Arrangement.spacedBy(dp(14)), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) { leftA() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) { leftB() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) { rightA() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) { rightB() }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(dp(14))) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) { leftA(); leftB() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp(14))) { rightA(); rightB() }
             }
         }
         }

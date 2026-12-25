@@ -223,6 +223,12 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
     // على العريض (١٤٠٠+): اسم الصنف كان بياخد كل الفراغ فالأرقام بتتزق بعيد عنه.
     // بنسيب جزء من الفراغ لاسم الصنف والباقي يتنقل بعد الأرقام قبل الأزرار — الأرقام تبقى لازقة في الاسم.
     val wideRow = !narrow && maxWidth >= 1400.dp
+    // على العريض الأرقام بتاخد عرض أكبر (خط أوضح والفراغ اللي في النص بيقل)، وعلى ٩٠٠ القديم بالحرف.
+    val wQty = if (wideRow) 176 else 130
+    val wWh = if (wideRow) 200 else 160
+    val wSale = if (wideRow) 132 else 100
+    val wBuy = if (wideRow) 132 else 100
+    val wDate = if (wideRow) 152 else 120
     val restaurant = pos.data.BusinessTypes.effective(store.db.settings) == "restaurant"
     Column(Modifier.fillMaxSize().padding(horizontal = dp(18), vertical = dp(8))) {
         if (foreign.isNotEmpty()) {
@@ -290,11 +296,11 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = if (wideRow) Modifier.weight(1f) else Modifier.weight(1f))
             Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)
-            if (!narrow && store.showsWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(160)), textAlign = TextAlign.Center)
+            if (!narrow && store.showsWarehouse) Text("في المخزن", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wWh)), textAlign = TextAlign.Center)
             if (!narrow && hasVan) Text("في العربية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(130)), textAlign = TextAlign.Center)
-            if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-            if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
-            if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
+            if (!narrow) Text("البيع", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wSale)), textAlign = TextAlign.End)
+            if (!narrow) Text("الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wBuy)), textAlign = TextAlign.End)
+            if (!narrow) Text("تاريخ الشراء", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(wDate)), textAlign = TextAlign.Center)
             if (wideRow) Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(dp(if (narrow) 0 else (if (store.showsWarehouse) 312 else 242) + (if (store.db.settings.looseItems) 84 else 0))))
         }
@@ -339,7 +345,7 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                         GhostBtn("تعديل", { editing = item }, Modifier.width(dp(96)), height = 46)
                         Spacer(Modifier.width(dp(10)))
                     }
-                    Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(dp(wQty)), contentAlignment = Alignment.Center) {
                         val whLine = narrowWarehouseLabel(item.qty, item.wqty, store.showsWarehouse, item.stockText(item.wqty))
                         if (whLine == null) Pill(item.stockText(item.qty), if (item.low) Pal.red else Pal.ink, if (item.low) Pal.redSoft else Pal.sand)
                         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -348,18 +354,18 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
                             Text(whLine, color = Pal.ink2, fontSize = fs(11), fontFamily = Body, maxLines = 1)
                         }
                     }
-                    if (!narrow && store.showsWarehouse) Box(Modifier.width(dp(160)), contentAlignment = Alignment.Center) {
+                    if (!narrow && store.showsWarehouse) Box(Modifier.width(dp(wWh)), contentAlignment = Alignment.Center) {
                         if (item.moveHint) Pill("حرّك بضاعة · ${item.stockText(item.wqty)}", Pal.amber, Pal.amberSoft) else Pill(item.stockText(item.wqty), Pal.ink, Pal.sand)
                     }
                     if (!narrow && hasVan) Box(Modifier.width(dp(130)), contentAlignment = Alignment.Center) {
                         Pill(item.stockText(item.vqty), if (item.vqty > 0) Pal.ink else Pal.ink2, Pal.sand)
                     }
                     if (!narrow) Text("${money(item.salePrice)}", color = Pal.ink, fontSize = fs(18), fontWeight = FontWeight.Bold,
-                        fontFamily = Head, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
+                        fontFamily = Head, modifier = Modifier.width(dp(wSale)), textAlign = TextAlign.End)
                     if (!narrow) Text(if (item.hasPack && !item.loose) "${money(Math.round(item.buyPrice * item.perPack * 100.0) / 100.0)} /علبة" else "${money(item.buyPrice)}", color = Pal.ink2, fontSize = fs(17),
-                        fontFamily = Body, modifier = Modifier.width(dp(100)), textAlign = TextAlign.End)
+                        fontFamily = Body, modifier = Modifier.width(dp(wBuy)), textAlign = TextAlign.End)
                     if (!narrow) Text(if (item.buyDate.isBlank()) "—" else fmtDate(item.buyDate), color = Pal.ink2, fontSize = fs(15),
-                        fontFamily = Body, modifier = Modifier.width(dp(120)), textAlign = TextAlign.Center)
+                        fontFamily = Body, modifier = Modifier.width(dp(wDate)), textAlign = TextAlign.Center)
                     if (wideRow) Spacer(Modifier.weight(1f))
                     Row(Modifier.width(dp(if (narrow) (if (restaurant) 248 else 164) else (if (store.showsWarehouse) 312 else 242) + 92 + 92 + (if (store.db.settings.looseItems) 84 else 0) + (if (store.db.settings.businessType == "gold") 92 else 0))), horizontalArrangement = Arrangement.End) {
                         if (narrow) {

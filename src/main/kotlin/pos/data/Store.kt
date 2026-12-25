@@ -811,6 +811,24 @@ class Store(val dir: File = dataDir()) {
         return true
     }
 
+    // قفل محاولات كود الاسترجاع: ٥ غلط = ١٥ دقيقة، محفوظ على القرص (مايتصفّرش بقفل البرنامج)
+    private val recLockFile: java.io.File get() = java.io.File(dir, "recovery-lock.txt")
+    fun recoveryLockLeftSec(): Long {
+        val until = try { recLockFile.readText().trim().substringAfter('|').toLongOrNull() ?: 0L } catch (_: Throwable) { 0L }
+        val left = until - System.currentTimeMillis() / 1000
+        return if (left > 0) left else 0L
+    }
+    /** محاولة غلط: بيرجّع عدد المحاولات، ولو وصلت ٥ بيتقفل ١٥ دقيقة */
+    fun noteRecoveryFail(): Int {
+        val txt = try { recLockFile.readText().trim() } catch (_: Throwable) { "" }
+        val fails = (txt.substringBefore('|').toIntOrNull() ?: 0) + 1
+        val oldUntil = txt.substringAfter('|', "").toLongOrNull() ?: 0L
+        val until = if (fails >= 5) System.currentTimeMillis() / 1000 + 15 * 60 else oldUntil
+        try { recLockFile.writeText("$fails|$until") } catch (_: Throwable) {}
+        return fails
+    }
+    fun resetRecoveryFails() { try { recLockFile.delete() } catch (_: Throwable) {} }
+
     /** سجل محاولات الاسترجاع على القرص — كل محاولة فاشلة بتتكتب عشان تبان في المحل */
     fun logRecovery(line: String) {
         try {

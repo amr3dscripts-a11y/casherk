@@ -50,7 +50,7 @@ fun RecoveryCodeDialog(store: Store, code: String, onClose: () -> Unit) {
                 ) {
                     Text(pretty, color = Pal.ink, fontSize = fs(34), fontWeight = FontWeight.Bold, fontFamily = Head)
                 }
-                Text("الكود ده بيشتغل على الجهاز ده بس، وبيتبدّل بعد أول استخدام. لو ضاع مفيش طريقة نرجّعه من هنا — فيه مسار تاني من السيرفر.",
+                Text("الكود ده بيشتغل على الجهاز ده بس، وبيتبدّل بعد أول استخدام. لو ضاع: كلّم الدعم.",
                     color = Pal.amber, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 Row(horizontalArrangement = Arrangement.spacedBy(dp(10))) {
                     GhostBtn("حفظ كصورة", {
@@ -78,10 +78,10 @@ fun ForgotPinDialog(store: Store, onClose: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var pin2 by remember { mutableStateOf("") }
     var step by remember { mutableStateOf(1) }
-    var fails by remember { mutableStateOf(0) }
-    var cooling by remember { mutableStateOf(false) }
     var fresh by remember { mutableStateOf("") }
-    LaunchedEffect(cooling) { if (cooling) { delay(8000); cooling = false; err = "" } }
+    // القفل محفوظ على القرص: ٥ محاولات غلط = ١٥ دقيقة، وبيتصفّر بمحاولة ناجحة
+    var lockLeft by remember { mutableStateOf(store.recoveryLockLeftSec()) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); lockLeft = store.recoveryLockLeftSec() } }
 
     if (fresh.isNotBlank()) {
         RecoveryCodeDialog(store, fresh) { fresh = ""; onClose() }
@@ -97,12 +97,14 @@ fun ForgotPinDialog(store: Store, onClose: () -> Unit) {
                 err = "الكود ده مش بتاع الجهاز ده."; store.logRecovery("wrong device")
             }
             !Recovery.verify(code, stored) -> {
-                fails++
+                val fails = store.noteRecoveryFail()
                 store.logRecovery("wrong code attempt #$fails")
-                if (fails >= 3) { cooling = true; err = "الكود غلط — استنى ٨ ثواني وجرب تاني." }
-                else err = "الكود غلط — جرّب تاني (محاولة $fails من ٣)."
+                val left = store.recoveryLockLeftSec()
+                lockLeft = left
+                err = if (left > 0) "٥ محاولات غلط — الاسترجاع مقفول ١٥ دقيقة. جرّب بعد " + ((left + 59) / 60) + " دقيقة."
+                      else "الكود غلط — جرّب تاني (محاولة $fails من ٥)."
             }
-            else -> { step = 2; err = "" }
+            else -> { store.resetRecoveryFails(); lockLeft = 0; step = 2; err = "" }
         }
     }
 
@@ -122,9 +124,9 @@ fun ForgotPinDialog(store: Store, onClose: () -> Unit) {
         onDismissRequest = onClose,
         containerColor = Pal.white, titleContentColor = Pal.ink, textContentColor = Pal.ink,
         confirmButton = {
-            TextButton(tip = if (step == 1) "تحقق" else "حفظ", onClick = { if (step == 1) { if (!cooling) checkCode() } else savePin() }) {
+            TextButton(tip = if (step == 1) "تحقق" else "حفظ", onClick = { if (step == 1) { if (lockLeft <= 0) checkCode() } else savePin() }) {
                 Text(if (step == 1) "تحقق" else "احفظ الكود الجديد", fontSize = fs(20), fontWeight = FontWeight.Bold, fontFamily = Body,
-                    color = if (cooling) Pal.ink2 else Pal.tealDeep)
+                    color = if (lockLeft > 0) Pal.ink2 else Pal.tealDeep)
             }
         },
         dismissButton = {
@@ -138,6 +140,7 @@ fun ForgotPinDialog(store: Store, onClose: () -> Unit) {
                         color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     BigField(code, { v -> code = v.uppercase().filter { it.isLetterOrDigit() || it == '-' }.take(15); err = "" },
                         "الكود اللي على الورقة — ABC-DEF-GHI-JKL", Modifier.fillMaxWidth(), height = 60)
+                    if (lockLeft > 0 && err.isBlank()) Text("الاسترجاع مقفول — فاضل " + ((lockLeft + 59) / 60) + " دقيقة.", color = Pal.red, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
                 } else {
                     Text("اكتب كود الدخول الجديد (٤ أرقام) مرتين.", color = Pal.ink2, fontSize = fs(17), fontFamily = Body)
                     BigField(pin, { v -> pin = v.filter { it.isDigit() }.take(4); err = "" }, "٤ أرقام", Modifier.fillMaxWidth(), height = 60, keyboardNumbers = true, password = true)

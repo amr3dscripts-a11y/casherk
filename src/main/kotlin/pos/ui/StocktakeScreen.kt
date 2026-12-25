@@ -355,6 +355,7 @@ private fun RunCount(store: Store, user: User, sc: StockCount, toast: (String) -
             val hit = store.findByBarcode(q.trim())?.takeIf { b -> scope.any { it.id == b.id } }
             if (hit != null) { q = ""; jump = hit.id } else if (shown.size == 1) jump = shown[0].id
         })
+        Spacer(Modifier.height(dp(12)))
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14))) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
             Text("في النظام", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(90)), textAlign = TextAlign.Center)

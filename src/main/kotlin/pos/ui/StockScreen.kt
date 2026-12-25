@@ -282,6 +282,8 @@ fun StockScreen(store: Store, user: User?, toast: (String) -> Unit) {
             }
             Spacer(Modifier.height(dp(12)))
         }
+        // متنفس بين خانة البحث وسطر العناوين — كان لازق فيها فالسطر كان بيبان ملزوق في الخانة
+        Spacer(Modifier.height(dp(12)))
         Row(Modifier.fillMaxWidth().padding(horizontal = dp(14)), verticalAlignment = Alignment.CenterVertically) {
             Text("الصنف", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.weight(1f))
             Text(if (store.showsWarehouse) "في المحل" else "الكمية", color = Pal.ink2, fontSize = fs(15), fontWeight = FontWeight.Bold, fontFamily = Body, modifier = Modifier.width(dp(80)), textAlign = TextAlign.Center)

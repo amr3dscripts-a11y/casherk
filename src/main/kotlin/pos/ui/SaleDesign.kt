@@ -75,7 +75,7 @@ internal fun stockLineStyle(heightDp: Int, compactTile: Boolean, baseFont: Int =
 /** كارت صنف: اسم واضح، سعر كبير، والمخزون تحته (علامة حمرا واضحة لو قرب يخلص) */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, heightDp: Int = 138, onClick: (Int) -> Unit) {
+fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = false, heightDp: Int = 138, spread: Boolean = false, onClick: (Int) -> Unit) {
     val shape = cutShape(dp(22), dp(14), CutAt.BottomLeft)
     val have = item.qty
     // المقاسات الفعلية بتاعة الصنف بترتيبها اللي اتسجلت بيه — مش S/M/L/XL ثابتة (الأحذية أرقام بأنصاف)
@@ -147,7 +147,12 @@ fun ProductCard(item: Item, modifier: Modifier = Modifier, selected: Boolean = f
             if (item.modelName.isNotBlank()) add(item.modelName.trim())
             if (item.warrantyMonths > 0) add(if (item.warrantyMonths % 12 == 0) "ضمان ${item.warrantyMonths / 12} سنة" else "ضمان ${item.warrantyMonths} شهر")
         }.joinToString(" · ")
-        Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+        // البلاطة الطويلة (١٩٢٠): الاسم فوق، السعر في النص، والرصيد في القاع — التلاتة موزّعين على
+        // ارتفاع المربع بدل ما يتكدسوا فوق ويسيبوا نص المربع فاضي. البلاطة القصيرة زي ما هي.
+        Column(
+            Modifier.align(Alignment.TopStart).then(if (spread) Modifier.fillMaxSize() else Modifier.fillMaxWidth()),
+            verticalArrangement = if (spread) Arrangement.SpaceBetween else Arrangement.Top
+        ) {
         Text(
             nbName(item.name), color = if (dead) Pal.ink2 else Pal.ink, fontSize = fs(if (compactTile) 14 else nameFs), fontWeight = FontWeight.Bold, fontFamily = Body,
             maxLines = when { tallTile -> 2; heightDp >= 150 -> 3; compactTile -> 2; heightDp >= 110 -> 2; else -> 1 },

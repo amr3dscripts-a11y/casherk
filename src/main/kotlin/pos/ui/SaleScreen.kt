@@ -1269,7 +1269,7 @@ fun SaleScreen(store: Store, cart: MutableList<SaleLine>, user: User, toast: (St
                                             horizontalArrangement = Arrangement.spacedBy(dp(10))
                                         ) {
                                             row.forEachIndexed { ci, it0 ->
-                                                ProductCard(it0, Modifier.weight(1f).fillMaxHeight(), selected = ri * cols + ci == kbIdx, heightDp = cardH) { u -> add(it0, u) }
+                                                ProductCard(it0, Modifier.weight(1f).fillMaxHeight(), selected = ri * cols + ci == kbIdx, heightDp = cardH, spread = cols >= 5) { u -> add(it0, u) }
                                             }
                                             repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                                         }

@@ -170,17 +170,43 @@ fun ReportsScreen(store: Store, user: User, onDeadStock: (() -> Unit)? = null, o
             val wideCards = maxWidth >= dp(1400)
             val leftA: @Composable () -> Unit = {
                 RCard(if (managerFigures) "الأرباح" else "المبيعات", Modifier.fillMaxWidth()) {
-                    RLineWide(wideCards, "المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
-                    RLineWide(wideCards, "المرتجعات", m(-Math.abs(r.returns)))
-                    RLineWide(wideCards, "صافي المبيعات", m(r.net), bold = true)
-                    if (managerFigures) RLineWide(wideCards, "تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
-                    if (managerFigures) RLineWide(wideCards, "مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
-                    RLineWide(wideCards, "المصروفات", m(-Math.abs(r.expensesTotal)))
-                    if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RLineWide(wideCards, "الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
-                    if (managerFigures && r.netProfit < 0) RLineWide(wideCards, "عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
-                    else if (managerFigures) RLineWide(wideCards, "صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
-                    if (r.deliveryCount > 0) RLineWide(wideCards, "رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
-                    if (r.failedCount > 0) RLineWide(wideCards, "توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
+                    if (wideCards) {
+                        // طلب عمرو: الشرايط اتقسمت جدولين جنب بعض بدل شريط واحد طويل.
+                        // الشريط الطويل كان بيعمل سكرول جوّه الكارت و«الهالك والتلف» كان بيختفي تحته.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dp(16))) {
+                            Column(Modifier.weight(1f)) {
+                                Text("المبيعات والتكلفة", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Spacer(Modifier.height(dp(2)))
+                                RLineUnder("المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
+                                RLineUnder("المرتجعات", m(-Math.abs(r.returns)))
+                                RLineUnder("صافي المبيعات", m(r.net), bold = true)
+                                if (managerFigures) RLineUnder("تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
+                                if (managerFigures) RLineUnder("مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("المصروفات والنتيجة", color = Pal.ink2, fontSize = fs(16), fontWeight = FontWeight.Bold, fontFamily = Body)
+                                Spacer(Modifier.height(dp(2)))
+                                RLineUnder("المصروفات", m(-Math.abs(r.expensesTotal)))
+                                if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RLineUnder("الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
+                                if (managerFigures && r.netProfit < 0) RLineUnder("عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
+                                else if (managerFigures) RLineUnder("صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
+                                if (r.deliveryCount > 0) RLineUnder("رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
+                                if (r.failedCount > 0) RLineUnder("توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
+                            }
+                        }
+                    } else {
+                        RLineWide(wideCards, "المبيعات", m(r.sales), sub = "${r.salesCount} فاتورة")
+                        RLineWide(wideCards, "المرتجعات", m(-Math.abs(r.returns)))
+                        RLineWide(wideCards, "صافي المبيعات", m(r.net), bold = true)
+                        if (managerFigures) RLineWide(wideCards, "تكلفة البضاعة المباعة", m(-Math.abs(r.cogs)), sub = "بسعر الشراء وقت البيع")
+                        if (managerFigures) RLineWide(wideCards, "مجمل الربح", m(r.gross), bold = true, color = if (r.gross >= 0) Pal.tealDeep else Pal.red)
+                        RLineWide(wideCards, "المصروفات", m(-Math.abs(r.expensesTotal)))
+                        if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RLineWide(wideCards, "الهالك والتلف", m(-Math.abs(r.wasteTotal)), sub = "بسعر الشراء")
+                        if (managerFigures && r.netProfit < 0) RLineWide(wideCards, "عجز", m(Math.abs(r.netProfit)), bold = true, color = Pal.red, sub = "دوس هنا تعرف العجز من أنهي وردية", onClick = { openDeficit() })
+                        else if (managerFigures) RLineWide(wideCards, "صافي الربح", m(r.netProfit), bold = true, color = Pal.tealDeep)
+                        if (r.deliveryCount > 0) RLineWide(wideCards, "رسوم توصيل (للمندوب)", m(r.deliveryFees), sub = "${r.deliveryCount} توصيل، مش داخلة في المبيعات ولا الأرباح")
+                        if (r.failedCount > 0) RLineWide(wideCards, "توصيل فاشل", m(-Math.abs(r.failedLoss)), sub = "${r.failedCount} فاتورة رجعت، المبلغ جوه المصروفات", color = Pal.red)
+                    }
                 }
                 if (managerFigures && (r.wasteTotal > 0 || store.db.settings.looseItems)) RCard("الهالك والتلف", Modifier.fillMaxWidth()) {
                     if (r.waste.isEmpty()) Text("مفيش هالك في الفترة دي", color = Pal.ink2, fontSize = fs(16), fontFamily = Body)

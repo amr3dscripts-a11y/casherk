@@ -496,7 +496,10 @@ private fun AppMain(store: Store, userId: String, scale: Float, onScale: (Float)
                             Text(stripText, color = if (toast.isNotEmpty()) Pal.onAccent else Pal.ink, fontSize = fs(16), fontWeight = if (toast.isNotEmpty()) FontWeight.Bold else FontWeight.Normal, fontFamily = Body, textAlign = TextAlign.End, maxLines = 2, modifier = Modifier.weight(1f))
                         }
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // مسافة تحت شريط التابات: المحتوى مايلزقش في الشريط لما يتسكرول (شاشات الكروت بس؛
+                    // البيع والقاعة مالهمش مسافة عشان مايخسروش ارتفاع)
+                    val tabInset = if (tab == "sale" || tab == "ps") 0.dp else dp(14)
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(top = tabInset)) {
                     // رسالة القاعة: طايرة ٥ ثواني، مش شريط بيزحزح الكروت — و**تحت** مش فوق،
                     // لأن فوق بتغطي سطر أرقام القاعة على ٩٠٠×٦٠٠ (كان بيركب عليه).
                     if (tab == "ps" && toast.isNotEmpty()) Box(

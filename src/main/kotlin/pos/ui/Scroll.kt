@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -40,7 +41,7 @@ private fun wideStyle() = LocalScrollbarStyle.current.copy(
 fun ScrollCol(
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    tail: androidx.compose.ui.unit.Dp = 28.dp,   // مسافة تحت المحتوى؛ صفر جوه النوافذ اللي تحت المحتوى زراير
+    tail: androidx.compose.ui.unit.Dp = 32.dp,   // مسافة تحت المحتوى؛ صفر جوه النوافذ اللي تحت المحتوى زراير
     keys: Boolean = false,                       // أسهم/PageUp/PageDown من الكيبورد للنافذة اللي مالهاش سكرول غيرها
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -59,7 +60,7 @@ fun ScrollCol(
         }
     }
     // القصّ عند حدود الصندوق: مفيش سطر يطلع فوق الهيدر ولا يرسم برة اللوحة
-    BoxWithConstraints(outer) {
+    BoxWithConstraints(outer.clipToBounds()) {
         Column(Modifier.fillMaxWidth().padding(start = 26.dp).verticalScroll(st), verticalArrangement = verticalArrangement, content = { content(); if (tail > 0.dp) Spacer(Modifier.height(tail)) })
         // الشريط بيترسم بس لما فيه ارتفاع يكفي: أقل من كده Compose بيرمي empty-range
         if (st.maxValue > 0 && maxHeight >= 110.dp) {

@@ -44,6 +44,20 @@ object Summary {
 
     private fun qtyOf(i: Item, n: Int): Double = if (i.scale > 1) n / i.scale.toDouble() else n.toDouble()
 
+    /**
+     * units.v1: الوحدات اللي المحل شغال بيها فعلًا، والمقياس اللي الكميات بتتبعت بيه.
+     * المصدر نفس الشرط اللي الشاشات بتقراه: BizSchema.unitsOf (نشاط المحل) + settings.looseItems (الوزن/اللتر/المتر).
+     * الموبايل بيوري بس اللي هنا، ولو الحقل مش موجود عنده يوري «حدّث كاشيرك» بدل ما يخمّن.
+     */
+    fun unitsBlock(store: Store) = buildJsonObject {
+        val s = store.db.settings
+        val enabled = pos.data.BizSchema.unitsOf(s).toMutableSet()
+        if (!s.looseItems) { enabled.remove("kg"); enabled.remove("l"); enabled.remove("m") }
+        put("enabled", buildJsonArray { listOf("piece", "kg", "l", "m").filter { it in enabled }.forEach { add(it) } })
+        put("warehouse", store.showsWarehouse)
+        put("scale", buildJsonObject { put("piece", 1); put("kg", 1000); put("l", 1000); put("m", 100) })
+    }
+
     fun build(store: Store, version: String): String {
         val db = store.db
         val now = ZonedDateTime.now(ZoneId.systemDefault())
@@ -53,7 +67,12 @@ object Summary {
             put("generatedAt", now.withNano(0).toOffsetDateTime().toString())
             put("shopName", db.settings.shopName)
             put("logoMode", db.settings.brandMode)   // both | image | name. الصورة نفسها في ملف casherk-shop-logo.png
-            put("caps", buildJsonArray { add("scale.v1") })   // الأصناف الموزونة: unitWord عربي + scale int + الكميات بالوحدة الكبيرة في الملخص، وبالوحدة الأساسية في الأوامر/الجرد
+            put("caps", buildJsonArray {
+                add("scale.v1")   // الأصناف الموزونة: unitWord عربي + scale int + الكميات بالوحدة الكبيرة في الملخص، وبالوحدة الأساسية في الأوامر/الجرد
+                add("units.v1")   // كتلة «units» تحت: الوحدات المفعّلة للمحل + المخزن + المقاييس. الموبايل ما يخمّنش
+                if (store.showsWarehouse) add("warehouse")
+            })
+            put("units", unitsBlock(store))
             put("appVersion", version)
             put("today", dayFigures(store, today, today))
             put("period", buildJsonObject {
@@ -78,6 +97,11 @@ object Summary {
                         put("unitWord", if (i.loose) i.unitWord else if (i.perPack > 1) "علبة" else "قطعة")
                         put("scale", i.scale)   // scale.v1: الوحدة الأساسية للأوامر والجرد (جرام/مللي/سم) — integer فقط هناك
                         put("perPack", i.perPack.coerceAtLeast(1))
+                        // وحدات الصنف بمعاملاتها (قطعة/علبة/كرتونة...) — بس لما المحل يكون عرّفها بنفسه،
+                        // غير كده الموبايل بيستنتجها من unit/perPack فوق. مفيش سعر ولا باركود للوحدة هنا.
+                        if (i.units.isNotEmpty()) put("units", buildJsonArray {
+                            i.units.forEach { u -> add(buildJsonObject { put("name", u.name); put("factor", u.factor) }) }
+                        })
                         put("minQty", qtyOf(i, i.lowAt)); put("lowStock", i.qty + i.wqty <= i.lowAt)
                         put("sellPrice", r2(i.salePrice))
                         put("packSellPrice", r2(if (i.perPack > 1) (if (i.packPrice > 0) i.packPrice else i.salePrice * i.perPack) else i.salePrice))

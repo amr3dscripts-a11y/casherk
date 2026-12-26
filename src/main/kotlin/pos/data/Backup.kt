@@ -619,7 +619,11 @@ class Backup(private val store: Store, private val dir: File = store.dir) {
             val existing = listPo(token, "casherk-heartbeat").firstOrNull { it.name == "casherk-heartbeat.json" }
             uploadJson(token, existing, "casherk-heartbeat.json", buildJsonObject {
                 put("schemaVersion", "1"); put("ts", java.time.OffsetDateTime.now().toString()); put("version", pos.AppInfo.VERSION)
-                put("caps", buildJsonArray { add("scale.v1"); if (store.db.settings.pairKey.isNotBlank()) add("cmd.v1") })
+                put("caps", buildJsonArray {
+                    add("scale.v1"); add("units.v1")
+                    if (store.showsWarehouse) add("warehouse")
+                    if (store.db.settings.pairKey.isNotBlank()) add("cmd.v1")
+                })
             }.toString())
             null
         } catch (t: Throwable) { friendly(t) }

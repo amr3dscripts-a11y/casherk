@@ -4090,12 +4090,21 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(newItemDrafts = d.newItemDrafts + x) }
         autoCreateFromDraft(x)
     }
-    /** صنف جاي من الموبايل بيتعمل فورًا (سعر 0، كمية 0، مجموعة أخرى، «محتاج إكمال»). لو الباركود موجود عندنا بنربط بالصنف الموجود من غير تكرار. */
+    /** صنف جاي من الموبايل بيتعمل فورًا: بالاسم والباركود، وبالسعر والكمية والمكان لو الموبايل بعتهم.
+     *  أي حقل ناقص أو صفر = نفس السلوك القديم بالحرف (سعر 0 + «محتاج إكمال»).
+     *  لو الباركود موجود عندنا بنربط بالصنف الموجود من غير تكرار ومن غير ما نلمس رصيده. */
     private fun autoCreateFromDraft(x: NewItemDraft) {
         val bc = x.barcode.trim()
         val existing = if (bc.isNotEmpty()) db.items.firstOrNull { !it.archived && (it.barcode == bc || it.packBarcode == bc) } else null
-        val id = existing?.id ?: runCatching { addItem(x.name.ifBlank { "(صنف جديد)" }, "أخرى", 0.0, 0.0, today(), 0, 2, bc) }.getOrNull()?.let { n ->
-            upsertItem(n.copy(needsCompletion = true)); n.id
+        val sell = if (x.sellPrice > 0) x.sellPrice else 0.0
+        val buy = if (x.buyPrice > 0) x.buyPrice else 0.0
+        val qty = if (x.qty > 0) Math.round(x.qty).toInt() else 0
+        val inWarehouse = x.place.trim().lowercase() == "warehouse" || x.place.trim() == "مخزن"
+        val id = existing?.id ?: runCatching {
+            addItem(x.name.ifBlank { "(صنف جديد)" }, "أخرى", sell, buy, today(), if (inWarehouse) 0 else qty, 2, bc)
+        }.getOrNull()?.let { n ->
+            // «محتاج إكمال» بتفضل شغالة لو سعر البيع لسه صفر (زي الأول) — بس أول ما الموبايل يبعت سعر بتبقى صنف كامل
+            upsertItem(n.copy(needsCompletion = sell <= 0, wqty = if (inWarehouse) qty else n.wqty)); n.id
         } ?: return
         mutate { d -> d.copy(newItemDrafts = d.newItemDrafts.map { if (it.uuid == x.uuid && it.status == "pending") it.copy(status = "approved", decidedAt = nowStamp(), decidedBy = "تلقائي", createdItemId = id) else it }) }
         newItemsDirty = true

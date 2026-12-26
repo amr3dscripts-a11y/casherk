@@ -1252,7 +1252,13 @@ data class TestOut(val id: Long, val itemId: String, val customerId: String, val
 @Serializable
 data class NewItemDraft(val uuid: String, val name: String, val barcode: String = "", val ts: String = "",
                       val status: String = "pending",   // pending | approved | dismissed
-                      val decidedAt: String = "", val decidedBy: String = "", val createdItemId: String = "")
+                      val decidedAt: String = "", val decidedBy: String = "", val createdItemId: String = "",
+                      // حقول اختيارية جاية من الموبايل. فاضية أو صفر = نفس السلوك القديم بالحرف
+                      // (صنف بسعر 0 و«محتاج إكمال»). الطلبات القديمة على درايف مفيهاش المفاتيح دي فبتتقرا زي ما هي.
+                      val qty: Double = 0.0,          // الكمية اللي اتسجلت على الموبايل (بالقطع)
+                      val sellPrice: Double = 0.0,    // سعر البيع للقطعة
+                      val buyPrice: Double = 0.0,     // سعر الشراء للقطعة
+                      val place: String = "")         // "" | "shop" (المحل) | "warehouse" (المخزن)
 
 /** سطر جرد جاي من الموبايل: countedQty بالقطع (كسور بالألف للكيلو/اللتر). itemId فاضي = صنف مش متعرف عليه */
 @Serializable

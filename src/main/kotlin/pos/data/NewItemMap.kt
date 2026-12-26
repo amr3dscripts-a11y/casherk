@@ -15,6 +15,10 @@ object NewItemMap {
 
     private fun JsonObject.str(k: String) = this[k]?.let { if (it is JsonPrimitive) it.contentOrNull else null } ?: ""
 
+    /** رقم من الملف: بيقبل int أو double أو نص رقمي، وأي حاجة تانية = 0 (الطلب القديم من غير المفتاح = 0) */
+    private fun JsonObject.num(k: String): Double =
+        this[k]?.let { if (it is JsonPrimitive) it.contentOrNull?.trim()?.toDoubleOrNull() else null } ?: 0.0
+
     fun toJson(x: NewItemDraft, keep: JsonObject? = null): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         keep?.forEach { (k, v) -> m[k] = v }
@@ -29,6 +33,11 @@ object NewItemMap {
         m["decidedAt"] = JsonPrimitive(x.decidedAt.ifBlank { null as String? })
         m["decidedBy"] = JsonPrimitive(x.decidedBy)
         if (x.createdItemId.isNotBlank()) m["createdItemId"] = JsonPrimitive(x.createdItemId)
+        // الحقول اللي جاية من الموبايل بتفضل في الملف زي ما هي (keep فوق بيحفظها، وده بيضمنها لو الملف اتكتب من عندنا)
+        if (x.qty != 0.0) m["qty"] = JsonPrimitive(x.qty)
+        if (x.sellPrice != 0.0) m["sellPrice"] = JsonPrimitive(x.sellPrice)
+        if (x.buyPrice != 0.0) m["buyPrice"] = JsonPrimitive(x.buyPrice)
+        if (x.place.isNotBlank()) m["place"] = JsonPrimitive(x.place)
         return JsonObject(m)
     }
 
@@ -41,7 +50,8 @@ object NewItemMap {
         return NewItemDraft(
             uuid = uuid, name = name, barcode = barcode, ts = root.str("createdAt"),
             status = when (st) { "approved", "added" -> "approved"; "dismissed", "discarded" -> "dismissed"; else -> "pending" },
-            decidedAt = root.str("decidedAt"), decidedBy = root.str("decidedBy"), createdItemId = root.str("createdItemId")
+            decidedAt = root.str("decidedAt"), decidedBy = root.str("decidedBy"), createdItemId = root.str("createdItemId"),
+            qty = root.num("qty"), sellPrice = root.num("sellPrice"), buyPrice = root.num("buyPrice"), place = root.str("place")
         )
     }
 }

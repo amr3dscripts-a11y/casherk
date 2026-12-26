@@ -70,14 +70,24 @@ jobs:
           if ("${{ inputs.previewBuild }}" -eq "true") { $extra = "$extra -PpreviewBuild=true".Trim() }
           "EXTRA=$extra" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # الرقم لازم يفضل فوق آخر نسخة منشورة (1.0.81). run_number بيكبر لوحده،
-      # فبنرفع الرقم التاني: أول بناء بعده بيبقى 1.1.9 (أعلى من 1.0.81)، وكل بناء بعده بيزيد.
+      # رقم النسخة مصدره الوحيد gradle.properties — نفس قاعدة build-windows.yml.
+      # قبل كده كان 1.1.<run_number>، فالبناء اليدوي ماكانش يطلع بالرقم اللي في الفرع.
+      - name: Read app version from gradle.properties
+        shell: pwsh
+        run: |
+          $line = Get-Content gradle.properties | Where-Object { $_ -match '^\s*appVersion\s*=' } | Select-Object -First 1
+          if (-not $line) { Write-Error "appVersion مش موجود في gradle.properties"; exit 1 }
+          $v = ($line -split '=', 2)[1].Trim()
+          if (-not $v) { Write-Error "appVersion فاضي في gradle.properties"; exit 1 }
+          "APPVER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "APPVER=$v"
+
       - name: Run tests
         if: ${{ inputs.runTests }}
-        run: gradle test --no-daemon "-PappVersion=1.1.${{ github.run_number }}" $env:EXTRA
+        run: gradle test --no-daemon "-PappVersion=$env:APPVER" $env:EXTRA
 
       - name: Build EXE installer
-        run: gradle packageExe --no-daemon "-PappVersion=1.1.${{ github.run_number }}" $env:EXTRA
+        run: gradle packageExe --no-daemon "-PappVersion=$env:APPVER" $env:EXTRA
 
       # مساحة الـartifacts في الحساب محدودة (٥٠٠ ميجا) وبتقفل البناء كله لما تتملى،
       # فالفشل هنا مش فشل بناء: بنكمل ونعلّق الملف على draft release بدالها.
@@ -87,7 +97,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: Odycash-exe-1.1.${{ github.run_number }}
+          name: Odycash-exe-${{ env.APPVER }}
           path: build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
           retention-days: 7

@@ -19,6 +19,9 @@ object NewItemMap {
     private fun JsonObject.num(k: String): Double =
         this[k]?.let { if (it is JsonPrimitive) it.contentOrNull?.trim()?.toDoubleOrNull() else null } ?: 0.0
 
+    /** عدد صحيح من الملف: نفس القاعدة (int أو double أو نص رقمي)، وأي حاجة تانية = 0 */
+    private fun JsonObject.int(k: String): Int = Math.round(num(k)).toInt()
+
     fun toJson(x: NewItemDraft, keep: JsonObject? = null): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         keep?.forEach { (k, v) -> m[k] = v }
@@ -38,6 +41,9 @@ object NewItemMap {
         if (x.sellPrice != 0.0) m["sellPrice"] = JsonPrimitive(x.sellPrice)
         if (x.buyPrice != 0.0) m["buyPrice"] = JsonPrimitive(x.buyPrice)
         if (x.place.isNotBlank()) m["place"] = JsonPrimitive(x.place)
+        // وحدة الكمية: بنكتبها بس لو ليها معنى، فالملفات القديمة والقطعة العادية مابيتضافش ليها مفاتيح جديدة
+        if (x.unitWord.isNotBlank()) m["unitWord"] = JsonPrimitive(x.unitWord)
+        if (x.scale > 1) m["scale"] = JsonPrimitive(x.scale)
         return JsonObject(m)
     }
 
@@ -51,7 +57,9 @@ object NewItemMap {
             uuid = uuid, name = name, barcode = barcode, ts = root.str("createdAt"),
             status = when (st) { "approved", "added" -> "approved"; "dismissed", "discarded" -> "dismissed"; else -> "pending" },
             decidedAt = root.str("decidedAt"), decidedBy = root.str("decidedBy"), createdItemId = root.str("createdItemId"),
-            qty = root.num("qty"), sellPrice = root.num("sellPrice"), buyPrice = root.num("buyPrice"), place = root.str("place")
+            qty = root.num("qty"), sellPrice = root.num("sellPrice"), buyPrice = root.num("buyPrice"), place = root.str("place"),
+            // الموبايل بقى يبعت وحدة الكمية ومعاملها. فاضي أو صفر أو أي حاجة مش رقم = قطعة × 1
+            unitWord = root.str("unitWord").trim(), scale = root.int("scale").let { if (it > 0) it else 1 }
         )
     }
 }

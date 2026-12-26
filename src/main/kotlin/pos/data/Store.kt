@@ -4090,8 +4090,9 @@ class Store(val dir: File = dataDir()) {
         mutate { d -> d.copy(newItemDrafts = d.newItemDrafts + x) }
         autoCreateFromDraft(x)
     }
-    /** صنف جاي من الموبايل بيتعمل فورًا: بالاسم والباركود، وبالسعر والكمية والمكان لو الموبايل بعتهم.
-     *  أي حقل ناقص أو صفر = نفس السلوك القديم بالحرف (سعر 0 + «محتاج إكمال»).
+    /** صنف جاي من الموبايل بيتعمل فورًا: بالاسم والباركود، وبالسعر والكمية والمكان والوحدة لو الموبايل بعتهم.
+     *  الكمية بتتخزن بالوحدة الأساسية زي باقي البرنامج (كيلو/لتر = جرام/مل ×1000، متر = سم ×100) والوحدة بتتحط على الصنف.
+     *  أي حقل ناقص أو صفر = نفس السلوك القديم بالحرف (سعر 0 + «محتاج إكمال»)، والطلب من غير وحدة = قطعة × 1.
      *  لو الباركود موجود عندنا بنربط بالصنف الموجود من غير تكرار ومن غير ما نلمس رصيده. */
     private fun autoCreateFromDraft(x: NewItemDraft) {
         val bc = x.barcode.trim()
@@ -4100,11 +4101,20 @@ class Store(val dir: File = dataDir()) {
         val buy = if (x.buyPrice > 0) x.buyPrice else 0.0
         val qty = if (x.qty > 0) Math.round(x.qty).toInt() else 0
         val inWarehouse = x.place.trim().lowercase() == "warehouse" || x.place.trim() == "مخزن"
+        // وحدة الكمية اللي الموبايل سجل بيها — الكمية نفسها بالوحدة الأساسية، فالوحدة بس هي اللي بتتحط على الصنف
+        val unit = unitTypeFromPhone(x.unitWord)
         val id = existing?.id ?: runCatching {
             addItem(x.name.ifBlank { "(صنف جديد)" }, "أخرى", sell, buy, today(), if (inWarehouse) 0 else qty, 2, bc)
         }.getOrNull()?.let { n ->
             // «محتاج إكمال» بتفضل شغالة لو سعر البيع لسه صفر (زي الأول) — بس أول ما الموبايل يبعت سعر بتبقى صنف كامل
-            upsertItem(n.copy(needsCompletion = sell <= 0, wqty = if (inWarehouse) qty else n.wqty)); n.id
+            val withUnit = if (unit == "piece") n else n.copy(unitType = unit)
+            val why = upsertItem(withUnit.copy(needsCompletion = sell <= 0, wqty = if (inWarehouse) qty else n.wqty))
+            if (why != null && unit != "piece") {
+                // الوحدة مرفوضة من مخطط نشاط المحل (نفس الباب اللي بيقفله upsertItem):
+                // مانحطش الكمية «قطع» وهي مش قطع — الصنف بيتعمل من غير رصيد ومحتاج إكمال، والكمية والوحدة محفوظين في الطلب
+                upsertItem(n.copy(needsCompletion = true, qty = 0, wqty = 0))
+            }
+            n.id
         } ?: return
         mutate { d -> d.copy(newItemDrafts = d.newItemDrafts.map { if (it.uuid == x.uuid && it.status == "pending") it.copy(status = "approved", decidedAt = nowStamp(), decidedBy = "تلقائي", createdItemId = id) else it }) }
         newItemsDirty = true
